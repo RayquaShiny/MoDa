@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="173";
+const VER="174";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2392,9 +2392,22 @@ $("delAccBtn").onclick=async()=>{
       else if((l.players&&l.players[uid])||(l.kick&&l.kick[uid])){U[`lobbies/${c}/players/${uid}`]=null;U[`games/${c}/inputs/${uid}`]=null;U[`games/${c}/p/${uid}`]=null;if(l.kick&&l.kick[uid])U[`lobbies/${c}/kick/${uid}`]=null}});
     Object.entries(ar).forEach(([a,es])=>Object.entries(es||{}).forEach(([e,m])=>{if(m&&m[uid])U[`annReact/${a}/${e}/${uid}`]=null}));
     U[`deletedUsers/${uid}`]={t:serverTimestamp(),by:me.uid};
-    await update(R(""),U);
+    try{await update(R(""),U)}
+    catch(e1){
+      // Mise à jour atomique refusée (rien n'a été écrit) : on réessaie chemin par chemin pour trouver celui que les règles bloquent.
+      console.error("Suppression atomique refusée",e1);
+      const keep=k=>k.indexOf("usernames/")===0||k.indexOf("deletedUsers/")===0;   // pseudo + marqueur en dernier : si un chemin échoue, on peut relancer
+      const wr=k=>U[k]===null?remove(R(k)):set(R(k),U[k]);
+      const bad=[];
+      for(const k of Object.keys(U).filter(k=>!keep(k))){try{await wr(k)}catch(e){bad.push([k,e&&e.code||e&&e.message||"?"]);console.error("Refusé :",k,e)}}
+      if(!bad.length){
+        for(const k of Object.keys(U).filter(k=>k.indexOf("usernames/")===0)){try{await wr(k)}catch(e){bad.push([k,e&&e.code||e&&e.message||"?"]);console.error("Refusé :",k,e)}}
+        if(!bad.length){try{await wr(`deletedUsers/${uid}`)}catch(e){bad.push([`deletedUsers/${uid}`,e&&e.code||e&&e.message||"?"]);console.error("Refusé :",`deletedUsers/${uid}`,e)}}
+      }
+      if(bad.length){const k=bad[0][0].replace(uid,"<id>");toast(`Suppression impossible · refusé : ${k} (${bad[0][1]})${bad.length>1?` +${bad.length-1}`:""}`);return}
+    }
     $("delAccInput").value="";toast(`Compte « ${nm} » supprimé`);
-  }catch(e){console.error(e);toast("Suppression impossible : vérifie les règles Firebase")}
+  }catch(e){console.error(e);toast(`Suppression impossible : ${e&&e.code||e&&e.message||"vérifie les règles Firebase"}`)}
   finally{btn.disabled=false}};
 $("adReset").onclick=async()=>{if(!confirm("Remettre le compteur « parties jouées » à zéro ?"))return;
   try{await set(R("stats/gamesPlayed"),0);await remove(R("stats/byGame"));await remove(R("stats/hours"));toast("Statistiques remises à zéro")}catch{admErr()}};

@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="172"/>
+<meta name="moda-v" content="173"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -581,6 +581,9 @@ html.neon .adl{border-top-color:#ff1f4b33}
     <div class="row"><button type="button" class="alt" id="thAuto">↺ Revenir au thème automatique</button></div></div>
    <div class="panel" style="margin-top:14px"><h3>Outils</h3>
     <div class="row"><button type="button" class="alt" id="adReset">Remettre à zéro « parties jouées »</button></div></div>
+   <div class="panel" style="margin-top:14px"><h3>🗑️ Supprimer un compte</h3>
+    <p class="sub">Supprime le compte d'un joueur et toutes ses données : profil, amis, demandes, invitations, réactions, classement et lobbys. Les comptes owner ne peuvent pas être supprimés. Irréversible.</p>
+    <div class="row"><input id="delAccInput" placeholder="Pseudo du compte à supprimer" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="danger" id="delAccBtn">Supprimer</button></div></div>
    <div class="panel" id="ipAdminPanel" hidden style="margin-top:14px"><h3>🔒 Blocage par adresse IP</h3>
     <p class="sub">Gestion réservée au compte rayqua. Les IP bannies sont vérifiées à l’ouverture de MoDa.</p>
     <div class="row"><input id="ipBanInput" placeholder="Adresse IP à bannir" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" class="danger" id="ipBanAdd">Bannir</button></div><div id="ipBanList"></div><hr><h3>📱 Blocage par appareil</h3><p class="sub">Chaque navigateur possède son propre ID. Tu peux bannir un seul appareil sans bloquer les autres sur le même Wi-Fi.</p><div class="row"><input id="ipDeviceBanInput" placeholder="ID d’appareil à bannir" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" class="danger" id="ipDeviceBanAdd">Bannir ID</button></div><div id="deviceAdminList"></div></div>

@@ -1,5 +1,5 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signInWithPopup,signInWithRedirect,getRedirectResult,GoogleAuthProvider,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signInWithPopup,signInWithRedirect,getRedirectResult,GoogleAuthProvider,signOut,sendPasswordResetEmail,deleteUser} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {getDatabase,ref,get,set,update,remove,onValue,onDisconnect,serverTimestamp,increment,query,limitToLast} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {startSim,createSimClient} from "./sim.js";
 import {startFruit,createFruitClient} from "./fruit.js";
@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="172";
+const VER="173";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -186,6 +186,7 @@ async function run(u){
   }
   if(ipDenied)return;
   if(!u){me=null;stopStats();stopMaintenance();applyNeon();$("adm").hidden=true;$("who").textContent="";$("out").hidden=true;$("net").hidden=true;setBusy(false);show("auth");return unboot()}
+  try{if((await get(R(`deletedUsers/${u.uid}`))).exists()){await purgeSelf(u);return}}catch{}   // compte supprimé par un owner
   setBusy(true);
   try{
     const own=ownerOf(u);
@@ -240,6 +241,7 @@ $("fadd").onclick=async()=>{
 function watchSocial(){
   presUn.push(onValue(query(R("announcements"),limitToLast(30)),s=>{annList=Object.entries(s.val()||{}).map(([id,d])=>({id,...d}));annRender();if(annOpen())annSeen();else annDot()},()=>{}));
   presUn.push(onValue(R("annReact"),s=>{annRe=s.val()||{};annReAll()},()=>{}));
+  presUn.push(onValue(R(`deletedUsers/${me.uid}`),s=>{if(s.exists()&&auth.currentUser)purgeSelf(auth.currentUser)},()=>{}));
   presUn.push(onValue(R(`friendRequests/${me.uid}`),s=>{const b=$("reqs");b.replaceChildren();
     Object.entries(s.val()||{}).forEach(([f,d])=>{const r=h("div",d.name+" veut être ami ");
       r.append(h("button","Accepter",async()=>{await set(R(`friends/${me.uid}/${f}`),true);await set(R(`friends/${f}/${me.uid}`),true);await remove(R(`friendRequests/${me.uid}/${f}`))}),
@@ -2356,6 +2358,44 @@ async function admKick(c,u,name){
 $("adAll").onclick=async()=>{const cs=Object.keys(stD.lobbies||{});
   if(!cs.length||!confirm(`Fermer les ${cs.length} lobby(s) ? Les parties en cours s'arrêtent pour tout le monde.`))return;
   try{await Promise.all(cs.flatMap(c=>[remove(R(`games/${c}`)),remove(R(`lobbies/${c}`))]));toast("Tous les lobbys sont fermés")}catch{admErr()}};
+// ---------- Suppression d'un compte (owners seulement ; jamais un compte owner) ----------
+// Efface d'un coup (mise à jour atomique) toutes les données du joueur : profil, pseudo, présence, amis (des deux côtés), demandes,
+// invitations, classement Fish, IP/appareils, réactions aux annonces, lobbys qu'il hébergeait ou rejoints. Un marqueur « deletedUsers/<uid> »
+// est posé : à sa prochaine connexion (ou tout de suite s'il est en ligne) son navigateur supprime lui-même son compte d'authentification.
+async function purgeSelf(u){
+  try{await onDisconnect(R(`presence/${u.uid}`)).cancel()}catch{}
+  try{await remove(R(`presence/${u.uid}`))}catch{}
+  try{await deleteUser(u)}catch(e){console.warn("deleteUser",e)}   // « requires-recent-login » : le marqueur reste, on réessaie à la prochaine connexion
+  try{await signOut(auth)}catch{}
+  me=null;toast("Ce compte a été supprimé par un admin");authMsg("Ce compte a été supprimé par un admin")}
+$("delAccBtn").onclick=async()=>{
+  if(!me||!me.owner)return;
+  const raw=$("delAccInput").value.trim(),k=raw.toLowerCase(),btn=$("delAccBtn");
+  if(!k)return toast("Entre un pseudo");
+  if(OW.includes(k))return toast("Impossible : les comptes owner ne peuvent pas être supprimés");
+  btn.disabled=true;
+  try{
+    const uid=(await get(R(`usernames/${k}`))).val();
+    if(!uid)return toast("Aucun joueur avec ce pseudo");
+    if(uid===me.uid||(await get(R(`owners/${uid}`))).exists())return toast("Impossible : les comptes owner ne peuvent pas être supprimés");
+    const nm=(await get(R(`users/${uid}/name`))).val()||raw;
+    if(!confirm(`Supprimer définitivement le compte « ${nm} » et toutes ses données ? Cette action est irréversible.`))return;
+    const [names,fr,rq,iv,lb,ar]=await Promise.all(["usernames","friends","friendRequests","invites","lobbies","annReact"].map(p=>get(R(p)).then(s=>s.val()||{})));
+    const U={};
+    ["users","presence","friends","friendRequests","invites","fishRank","clientIps","clientDevices"].forEach(p=>{U[`${p}/${uid}`]=null});
+    Object.entries(names).forEach(([n,v])=>{if(v===uid)U[`usernames/${n}`]=null});                       // tous ses pseudos (y compris d'anciens essais)
+    Object.entries(fr).forEach(([f,m])=>{if(f!==uid&&m&&m[uid])U[`friends/${f}/${uid}`]=null});          // il disparaît des listes d'amis
+    Object.entries(rq).forEach(([t,m])=>{if(t!==uid&&m&&m[uid])U[`friendRequests/${t}/${uid}`]=null});
+    Object.entries(iv).forEach(([t,m])=>{if(t!==uid&&m&&m[uid])U[`invites/${t}/${uid}`]=null});
+    Object.entries(lb).forEach(([c,l])=>{if(!l)return;
+      if(l.host===uid&&!SRV(l.game)){U[`lobbies/${c}`]=null;U[`games/${c}`]=null}
+      else if((l.players&&l.players[uid])||(l.kick&&l.kick[uid])){U[`lobbies/${c}/players/${uid}`]=null;U[`games/${c}/inputs/${uid}`]=null;U[`games/${c}/p/${uid}`]=null;if(l.kick&&l.kick[uid])U[`lobbies/${c}/kick/${uid}`]=null}});
+    Object.entries(ar).forEach(([a,es])=>Object.entries(es||{}).forEach(([e,m])=>{if(m&&m[uid])U[`annReact/${a}/${e}/${uid}`]=null}));
+    U[`deletedUsers/${uid}`]={t:serverTimestamp(),by:me.uid};
+    await update(R(""),U);
+    $("delAccInput").value="";toast(`Compte « ${nm} » supprimé`);
+  }catch(e){console.error(e);toast("Suppression impossible : vérifie les règles Firebase")}
+  finally{btn.disabled=false}};
 $("adReset").onclick=async()=>{if(!confirm("Remettre le compteur « parties jouées » à zéro ?"))return;
   try{await set(R("stats/gamesPlayed"),0);await remove(R("stats/byGame"));await remove(R("stats/hours"));toast("Statistiques remises à zéro")}catch{admErr()}};
 function renderAdmin(D){

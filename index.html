@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="169"/>
+<meta name="moda-v" content="171"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -396,6 +396,12 @@ html.neon .tile.soon .badge{background:#ff1f4b;color:#fff;box-shadow:0 0 10px #f
 .adp{margin:6px 0}.adp .chip{padding:2px 6px 2px 12px}.adp .chip button{background:none;box-shadow:none;color:#ff6b81;padding:0 6px;font-size:15px;min-width:0}
 html.neon .stabs button{background:#1a060c;border:1px solid #ff1f4b88;color:#ff8a9b}html.neon .stabs button.on{background:#ff1f4b;color:#fff;box-shadow:0 0 12px #ff1f4b}
 html.neon .adl{border-top-color:#ff1f4b33}
+.ann{background:var(--s1);border-radius:12px;padding:12px 14px;margin-top:12px}.annh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.annh span{opacity:.6;font-size:13px;flex:1}
+.annx{white-space:pre-wrap;word-break:break-word;margin:8px 0 0}.annimg{display:block;max-width:100%;max-height:420px;border-radius:10px;margin-top:10px}
+.annvid{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:10px;margin-top:10px;background:#000}video.annvid{aspect-ratio:auto;max-height:420px}
+#annTxt{font:inherit;width:100%;min-height:90px;resize:vertical;padding:9px 12px;border-radius:10px;border:2px solid var(--s2);background:var(--bg);color:var(--ink);margin:4px 0}
+#annNew{padding-bottom:14px;margin-bottom:4px;border-bottom:1px solid var(--s2)}#annPrev .mini{margin-top:6px}
+#annDot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff4d6d;margin-left:6px;vertical-align:middle}#annDot[hidden]{display:none}
 </style>
 <script>
 /* Thème de saison : hémisphère nord, saisons météorologiques (déc-fév hiver, mars-mai printemps, juin-août été, sept-nov automne) */
@@ -511,7 +517,15 @@ html.neon .adl{border-top-color:#ff1f4b33}
   <button type="button" class="link" id="forgot">Mot de passe oublié ?</button>
  </section>
  <section id="home" hidden>
-  <div class="tabs" role="tablist"><button type="button" class="tab" id="tbGames" role="tab" aria-selected="true">🎮 Jeux</button><button type="button" class="tab" id="tbSet" role="tab" aria-selected="false">⚙️ Settings</button></div>
+  <div class="tabs" role="tablist"><button type="button" class="tab" id="tbGames" role="tab" aria-selected="true">🎮 Jeux</button><button type="button" class="tab" id="tbAnn" role="tab" aria-selected="false">📢 Annonces<i id="annDot" hidden></i></button><button type="button" class="tab" id="tbSet" role="tab" aria-selected="false">⚙️ Settings</button></div>
+  <div id="hAnn" hidden><div class="panel"><h2>📢 Annonces</h2><p class="sub">Les infos importantes de l'équipe MoDa.</p>
+   <div id="annNew" hidden>
+    <textarea id="annTxt" maxlength="1000" placeholder="Écris une annonce…"></textarea>
+    <div id="annPrev"></div>
+    <div class="row"><button type="button" class="alt" id="annImgBtn">🖼️ Image</button><input id="annFile" type="file" accept="image/*" hidden><input id="annVid" placeholder="Lien vidéo (YouTube ou .mp4, en https)" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <button type="button" id="annSend">Publier</button>
+   </div>
+   <div id="annList"></div></div></div>
   <div id="hSet" hidden><div class="panel"><h2>Settings</h2>
    <div class="setrow"><div><b>🎙️ Micro (chat vocal)</b><div class="hint" id="micHint"></div></div><button type="button" class="tgl" id="micSw" role="switch" aria-checked="true" aria-label="Autoriser le micro dans les jeux"></button></div>
   </div></div>

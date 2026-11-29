@@ -1,6 +1,6 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signInWithPopup,signInWithRedirect,getRedirectResult,GoogleAuthProvider,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getDatabase,ref,get,set,update,remove,onValue,onDisconnect,serverTimestamp,increment} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import {getDatabase,ref,get,set,update,remove,onValue,onDisconnect,serverTimestamp,increment,query,limitToLast} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {startSim,createSimClient} from "./sim.js";
 import {startFruit,createFruitClient} from "./fruit.js";
 import {startSumo,createSumoClient} from "./sumo.js";
@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="169";
+const VER="171";
 const $=i=>document.getElementById(i)||document.createElement("div");
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
  if(!m||m.content!==VER)setTimeout(()=>toast("⚠️ index.html et app.js ne sont pas de la même version : renvoie les DEUX fichiers sur GitHub, puis recharge"),900)}
@@ -237,6 +237,7 @@ $("fadd").onclick=async()=>{
   await set(R(`friendRequests/${t}/${me.uid}`),{name:me.name});$("fname").value="";toast("Demande envoyée");
 };
 function watchSocial(){
+  presUn.push(onValue(query(R("announcements"),limitToLast(30)),s=>{annList=Object.entries(s.val()||{}).map(([id,d])=>({id,...d}));annRender();if(annOpen())annSeen();else annDot()},()=>{}));
   presUn.push(onValue(R(`friendRequests/${me.uid}`),s=>{const b=$("reqs");b.replaceChildren();
     Object.entries(s.val()||{}).forEach(([f,d])=>{const r=h("div",d.name+" veut être ami ");
       r.append(h("button","Accepter",async()=>{await set(R(`friends/${me.uid}/${f}`),true);await set(R(`friends/${f}/${me.uid}`),true);await remove(R(`friendRequests/${me.uid}/${f}`))}),
@@ -1812,14 +1813,69 @@ async function startBr(){
   step();
 }
 
+// ---------- Annonces : seuls les owners écrivent (texte, image, lien vidéo), tout le monde lit ----------
+// Firebase : announcements/<id> = {by,t,x?,v?,i?} (léger) ; annMedia/<id> = image JPEG compressée en data-URL (chargée à l'ouverture de l'onglet seulement)
+let annList=[],annPick=null;const annImgCache={};
+const annOpen=()=>cur==="home"&&!$("hAnn").hidden;
+const annSeenGet=()=>{try{return +localStorage.getItem("moda.annSeen")||0}catch{return 0}};
+function annSeen(){const t=annList.reduce((m,a)=>Math.max(m,+a.t||0),0);try{localStorage.setItem("moda.annSeen",String(t))}catch{}annDot()}
+function annDot(){const sn=annSeenGet();$("annDot").hidden=annOpen()||!annList.some(a=>(+a.t||0)>sn)}
+function annVideoEl(u){u=(u||"").trim();let m;
+  if((m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:\S*&)?v=|shorts\/|embed\/))([\w-]{11})/))){const f=document.createElement("iframe");f.src="https://www.youtube-nocookie.com/embed/"+m[1];f.allowFullscreen=true;f.setAttribute("allow","encrypted-media; picture-in-picture; fullscreen");f.loading="lazy";f.className="annvid";return f}
+  if(/^https:\/\/\S+\.(mp4|webm|mov)(\?\S*)?$/i.test(u)){const v=document.createElement("video");v.src=u;v.controls=true;v.preload="metadata";v.playsInline=true;v.className="annvid";return v}
+  if(/^https:\/\/\S+$/i.test(u)){const a=h("a",u);a.href=u;a.target="_blank";a.rel="noopener noreferrer";return a}
+  return null}
+async function annImg(id,im){try{if(annImgCache[id]===undefined)annImgCache[id]=(await get(R(`annMedia/${id}`))).val()||"";if(annImgCache[id])im.src=annImgCache[id]}catch{}}
+function annRender(){
+  $("annNew").hidden=!(me&&me.owner);
+  const b=$("annList");b.replaceChildren();
+  const items=[...annList].sort((a,c)=>(+c.t||0)-(+a.t||0)),vis=annOpen();
+  if(!items.length){const p=h("p","Aucune annonce pour l'instant.");p.className="sub";b.append(p);return}
+  items.forEach(a=>{const c=h("div");c.className="ann";
+    const hd=h("div");hd.className="annh";hd.append(h("b",(a.by||"Owner")+" ★"),h("span",a.t?new Date(+a.t).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short"}):""));
+    if(me&&me.owner){const x=h("button","🗑️");x.className="mini alt";
+      x.onclick=async()=>{if(x.dataset.s!=="1"){x.dataset.s="1";x.textContent="Sûr ?";setTimeout(()=>{x.dataset.s="";x.textContent="🗑️"},3000);return}
+        try{await remove(R(`announcements/${a.id}`));await remove(R(`annMedia/${a.id}`)).catch(()=>{});toast("Annonce supprimée")}catch{toast("Suppression impossible")}};
+      hd.append(x)}
+    c.append(hd);
+    if(a.x){const p=h("p",a.x);p.className="annx";c.append(p)}
+    if(a.i){const im=h("img");im.className="annimg";im.alt="";c.append(im);if(vis)annImg(a.id,im)}
+    if(a.v){const v=annVideoEl(a.v);if(v)c.append(v)}
+    b.append(c)})}
+function annCompress(file){return new Promise((ok,ko)=>{const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(url);const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement("canvas"),g=c.getContext("2d");
+    c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    let q=.78,d=c.toDataURL("image/jpeg",q);while(d.length>300000&&q>.4){q-=.1;d=c.toDataURL("image/jpeg",q)}
+    d.length>380000?ko():ok(d)};
+  im.onerror=()=>{URL.revokeObjectURL(url);ko()};im.src=url})}
+function annPrevShow(){const p=$("annPrev");p.replaceChildren();if(!annPick)return;const im=h("img");im.src=annPick;im.className="annimg";im.alt="";
+  const x=h("button","✖ Retirer l'image",()=>{annPick=null;annPrevShow()});x.className="mini alt";p.append(im,x)}
+$("annImgBtn").onclick=()=>$("annFile").click();
+$("annFile").onchange=async()=>{const f=$("annFile").files[0];$("annFile").value="";if(!f)return;
+  try{annPick=await annCompress(f);annPrevShow()}catch{toast("Image illisible ou trop lourde")}};
+$("annSend").onclick=async()=>{
+  if(!me||!me.owner)return;
+  const x=$("annTxt").value.trim(),v=$("annVid").value.trim();
+  if(!x&&!annPick&&!v)return toast("Écris quelque chose ou ajoute une image / une vidéo");
+  if(v&&!/^https:\/\//i.test(v))return toast("Le lien vidéo doit commencer par https://");
+  $("annSend").disabled=true;
+  try{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5),d={by:me.name,t:serverTimestamp()};
+    if(x)d.x=x;if(v)d.v=v;if(annPick)d.i=1;
+    if(annPick)await set(R(`annMedia/${id}`),annPick);   // image d'abord, puis l'annonce
+    await set(R(`announcements/${id}`),d);
+    if(annPick)annImgCache[id]=annPick;
+    $("annTxt").value="";$("annVid").value="";annPick=null;annPrevShow();toast("Annonce publiée")}
+  catch{toast("Publication impossible : les règles Firebase sont-elles à jour ?")}
+  $("annSend").disabled=false};
+
 // ---------- Owners : interrupteur + statistiques ----------
 function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.classList.toggle("neon",on);
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",on?"#050204":(window.__season?window.__season.tc:"#14102b"))}
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
-function homeTab(set){$("tbGames").setAttribute("aria-selected",String(!set));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set;$("hSet").hidden=!set;if(set)micUI()}
-$("tbGames").onclick=()=>homeTab(false);$("tbSet").onclick=()=>homeTab(true);
+function homeTab(x){const set=x===true,an=x==="ann";$("tbGames").setAttribute("aria-selected",String(!set&&!an));$("tbAnn").setAttribute("aria-selected",String(an));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an;$("hAnn").hidden=!an;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}}
+$("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbSet").onclick=()=>homeTab(true);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
 function showHome(){applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}

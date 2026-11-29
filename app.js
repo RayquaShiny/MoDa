@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="175";
+const VER="176";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -29,7 +29,9 @@ const OW=["rayqua","8x"],ownerMail=n=>`${n}@moda.owner`;
 const ownerOf=u=>OW.find(n=>u.email===ownerMail(n));
 let adm=false,unStats=[];try{adm=localStorage.getItem("moda.stats")==="1"}catch{}
 let voice=null,vst={on:false,mic:false,has:false,n:0},me=null,cur="auth",code=null,lobby=null,pending=null,unLobby=null,unState=null,presUn=[],lastDir=null;
-const show=v=>{cur=v;VIEWS.forEach(x=>$(x).hidden=x!==v);$("side").hidden=v==="auth";
+// Liste d'amis : seulement dans l'onglet « Jeux » de l'accueil (et dans un lobby, pour inviter). Cachée dans Annonces, Settings, Stats/Admin et partout ailleurs.
+function syncSide(){const s=$("side");if(s)s.hidden=ipDenied||!((cur==="home"&&!$("hGames").hidden)||cur==="lobby")}
+const show=v=>{cur=v;VIEWS.forEach(x=>$(x).hidden=x!==v);syncSide();
   document.body.classList.toggle("gm",v==="game");document.body.classList.toggle("pc",!TOUCH); // plein écran de jeu (téléphone ET PC) ; « pc » : réglages propres au clavier / souris
   if(v!=="game"){resetTouch();unwake();$("ghmenu").hidden=true}vsync()};
 let tt;const toast=m=>{$("toast").textContent=m;clearTimeout(tt);tt=setTimeout(()=>$("toast").textContent="",3500)};
@@ -1941,7 +1943,7 @@ function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.cla
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
-function homeTab(x){const set=x===true,an=x==="ann";$("tbGames").setAttribute("aria-selected",String(!set&&!an));$("tbAnn").setAttribute("aria-selected",String(an));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an;$("hAnn").hidden=!an;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}}
+function homeTab(x){const set=x===true,an=x==="ann";$("tbGames").setAttribute("aria-selected",String(!set&&!an));$("tbAnn").setAttribute("aria-selected",String(an));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an;$("hAnn").hidden=!an;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}syncSide()}
 $("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbSet").onclick=()=>homeTab(true);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
 function showHome(){applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}

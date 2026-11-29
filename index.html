@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="175"/>
+<meta name="moda-v" content="176"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -39,6 +39,7 @@ header{padding-top:max(14px,env(safe-area-inset-top))!important;flex-wrap:wrap;d
 .chip{display:inline-block;background:var(--s1);border-radius:20px;padding:2px 12px;margin:3px 6px 3px 0}
 main{display:grid;grid-template-columns:1fr 280px;gap:20px;padding:20px 24px;max-width:1200px;margin:auto}
 @media(max-width:800px){main{grid-template-columns:1fr}}
+main:has(#side[hidden]){grid-template-columns:1fr}
 section[hidden]{display:none}
 .panel{background:var(--card);border-radius:var(--r);padding:18px}
 button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:9px 16px;background:var(--a);color:var(--on-a);cursor:pointer}

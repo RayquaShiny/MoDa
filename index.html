@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="174"/>
+<meta name="moda-v" content="175"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -514,8 +514,8 @@ html.neon .adl{border-top-color:#ff1f4b33}
   <div id="fPseudo" hidden><label for="pseudo">Pseudo (visible par tes amis)</label>
    <input id="pseudo" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex : Rayqua_42" autocomplete="nickname" maxlength="16">
    <div class="hint" id="pseudoHint">3 à 16 lettres, chiffres ou _</div></div>
-  <div><label for="email" id="lblEmail">Email (ou pseudo owner)</label>
-   <input id="email" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="toi@exemple.com" autocomplete="username"></div>
+  <div><label for="email" id="lblEmail">Email ou pseudo</label>
+   <input id="email" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Email ou pseudo" autocomplete="username"></div>
   <div><label for="pass">Mot de passe</label>
    <div class="pw"><input id="pass" type="password" placeholder="Ton mot de passe" autocomplete="current-password"><button type="button" class="eye" id="eye" aria-label="Afficher le mot de passe">👁</button></div>
    <div class="hint" id="passHint" hidden>6 caractères minimum</div></div>

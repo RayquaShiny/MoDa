@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="174";
+const VER="175";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -65,7 +65,7 @@ const setTab=t=>{
   $("atitle").textContent=su?"Crée ton compte":"Content de te revoir 👋";
   $("asub").textContent=su?"Un pseudo, un email, un mot de passe : et c'est parti.":"Connecte-toi pour retrouver tes potes et tes lobbys.";
   $("fPseudo").hidden=!su;$("login").hidden=su;$("signup").hidden=!su;$("forgot").hidden=su;$("passHint").hidden=!su;
-  $("lblEmail").textContent=su?"Email":"Email (ou pseudo owner)";
+  $("lblEmail").textContent=su?"Email":"Email ou pseudo";$("email").placeholder=su?"toi@exemple.com":"Email ou pseudo";
   $("pass").autocomplete=su?"new-password":"current-password";$("pass").placeholder=su?"6 caractères minimum":"Ton mot de passe";
   $("pass2w").hidden=true;$("pass2").value="";authMsg("");AFIELDS.forEach(i=>$(i).classList.remove("err"));
 };
@@ -82,11 +82,17 @@ const resetAuthForm=()=>{$("pass").value="";$("pass2").value="";$("pass2w").hidd
 
 $("login").onclick=guard(async()=>{
   const id=$("email").value.trim(),pw=$("pass").value,low=id.toLowerCase().replace(/@moda\.owner$/,"");
-  if(!id)return bad("email","Entre ton email");
+  if(!id)return bad("email","Entre ton email ou ton pseudo");
   if(!pw)return bad("pass","Entre ton mot de passe");
   authMsg("");
   if(OW.includes(low))return ownerLogin(low,pw);
-  await signInWithEmailAndPassword(auth,id,pw);
+  let mail=id;
+  if(id.indexOf("@")<0){ // pseudo : on retrouve l'email du compte (loginMail/<pseudo>), puis connexion classique
+    if(!PSEUDO_OK.test(id))return bad("email","Email ou pseudo invalide");
+    mail=(await get(R(`loginMail/${low}`))).val();
+    if(!mail)return authMsg("Pseudo, email ou mot de passe incorrect");
+  }
+  await signInWithEmailAndPassword(auth,mail,pw);
 });
 async function ownerLogin(n,pw){
   if(pw.length<6)return bad("pass","Code : 6 caractères minimum");
@@ -116,7 +122,12 @@ $("signup").onclick=guard(async()=>{
 });
 $("forgot").onclick=guard(async()=>{
   const m=$("email").value.trim();
-  if(!MAIL_OK.test(m)||/@moda\.owner$/i.test(m))return bad("email","Entre l'email de ton compte, puis clique sur « Mot de passe oublié ? »");
+  if(m&&m.indexOf("@")<0&&PSEUDO_OK.test(m)&&!OW.includes(m.toLowerCase())){ // pseudo : même message qu'il existe ou non (on ne révèle ni l'email ni l'existence du compte)
+    const mail=(await get(R(`loginMail/${m.toLowerCase()}`))).val();
+    if(mail)await sendPasswordResetEmail(auth,mail);
+    return authMsg("Si ce pseudo existe, un email de réinitialisation vient d'être envoyé (regarde aussi dans les spams).",true);
+  }
+  if(!MAIL_OK.test(m)||/@moda\.owner$/i.test(m))return bad("email","Entre l'email (ou le pseudo) de ton compte, puis clique sur « Mot de passe oublié ? »");
   await sendPasswordResetEmail(auth,m);
   authMsg(`Email envoyé à ${m} : clique sur le lien reçu (regarde aussi dans les spams).`,true);
 });
@@ -196,6 +207,7 @@ async function run(u){
     let isOwner=ow;
     if(own){await ensureOwner(u,own).catch(()=>{});isOwner=(await get(R(`owners/${u.uid}`))).exists();if(my!==seq)return}
     me={uid:u.uid,name,owner:isOwner};
+    if(!own&&!isOwner&&u.email&&(u.providerData||[]).some(p=>p.providerId==="password"))set(R(`loginMail/${name.toLowerCase()}`),u.email.toLowerCase()).catch(()=>{}); // permet de se connecter avec le pseudo
     set(R("clientIps/"+u.uid+"/lastConnectedAt"),serverTimestamp()).catch(()=>{});
     if(deviceId)set(R("clientDevices/"+u.uid+"/"+deviceId),{updatedAt:serverTimestamp()}).catch(()=>{});
     if(deviceId)presUn.push(onValue(R("deviceBans/"+deviceId),snap=>{if(snap.exists())showIPDenied()}));
@@ -2383,7 +2395,7 @@ $("delAccBtn").onclick=async()=>{
     const [names,fr,rq,iv,lb,ar]=await Promise.all(["usernames","friends","friendRequests","invites","lobbies","annReact"].map(p=>get(R(p)).then(s=>s.val()||{})));
     const U={};
     ["users","presence","friends","friendRequests","invites","fishRank","clientIps","clientDevices"].forEach(p=>{U[`${p}/${uid}`]=null});
-    Object.entries(names).forEach(([n,v])=>{if(v===uid)U[`usernames/${n}`]=null});                       // tous ses pseudos (y compris d'anciens essais)
+    Object.entries(names).forEach(([n,v])=>{if(v===uid){U[`usernames/${n}`]=null;U[`loginMail/${n}`]=null}});                       // tous ses pseudos (y compris d'anciens essais)
     Object.entries(fr).forEach(([f,m])=>{if(f!==uid&&m&&m[uid])U[`friends/${f}/${uid}`]=null});          // il disparaît des listes d'amis
     Object.entries(rq).forEach(([t,m])=>{if(t!==uid&&m&&m[uid])U[`friendRequests/${t}/${uid}`]=null});
     Object.entries(iv).forEach(([t,m])=>{if(t!==uid&&m&&m[uid])U[`invites/${t}/${uid}`]=null});

@@ -358,7 +358,7 @@ export function createFishClient(env){
  let active=false,un=()=>{},raf=0,S=null,snapT=0,me="",code="",lastT=0,lastSend=0,last="",joy=null,kc=0,sdSeen=-1,PK=[],deco=null,shk=0,pkSet=new Set(),prevM=0,boostKey=false,dangerT=0;
  let talkOn=false,talkEl=null,talkMsg="",talkDone=false,talkBtn=null;const npcR={yaw:0,pitch:0,roll:0,ph:0,y:NPC.y,sp:NPCSP,boost:0,bt:0};
  let menuOn=false,scr="main",menuEl=null,coins=0,owned=["bibos"],selId="bibos",vibOn=true,cT=-9,pkl=-1,fbOk=false,fbBad=false,pend=0,svT=0,dirtyFb=false;
-  let rk={w:0,k:0,d:0},rkOk=false,rkBusy=false,rkAll=null,rkErr=false,rkT=0,bw=0,bk=0,kBase=0,dAcc=0;   // classement : records connus sur le compte (rk), meilleurs de cette visite (bw, bk), distance pas encore envoyée (dAcc)
+  let rk={w:0,k:0,d:0},rkOk=false,rkBusy=false,rkAll=null,rkErr=false,rkT=0,bw=0,bk=0,kBase=0,dAcc=0,rsv=null,rsT=0,rsKeep=false;   // rsv : sauvegarde « taille + kills » avant une mise à jour (voir save()) ; classement : records connus sur le compte (rk), meilleurs de cette visite (bw, bk), distance pas encore envoyée (dAcc)
  let ML=[],DG=[],dgn=0,seenDg=new Set(),cid=0,mrend=new Map(),ema=.016,lowq=0,enterT=0,hostOn=false,E=[],byId=new Map(),ev=[],hLast=new Map(),hostT=0,acc=0,pubN=0,nid=0,t=0,pkAt=new Array(NPK).fill(0),poseUn=null,timer=0;
  let touch=!!(window.matchMedia&&matchMedia("(pointer:coarse)").matches);
  const rz=()=>{dirty=1};const selIdx=()=>Math.max(0,FISHES.findIndex(f=>f.id===selId));const keys=new Map(),btn=new Map(),rend=new Map(),parts=[],cam={x:0,y:12,z:0,yaw:0,pitch:0},wc=[10,60,100];
@@ -457,6 +457,7 @@ export function createFishClient(env){
   L.a=mine[7];L.m=mine[6];L.bcd=Math.max(0,L.bcd-dt);L.bt=Math.max(0,L.bt-dt);L.zap=Math.max(0,L.zap-dt);L.zcd=Math.max(0,L.zcd-dt);if(abFor!==selId){abFor=selId;L.zap=0;L.zcd=0}L.inf+=((selId==="puff"&&L.zap>0?1:0)-L.inf)*(1-Math.exp(-dt*6));
   if(L.a){if(L.m>bw)bw=L.m;const kk=Math.max(0,(mine[12]|0)-kBase);if(kk>bk)bk=kk}   // records de la visite : poids max, kills de cette vie
   rkT+=dt;if(rkT>20){rkT=0;flushRank()}
+   if(rsv){rsT+=dt;if(rsT>6){rsv=null;saveFish(1)}}   // sauvegarde de mise à jour consommée : on l'efface du compte
   if(L.a){
    const [tn,pt,mg0]=(menuOn||talkOn)?[0,0,0]:vec(),Lm=len(L.m),k=1+Lm*.05,sm=1-Math.exp(-dt*11);
    if(L.lun>0&&L.aim&&L.aim.x!==undefined){   // ruée guidée vers la proie
@@ -648,6 +649,10 @@ export function createFishClient(env){
  const abk=e=>e.hu&&e.ab&&e.a&&AB[SPI(e.fi).id]?SPI(e.fi).id:"";   // capacité active d'un joueur (ballon, lion, barracuda, piranha, lune, chatte)
  const hostUid=()=>{const pl=lobbyP();let b=null;for(const u in pl){const j=pl[u].j||1e15;if(!b||j<b[1]||(j===b[1]&&u<b[0]))b=[u,j]}return b&&b[0]};
  const rpos=()=>{const x1=rf(-R+8,R-8),z1=rf(-R+8,R-8);return[x1,rf(gh(x1,z1)+2,WH-6),z1]};
+ const rsD=new Map(),rsP=new Set();   // sauvegardes « mise à jour » lues sur les comptes (rsD) / lectures en cours (rsP)
+ function fetchResume(u){const done=r=>{rsD.set(u,{r,at:Date.now()});rsP.delete(u)};
+  Promise.race([Promise.resolve(get(ref(`users/${u}/fish/r`))).then(sn=>sn.exists()?sn.val():null),new Promise(r=>setTimeout(()=>r(null),2500))])
+   .then(v=>{const ok=v&&v.c===code&&Math.abs(Date.now()-(+v.t||0))<600000&&Number.isFinite(+v.m)&&+v.m>0&&Number.isFinite(+v.k)&&+v.k>=0;done(ok?{m:+v.m,k:Math.floor(+v.k)}:null)}).catch(()=>done(null))}
  const mkE=o=>{const p=rpos(),e={id:"",hu:0,bot:0,k:0,name:"",col:"#4ad",x:p[0],y:p[1],z:p[2],yaw:rf(-3,3),pitch:0,m:1,a:1,spd:0,kl:0,rc:0,bt:0,bc:0,cd:0,rs:0,inv:0,tier:0,wx:p[0],wy:p[1],wz:p[2],wt:0,dby:"",hp:100,mh:100,ht:-9,hs:null,sg:-1,...o};if(!e.hu&&!e.k){e.hp=e.mh=100;e.pr=1}E.push(e);byId.set(e.id,e);return e};
  const onPose=s=>Object.entries(s.val()||{}).forEach(([u,v])=>{
   const e=byId.get(u);if(!e||!e.hu||!e.a)return;const a=String(v).split(",").map(Number);if(a.length<8||a.length>12||a.some(n=>!Number.isFinite(n))||a[7]!==e.rc)return;
@@ -665,7 +670,7 @@ export function createFishClient(env){
   TIER.forEach((m,i)=>{for(let n=cnt[i];n<TCNT[i];n++)mkE({id:"n"+(++nid),k:0,tier:i,m:m*rf(.9,1.15)})});
   for(let i=sh;i<NSH;i++)mkE({id:"n"+(++nid),k:1,name:"Requin",m:rf(140,210)});
   poseUn=onValue(ref(`games/${code}/p`),onPose)}
- function loseHost(){hostOn=false;ML=[];if(poseUn){poseUn();poseUn=null}E=[];byId=new Map()}
+ function loseHost(){hostOn=false;rsD.clear();rsP.clear();ML=[];if(poseUn){poseUn();poseUn=null}E=[];byId=new Map()}
  const near=(e,f,mx)=>{let b=null,bd=mx*mx;for(const o of E){if(o===e||!o.a||!f(o))continue;const d=dwr(o.x-e.x)**2+(o.y-e.y)**2+dwr(o.z-e.z)**2;if(d<bd){bd=d;b=o}}return b?[b,Math.sqrt(bd)]:null};
  const wander=e=>{if(t>=e.wt||Math.hypot(dwr(e.wx-e.x),dwr(e.wz-e.z))<3){e.wx=rf(-R,R);e.wz=rf(-R,R);e.wy=rf(gh(e.wx,e.wz)+2,WH-5);e.wt=t+rf(5,10)}return[e.wx,e.wy,e.wz]};
  const move=(e,tx,ty,tz,sf,boost,dt)=>{
@@ -696,7 +701,8 @@ export function createFishClient(env){
   const dt=DT;t+=dt;
   const lp=lobbyP();   // joueurs présents sur le serveur
   for(const u in lp)if(!byId.has(u)){
-   const o=hLast.get(u),e=mkE({id:u,hu:1,name:lp[u].name,col:lp[u].color,m:1.6,inv:2.5});
+   const o=hLast.get(u);let rr=null;if(!o){const d=rsD.get(u);if(d&&Date.now()-d.at<10000){rr=d.r;rsD.delete(u)}else{if(!rsP.has(u)){rsP.add(u);fetchResume(u)}continue}}   // joueur qui revient après une mise à jour : on attend (2,5 s max) sa sauvegarde avant de créer son poisson
+    const e=mkE({id:u,hu:1,name:lp[u].name,col:lp[u].color,m:1.6,inv:2.5});if(rr){e.m=Math.max(e.m,rr.m);e.kl=rr.k}
    if(o){e.m=o[6];e.kl=o[12];e.rc=o[13];e.x=o[1];e.y=o[2];e.z=o[3];e.yaw=o[4];e.pitch=o[5];if(!o[7]){e.a=0;e.rs=t;e.dby=o[15]}}}
   hLast=new Map();
   if(E.some(e=>e.hu&&!lp[e.id])){E=E.filter(e=>!(e.hu&&!lp[e.id]));byId=new Map(E.map(e=>[e.id,e]))}
@@ -754,9 +760,9 @@ export function createFishClient(env){
  const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
  const addCoins=(n,now)=>{if(n<=0)return;coins+=n;if(!fbOk)pend+=n;sv("moda.fish.coins",coins);saveFish();cT=now||performance.now();pops.push({t:cT,v:"+"+n+" {coin}",dx:60+Math.random()*40,xp:1,cl:"#ffd23f"})};
 /* pièces, poissons possédés et poisson choisi : sauvegardés sur ton compte dans users/<uid>/fish (copie locale en secours) */
- function flushFish(){clearTimeout(svT);if(!fbOk||!dirtyFb||!me)return;dirtyFb=false;Promise.resolve(set(ref(`users/${me}/fish`),{c:coins,o:owned.slice(0,40),s:selId})).catch(()=>{dirtyFb=true})}
+ function flushFish(){clearTimeout(svT);if(!fbOk||!dirtyFb||!me)return;dirtyFb=false;Promise.resolve(set(ref(`users/${me}/fish`),Object.assign({c:coins,o:owned.slice(0,40),s:selId},rsv?{r:rsv}:{}))).catch(()=>{dirtyFb=true})}
  function saveFish(now){dirtyFb=true;clearTimeout(svT);if(now)flushFish();else svT=setTimeout(flushFish,1500)}   // les gains de pièces sont regroupés (1,5 s) ; achat / choix : tout de suite
- function loadFish(){const u=me;Promise.resolve(get(ref(`users/${u}/fish`))).then(sn=>{if(u!==me||!active)return;const v=sn.exists()?sn.val():null;
+ function loadFish(){const u=me;Promise.resolve(get(ref(`users/${u}/fish`))).then(sn=>{if(u!==me||!active)return;const v=sn.exists()?sn.val():null;rsv=(v&&v.r&&Math.abs(Date.now()-(+v.r.t||0))<600000)?{c:String(v.r.c||""),m:+v.r.m||0,k:+v.r.k||0,t:+v.r.t||0}:null;rsT=0;
    if(v){coins=Math.max(0,+v.c||0)+pend;const o=Array.isArray(v.o)?v.o.filter(id=>FISHES.some(f=>f.id===id)):[];owned=o.includes("bibos")?o:["bibos",...o];selId=owned.includes(v.s)?v.s:"bibos"}   // le compte fait foi ; sinon on envoie la copie locale (première fois)
    pend=0;fbOk=true;fbBad=false;sv("moda.fish.coins",coins);sv("moda.fish.owned",owned);sv("moda.fish.sel",selId);saveFish(1);render()}).catch(()=>{fbBad=true;render()})}
 
@@ -770,6 +776,7 @@ export function createFishClient(env){
   rkBusy=true;
   Promise.resolve(set(ref(`fishRank/${me}`),{n:rkName(),w,k,d})).then(()=>{dAcc=Math.max(0,dAcc-(d-rk.d));rk={w,k,d};rkBusy=false}).catch(()=>{rkBusy=false;rkOk=false;loadRank()})}   // en cas d'échec on relit le compte (les records ne peuvent que monter)
  function flushAll(){flushFish();flushRank()}
+ function onHide(){if(!rsKeep&&me){rsv=null;remove(ref(`users/${me}/fish/r`)).catch(()=>{})}flushAll()}   // page fermée : sauvegarde de mise à jour effacée, sauf si c'est cette page qui se recharge pour la mettre à jour
  function fetchRank(){rkAll=null;rkErr=false;const u=me;
   Promise.resolve(get(ref("fishRank"))).then(sn=>{if(u!==me||!menuEl)return;const o=sn.exists()?sn.val():{};
    const a=Object.entries(o).map(([id,v])=>({id,n:String((v&&v.n)||"Joueur"),w:+(v&&v.w)||0,k:+(v&&v.k)||0,d:+(v&&v.d)||0}));
@@ -821,22 +828,26 @@ function render(){if(!menuEl)return;const keepY=lastScr===scr?menuEl.scrollTop:0
   selId=ld("moda.fish.sel","bibos");if(!owned.includes(selId))selId="bibos";vibOn=ld("moda.fish.vib",true)!==false;pkl=-1;cT=-9;fbOk=false;fbBad=false;pend=0;dirtyFb=false;
   menuOn=true;scr="main";menuEl=document.createElement("div");menuEl.className="fm";lastScr="";menuEl.addEventListener("dblclick",e=>e.preventDefault());menuEl.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&!b.disabled)act(b.dataset.a,b.dataset.id)});cv.parentElement.appendChild(menuEl);render();loadFish();loadRank()}
 
- return {enter(c){
-  active=true;code=c;me=getMe().uid;bw=0;bk=0;kBase=0;dAcc=0;rkT=0;rkOk=false;rkBusy=false;rkAll=null;rkErr=false;rk={w:0,k:0,d:0};S=null;last="";lastSend=0;joy=null;parts.length=0;rend.clear();mrend.clear();keys.clear();btn.clear();boostKey=false;brk=false;sdSeen=MAP_SEED;PK=plankton(MAP_SEED);deco=mkDeco(MAP_SEED);pkSet=new Set();prevM=0;shk=0;enterT=performance.now();hostOn=false;E=[];byId=new Map();hLast=new Map();
+ return {save(){   // appelée juste avant le rechargement d'une mise à jour : note ta taille et tes kills sur ton compte (users/<uid>/fish/r)
+   if(!active||!me||!S)return Promise.resolve();const mine=S.p.find(q=>q[0]===me);if(!mine)return Promise.resolve();
+   const r={c:code,m:+(+mine[6]).toFixed(2),k:mine[12]|0,t:Date.now()};rsv=r;rsT=0;rsKeep=true;
+   return Promise.resolve(set(ref(`users/${me}/fish/r`),r)).catch(()=>{})},
+  enter(c,auto){
+  active=true;code=c;me=getMe().uid;bw=0;bk=0;kBase=0;dAcc=0;rsv=null;rsT=0;rsKeep=false;rkT=0;rkOk=false;rkBusy=false;rkAll=null;rkErr=false;rk={w:0,k:0,d:0};S=null;last="";lastSend=0;joy=null;parts.length=0;rend.clear();mrend.clear();keys.clear();btn.clear();boostKey=false;brk=false;sdSeen=MAP_SEED;PK=plankton(MAP_SEED);deco=mkDeco(MAP_SEED);pkSet=new Set();prevM=0;shk=0;enterT=performance.now();hostOn=false;E=[];byId=new Map();hLast=new Map();
   Object.assign(L,{hurt:0,yv:0,pv:0,roll:0,sf:1,bm:1,aim:null,rc:-1,a:1,bc:0,bcd:0,bt:0,lun:0,st:100,boost:0,tired:0,m:1.6,spd:0,zap:0,zcd:0});talkOn=false;talkBtn=null;
   help.textContent="La carte boucle : sors par un bord, tu réapparais de l'autre côté. ← → tourner · ↑ ↓ monter/descendre (ou ZQSD) · Espace / clic : mordre n'importe quel poisson (chiffre jaune = dégâts) · Maj : sprint · C : arrêt net · si tu lâches les touches, tu t'arrêtes (V : nage automatique) · M : piloter à la souris · les poissons tués éclatent en bouts de viande : mange-les vite ! Fuis les plus gros ! F : capacité de ton poisson (jauge jaune) · T : parler. Sur mobile : joystick (haut = avancer, bas = reculer, côtés = tourner) · boutons ▲ ▼ = monter / descendre · capacité = bouton rond au-dessus de MORDS.";
   un=onValue(ref(`games/${c}/state`),s=>{const v=s.val();if(!v)return;try{const q=JSON.parse(v);if(q.k!=="fish")return;
    if(S){const ids=new Set([...q.p.filter(t=>t[7]).map(t=>t[0]),...q.f.map(t=>t[0]),"me"]);rend.forEach((r,id)=>{if(!ids.has(id)){if(Math.hypot(r.x-cam.x,r.z-cam.z)<50)burst(r.x,r.y,r.z,BLOOD,10,2.2);rend.delete(id)}})}
    pkSet=new Set(q.pk);S=q;snapT=performance.now()}catch{}});
-  addEventListener("keydown",kd);addEventListener("keyup",ku);addEventListener("blur",blur);addEventListener("pagehide",flushAll);document.addEventListener("touchmove",noMove,{passive:false});document.addEventListener("touchend",noDbl,{passive:false});document.addEventListener("dblclick",noGest,{passive:false});document.addEventListener("gesturestart",noGest,{passive:false});addEventListener("scroll",noScroll,{passive:true});
+  addEventListener("keydown",kd);addEventListener("keyup",ku);addEventListener("blur",blur);addEventListener("pagehide",onHide);document.addEventListener("touchmove",noMove,{passive:false});document.addEventListener("touchend",noDbl,{passive:false});document.addEventListener("dblclick",noGest,{passive:false});document.addEventListener("gesturestart",noGest,{passive:false});addEventListener("scroll",noScroll,{passive:true});
   cv.style.touchAction="none";cv.addEventListener("pointerdown",pd);cv.addEventListener("pointermove",pm);cv.addEventListener("pointerleave",pl);cv.addEventListener("pointerup",pu);cv.addEventListener("pointercancel",pu);cv.addEventListener("lostpointercapture",pu);
   sty=document.createElement("style");sty.textContent="html:has(body.gm[data-g=fish]){overscroll-behavior:none;overflow:hidden;height:100%}body.gm[data-g=fish],body.gm[data-g=fish] #game,body.gm[data-g=fish] #gw,body.gm[data-g=fish] #gbar{touch-action:none}body.gm[data-g=fish] #game{padding:0}body.gm[data-g=fish] #gw{width:100vw!important;height:100vh;height:100dvh}body.gm[data-g=fish] #cv{width:100%;height:100%}body.gm[data-g=fish] #gbar{position:absolute;top:calc(6px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));margin:0;z-index:20}body[data-g=fish] #score{display:none!important}"+MCSS+RKCSS;document.head.appendChild(sty);
   glc=document.createElement("canvas");glc.setAttribute("aria-hidden","true");glc.style.cssText="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0;border-radius:"+getComputedStyle(cv).borderRadius;cv.parentElement.insertBefore(glc,cv);cv.style.position="relative";cv.style.zIndex="1";cv.style.background="transparent";
   G=createGL(glc);if(G){glc.addEventListener("webglcontextlost",ev=>{ev.preventDefault();G.lost=true});glc.addEventListener("webglcontextrestored",()=>{try{G.init();G.lost=false}catch{G=null}})}
-  dirty=1;lastSt=-1;lvT=-9;pops.length=0;seenDg.clear();pmh=0;phpv=100;addEventListener("resize",rz);addEventListener("orientationchange",rz);cv.addEventListener("contextmenu",noCtx);if(window.ResizeObserver){ro=new ResizeObserver(rz);ro.observe(cv)}layout();openMenu();
+  dirty=1;lastSt=-1;lvT=-9;pops.length=0;seenDg.clear();pmh=0;phpv=100;addEventListener("resize",rz);addEventListener("orientationchange",rz);cv.addEventListener("contextmenu",noCtx);if(window.ResizeObserver){ro=new ResizeObserver(rz);ro.observe(cv)}layout();openMenu();if(auto)act("play");   // retour après une mise à jour : on saute le menu
   lastT=performance.now();raf=requestAnimationFrame(frame);timer=setInterval(simLoop,50);
   env.played&&env.played("fish",true);
-  return()=>{flushAll();clearTimeout(svT);removeEventListener("pagehide",flushAll);active=false;clearInterval(timer);if(poseUn){poseUn();poseUn=null}hostOn=false;un();cancelAnimationFrame(raf);remove(ref(`games/${c}/p/${me}`)).catch(()=>{});removeEventListener("keydown",kd);removeEventListener("keyup",ku);removeEventListener("blur",blur);document.removeEventListener("touchmove",noMove);document.removeEventListener("touchend",noDbl);document.removeEventListener("dblclick",noGest);document.removeEventListener("gesturestart",noGest);removeEventListener("scroll",noScroll);
+  return()=>{rsv=null;if(me)remove(ref(`users/${me}/fish/r`)).catch(()=>{});flushAll();clearTimeout(svT);removeEventListener("pagehide",onHide);active=false;clearInterval(timer);if(poseUn){poseUn();poseUn=null}hostOn=false;un();cancelAnimationFrame(raf);remove(ref(`games/${c}/p/${me}`)).catch(()=>{});removeEventListener("keydown",kd);removeEventListener("keyup",ku);removeEventListener("blur",blur);document.removeEventListener("touchmove",noMove);document.removeEventListener("touchend",noDbl);document.removeEventListener("dblclick",noGest);document.removeEventListener("gesturestart",noGest);removeEventListener("scroll",noScroll);
    cv.removeEventListener("pointerdown",pd);cv.removeEventListener("pointermove",pm);cv.removeEventListener("pointerleave",pl);cv.removeEventListener("pointerup",pu);cv.removeEventListener("pointercancel",pu);cv.removeEventListener("lostpointercapture",pu);cv.style.touchAction="";removeEventListener("resize",rz);removeEventListener("orientationchange",rz);cv.removeEventListener("contextmenu",noCtx);if(ro){ro.disconnect();ro=null}if(G){G.dispose();G=null}if(glc){glc.remove();glc=null}if(sty){sty.remove();sty=null}if(menuEl){menuEl.remove();menuEl=null}menuOn=false;if(talkEl){talkEl.remove();talkEl=null}talkOn=false;talkBtn=null;if(probe){probe.remove();probe=null}cv.style.position="";cv.style.zIndex="";cv.style.background="";cv.width=800;cv.height=560;
    joy=null;btn.clear();keys.clear();ov._h="";ov.textContent="";ov.style.fontSize="56px";help.textContent=""}
  }};

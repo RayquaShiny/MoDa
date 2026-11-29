@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="177";
+const VER="180";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -460,8 +460,8 @@ let staC=null;
 function enterStaGame(c){staC=staC||createStaClient(simEnv());return staC.enter(c)}
 let bd=null;
 function enterBlockDashGame(c){bd=bd||createBlockDashClient(simEnv());return bd.enter(c)}
-let fg=null;
-function enterFishGame(c){fg=fg||createFishClient(simEnv());return fg.enter(c)}
+let fg=null,fishAuto=false;
+function enterFishGame(c){const au=fishAuto;fishAuto=false;fg=fg||createFishClient(simEnv());return fg.enter(c,au)}
 // ---------- Mise à jour obligatoire et automatique : sauvegarde, rechargement, puis retour là où on était ----------
 // · accueil / stats / connexion (rien en cours de saisie) : rechargement direct
 // · lobby : on recharge puis on retourne dans le même lobby
@@ -480,6 +480,7 @@ async function stashResume(){   // sauvegarde (attend Firebase, 3 s max), puis n
       if(cl&&cl.save)await within(cl.save());
       else{unState&&unState();unState=null;await new Promise(r=>setTimeout(r,1500))}   // sortie normale du jeu = sa sauvegarde habituelle
     }
+    if(g==="fish"&&fg&&fg.save)await within(fg.save());   // Feed & Grow Fish : taille + kills notés sur le compte
     if(host)await within(onDisconnect(R(`lobbies/${c}`)).cancel(),2000);   // l'hôte qui recharge ne doit pas fermer le lobby
   }catch{}
   try{localStorage.setItem(RESUME_KEY,JSON.stringify({g,c,u:me.uid,t:Date.now()}))}catch{}
@@ -503,7 +504,7 @@ async function resumeAfterUpdate(){   // appelée une fois connecté : si on a r
   if(!r||r.u!==me.uid||!(Date.now()-r.t<120000)||code||cur==="game")return;
   toast("✅ Mise à jour installée : retour dans ta partie…");
   if(r.g==="sta")return joinSta(r.c).catch(err);
-  if(r.g==="fish")return joinFish(r.c).catch(err);
+  if(r.g==="fish"){fishAuto=true;return joinFish(r.c).catch(err).finally(()=>{fishAuto=false})}
   try{
     const l=(await get(R(`lobbies/${r.c}`))).val();
     if(!l||l.game!==r.g)return toast("La partie n'existe plus");

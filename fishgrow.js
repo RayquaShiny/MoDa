@@ -688,7 +688,7 @@ export function createFishClient(env){
    ML.push({id:"c"+(++cid),x:o.x+Math.cos(a)*.3,y:o.y,z:o.z+Math.sin(a)*.3,vx:Math.cos(a)*Math.cos(b)*sp,vy:Math.sin(b)*sp,vz:Math.sin(a)*Math.cos(b)*sp,m:total*w[i]/sw,ttl:MEATTTL})}
   if(ML.length>MEATMAX)ML.splice(0,ML.length-MEATMAX)};
  const eat=(e,o)=>{
-  if(e.hu)e.hp=Math.min(e.mh,e.hp+15);const total=o.m*GAIN+.3;e.m=Math.min(e.k===1?SHMAX:2000,e.m+total*.4);e.kl++;o.a=0;   // 40 % avalés tout de suite, 60 % en bouts à manger (même par les autres !)
+  if(e.hu)e.hp=Math.min(e.mh,e.hp+15);const total=o.m*GAIN+.3;e.m=e.k===1?Math.min(SHMAX,e.m+total*.4):e.m+total*.4;e.kl++;o.a=0;   // 40 % avalés tout de suite, 60 % en bouts à manger (même par les autres !)
   spawnMeat(o,total*.6);
   if(o.hu){o.rs=t+3;o.dby=e.name||"un poisson"}else o.rs=t+4;
   if(o.hu||o.k===1)ev.push([e.name||"Un poisson",o.name||"un poisson",t])};
@@ -718,7 +718,7 @@ export function createFishClient(env){
   for(let i=ML.length-1;i>=0;i--){const c=ML[i];c.ttl-=dt;if(c.ttl<=0){ML.splice(i,1);continue}   // physique des morceaux : ils s'éparpillent puis coulent doucement
    const dr=Math.exp(-dt*1.8);c.vx*=dr;c.vy*=dr;c.vz*=dr;c.x=wrp(c.x+c.vx*dt);c.z=wrp(c.z+c.vz*dt);c.y=Math.min(WH-1,c.y+(c.vy-.5)*dt);const fl=gh(c.x,c.z)+crad(c.m);if(c.y<fl){c.y=fl;c.vy=0}}
   for(const e of E){if(!e.a||!e.hu||!ML.length)continue;const Lm=len(e.m),cp=Math.cos(e.pitch),mx=e.x+Math.sin(e.yaw)*cp*Lm*.4,my=e.y+Math.sin(e.pitch)*Lm*.4,mz=e.z+Math.cos(e.yaw)*cp*Lm*.4;
-   for(let i=ML.length-1;i>=0;i--){const c=ML[i],r=Lm*.45+.3+crad(c.m);if(dwr(c.x-mx)**2+(c.y-my)**2+dwr(c.z-mz)**2<r*r){e.m=Math.min(2000,e.m+c.m);ML.splice(i,1)}}}
+   for(let i=ML.length-1;i>=0;i--){const c=ML[i],r=Lm*.45+.3+crad(c.m);if(dwr(c.x-mx)**2+(c.y-my)**2+dwr(c.z-mz)**2<r*r){e.m=e.k===1?Math.min(2000,e.m+c.m):e.m+c.m;ML.splice(i,1)}}}
   for(const e of E){if(e.a||t<e.rs)continue;const p=rpos();e.x=p[0];e.y=p[1];e.z=p[2];e.yaw=rf(-3,3);e.pitch=0;e.a=1;e.bt=0;e.hp=e.mh;e.sg=-1;e.hs=null;e.po=0;
    if(e.hu){e.m=Math.max(1.6,e.m*.35);e.inv=2.5;e.rc++}else e.m=e.k===1?rf(140,210):TIER[e.tier]*rf(.9,1.15)}
   if(DG.length>40)DG.splice(0,DG.length-40);if(++pubN%3===0)publish()}

@@ -14,8 +14,9 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="171";
+const VER="172";
 const $=i=>document.getElementById(i)||document.createElement("div");
+const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
  if(!m||m.content!==VER)setTimeout(()=>toast("⚠️ index.html et app.js ne sont pas de la même version : renvoie les DEUX fichiers sur GitHub, puis recharge"),900)}
 const h=(t,txt,fn)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(fn)e.onclick=fn;return e};
@@ -238,6 +239,7 @@ $("fadd").onclick=async()=>{
 };
 function watchSocial(){
   presUn.push(onValue(query(R("announcements"),limitToLast(30)),s=>{annList=Object.entries(s.val()||{}).map(([id,d])=>({id,...d}));annRender();if(annOpen())annSeen();else annDot()},()=>{}));
+  presUn.push(onValue(R("annReact"),s=>{annRe=s.val()||{};annReAll()},()=>{}));
   presUn.push(onValue(R(`friendRequests/${me.uid}`),s=>{const b=$("reqs");b.replaceChildren();
     Object.entries(s.val()||{}).forEach(([f,d])=>{const r=h("div",d.name+" veut être ami ");
       r.append(h("button","Accepter",async()=>{await set(R(`friends/${me.uid}/${f}`),true);await set(R(`friends/${f}/${me.uid}`),true);await remove(R(`friendRequests/${me.uid}/${f}`))}),
@@ -529,7 +531,7 @@ const glow=(col,r)=>{const k=col+r;if(glows[k])return glows[k];const c=mkC(84,84
 // Interface HTML : on ne touche au DOM que si le texte a vraiment changé (10 fois par seconde sinon)
 function setScore(a){const k=a.map(e=>e[0]+"|"+e[1]).join("\n");if(k===scoreKey)return;scoreKey=k;
   $("score").replaceChildren(...a.map(([t,c])=>{const d=h("div",t);d.style.color=c;d.style.fontWeight=600;return d}))}
-function setOv(t){t=String(t);const e=$("ov");if(e.textContent!==t)e.textContent=t}
+function setOv(t){t=String(t);const e=$("ov");if(e._r!==t){e._r=t;e.textContent=t}}
 // Prédiction locale : mon personnage bouge tout de suite à l'écran (sans attendre l'aller-retour avec l'hôte),
 // puis se recale en douceur sur la position officielle. Même vitesse et mêmes murs que la simulation de l'hôte.
 function predict(dt,sx,sy,spd,x0,x1,y0,y1,blocked){
@@ -1832,16 +1834,67 @@ function annRender(){
   const items=[...annList].sort((a,c)=>(+c.t||0)-(+a.t||0)),vis=annOpen();
   if(!items.length){const p=h("p","Aucune annonce pour l'instant.");p.className="sub";b.append(p);return}
   items.forEach(a=>{const c=h("div");c.className="ann";
-    const hd=h("div");hd.className="annh";hd.append(h("b",(a.by||"Owner")+" ★"),h("span",a.t?new Date(+a.t).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short"}):""));
+    const hd=h("div");hd.className="annh";hd.append(h("b",(a.by||"Owner")+" ★"),h("span",a.t?new Date(+a.t).toLocaleString(LOC,{dateStyle:"medium",timeStyle:"short"}):""));
     if(me&&me.owner){const x=h("button","🗑️");x.className="mini alt";
       x.onclick=async()=>{if(x.dataset.s!=="1"){x.dataset.s="1";x.textContent="Sûr ?";setTimeout(()=>{x.dataset.s="";x.textContent="🗑️"},3000);return}
-        try{await remove(R(`announcements/${a.id}`));await remove(R(`annMedia/${a.id}`)).catch(()=>{});toast("Annonce supprimée")}catch{toast("Suppression impossible")}};
+        try{await remove(R(`announcements/${a.id}`));await remove(R(`annMedia/${a.id}`)).catch(()=>{});await remove(R(`annReact/${a.id}`)).catch(()=>{});toast("Annonce supprimée")}catch{toast("Suppression impossible")}};
       hd.append(x)}
     c.append(hd);
     if(a.x){const p=h("p",a.x);p.className="annx";c.append(p)}
     if(a.i){const im=h("img");im.className="annimg";im.alt="";c.append(im);if(vis)annImg(a.id,im)}
     if(a.v){const v=annVideoEl(a.v);if(v)c.append(v)}
+    const rx=h("div");rx.className="annre";rx.dataset.id=a.id;c.append(rx);annReFill(rx,a.id);
     b.append(c)})}
+// ---------- Réactions aux annonces : annReact/<annonce>/<emoji en hexa>/<uid> = true (tout le monde peut réagir, plusieurs emojis possibles) ----------
+let annRe={};const QUICK=["👍","❤️","😂","😮","😢","🔥"];
+const emoKey=e=>Array.from(e,c=>c.codePointAt(0).toString(16)).join("-");
+const emoChar=k=>{try{return String.fromCodePoint(...k.split("-").map(x=>parseInt(x,16)))}catch{return""}};
+function annReFill(box,id){
+  box.replaceChildren();const d=annRe[id]||{};
+  Object.keys(d).map(k=>({k,n:Object.keys(d[k]||{}).length,mine:!!(me&&d[k]&&d[k][me.uid])})).filter(r=>r.n>0&&emoChar(r.k))
+    .sort((x,y)=>y.n-x.n||(x.k<y.k?-1:1))
+    .forEach(r=>{const b=h("button");b.type="button";b.className="rx"+(r.mine?" me":"");b.setAttribute("aria-pressed",String(r.mine));
+      b.append(h("span",emoChar(r.k)),h("b",String(r.n)));b.onclick=()=>annToggle(id,r.k);box.append(b)});
+  const add=h("button","😀＋");add.type="button";add.className="rx add";add.title="Réagir";add.setAttribute("aria-label","Réagir avec un emoji");
+  add.onclick=ev=>{ev.stopPropagation();const p=document.getElementById("emoPick");if(p&&!p.hidden&&p.dataset.for===id)p.hidden=true;else emoShow(id)};box.append(add)}
+function annReAll(){document.querySelectorAll(".annre").forEach(b=>annReFill(b,b.dataset.id))}
+async function annToggle(id,k){
+  if(!me)return;const mine=!!(annRe[id]&&annRe[id][k]&&annRe[id][k][me.uid]),p=R(`annReact/${id}/${k}/${me.uid}`);
+  try{if(mine)await remove(p);else await set(p,true)}catch{toast("Réaction impossible : les règles Firebase sont-elles à jour ?")}}
+// Sélecteur d'emojis : tous les emojis que l'appareil sait afficher (blocs Unicode, filtrés par un test de rendu sur canvas)
+const EMO_CATS=[["😀",[[0x1F600,0x1F64F]]],["🤝",[[0x1F900,0x1F9FF]]],["🌍",[[0x1F300,0x1F5FF]]],["🚗",[[0x1F680,0x1F6FF]]],["🩷",[[0x1FA70,0x1FAFF]]],
+  ["⭐",[[0x2190,0x21FF],[0x2300,0x23FF],[0x25A0,0x25FF],[0x2600,0x27BF],[0x2900,0x297F],[0x2B00,0x2BFF],[0x3030,0x3030],[0x1F000,0x1F1E5],[0x1F200,0x1F2FF]]],["🏳️",null]];
+const emoLists={};let emoProbe=null;
+function emoOk(ch){
+  if(!emoProbe){const cv=document.createElement("canvas");cv.width=cv.height=26;const g=cv.getContext("2d",{willReadFrequently:true});g.font="18px sans-serif";g.textBaseline="top";
+    const sig=s=>{g.clearRect(0,0,26,26);g.fillText(s,2,2);const d=g.getImageData(0,0,26,26).data;let x=0,ink=0;for(let i=0;i<d.length;i+=4)if(d[i+3]){ink++;x=(x*31+d[i]+d[i+1]*3+d[i+2]*7+d[i+3])|0}return ink?x:0};
+    emoProbe={sig,tofu:sig(String.fromCodePoint(0x10FFFE))}}
+  const s=emoProbe.sig(ch);return s!==0&&s!==emoProbe.tofu}
+function emoList(i){
+  if(emoLists[i])return emoLists[i];const out=[];let EM,EP;try{EM=/^\p{Emoji}$/u;EP=/^\p{Emoji_Presentation}$/u}catch{EM=EP=/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF]$/u}
+  const cat=EMO_CATS[i];
+  if(cat[1]){cat[1].forEach(([a,z])=>{for(let c=a;c<=z;c++){const ch=String.fromCodePoint(c);if(!EM.test(ch))continue;const e=EP.test(ch)?ch:ch+"\uFE0F";if(emoOk(e))out.push(e)}})}
+  else{ // drapeaux : paires de lettres régionales (sauf Windows, qui n'affiche pas les drapeaux)
+    if(!/Windows/i.test(navigator.userAgent)){let dn=null;try{dn=new Intl.DisplayNames(["en"],{type:"region"})}catch{}
+      if(dn)for(let x=65;x<=90;x++)for(let y=65;y<=90;y++){const code=String.fromCharCode(x,y);let nm;try{nm=dn.of(code)}catch{continue}
+        if(nm&&nm!==code){const ch=String.fromCodePoint(0x1F1E6+x-65,0x1F1E6+y-65);if(emoOk(ch))out.push(ch)}}}}
+  return emoLists[i]=out}
+const emoRecent=()=>{let r=[];try{r=JSON.parse(localStorage.getItem("moda.emoRecent")||"[]")}catch{}return[...r,...QUICK.filter(q=>!r.includes(q))].slice(0,24)};
+function emoSaveRecent(ch){let r=[];try{r=JSON.parse(localStorage.getItem("moda.emoRecent")||"[]")}catch{}r=[ch,...r.filter(x=>x!==ch)].slice(0,24);try{localStorage.setItem("moda.emoRecent",JSON.stringify(r))}catch{}}
+function emoTab(p,i){ // i : 0 = récents, 1… = catégories
+  p.querySelectorAll(".etabs button").forEach((b,j)=>b.setAttribute("aria-selected",String(j===i)));
+  const g=p.querySelector(".egrid");g.replaceChildren(...(i===0?emoRecent():emoList(i-1)).map(ch=>{const b=h("button",ch);b.type="button";b.className="eb";
+    b.onclick=()=>{annToggle(p.dataset.for,emoKey(ch));emoSaveRecent(ch);p.hidden=true};return b}));g.scrollTop=0}
+function emoShow(id){
+  let p=document.getElementById("emoPick");
+  if(!p){p=h("div");p.id="emoPick";p.setAttribute("role","dialog");p.setAttribute("aria-label","Réagir avec un emoji");
+    const tabs=h("div");tabs.className="etabs";
+    [["🕒","Récents"],...EMO_CATS.map(c=>[c[0],""])].forEach(([ic,lb],i)=>{const b=h("button",ic);b.type="button";if(lb)b.setAttribute("aria-label",lb);b.onclick=()=>emoTab(p,i);tabs.append(b)});
+    const g=h("div");g.className="egrid";p.append(tabs,g);document.body.append(p);
+    document.addEventListener("pointerdown",e=>{if(!p.hidden&&!p.contains(e.target)&&!e.target.closest(".rx.add"))p.hidden=true},true);
+    addEventListener("keydown",e=>{if(e.key==="Escape")p.hidden=true})}
+  p.dataset.for=id;p.hidden=false;emoTab(p,0)}
+
 function annCompress(file){return new Promise((ok,ko)=>{const url=URL.createObjectURL(file),im=new Image();
   im.onload=()=>{URL.revokeObjectURL(url);const k=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement("canvas"),g=c.getContext("2d");
     c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
@@ -1917,7 +1970,7 @@ function renderStats(D){
    const ips=D.clientIps||{};
    const latestIP=v=>{if(!v)return"";const a=[];if(typeof v.ip==="string")a.push(v);for(const x of Object.values(v))if(x&&typeof x.ip==="string")a.push(x);a.sort((x,y)=>(y.updatedAt||0)-(x.updatedAt||0));return a[0]?.ip||""};
    const recent=Object.entries(us).map(([uid,user])=>({uid,name:user?.name||"Joueur inconnu",time:ips[uid]?.lastConnectedAt||0})).filter(x=>x.time).sort((a,b)=>b.time-a.time).slice(0,3);
-   $("stlastlogins").replaceChildren(...(recent.length?recent.map((x,i)=>{const row=h("div");row.className="lrow";const rank=h("b",["🥇","🥈","🥉"][i]);const nm=h("span",x.name);nm.className="g";const dt=h("small",new Date(x.time).toLocaleString("fr-FR"));row.append(rank,nm,dt);return row}):[h("span","Aucune connexion enregistrée pour le moment")]));
+   $("stlastlogins").replaceChildren(...(recent.length?recent.map((x,i)=>{const row=h("div");row.className="lrow";const rank=h("b",["🥇","🥈","🥉"][i]);const nm=h("span",x.name);nm.className="g";const dt=h("small",new Date(x.time).toLocaleString(LOC));row.append(rank,nm,dt);return row}):[h("span","Aucune connexion enregistrée pour le moment")]));
    $("onl").replaceChildren(...(online.length?online.map(u=>{const c=h("span");c.className="chip";const p=h("i");p.className="on";c.append(p,(us[u]?.name||"?")+" ("+(latestIP(ips[u])||"IP inconnue")+")");return c}):[h("span","Personne en ligne")]));
   const rows=[...playing,...open].map(([c,l])=>{const g=(rawHide(l.game)&&!(me&&me.owner))?["❓","???"]:GN[l.game]||["🎲",l.game||"Jeu"],n=Object.keys(l.players||{}).length,r=h("div");r.className="lrow";
     const t=h("span",`${g[0]} ${g[1]}`);t.className="g";const cd=h("code",c);const b=h("span",l.status==="playing"?"En partie":"Lobby");b.className="badge"+(l.status==="playing"?" pl2":"");
@@ -1925,7 +1978,7 @@ function renderStats(D){
   $("stlob").replaceChildren(...(rows.length?rows:[Object.assign(h("span","Aucun lobby pour l'instant"),{className:"empty"})]));
   const news=Object.values(us).filter(u=>u&&u.name).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0)).slice(0,5).map(u=>{const r=h("div");r.className="nrow";const n=h("span",u.name);n.className="n";r.append(n,h("small",ago(u.createdAt)));return r});
   $("stnew").replaceChildren(...(news.length?news:[Object.assign(h("span","Personne"),{className:"empty"})]));
-  $("stup").textContent="en direct · "+new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  $("stup").textContent="en direct · "+new Date().toLocaleTimeString(LOC,{hour:"2-digit",minute:"2-digit",second:"2-digit"});
 }
 
 

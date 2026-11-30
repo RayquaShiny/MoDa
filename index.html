@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="187"/>
+<meta name="moda-v" content="188"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -436,6 +436,17 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
 #badgeBox .bdgrid{grid-template-columns:repeat(4,minmax(0,1fr));width:100%;min-width:0}
 #badgeBox .bdg{width:100%;min-width:0;aspect-ratio:1;padding:4px 2px}
 #badgeBox .bdg small{max-width:100%;text-align:center;overflow-wrap:anywhere;line-height:1.15}
+@media(max-width:350px){#badgeBox .bdgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* MoDa v188 — onglets et Badges adaptés aux petits écrans */
+#home{min-width:0;max-width:100%;overflow-x:hidden}
+#home>.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;width:100%;min-width:0;overflow:hidden}
+#home>.tabs>.tab{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 2px;font-size:clamp(10px,2.7vw,13px);line-height:1.15;text-align:center;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+#hBadge,#hBadge .panel,#badgeBox{width:100%;min-width:0;max-width:100%}
+#hBadge .panel{overflow:hidden}
+#badgeBox .bdgrid{grid-template-columns:repeat(4,minmax(0,1fr));width:100%;min-width:0;gap:6px}
+#badgeBox .bdg{width:100%;min-width:0;max-width:100%;overflow:hidden;padding:4px 2px;touch-action:manipulation}
+#badgeBox .bdg small{white-space:normal;overflow-wrap:anywhere;word-break:normal}
 @media(max-width:350px){#badgeBox .bdgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <script>

@@ -209,12 +209,12 @@ export function createAdvent(env) {
       bt.push(tile(i.e, on ? (b === i.e ? "Équipé" : "Choisir") : st === "can" ? `Case ${r.d} 🎁` : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (b === i.e ? " sel" : ""),
         on ? () => { tBadge = ""; setPref("sel", i.e); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
     }));
-    section(root, `🏅 Badge (${badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
+    section(root, `🏅 Badge (${owner() ? bt.length - 1 : badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
     // Couleurs
     const sw = col => { const s = h("span"); s.className = "bdsw"; s.style.background = col; return s; };
     const ct = [tile(sw("var(--ink)"), "Normal", c ? "" : "sel", () => { tCol = ""; setPref("col", ""); }, "Couleur normale")];
     REWARDS.forEach(r => r.items.filter(i => i.k === "color").forEach(i => {
-      const st = state(r.d), on = st === "got";
+      const st = state(r.d), on = st === "got" || owner();
       if (!shown(r.d)) { ct.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Couleur de la case ${r.d}`)); return; }
       ct.push(tile(sw(i.c), on ? i.n : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (c === i.c ? " sel" : ""),
         on ? () => { tCol = ""; setPref("col", i.c); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Cette couleur s'ouvre le ${r.d} décembre`), `Couleur ${i.n}`));

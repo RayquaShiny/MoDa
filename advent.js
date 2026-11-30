@@ -82,7 +82,7 @@ export function createAdvent(env) {
   }
   async function give(it) {
     switch (it.k) {
-      case "coin": { const s = await readSim(), v = Math.max(150, it.n * C.toolCost(s.tool)); await update(path("sim"), { coins: increment(v) }); return `⛏️ +${C.fmt(v)} pièces (Mine Simulator)`; }
+      case "coin": { const s = await readSim(), v = Math.max(150, Math.round(it.n * C.toolCost(s.tool))); const tx = await runTransaction(path("sim", "coins"), current => (Number.isFinite(Number(current)) && Number(current) >= 0 ? Number(current) : 0) + v); if (!tx.committed) throw new Error("coin-transaction-not-committed"); return `⛏️ +${C.fmt(v)} pièces (Mine Simulator)`; }
       case "tool": { const s = await readSim(); await update(path("sim"), { tool: increment(it.n) }); return `⛏️ Outil +${it.n} niveaux : niveau ${s.tool + it.n} (Mine Simulator)`; }
       case "bag": { const s = await readSim(); await update(path("sim"), { bagL: increment(it.n) }); return `🎒 Sac +${it.n} niveaux : niveau ${s.bagL + it.n} (Mine Simulator)`; }
       case "fish": await update(path("fish"), { c: increment(it.v) }); return `🐟 +${it.v} pièces (Fish)`;
@@ -116,8 +116,9 @@ export function createAdvent(env) {
       try { beep && beep(660, .15, "triangle", .05, 990); } catch { }
       toast(msg);
     } catch (e) {
-      if (!test) { try { await update(path("advent"), { ["d" + d]: null }); } catch { } }   // on annule : la récompense n'a pas pu être donnée
-      toast("Impossible de donner la récompense (règles Firebase ?), réessaie");
+      if (!test) { try { await update(path("advent"), { ["d" + d]: null }); } catch (rollbackError) { console.error("[MoDa Avent] rollback impossible", rollbackError); } }
+      console.error(`[MoDa Avent] échec récompense case ${d}`, e);
+      toast("Récompense non enregistrée" + (e && e.code ? ` (${e.code})` : "") + " — réessaie");
     }
     render();
   }
@@ -129,8 +130,8 @@ export function createAdvent(env) {
   const badgesUnlocked = () => cosm("badge").map(i => i.e);
   const colorsUnlocked = () => cosm("color").map(i => i.c);
   const fxUnlocked = () => ["flake", ...cosm("snowfx").map(i => i.s)];
-  const curBadge = () => tBadge || (badgesUnlocked().includes(cl.sel) ? cl.sel : "");
-  const curCol = () => tCol || (colorsUnlocked().includes(cl.col) ? cl.col : "");
+  const curBadge = () => tBadge || ((owner() || badgesUnlocked().includes(cl.sel)) ? cl.sel : "");
+  const curCol = () => tCol || ((owner() || colorsUnlocked().includes(cl.col)) ? cl.col : "");
   const curFx = () => tFx || (fxUnlocked().includes(cl.fx) ? cl.fx : "flake");
   function applySnow() {
     const box = $("snow"); if (!box) return;
@@ -203,7 +204,7 @@ export function createAdvent(env) {
     // Badges
     const bt = [tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; setPref("sel", ""); }, "Aucun badge")];
     REWARDS.forEach(r => r.items.filter(i => i.k === "badge").forEach(i => {
-      const st = state(r.d), on = st === "got";
+      const st = state(r.d), on = st === "got" || owner();
       if (!shown(r.d)) { bt.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Badge de la case ${r.d}`)); return; }
       bt.push(tile(i.e, on ? (b === i.e ? "Équipé" : "Choisir") : st === "can" ? `Case ${r.d} 🎁` : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (b === i.e ? " sel" : ""),
         on ? () => { tBadge = ""; setPref("sel", i.e); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
@@ -230,7 +231,7 @@ export function createAdvent(env) {
       const t = h("button", null, () => { try { localStorage.setItem("moda.snow", snowOn() ? "0" : "1"); } catch { } applySnow(); renderBadges(); }); t.type = "button"; t.className = "tgl"; t.setAttribute("role", "switch"); t.setAttribute("aria-checked", String(snowOn())); t.setAttribute("aria-label", "Neige");
       row.append(l, t); root.append(row);
       const ft = Object.keys(FX).map(k => {
-        const un = fxUnlocked().includes(k) || tFx === k;
+        const un = fxUnlocked().includes(k) || tFx === k || owner();
         if (un) return tile(FX[k].c, FX[k].n, fx === k ? "sel" : "", () => { tFx = ""; setPref("fx", k === "flake" ? "" : k); }, FX[k].n);
         const r = REWARDS.find(r => r.items.some(i => i.k === "snowfx" && i.s === k));
         return shown(r.d) ? tile(FX[k].c, `Case ${r.d}`, "lock", () => toast(`À débloquer avec la case ${r.d} de l'avent`), FX[k].n) : tile("❓", `Case ${r.d}`, "lock", () => { }, "Style de neige à débloquer");

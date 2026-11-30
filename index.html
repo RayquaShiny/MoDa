@@ -419,10 +419,16 @@ html.neon .adl{border-top-color:#ff1f4b33}
 .advd small{font-size:17px;font-weight:600}.advd.lock{filter:grayscale(.8) brightness(.65)}.advd.ok{background:linear-gradient(145deg,#23915a,#14532d)}.advd.tst{background:linear-gradient(145deg,#6a4cc0,#3b2878)}
 .advd.can{animation:advp 1.6s ease-in-out infinite}.advd.sel{outline:3px solid #ffd23f}@keyframes advp{50%{box-shadow:0 0 0 5px #ffd23f88}}
 .advcard{background:var(--s1);border-radius:12px;padding:14px;text-align:center;margin-top:4px}.advcard .row{margin-bottom:0}.advemo{font-size:46px;line-height:1.2}
+.tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tab{white-space:nowrap}@media(max-width:480px){.tab{padding:10px 5px;font-size:13px}}
+.bdprev{background:var(--s1);border-radius:12px;padding:14px;text-align:center;font-size:20px;font-weight:800;margin:10px 0}
+.bdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px;margin:8px 0 16px}
+.bdg{aspect-ratio:1;border-radius:14px;background:var(--s1);color:var(--ink);padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:26px;line-height:1.1}
+.bdg small{font-size:11px;font-weight:700;color:var(--mute)}.bdg.sel{outline:3px solid #ffd23f}.bdg.lock{opacity:.5}.bdg.can{animation:advp 1.6s ease-in-out infinite}
+.bdsw{width:28px;height:28px;border-radius:50%;border:2px solid #fff6;display:inline-block}
 #advDot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff4d6d;margin-left:6px;vertical-align:middle}#advDot[hidden]{display:none}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}#snow i{position:absolute;top:-24px;font-style:normal;opacity:.85;animation:snowf linear infinite}
 @keyframes snowf{to{transform:translate(40px,112vh) rotate(180deg)}}@media(prefers-reduced-motion:reduce){#snow{display:none}}
-html.neon .advd{border:1px solid #ff1f4b88}
+html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f4b88}
 </style>
 <script>
 /* Thème de saison : hémisphère nord, saisons météorologiques (déc-fév hiver, mars-mai printemps, juin-août été, sept-nov automne) */
@@ -539,7 +545,7 @@ html.neon .advd{border:1px solid #ff1f4b88}
  </section>
  <section id="home" hidden>
   <div id="snow" aria-hidden="true"></div>
-  <div class="tabs" role="tablist"><button type="button" class="tab" id="tbGames" role="tab" aria-selected="true">🎮 Jeux</button><button type="button" class="tab" id="tbAnn" role="tab" aria-selected="false">📢 Annonces<i id="annDot" hidden></i></button><button type="button" class="tab" id="tbAdv" role="tab" aria-selected="false">🎄 Avent<i id="advDot" hidden></i></button><button type="button" class="tab" id="tbSet" role="tab" aria-selected="false">⚙️ Settings</button></div>
+  <div class="tabs" role="tablist"><button type="button" class="tab" id="tbGames" role="tab" aria-selected="true">🎮 Jeux</button><button type="button" class="tab" id="tbAnn" role="tab" aria-selected="false">📢 Annonces<i id="annDot" hidden></i></button><button type="button" class="tab" id="tbAdv" role="tab" aria-selected="false">🎄 Avent<i id="advDot" hidden></i></button><button type="button" class="tab" id="tbBadge" role="tab" aria-selected="false">🏅 Badges</button><button type="button" class="tab" id="tbSet" role="tab" aria-selected="false">⚙️ Settings</button></div>
   <div id="hAnn" hidden><div class="panel"><h2>📢 Annonces</h2><p class="sub">Les infos importantes de l'équipe MoDa.</p>
    <div id="annNew" hidden>
     <div id="annTags" class="row" aria-label="Étiquette de l'annonce (optionnel)"></div>
@@ -550,6 +556,7 @@ html.neon .advd{border:1px solid #ff1f4b88}
    </div>
    <div id="annList"></div></div></div>
   <div id="hAdv" hidden><div class="panel"><h2>🎄 Calendrier de l'avent</h2><p class="sub">Une case par jour du 1er au 24 décembre, à minuit. Les cases ratées restent récupérables.</p><div id="advBox"></div></div></div>
+  <div id="hBadge" hidden><div class="panel"><h2>🏅 Badges &amp; cadeaux</h2><p class="sub">Choisis le badge et la couleur de ton pseudo, et règle la neige. Tout se débloque avec le calendrier de l'avent.</p><div id="badgeBox"></div></div></div>
   <div id="hSet" hidden><div class="panel"><h2>Settings</h2>
    <div class="setrow"><div><b>🎙️ Micro (chat vocal)</b><div class="hint" id="micHint"></div></div><button type="button" class="tgl" id="micSw" role="switch" aria-checked="true" aria-label="Autoriser le micro dans les jeux"></button></div>
   </div></div>

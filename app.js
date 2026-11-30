@@ -1980,8 +1980,8 @@ const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
-function homeTab(x){const set=x===true,an=x==="ann",av=x==="adv";$("tbGames").setAttribute("aria-selected",String(!set&&!an&&!av));$("tbAnn").setAttribute("aria-selected",String(an));$("tbAdv").setAttribute("aria-selected",String(av));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an||av;$("hAnn").hidden=!an;$("hAdv").hidden=!av;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}if(av)adv.open();else adv.close();syncSide()}
-$("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbAdv").onclick=()=>homeTab("adv");$("tbSet").onclick=()=>homeTab(true);
+function homeTab(x){const set=x===true,an=x==="ann",av=x==="adv",bd=x==="badge";$("tbGames").setAttribute("aria-selected",String(!set&&!an&&!av&&!bd));$("tbAnn").setAttribute("aria-selected",String(an));$("tbAdv").setAttribute("aria-selected",String(av));$("tbBadge").setAttribute("aria-selected",String(bd));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an||av||bd;$("hAnn").hidden=!an;$("hAdv").hidden=!av;$("hBadge").hidden=!bd;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}if(av)adv.open();else adv.close();if(bd)adv.openBadges();else adv.closeBadges();syncSide()}
+$("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbAdv").onclick=()=>homeTab("adv");$("tbBadge").onclick=()=>homeTab("badge");$("tbSet").onclick=()=>homeTab(true);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
 function showHome(){applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}
@@ -2319,7 +2319,7 @@ function watchTester(){
  stopTester();if(!me||me.owner)return;
  unTe=onValue(R(`testers/${me.uid}`),s=>{
   const t=s.exists();if(!me||me.owner||me.tester===t)return;
-  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");
+  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");adv.refreshBadge();
   paintMaintenance();annRender();if(code&&lobby&&cur==="lobby")renderLobby();
   if(code&&lobby&&isMaintained(lobby.game)){toast(maintMsg(lobby.game));leaveLobby()}
   toast(t?"🔨 Tu es maintenant testeur":"Tu n'es plus testeur");

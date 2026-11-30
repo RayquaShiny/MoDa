@@ -8,35 +8,40 @@ import * as C from "./simcore.js";
 
 export const ADV_YEAR = 2026;
 export const openAt = d => Date.UTC(ADV_YEAR, 11, d) - 3600000;   // minuit à Paris (UTC+1 en décembre)
-const PET = { lutin: 12, renne: 13, pere: 14 };                     // indices dans PETS (simcore.js)
+const PET = { lutin: 12, renne: 13, pere: 14, pingouin: 15, bonhomme: 16 };   // indices dans PETS (simcore.js)
+export const FX = { flake: { c: "❄", n: "Flocons classiques" }, star: { c: "✨", n: "Étincelles" }, gift: { c: "🎁", n: "Pluie de cadeaux" } };
 
-// Une récompense = une liste d'éléments : coin (n améliorations d'outil en pièces), fish (pièces Fish), egg (œuf offert), pet, badge, snow
+// Une récompense = une liste d'éléments :
+//  coin (n améliorations d'outil en pièces) · tool (n niveaux d'outil) · bag (n niveaux de sac) · fish (pièces Fish)
+//  egg (œuf offert, x fois) · pet · mystery (tirage au sort) · badge · color (couleur du pseudo) · snow · snowfx (style de neige)
 export const REWARDS = [
   { d: 1,  e: "❄️", n: "Neige sur MoDa",            items: [{ k: "snow" }] },
-  { d: 2,  e: "⛏️", n: "Coup de pouce du mineur",   items: [{ k: "coin", n: 5 }] },
+  { d: 2,  e: "⛏️", n: "Pioche du lutin",           items: [{ k: "tool", n: 3 }] },
   { d: 3,  e: "🐠", n: "Petit sac de pièces Fish",   items: [{ k: "fish", v: 40 }] },
   { d: 4,  e: "🥚", n: "Œuf de ferme offert",       items: [{ k: "egg", i: 0 }] },
   { d: 5,  e: "🎄", n: "Badge Sapin",               items: [{ k: "badge", e: "🎄" }] },
-  { d: 6,  e: "💰", n: "Cadeau du mineur",          items: [{ k: "coin", n: 8 }] },
-  { d: 7,  e: "🐟", n: "Pièces Fish",                items: [{ k: "fish", v: 90 }] },
+  { d: 6,  e: "🎒", n: "Sac du Père Noël",          items: [{ k: "bag", n: 3 }] },
+  { d: 7,  e: "🎨", n: "Pseudo rouge Noël",         items: [{ k: "color", c: "#ff6b6b", n: "Rouge Noël" }] },
   { d: 8,  e: "🧝", n: "Lutin (pet de Noël)",       items: [{ k: "pet", p: PET.lutin }] },
   { d: 9,  e: "⛄", n: "Badge Bonhomme de neige",   items: [{ k: "badge", e: "⛄" }] },
-  { d: 10, e: "🥚", n: "Œuf de ferme offert",       items: [{ k: "egg", i: 0 }, { k: "coin", n: 3 }] },
-  { d: 11, e: "💎", n: "Pièces pour tes outils",    items: [{ k: "coin", n: 12 }] },
-  { d: 12, e: "🐡", n: "Pièces Fish",                items: [{ k: "fish", v: 160 }] },
-  { d: 13, e: "🎁", n: "Badge Cadeau",              items: [{ k: "badge", e: "🎁" }] },
+  { d: 10, e: "🎲", n: "Cadeau mystère",            items: [{ k: "mystery" }] },
+  { d: 11, e: "🐧", n: "Pingouin (pet de Noël)",    items: [{ k: "pet", p: PET.pingouin }] },
+  { d: 12, e: "✨", n: "Neige étincelante",         items: [{ k: "snowfx", s: "star" }, { k: "fish", v: 120 }] },
+  { d: 13, e: "🎁", n: "Badge Cadeau",              items: [{ k: "badge", e: "🎁" }, { k: "coin", n: 4 }] },
   { d: 14, e: "🪺", n: "Œuf des bois offert",       items: [{ k: "egg", i: 1 }] },
-  { d: 15, e: "🪙", n: "Grosse poignée de pièces",  items: [{ k: "coin", n: 15 }] },
+  { d: 15, e: "🐟", n: "Pièces Fish",                items: [{ k: "fish", v: 200 }] },
   { d: 16, e: "🦌", n: "Renne (pet de Noël)",       items: [{ k: "pet", p: PET.renne }] },
-  { d: 17, e: "🦈", n: "Pièces Fish",                items: [{ k: "fish", v: 260 }] },
-  { d: 18, e: "🧦", n: "Badge Chaussette",          items: [{ k: "badge", e: "🧦" }] },
-  { d: 19, e: "⛏️", n: "Cadeau du mineur",          items: [{ k: "coin", n: 20 }, { k: "fish", v: 100 }] },
-  { d: 20, e: "🪺", n: "Œuf des bois offert",       items: [{ k: "egg", i: 1 }] },
-  { d: 21, e: "🐋", n: "Pièces Fish",                items: [{ k: "fish", v: 400 }] },
-  { d: 22, e: "⭐", n: "Badge Étoile de Noël",      items: [{ k: "badge", e: "⭐" }] },
-  { d: 23, e: "💎", n: "Trésor du mineur",          items: [{ k: "coin", n: 30 }, { k: "egg", i: 0 }] },
-  { d: 24, e: "🎅", n: "Père Noël (pet) + badge",   items: [{ k: "pet", p: PET.pere }, { k: "badge", e: "🎅" }, { k: "fish", v: 300 }] }
+  { d: 17, e: "🧊", n: "Pseudo bleu glacé",         items: [{ k: "color", c: "#8fd8ff", n: "Bleu glacé" }] },
+  { d: 18, e: "🔔", n: "Badge Cloche",              items: [{ k: "badge", e: "🔔" }, { k: "coin", n: 8 }] },
+  { d: 19, e: "🛠️", n: "Kit complet du mineur",    items: [{ k: "tool", n: 6 }, { k: "bag", n: 2 }, { k: "fish", v: 150 }] },
+  { d: 20, e: "🪺", n: "Deux œufs des bois",        items: [{ k: "egg", i: 1, x: 2 }] },
+  { d: 21, e: "👑", n: "Pseudo doré",               items: [{ k: "color", c: "#ffd23f", n: "Or" }] },
+  { d: 22, e: "⭐", n: "Badge Étoile + Bonhomme",   items: [{ k: "badge", e: "⭐" }, { k: "pet", p: PET.bonhomme }] },
+  { d: 23, e: "💎", n: "Trésor du mineur",          items: [{ k: "badge", e: "🧦" }, { k: "egg", i: 2 }, { k: "coin", n: 30 }] },
+  { d: 24, e: "🎅", n: "Grand final du Père Noël",  items: [{ k: "pet", p: PET.pere }, { k: "badge", e: "🎅" }, { k: "snowfx", s: "gift" }, { k: "fish", v: 300 }] }
 ];
+// Tirage au sort de la case « Cadeau mystère »
+const MYSTERY = [{ k: "coin", n: 6 }, { k: "coin", n: 10 }, { k: "tool", n: 4 }, { k: "bag", n: 3 }, { k: "fish", v: 150 }, { k: "egg", i: 0 }, { k: "egg", i: 1 }];
 
 const pad = n => String(n).padStart(2, "0");
 const fmtCd = ms => { const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400); return (d ? d + " j " : "") + pad(Math.floor(s % 86400 / 3600)) + " h " + pad(Math.floor(s % 3600 / 60)) + " min " + pad(s % 60) + " s"; };
@@ -45,19 +50,24 @@ const dayName = d => new Date(openAt(d) + 7200000).toLocaleDateString("fr-FR", {
 // Texte d'un élément (avant récupération : « ≈ » car les pièces dépendent de ton niveau)
 export function itemText(it) {
   switch (it.k) {
-    case "snow": return "❄️ Neige sur l'accueil (réglable ici)";
+    case "snow": return "❄️ Neige sur l'accueil (réglable dans l'onglet 🏅 Badges)";
+    case "snowfx": return `✨ Style de neige : ${FX[it.s].n} (onglet 🏅 Badges)`;
     case "coin": return `⛏️ Mine Simulator : environ ${it.n} améliorations d'outil en pièces`;
+    case "tool": return `⛏️ Mine Simulator : +${it.n} niveaux d'outil`;
+    case "bag": return `🎒 Mine Simulator : +${it.n} niveaux de sac`;
     case "fish": return `🐟 Fish : +${it.v} pièces`;
-    case "egg": return `${C.EGGS[it.i].e} Mine Simulator : ${C.EGGS[it.i].n} offert (éclos tout de suite)`;
+    case "egg": return `${C.EGGS[it.i].e} Mine Simulator : ${it.x > 1 ? it.x + " × " : ""}${C.EGGS[it.i].n} offert (éclos tout de suite)`;
     case "pet": return `${C.PETS[it.p].e} Mine Simulator : pet ${C.PETS[it.p].n} (+${Math.round(C.PETS[it.p].m * 100)}% de gains)`;
-    case "badge": return `${it.e} Badge à côté de ton pseudo`;
+    case "badge": return `${it.e} Badge à côté de ton pseudo (onglet 🏅 Badges)`;
+    case "color": return `🎨 Couleur de pseudo : ${it.n} (onglet 🏅 Badges)`;
+    case "mystery": return "🎲 Surprise tirée au sort : pièces, outils, sac, Fish ou œuf !";
   }
   return "";
 }
 
 export function createAdvent(env) {
   const { R, get, update, onValue, increment, runTransaction, $, h, toast, getMe, beep } = env;
-  let tSnow = false, tBadge = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", panelOn = false, msg = "";
+  let tSnow = false, tBadge = "", tCol = "", tFx = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", lastFx = "", panelOn = false, panelB = false, msg = "";
   const now = () => Date.now() + off;
   const isOpen = d => now() >= openAt(d);
   const owner = () => { const m = getMe(); return !!(m && m.owner); };
@@ -73,11 +83,21 @@ export function createAdvent(env) {
   async function give(it) {
     switch (it.k) {
       case "coin": { const s = await readSim(), v = Math.max(150, it.n * C.toolCost(s.tool)); await update(path("sim"), { coins: increment(v) }); return `⛏️ +${C.fmt(v)} pièces (Mine Simulator)`; }
+      case "tool": { const s = await readSim(); await update(path("sim"), { tool: increment(it.n) }); return `⛏️ Outil +${it.n} niveaux : niveau ${s.tool + it.n} (Mine Simulator)`; }
+      case "bag": { const s = await readSim(); await update(path("sim"), { bagL: increment(it.n) }); return `🎒 Sac +${it.n} niveaux : niveau ${s.bagL + it.n} (Mine Simulator)`; }
       case "fish": await update(path("fish"), { c: increment(it.v) }); return `🐟 +${it.v} pièces (Fish)`;
-      case "egg": { const s = await readSim(), e = C.EGGS[it.i]; s.coins = e.cost; const p = C.hatch(s, it.i); await update(path("sim"), { pets: s.pets }); return `${e.e} Œuf éclos : ${C.PETS[p].e} ${C.PETS[p].n} (${C.PETS[p].r}) !`; }
+      case "egg": {
+        const s = await readSim(), e = C.EGGS[it.i], out = [];
+        for (let j = 0; j < (it.x || 1); j++) { s.coins = e.cost; out.push(C.hatch(s, it.i)); }
+        await update(path("sim"), { pets: s.pets });
+        return `${e.e} Œuf${out.length > 1 ? "s" : ""} éclos : ` + out.map(p => `${C.PETS[p].e} ${C.PETS[p].n} (${C.PETS[p].r})`).join(", ") + " !";
+      }
       case "pet": { const s = await readSim(); addPet(s, it.p); await update(path("sim"), { pets: s.pets }); return `${C.PETS[it.p].e} ${C.PETS[it.p].n} rejoint ta collection !`; }
-      case "badge": return `${it.e} Badge débloqué : choisis-le plus bas`;
-      case "snow": return "❄️ Neige débloquée : active-la plus bas";
+      case "mystery": return "🎲 " + await give(MYSTERY[Math.floor(Math.random() * MYSTERY.length)]);
+      case "badge": return `${it.e} Badge débloqué : choisis-le dans l'onglet 🏅 Badges`;
+      case "color": return `🎨 Couleur « ${it.n} » débloquée : onglet 🏅 Badges`;
+      case "snow": return "❄️ Neige débloquée : règle-la dans l'onglet 🏅 Badges";
+      case "snowfx": return `✨ Style de neige « ${FX[it.s].n} » débloqué : onglet 🏅 Badges`;
     }
     return "";
   }
@@ -89,7 +109,7 @@ export function createAdvent(env) {
       let tx; try { tx = await runTransaction(path("advent", "d" + d), v => v ? undefined : 1); } catch { toast("Connexion impossible, réessaie"); return; }
       if (!tx.committed) { toast("Déjà récupéré 🎁"); return; }
     }
-    if (test) { r.items.forEach(it => { if (it.k === "snow") { tSnow = true; applySnow(); } if (it.k === "badge") { tBadge = it.e; applyBadge(); } }); }
+    if (test) { r.items.forEach(it => { if (it.k === "snow") tSnow = true; if (it.k === "snowfx") { tSnow = true; tFx = it.s; } if (it.k === "badge") tBadge = it.e; if (it.k === "color") tCol = it.c; }); applySnow(); applyBadge(); renderBadges(); }
     try {
       const out = []; for (const it of r.items) out.push(await give(it));
       msg = (test ? "🛠️ TEST (case non marquée) : " : "🎁 ") + out.join(" · ");
@@ -104,20 +124,28 @@ export function createAdvent(env) {
 
   // ----- neige et badge -----
   function snowOn() { try { return localStorage.getItem("moda.snow") !== "0"; } catch { return true; } }
+  // ----- cadeaux cosmétiques : tout est déduit des cases récupérées, la sélection est dans users/<uid>/advent { sel, col, fx } -----
+  const cosm = k => REWARDS.filter(r => has(r.d)).flatMap(r => r.items.filter(i => i.k === k));
+  const badgesUnlocked = () => cosm("badge").map(i => i.e);
+  const colorsUnlocked = () => cosm("color").map(i => i.c);
+  const fxUnlocked = () => ["flake", ...cosm("snowfx").map(i => i.s)];
+  const curBadge = () => tBadge || (badgesUnlocked().includes(cl.sel) ? cl.sel : "");
+  const curCol = () => tCol || (colorsUnlocked().includes(cl.col) ? cl.col : "");
+  const curFx = () => tFx || (fxUnlocked().includes(cl.fx) ? cl.fx : "flake");
   function applySnow() {
     const box = $("snow"); if (!box) return;
     const on = (has(1) || tSnow) && snowOn() && !matchMedia("(prefers-reduced-motion:reduce)").matches;
-    if (!on) { box.textContent = ""; return; }
-    if (box.childElementCount) return;
+    if (!on) { box.textContent = ""; lastFx = ""; return; }
+    const fx = curFx(); if (box.childElementCount && lastFx === fx) return;
+    box.textContent = ""; lastFx = fx;
     const n = (window.innerWidth < 700) ? 14 : 26;
-    for (let i = 0; i < n; i++) { const f = document.createElement("i"); f.textContent = "❄"; f.style.cssText = `left:${Math.random() * 100}%;font-size:${10 + Math.random() * 14}px;animation-duration:${8 + Math.random() * 10}s;animation-delay:${-Math.random() * 14}s;color:#dff3ff`; box.append(f); }
+    for (let i = 0; i < n; i++) { const f = document.createElement("i"); f.textContent = FX[fx].c; f.style.cssText = `left:${Math.random() * 100}%;font-size:${10 + Math.random() * 14}px;animation-duration:${8 + Math.random() * 10}s;animation-delay:${-Math.random() * 14}s;color:#dff3ff`; box.append(f); }
   }
   function applyBadge() {
     const w = $("who"); if (!w || !getMe()) return;
     let t = w.textContent; if (lastBadge && t.endsWith(" " + lastBadge)) t = t.slice(0, -(lastBadge.length + 1));
-    const b = tBadge || (badgesUnlocked().includes(cl.sel) ? cl.sel : ""); lastBadge = b; w.textContent = t + (b ? " " + b : "");
+    const b = curBadge(); lastBadge = b; w.textContent = t + (b ? " " + b : ""); w.style.color = curCol();
   }
-  const badgesUnlocked = () => REWARDS.filter(r => has(r.d)).flatMap(r => r.items.filter(i => i.k === "badge").map(i => i.e));
 
   // ----- affichage -----
   function dot() {
@@ -152,25 +180,63 @@ export function createAdvent(env) {
     if (msg) { const m = h("div", msg); m.className = "hint good"; box.append(m); }
     return box;
   }
-  function extras() {
-    const box = h("div"); const bs = badgesUnlocked(), snow = has(1) || tSnow;
-    if (!bs.length && !snow) return box;
-    box.append(h("h3", "🎀 Mes cadeaux")); box.lastChild.className = "gh";
-    if (snow) {
+  // ----- onglet 🏅 Badges : badge, couleur du pseudo, neige -----
+  async function setPref(key, val) { try { await update(path("advent"), { [key]: val || null }); } catch { toast("Impossible de changer ce réglage"); } }
+  function tile(emoji, sub, cls, fn, label) {
+    const b = h("button", null, fn); b.type = "button"; b.className = "bdg " + cls; b.setAttribute("aria-label", label);
+    if (typeof emoji === "string") b.append(h("span", emoji)); else b.append(emoji);
+    b.append(h("small", sub)); if (cls.includes("sel")) b.setAttribute("aria-pressed", "true"); return b;
+  }
+  const state = d => has(d) ? "got" : isOpen(d) ? "can" : "lock";
+  const shown = d => isOpen(d) || owner();
+  function section(root, title, hint, tiles) {
+    const t = h("h3", title); t.className = "gh"; root.append(t);
+    if (hint) { const p = h("div", hint); p.className = "hint"; root.append(p); }
+    const g = h("div"); g.className = "bdgrid"; tiles.forEach(x => g.append(x)); root.append(g);
+  }
+  function renderBadges() {
+    const root = $("badgeBox"); if (!root || !getMe()) return;
+    root.textContent = "";
+    const m = getMe(), b = curBadge(), c = curCol();
+    const pv = h("div", m.name + (m.owner ? " ★" : m.tester ? " 🔨" : "") + (b ? " " + b : "")); pv.className = "bdprev"; if (c) pv.style.color = c;
+    const ph = h("div", "Aperçu de ton pseudo"); ph.className = "hint"; ph.style.textAlign = "center"; root.append(pv, ph);
+    // Badges
+    const bt = [tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; setPref("sel", ""); }, "Aucun badge")];
+    REWARDS.forEach(r => r.items.filter(i => i.k === "badge").forEach(i => {
+      const st = state(r.d), on = st === "got";
+      if (!shown(r.d)) { bt.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Badge de la case ${r.d}`)); return; }
+      bt.push(tile(i.e, on ? (b === i.e ? "Équipé" : "Choisir") : st === "can" ? `Case ${r.d} 🎁` : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (b === i.e ? " sel" : ""),
+        on ? () => { tBadge = ""; setPref("sel", i.e); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
+    }));
+    section(root, `🏅 Badge (${badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
+    // Couleurs
+    const sw = col => { const s = h("span"); s.className = "bdsw"; s.style.background = col; return s; };
+    const ct = [tile(sw("var(--ink)"), "Normal", c ? "" : "sel", () => { tCol = ""; setPref("col", ""); }, "Couleur normale")];
+    REWARDS.forEach(r => r.items.filter(i => i.k === "color").forEach(i => {
+      const st = state(r.d), on = st === "got";
+      if (!shown(r.d)) { ct.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Couleur de la case ${r.d}`)); return; }
+      ct.push(tile(sw(i.c), on ? i.n : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (c === i.c ? " sel" : ""),
+        on ? () => { tCol = ""; setPref("col", i.c); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Cette couleur s'ouvre le ${r.d} décembre`), `Couleur ${i.n}`));
+    }));
+    section(root, "🎨 Couleur du pseudo", "Visible en haut de l'écran.", ct);
+    // Neige
+    const snow = has(1) || tSnow, fx = curFx();
+    const sh = h("h3", "❄️ Neige"); sh.className = "gh"; root.append(sh);
+    if (!snow) {
+      const p = h("div", shown(1) ? "Récupère la case 1 dans l'onglet 🎄 Avent pour débloquer la neige." : "La neige arrive avec la case 1 du calendrier."); p.className = "hint"; root.append(p);
+    } else {
       const row = h("div"); row.className = "setrow";
-      const l = h("div"); l.append(h("b", "❄️ Neige sur l'accueil"));
-      const t = h("button", null, () => { try { localStorage.setItem("moda.snow", snowOn() ? "0" : "1"); } catch { } applySnow(); render(); }); t.type = "button"; t.className = "tgl"; t.setAttribute("role", "switch"); t.setAttribute("aria-checked", String(snowOn())); t.setAttribute("aria-label", "Neige");
-      row.append(l, t); box.append(row);
+      const l = h("div"); l.append(h("b", "Neige sur l'accueil"));
+      const t = h("button", null, () => { try { localStorage.setItem("moda.snow", snowOn() ? "0" : "1"); } catch { } applySnow(); renderBadges(); }); t.type = "button"; t.className = "tgl"; t.setAttribute("role", "switch"); t.setAttribute("aria-checked", String(snowOn())); t.setAttribute("aria-label", "Neige");
+      row.append(l, t); root.append(row);
+      const ft = Object.keys(FX).map(k => {
+        const un = fxUnlocked().includes(k) || tFx === k;
+        if (un) return tile(FX[k].c, FX[k].n, fx === k ? "sel" : "", () => { tFx = ""; setPref("fx", k === "flake" ? "" : k); }, FX[k].n);
+        const r = REWARDS.find(r => r.items.some(i => i.k === "snowfx" && i.s === k));
+        return shown(r.d) ? tile(FX[k].c, `Case ${r.d}`, "lock", () => toast(`À débloquer avec la case ${r.d} de l'avent`), FX[k].n) : tile("❓", `Case ${r.d}`, "lock", () => { }, "Style de neige à débloquer");
+      });
+      const g = h("div"); g.className = "bdgrid"; ft.forEach(x => g.append(x)); root.append(g);
     }
-    if (bs.length) {
-      const l = h("div", "Badge affiché à côté de ton pseudo :"); l.className = "hint"; box.append(l);
-      const row = h("div"); row.className = "row";
-      [["", "Aucun"], ...bs.map(e => [e, e])].forEach(([e, lab]) => {
-        const b = h("button", lab, async () => { try { await update(path("advent"), { sel: e || null }); } catch { toast("Impossible de changer le badge"); } }); b.type = "button";
-        b.className = ((cl.sel || "") === e ? "" : "alt") + " mini"; row.append(b);
-      }); box.append(row);
-    }
-    return box;
   }
   function render() {
     const root = $("advBox"); if (!root || !getMe()) return;
@@ -191,20 +257,23 @@ export function createAdvent(env) {
       const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 24; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
     }
     const g = h("div"); g.className = "advg"; for (let d = 1; d <= 24; d++) g.append(door(d));
-    root.append(g, detail(), extras());
+    root.append(g, detail());
+    const hn = h("div", "🏅 Badges, couleurs de pseudo et neige : onglet « Badges »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
   }
   function loop() { clearInterval(tk); tk = setInterval(() => { dot(); if (panelOn) render(); }, 1000); }
 
   return {
     start() {
       if (started) return; started = true; cl = {};
-      un.push(onValue(R(".info/serverTimeOffset"), s => { off = +s.val() || 0; dot(); if (panelOn) render(); }));
-      un.push(onValue(path("advent"), s => { cl = s.val() || {}; dot(); applySnow(); applyBadge(); if (panelOn) render(); }, () => { }));
+      un.push(onValue(R(".info/serverTimeOffset"), s => { off = +s.val() || 0; dot(); if (panelOn) render(); if (panelB) renderBadges(); }));
+      un.push(onValue(path("advent"), s => { cl = s.val() || {}; dot(); applySnow(); applyBadge(); if (panelOn) render(); if (panelB) renderBadges(); }, () => { }));
       loop();
     },
-    stop() { started = false; panelOn = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; lastBadge = ""; tSnow = false; tBadge = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; },
+    stop() { started = false; panelOn = false; panelB = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; lastBadge = ""; lastFx = ""; tSnow = false; tBadge = ""; tCol = ""; tFx = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; const w = $("who"); if (w) w.style.color = ""; },
     open() { panelOn = true; if (!sel) { const f = REWARDS.find(r => isOpen(r.d) && !has(r.d)); if (f) sel = f.d; } render(); },
     close() { panelOn = false; },
+    openBadges() { panelB = true; renderBadges(); },
+    closeBadges() { panelB = false; },
     refreshBadge: applyBadge
   };
 }

@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="182";
+const VER="183";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -1834,7 +1834,8 @@ async function startBr(){
 
 // ---------- Annonces : seuls les owners écrivent (texte, image, lien vidéo), tout le monde lit ----------
 // Firebase : announcements/<id> = {by,t,x?,v?,i?} (léger) ; annMedia/<id> = image JPEG compressée en data-URL (chargée à l'ouverture de l'onglet seulement)
-let annList=[],annPick=null,annTag=null;const annImgCache={};
+let annList=[],annPick=null,annTag=null,annEdit=null; // annEdit = {id,g,x,v} : annonce en cours de modification (conservée si la liste se rafraîchit)
+const annImgCache={};
 // Étiquettes d'annonce : stockées dans announcements/<id>/g (clé ci-dessous), affichées en pastille colorée devant le texte
 const ANN_TAGS={fix:["🛠️ Fix","#2ecc71","#0b2a16"],update:["🔄 Update","#3498db","#fff"],feature:["✨ New feature","#9b59b6","#fff"],important:["⚠️ Important","#e74c3c","#fff"],event:["🎉 Event","#f1c40f","#2b2300"]};
 function annTagEl(k){const t=ANN_TAGS[k];if(!t)return null;const e=h("span",t[0]);e.className="anntag";e.style.background=t[1];e.style.color=t[2];return e}
@@ -1852,18 +1853,39 @@ function annVideoEl(u){u=(u||"").trim();let m;
   if(/^https:\/\/\S+$/i.test(u)){const a=h("a",u);a.href=u;a.target="_blank";a.rel="noopener noreferrer";return a}
   return null}
 async function annImg(id,im){try{if(annImgCache[id]===undefined)annImgCache[id]=(await get(R(`annMedia/${id}`))).val()||"";if(annImgCache[id])im.src=annImgCache[id]}catch{}}
+function annEditor(c,a){
+  c.classList.add("annedit");const E=annEdit;
+  const tg=h("div");tg.className="row anntags";
+  Object.keys(ANN_TAGS).forEach(k=>{const e=annTagEl(k);e.classList.add("pick");e.classList.toggle("on",E.g===k);e.setAttribute("role","button");e.tabIndex=0;
+    e.onclick=()=>{E.g=E.g===k?null:k;annRender()};e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();e.click()}};tg.append(e)});
+  const ta=h("textarea");ta.maxLength=1000;ta.value=E.x;ta.placeholder="Texte de l'annonce…";ta.oninput=()=>{E.x=ta.value};
+  const vi=h("input");vi.maxLength=500;vi.value=E.v;vi.placeholder="Lien vidéo (YouTube ou .mp4, en https)";vi.autocomplete="off";vi.autocapitalize="off";vi.spellcheck=false;vi.oninput=()=>{E.v=vi.value};
+  const row=h("div");row.className="row";
+  const ok=h("button","💾 Enregistrer",async()=>{
+    const x=E.x.trim(),v=E.v.trim();
+    if(!x&&!a.i&&!v&&!E.g)return toast("Une annonce ne peut pas être vide");
+    if(v&&!/^https:\/\//i.test(v))return toast("Le lien vidéo doit commencer par https://");
+    ok.disabled=true;
+    try{await update(R(`announcements/${a.id}`),{x:x||null,v:v||null,g:E.g||null,e:serverTimestamp()});annEdit=null;toast("Annonce modifiée")}
+    catch{ok.disabled=false;return toast("Modification impossible : les règles Firebase sont-elles à jour ?")}
+    annRender()});
+  const no=h("button","Annuler",()=>{annEdit=null;annRender()});no.className="alt";
+  row.append(ok,no);c.append(tg,ta,vi,row);
+  if(a.i){const p=h("p","🖼️ L'image actuelle est conservée (pour la changer, supprime l'annonce et recrée-la).");p.className="sub";c.append(p)}
+}
 function annRender(){
   $("annNew").hidden=!(me&&me.owner);
   const b=$("annList");b.replaceChildren();
   const items=[...annList].sort((a,c)=>(+c.t||0)-(+a.t||0)),vis=annOpen();
   if(!items.length){const p=h("p","Aucune annonce pour l'instant.");p.className="sub";b.append(p);return}
   items.forEach(a=>{const c=h("div");c.className="ann";
-    const hd=h("div");hd.className="annh";hd.append(h("b",(a.by||"Owner")+" ★"),h("span",a.t?new Date(+a.t).toLocaleString(LOC,{dateStyle:"medium",timeStyle:"short"}):""));
-    if(me&&me.owner){const x=h("button","🗑️");x.className="mini alt";
+    const hd=h("div");hd.className="annh";hd.append(h("b",(a.by||"Owner")+" ★"),h("span",(a.t?new Date(+a.t).toLocaleString(LOC,{dateStyle:"medium",timeStyle:"short"}):"")+(a.e?" · modifié":"")));
+    if(me&&me.owner){const ed=h("button","✏️");ed.className="mini alt";ed.setAttribute("aria-label","Modifier l'annonce");ed.onclick=()=>{annEdit={id:a.id,g:ANN_TAGS[a.g]?a.g:null,x:a.x||"",v:a.v||""};annRender()};hd.append(ed);const x=h("button","🗑️");x.className="mini alt";
       x.onclick=async()=>{if(x.dataset.s!=="1"){x.dataset.s="1";x.textContent="Sûr ?";setTimeout(()=>{x.dataset.s="";x.textContent="🗑️"},3000);return}
         try{await remove(R(`announcements/${a.id}`));await remove(R(`annMedia/${a.id}`)).catch(()=>{});await remove(R(`annReact/${a.id}`)).catch(()=>{});toast("Annonce supprimée")}catch{toast("Suppression impossible")}};
       hd.append(x)}
     c.append(hd);
+    if(annEdit&&annEdit.id===a.id&&me&&me.owner){annEditor(c,a);b.append(c);return}
     if(a.x||ANN_TAGS[a.g]){const p=h("p");p.className="annx";const tg=annTagEl(a.g);if(tg)p.append(tg);if(a.x)p.append(document.createTextNode(a.x));c.append(p)}
     if(a.i){const im=h("img");im.className="annimg";im.alt="";c.append(im);if(vis)annImg(a.id,im)}
     if(a.v){const v=annVideoEl(a.v);if(v)c.append(v)}

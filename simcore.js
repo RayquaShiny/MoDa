@@ -14,7 +14,8 @@ export const PADS = { sell: { x: 1000, y: 600, e: "💰", n: "Vente" }, shop: { 
 export const PETS = [
   { e: "🐥", n: "Poussin",   m: 0.10, r: "Commun" }, { e: "🐱", n: "Chat",    m: 0.25, r: "Rare" }, { e: "🐰", n: "Lapin",    m: 0.60, r: "Épique" }, { e: "🦊", n: "Renard",   m: 1.5,  r: "Légendaire" },
   { e: "🐺", n: "Loup",      m: 0.80, r: "Commun" }, { e: "🦁", n: "Lion",    m: 1.8,  r: "Rare" }, { e: "🐯", n: "Tigre",    m: 4,    r: "Épique" }, { e: "🐉", n: "Dragon",   m: 10,   r: "Légendaire" },
-  { e: "🦄", n: "Licorne",   m: 6,    r: "Commun" }, { e: "🦅", n: "Aigle",   m: 15,   r: "Rare" }, { e: "🐲", n: "Hydre",    m: 40,   r: "Épique" }, { e: "👑", n: "Roi des pets", m: 120, r: "Légendaire" }
+  { e: "🦄", n: "Licorne",   m: 6,    r: "Commun" }, { e: "🦅", n: "Aigle",   m: 15,   r: "Rare" }, { e: "🐲", n: "Hydre",    m: 40,   r: "Épique" }, { e: "👑", n: "Roi des pets", m: 120, r: "Légendaire" },
+  { e: "🧝", n: "Lutin", m: 1.2, r: "Spécial Noël" }, { e: "🦌", n: "Renne", m: 3, r: "Spécial Noël" }, { e: "🎅", n: "Père Noël", m: 12, r: "Spécial Noël" }   // obtenus uniquement via le calendrier de l'avent (advent.js)
 ];
 export const EGGS = [
   { n: "Œuf de ferme",   e: "🥚", cost: 300,   pets: [0, 1, 2, 3],    w: [60, 30, 9, 1] },

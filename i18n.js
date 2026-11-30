@@ -151,7 +151,7 @@
     "a quitté la partie": "left the game", "a été emporté par la tempête": "was swept away by the storm", "est éliminé": "is eliminated",
     "terminée ! Vote :": "over! Vote:", "Vague": "Wave", "💥 Dégâts +": "💥 Damage +",
     "Pistolet": "Pistol", "Mitraillette": "SMG", "Fusil d'assaut": "Assault rifle", "Fusil à pompe": "Shotgun", "Sniper": "Sniper",
-    "Peu commun": "Uncommon", "Rare": "Rare", "Épique": "Epic", "Légendaire": "Legendary",
+    "Peu commun": "Uncommon", "Rare": "Rare", "Épique": "Epic", "Légendaire": "Legendary", "Spécial Noël": "Christmas special",
     "Trousse de soin": "Medkit", "Potion de bouclier": "Shield potion",
     /* Mise à jour / installation */
     "Nouvelle version de MoDa disponible.": "A new version of MoDa is available.", "🚀 Nouvelle version de MoDa disponible.": "🚀 A new version of MoDa is available.",

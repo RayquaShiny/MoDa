@@ -1,6 +1,6 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signInWithPopup,signInWithRedirect,getRedirectResult,GoogleAuthProvider,signOut,sendPasswordResetEmail,deleteUser} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getDatabase,ref,get,set,update,remove,onValue,onDisconnect,serverTimestamp,increment,query,limitToLast} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import {getDatabase,ref,get,set,update,remove,onValue,onDisconnect,serverTimestamp,increment,query,limitToLast,runTransaction} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {startSim,createSimClient} from "./sim.js";
 import {startFruit,createFruitClient} from "./fruit.js";
 import {startSumo,createSumoClient} from "./sumo.js";
@@ -10,11 +10,12 @@ import {createStaClient} from "./sta.js";
 import {startBlockDash,createBlockDashClient} from "./blockdash.js";
 import {createFishClient} from "./fishgrow.js";
 import {createVoice} from "./voice.js";
+import {createAdvent} from "./advent.js";
 
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="184";
+const VER="185";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -198,7 +199,7 @@ async function run(u){
     if(await checkVisitorIP()){showIPDenied();return}
   }
   if(ipDenied)return;
-  if(!u){me=null;stopStats();stopMaintenance();stopTester();applyNeon();$("adm").hidden=true;$("who").textContent="";$("out").hidden=true;$("net").hidden=true;setBusy(false);show("auth");return unboot()}
+  if(!u){me=null;adv.stop();stopStats();stopMaintenance();stopTester();applyNeon();$("adm").hidden=true;$("who").textContent="";$("out").hidden=true;$("net").hidden=true;setBusy(false);show("auth");return unboot()}
   try{if((await get(R(`deletedUsers/${u.uid}`))).exists()){await purgeSelf(u);return}}catch{}   // compte supprimé par un owner
   setBusy(true);
   try{
@@ -208,7 +209,7 @@ async function run(u){
     if(my!==seq)return;
     let isOwner=ow;
     if(own){await ensureOwner(u,own).catch(()=>{});isOwner=(await get(R(`owners/${u.uid}`))).exists();if(my!==seq)return}
-    me={uid:u.uid,name,owner:isOwner,tester:!isOwner&&te0};
+    me={uid:u.uid,name,owner:isOwner,tester:!isOwner&&te0};adv.start();
     if(!own&&!isOwner&&u.email&&(u.providerData||[]).some(p=>p.providerId==="password"))set(R(`loginMail/${name.toLowerCase()}`),u.email.toLowerCase()).catch(()=>{}); // permet de se connecter avec le pseudo
     set(R("clientIps/"+u.uid+"/lastConnectedAt"),serverTimestamp()).catch(()=>{});
     if(deviceId)set(R("clientDevices/"+u.uid+"/"+deviceId),{updatedAt:serverTimestamp()}).catch(()=>{});
@@ -1974,11 +1975,13 @@ $("annSend").onclick=async()=>{
 // ---------- Owners : interrupteur + statistiques ----------
 function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.classList.toggle("neon",on);
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",on?"#050204":(window.__season?window.__season.tc:"#14102b"))}
+// ---------- Calendrier de l'avent (advent.js) : onglet 🎄 Avent, 24 cases, ouverture le 1er décembre 2026 à minuit (Paris) ----------
+const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me});
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
-function homeTab(x){const set=x===true,an=x==="ann";$("tbGames").setAttribute("aria-selected",String(!set&&!an));$("tbAnn").setAttribute("aria-selected",String(an));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an;$("hAnn").hidden=!an;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}syncSide()}
-$("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbSet").onclick=()=>homeTab(true);
+function homeTab(x){const set=x===true,an=x==="ann",av=x==="adv";$("tbGames").setAttribute("aria-selected",String(!set&&!an&&!av));$("tbAnn").setAttribute("aria-selected",String(an));$("tbAdv").setAttribute("aria-selected",String(av));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an||av;$("hAnn").hidden=!an;$("hAdv").hidden=!av;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}if(av)adv.open();else adv.close();syncSide()}
+$("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbAdv").onclick=()=>homeTab("adv");$("tbSet").onclick=()=>homeTab(true);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
 function showHome(){applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}

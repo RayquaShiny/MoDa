@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="184"/>
+<meta name="moda-v" content="185"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -413,6 +413,16 @@ html.neon .adl{border-top-color:#ff1f4b33}
 .egrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:2px;max-height:min(42vh,300px);overflow-y:auto;overscroll-behavior:contain}
 .eb{padding:4px 0;border-radius:8px;font-size:25px;line-height:1.25;background:none}.eb:hover,.eb:focus-visible{background:var(--s2)}
 @media(pointer:coarse){.annre .rx{min-height:34px!important}.etabs button{min-height:40px!important}.eb{min-height:42px!important}}
+.advhd{text-align:center;margin-bottom:6px}.advt{font-weight:800;font-size:18px}.advcd{font:800 clamp(22px,6vw,32px) 'Bricolage Grotesque',sans-serif;margin:8px 0;color:#ffd23f;letter-spacing:1px}
+.advg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}.advblur{opacity:.55}
+.advd{aspect-ratio:1;border-radius:14px;background:linear-gradient(145deg,#c0303a,#7d1a22);color:#fff;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800;font-size:20px;line-height:1.1}
+.advd small{font-size:17px;font-weight:600}.advd.lock{filter:grayscale(.8) brightness(.65)}.advd.ok{background:linear-gradient(145deg,#23915a,#14532d)}.advd.tst{background:linear-gradient(145deg,#6a4cc0,#3b2878)}
+.advd.can{animation:advp 1.6s ease-in-out infinite}.advd.sel{outline:3px solid #ffd23f}@keyframes advp{50%{box-shadow:0 0 0 5px #ffd23f88}}
+.advcard{background:var(--s1);border-radius:12px;padding:14px;text-align:center;margin-top:4px}.advcard .row{margin-bottom:0}.advemo{font-size:46px;line-height:1.2}
+#advDot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff4d6d;margin-left:6px;vertical-align:middle}#advDot[hidden]{display:none}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}#snow i{position:absolute;top:-24px;font-style:normal;opacity:.85;animation:snowf linear infinite}
+@keyframes snowf{to{transform:translate(40px,112vh) rotate(180deg)}}@media(prefers-reduced-motion:reduce){#snow{display:none}}
+html.neon .advd{border:1px solid #ff1f4b88}
 </style>
 <script>
 /* Thème de saison : hémisphère nord, saisons météorologiques (déc-fév hiver, mars-mai printemps, juin-août été, sept-nov automne) */
@@ -528,7 +538,8 @@ html.neon .adl{border-top-color:#ff1f4b33}
   <button type="button" class="link" id="forgot">Mot de passe oublié ?</button>
  </section>
  <section id="home" hidden>
-  <div class="tabs" role="tablist"><button type="button" class="tab" id="tbGames" role="tab" aria-selected="true">🎮 Jeux</button><button type="button" class="tab" id="tbAnn" role="tab" aria-selected="false">📢 Annonces<i id="annDot" hidden></i></button><button type="button" class="tab" id="tbSet" role="tab" aria-selected="false">⚙️ Settings</button></div>
+  <div id="snow" aria-hidden="true"></div>
+  <div class="tabs" role="tablist"><button type="button" class="tab" id="tbGames" role="tab" aria-selected="true">🎮 Jeux</button><button type="button" class="tab" id="tbAnn" role="tab" aria-selected="false">📢 Annonces<i id="annDot" hidden></i></button><button type="button" class="tab" id="tbAdv" role="tab" aria-selected="false">🎄 Avent<i id="advDot" hidden></i></button><button type="button" class="tab" id="tbSet" role="tab" aria-selected="false">⚙️ Settings</button></div>
   <div id="hAnn" hidden><div class="panel"><h2>📢 Annonces</h2><p class="sub">Les infos importantes de l'équipe MoDa.</p>
    <div id="annNew" hidden>
     <div id="annTags" class="row" aria-label="Étiquette de l'annonce (optionnel)"></div>
@@ -538,6 +549,7 @@ html.neon .adl{border-top-color:#ff1f4b33}
     <button type="button" id="annSend">Publier</button>
    </div>
    <div id="annList"></div></div></div>
+  <div id="hAdv" hidden><div class="panel"><h2>🎄 Calendrier de l'avent</h2><p class="sub">Une case par jour du 1er au 24 décembre, à minuit. Les cases ratées restent récupérables.</p><div id="advBox"></div></div></div>
   <div id="hSet" hidden><div class="panel"><h2>Settings</h2>
    <div class="setrow"><div><b>🎙️ Micro (chat vocal)</b><div class="hint" id="micHint"></div></div><button type="button" class="tgl" id="micSw" role="switch" aria-checked="true" aria-label="Autoriser le micro dans les jeux"></button></div>
   </div></div>

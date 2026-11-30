@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="181";
+const VER="182";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -1834,7 +1834,14 @@ async function startBr(){
 
 // ---------- Annonces : seuls les owners écrivent (texte, image, lien vidéo), tout le monde lit ----------
 // Firebase : announcements/<id> = {by,t,x?,v?,i?} (léger) ; annMedia/<id> = image JPEG compressée en data-URL (chargée à l'ouverture de l'onglet seulement)
-let annList=[],annPick=null;const annImgCache={};
+let annList=[],annPick=null,annTag=null;const annImgCache={};
+// Étiquettes d'annonce : stockées dans announcements/<id>/g (clé ci-dessous), affichées en pastille colorée devant le texte
+const ANN_TAGS={fix:["🛠️ Fix","#2ecc71","#0b2a16"],update:["🔄 Update","#3498db","#fff"],feature:["✨ New feature","#9b59b6","#fff"],important:["⚠️ Important","#e74c3c","#fff"],event:["🎉 Event","#f1c40f","#2b2300"]};
+function annTagEl(k){const t=ANN_TAGS[k];if(!t)return null;const e=h("span",t[0]);e.className="anntag";e.style.background=t[1];e.style.color=t[2];return e}
+function annTagsFill(){const b=$("annTags");b.replaceChildren();
+  Object.keys(ANN_TAGS).forEach(k=>{const e=annTagEl(k);e.setAttribute("role","button");e.tabIndex=0;e.classList.add("pick");e.classList.toggle("on",annTag===k);
+    e.onclick=()=>{annTag=annTag===k?null:k;annTagsFill()};e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();e.click()}};b.append(e)})}
+annTagsFill();
 const annOpen=()=>cur==="home"&&!$("hAnn").hidden;
 const annSeenGet=()=>{try{return +localStorage.getItem("moda.annSeen")||0}catch{return 0}};
 function annSeen(){const t=annList.reduce((m,a)=>Math.max(m,+a.t||0),0);try{localStorage.setItem("moda.annSeen",String(t))}catch{}annDot()}
@@ -1857,7 +1864,7 @@ function annRender(){
         try{await remove(R(`announcements/${a.id}`));await remove(R(`annMedia/${a.id}`)).catch(()=>{});await remove(R(`annReact/${a.id}`)).catch(()=>{});toast("Annonce supprimée")}catch{toast("Suppression impossible")}};
       hd.append(x)}
     c.append(hd);
-    if(a.x){const p=h("p",a.x);p.className="annx";c.append(p)}
+    if(a.x||ANN_TAGS[a.g]){const p=h("p");p.className="annx";const tg=annTagEl(a.g);if(tg)p.append(tg);if(a.x)p.append(document.createTextNode(a.x));c.append(p)}
     if(a.i){const im=h("img");im.className="annimg";im.alt="";c.append(im);if(vis)annImg(a.id,im)}
     if(a.v){const v=annVideoEl(a.v);if(v)c.append(v)}
     const rx=h("div");rx.className="annre";rx.dataset.id=a.id;c.append(rx);annReFill(rx,a.id);
@@ -1930,11 +1937,11 @@ $("annSend").onclick=async()=>{
   if(v&&!/^https:\/\//i.test(v))return toast("Le lien vidéo doit commencer par https://");
   $("annSend").disabled=true;
   try{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5),d={by:me.name,t:serverTimestamp()};
-    if(x)d.x=x;if(v)d.v=v;if(annPick)d.i=1;
+    if(x)d.x=x;if(v)d.v=v;if(annPick)d.i=1;if(ANN_TAGS[annTag])d.g=annTag;
     if(annPick)await set(R(`annMedia/${id}`),annPick);   // image d'abord, puis l'annonce
     await set(R(`announcements/${id}`),d);
     if(annPick)annImgCache[id]=annPick;
-    $("annTxt").value="";$("annVid").value="";annPick=null;annPrevShow();toast("Annonce publiée")}
+    $("annTxt").value="";$("annVid").value="";annPick=null;annTag=null;annTagsFill();annPrevShow();toast("Annonce publiée")}
   catch{toast("Publication impossible : les règles Firebase sont-elles à jour ?")}
   $("annSend").disabled=false};
 

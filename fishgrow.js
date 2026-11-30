@@ -32,7 +32,7 @@ const FISHES=[   // sp = vitesse, bi = force de morsure, hp = vie (× le poisson
  {id:"barr",st:["Alevin argenté", "Petite flèche", "Jeune barracuda", "Barracuda", "Barracuda rapide", "Grand barracuda", "Faucheur des mers", "Barracuda géant"],name:"Barracuda",price:400,sp:1.22,bi:1.15,hp:.95,sh:"sbarr",pat:0,iy:8,c:[140,158,176],bl:[236,242,248],fn:[96,110,128],bd:[255,255,255],desc:"Long, argenté et ultra rapide. RUÉE (touche F) : 3 s de vitesse fulgurante et des morsures plus fortes."},
  {id:"pira",st:["Alevin dentu", "Petit piranha", "Piranha", "Piranha affamé", "Piranha rouge", "Grand piranha", "Piranha cannibale", "Roi des dents"],name:"Piranha",price:600,sp:1.08,bi:1.55,hp:.85,sh:"spira",pat:3,iy:15,c:[112,132,142],bl:[232,72,58],fn:[210,70,56],bd:[220,230,236],desc:"Fragile mais redoutable. FRÉNÉSIE (touche F) : 6 s où il mord beaucoup plus vite et plus fort."},
  {id:"moon",st:["Alevin lunaire", "Petite lune", "Poisson-lune", "Lune d'argent", "Grande lune", "Lune géante", "Lune colossale", "Titan lunaire"],name:"Poisson-lune",price:850,sp:.84,bi:.85,hp:1.9,sh:"smoon",pat:0,iy:20,c:[138,156,172],bl:[226,234,242],fn:[110,128,148],bd:[255,255,255],desc:"Un géant tranquille : énorme réserve de vie, mais lent. BOUCLIER (touche F) : 5 s où il ne subit presque plus de dégâts."},
- {id:"dare",secret:true,st:["Chaton","Petite minette","Minette","Chatte agile","Grande chatte","Chatte-requin","Panthère des mers","Reine Dare-dare"],name:"Dare-dare",price:200,sp:1.9,bi:2.2,hp:3,sh:"sdare",pat:5,iy:14,c:[20,18,24],bl:[246,246,248],fn:[22,20,26],bd:[255,255,255],desc:"La chatte de la grotte secrète : toutes les stats au maximum + ÉCLAIR (touche F) : 5 s de vitesse folle."}];
+ {id:"dare",secret:true,st:["Chaton","Petite minette","Minette","Chatte agile","Grande chatte","Chatte-requin","Panthère des mers","Reine Dare-dare"],name:"Dare-dare",price:1000,sp:1.9,bi:2.2,hp:3,sh:"sdare",pat:5,iy:14,c:[20,18,24],bl:[246,246,248],fn:[22,20,26],bd:[255,255,255],desc:"La chatte de la grotte secrète : toutes les stats au maximum + ÉCLAIR (touche F) : 5 s de vitesse folle."}];
 const SPI=i=>FISHES[i>=0&&i<FISHES.length?i:0];
 const stN=(fi,i)=>{const f=SPI(fi);return(f.st&&f.st[i])||STG[i][1]};   // chaque espèce a ses propres noms d'étapes (mêmes seuils de masse pour tous)
 const stg=m=>{let i=0;while(i+1<STG.length&&m>=STG[i+1][0])i++;return i};
@@ -45,7 +45,7 @@ const TIER=[.45,1.1,2.6,6,14,32,75],TCNT=[14,10,8,6,4,3,2],NSH=3,GAIN=.55,BITE_C
 const edible=(a,b)=>a>=b*EDI;
 const crad=m=>.1+Math.cbrt(m)*.18,MEATTTL=30,MEATMAX=120;   // bouts de viande : rayon selon la masse, durée de vie, nombre max sur le serveur
 /* Grotte secrète (même place sur tous les serveurs) : Maître Bulle, un vieux poisson qui parle, y vend Dare-dare (la chatte) 200 pièces */
-const CAVE={x:-38,z:34},NPC={x:-38,z:34,y:gh(-38,34)+1.7,m:6},NPCSP={b:[120,70,200],bl:[226,200,255],fn:[255,206,80],bd:[255,255,255],bands:2},ZAP=5,ZCD=25,DARE_PRICE=200;
+const CAVE={x:-38,z:34},NPC={x:-38,z:34,y:gh(-38,34)+1.7,m:6},NPCSP={b:[120,70,200],bl:[226,200,255],fn:[255,206,80],bd:[255,255,255],bands:2},ZAP=5,ZCD=25,DARE_PRICE=1000;
 /* Capacités (touche F / bouton rond) : d = durée active en s, c = durée totale avant de pouvoir la relancer (la jauge jaune se vide pendant l'effet puis se recharge), sp = multiplicateur de vitesse, dash = pousse le poisson vers l'avant */
 const AB={dare:{n:"ÉCLAIR",d:5,c:25,sp:2.6,dash:1,col:"#ffd23f",fx:["#ffe14a","#fff6a8","#ffffff"]},
  puff:{n:"GONFLE",d:6,c:24,sp:.75,col:"#ffb347",fx:["#ffd9a0","#fff2d6","#ffb347"]},

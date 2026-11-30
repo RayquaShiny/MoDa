@@ -763,7 +763,7 @@ export function createFishClient(env){
  function flushFish(){clearTimeout(svT);if(!fbOk||!dirtyFb||!me)return;dirtyFb=false;Promise.resolve(set(ref(`users/${me}/fish`),Object.assign({c:coins,o:owned.slice(0,40),s:selId},rsv?{r:rsv}:{}))).catch(()=>{dirtyFb=true})}
  function saveFish(now){dirtyFb=true;clearTimeout(svT);if(now)flushFish();else svT=setTimeout(flushFish,1500)}   // les gains de pièces sont regroupés (1,5 s) ; achat / choix : tout de suite
  function loadFish(){const u=me;Promise.resolve(get(ref(`users/${u}/fish`))).then(sn=>{if(u!==me||!active)return;const v=sn.exists()?sn.val():null;rsv=(v&&v.r&&Math.abs(Date.now()-(+v.r.t||0))<600000)?{c:String(v.r.c||""),m:+v.r.m||0,k:+v.r.k||0,t:+v.r.t||0}:null;rsT=0;
-   if(v){coins=Math.max(0,+v.c||0)+pend;const o=Array.isArray(v.o)?v.o.filter(id=>FISHES.some(f=>f.id===id)):[];owned=o.includes("bibos")?o:["bibos",...o];selId=owned.includes(v.s)?v.s:"bibos"}   // le compte fait foi ; sinon on envoie la copie locale (première fois)
+   if(v){coins=Math.max(0,+v.c||0)+pend;const o=Array.isArray(v.o)?v.o.filter(id=>FISHES.some(f=>f.id===id)):[];owned=o.includes("bibos")?o:["bibos",...o];selId=owned.includes(v.s)?v.s:"bibos"}else{coins=pend;owned=["bibos"];selId="bibos"}   // nouveau compte : ne jamais importer la sauvegarde locale d’un autre UID
    pend=0;fbOk=true;fbBad=false;sv("moda.fish.coins",coins);sv("moda.fish.owned",owned);sv("moda.fish.sel",selId);saveFish(1);render()}).catch(()=>{fbBad=true;render()})}
 
 /* ───────── CLASSEMENT : fishRank/<uid> = {n:pseudo, w:poids max, k:kills max en UNE vie, d:distance totale en m} ; lisible par tous les connectés, écrit seulement par son propriétaire ───────── */

@@ -82,7 +82,7 @@ export function createAdvent(env) {
   }
   async function give(it) {
     switch (it.k) {
-      case "coin": { const s = await readSim(), v = Math.max(150, Math.round(it.n * C.toolCost(s.tool))); const tx = await runTransaction(path("sim", "coins"), current => (Number.isFinite(Number(current)) && Number(current) >= 0 ? Number(current) : 0) + v); if (!tx.committed) throw new Error("coin-transaction-not-committed"); return `⛏️ +${C.fmt(v)} pièces (Mine Simulator)`; }
+      case "coin": { const s = await readSim(), raw = Math.round(it.n * C.toolCost(s.tool)), v = Math.min(1e15, Math.max(150, raw || 150)); await update(path("sim"), { coins: increment(v) }); return `⛏️ +${C.fmt(v)} pièces (Mine Simulator)`; }
       case "tool": { const s = await readSim(); await update(path("sim"), { tool: increment(it.n) }); return `⛏️ Outil +${it.n} niveaux : niveau ${s.tool + it.n} (Mine Simulator)`; }
       case "bag": { const s = await readSim(); await update(path("sim"), { bagL: increment(it.n) }); return `🎒 Sac +${it.n} niveaux : niveau ${s.bagL + it.n} (Mine Simulator)`; }
       case "fish": await update(path("fish"), { c: increment(it.v) }); return `🐟 +${it.v} pièces (Fish)`;
@@ -111,7 +111,7 @@ export function createAdvent(env) {
     }
     if (test) { r.items.forEach(it => { if (it.k === "snow") tSnow = true; if (it.k === "snowfx") { tSnow = true; tFx = it.s; } if (it.k === "badge") tBadge = it.e; if (it.k === "color") tCol = it.c; }); applySnow(); applyBadge(); renderBadges(); }
     try {
-      const out = []; for (const it of r.items) out.push(await give(it));
+      const out = []; for (const it of r.items) { try { out.push(await give(it)); } catch (e) { console.error("[MoDa Avent] élément de récompense en échec", { day: d, item: it, error: e }); throw e; } }
       msg = (test ? "🛠️ TEST (case non marquée) : " : "🎁 ") + out.join(" · ");
       try { beep && beep(660, .15, "triangle", .05, 990); } catch { }
       toast(msg);

@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="180";
+const VER="181";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -92,7 +92,7 @@ $("login").onclick=guard(async()=>{
   if(id.indexOf("@")<0){ // pseudo : on retrouve l'email du compte (loginMail/<pseudo>), puis connexion classique
     if(!PSEUDO_OK.test(id))return bad("email","Email ou pseudo invalide");
     mail=(await get(R(`loginMail/${low}`))).val();
-    if(!mail)return authMsg("Pseudo, email ou mot de passe incorrect");
+    if(!mail)return authMsg("Pseudo introuvable. Si tu as déjà un compte, connecte-toi une fois avec ton email : le pseudo marchera ensuite.");
   }
   await signInWithEmailAndPassword(auth,mail,pw);
 });

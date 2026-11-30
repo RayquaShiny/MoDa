@@ -198,7 +198,21 @@ export function createAdvent(env) {
   function renderBadges() {
     const root = $("badgeBox"); if (!root || !getMe()) return;
     root.textContent = "";
-    const m = getMe(), b = curBadge(), c = curCol();
+    const m = getMe();
+    // Avant l'ouverture publique, seuls les owners et testeurs peuvent consulter les badges.
+    if (now() < openAt(1) && !(m.owner || m.tester)) {
+      const head = h("div"); head.className = "advhd";
+      const title = h("div", "🏅 L'onglet Badges ouvre bientôt !");
+      title.className = "advt";
+      const countdown = h("div", fmtCd(openAt(1) - now()));
+      countdown.className = "advcd";
+      head.append(title, countdown);
+      const note = h("div", "Les owners et testeurs peuvent accéder aux badges avant l'ouverture.");
+      note.className = "hint"; note.style.textAlign = "center"; note.style.marginTop = "10px";
+      root.append(head, note);
+      return;
+    }
+    const b = curBadge(), c = curCol();
     const pv = h("div", m.name + (m.owner ? " ★" : m.tester ? " 🔨" : "") + (b ? " " + b : "")); pv.className = "bdprev"; if (c) pv.style.color = c;
     const ph = h("div", "Aperçu de ton pseudo"); ph.className = "hint"; ph.style.textAlign = "center"; root.append(pv, ph);
     // Badges
@@ -261,7 +275,7 @@ export function createAdvent(env) {
     root.append(g, detail());
     const hn = h("div", "🏅 Badges, couleurs de pseudo et neige : onglet « Badges »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
   }
-  function loop() { clearInterval(tk); tk = setInterval(() => { dot(); if (panelOn) render(); }, 1000); }
+  function loop() { clearInterval(tk); tk = setInterval(() => { dot(); if (panelOn) render(); if (panelB) renderBadges(); }, 1000); }
 
   return {
     start() {

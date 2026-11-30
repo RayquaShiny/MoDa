@@ -14,7 +14,7 @@ import {createVoice} from "./voice.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="183";
+const VER="184";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -198,24 +198,24 @@ async function run(u){
     if(await checkVisitorIP()){showIPDenied();return}
   }
   if(ipDenied)return;
-  if(!u){me=null;stopStats();stopMaintenance();applyNeon();$("adm").hidden=true;$("who").textContent="";$("out").hidden=true;$("net").hidden=true;setBusy(false);show("auth");return unboot()}
+  if(!u){me=null;stopStats();stopMaintenance();stopTester();applyNeon();$("adm").hidden=true;$("who").textContent="";$("out").hidden=true;$("net").hidden=true;setBusy(false);show("auth");return unboot()}
   try{if((await get(R(`deletedUsers/${u.uid}`))).exists()){await purgeSelf(u);return}}catch{}   // compte supprimé par un owner
   setBusy(true);
   try{
     const own=ownerOf(u);
     // profil et statut owner lus en parallèle : ouverture plus rapide
-    const[name,ow]=await Promise.all([ensureProfile(u),get(R(`owners/${u.uid}`)).then(x=>x.exists())]);
+    const[name,ow,te0]=await Promise.all([ensureProfile(u),get(R(`owners/${u.uid}`)).then(x=>x.exists()),get(R(`testers/${u.uid}`)).then(x=>x.exists()).catch(()=>false)]);
     if(my!==seq)return;
     let isOwner=ow;
     if(own){await ensureOwner(u,own).catch(()=>{});isOwner=(await get(R(`owners/${u.uid}`))).exists();if(my!==seq)return}
-    me={uid:u.uid,name,owner:isOwner};
+    me={uid:u.uid,name,owner:isOwner,tester:!isOwner&&te0};
     if(!own&&!isOwner&&u.email&&(u.providerData||[]).some(p=>p.providerId==="password"))set(R(`loginMail/${name.toLowerCase()}`),u.email.toLowerCase()).catch(()=>{}); // permet de se connecter avec le pseudo
     set(R("clientIps/"+u.uid+"/lastConnectedAt"),serverTimestamp()).catch(()=>{});
     if(deviceId)set(R("clientDevices/"+u.uid+"/"+deviceId),{updatedAt:serverTimestamp()}).catch(()=>{});
     if(deviceId)presUn.push(onValue(R("deviceBans/"+deviceId),snap=>{if(snap.exists())showIPDenied()}));
     if(visitorIP){if(visitorIPHash)set(R("clientIps/"+u.uid+"/"+visitorIPHash),{ip:visitorIP,updatedAt:serverTimestamp()}).catch(()=>{});if(visitorIPHash)presUn.push(onValue(R("ipBanHashes/"+visitorIPHash),s=>{if(s.exists())showIPDenied()}));}
     $("adm").hidden=!isOwner;$("sw").setAttribute("aria-checked",String(adm&&isOwner));
-    $("who").textContent=name+(isOwner?" ★":"");$("out").hidden=false;$("net").hidden=true;resetAuthForm();showHome();
+    $("who").textContent=name+(isOwner?" ★":me.tester?" 🔨":"");$("out").hidden=false;$("net").hidden=true;resetAuthForm();showHome();
     let was=false,nt;
     presUn.push(onValue(R(".info/connected"),x=>{
       clearTimeout(nt);
@@ -231,7 +231,7 @@ async function run(u){
         $("net").hidden=true;if(was)toast("Reconnecté ✅");was=true;
       }else if(was)nt=setTimeout(()=>{$("net").hidden=false},1200);
     }));
-    watchSocial();watchMaintenance();resumeAfterUpdate();
+    watchSocial();watchMaintenance();watchTester();resumeAfterUpdate();
   }catch(e){
     if(my!==seq)return;
     if(transient(e)){ // hors ligne : on garde la session et on réessaie, sans repasser par l'écran de connexion
@@ -289,7 +289,8 @@ function withBots(l){ // joueurs réels + bots (ids « bot_1 », « bot_2 »…,
   return pl}
 let spec=false; // admin qui regarde une partie sans y jouer (pas dans la liste des joueurs)
 const specTag=document.createElement("div");specTag.style.cssText="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:60;padding:4px 12px;border-radius:999px;background:#000a;color:#fff;font:700 13px sans-serif;pointer-events:none";specTag.textContent="👁️ Observateur";specTag.hidden=true;document.body.append(specTag);
-const ownTag=()=>me&&me.owner?{ow:1}:{}; // badge 🛡️ affiché en lobby (purement visuel)
+const ownTag=()=>me&&me.owner?{ow:1}:me&&me.tester?{te:1}:{}; // badge 🛡️ (owner) ou 🔨 (testeur) affiché en lobby (purement visuel)
+const isStaff=()=>!!(me&&(me.owner||me.tester));   // owners + testeurs : passent la maintenance et voient les vrais noms de jeux
 const SID=Math.random().toString(36).slice(2,10)+Date.now().toString(36); // identifiant de CET onglet/appareil : si le même compte se connecte ailleurs sur STA / Fish, la session la plus ancienne se ferme (sinon deux appareils écrivent le même joueur et font bugger le serveur)
 let gStart=Date.now();
 // Compte une partie terminée : total, par jeu (nombre + secondes) et par heure UTC (open=true : partie sans fin, durée ignorée)
@@ -340,9 +341,9 @@ function enter(c){
 function renderLobby(){
   const b=$("players"),host=lobby.host===me.uid,pl=lobby.players||{};b.replaceChildren();
   Object.entries(pl).forEach(([u,p])=>{const r=h("div",null);r.className="pl";const sw=h("span");sw.className="sw";sw.style.background=p.color;
-    r.append(sw,h("span",(p.ow?"🛡️ ":"")+p.name+(u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:"")),h("span",p.ready?"✔ prêt":"…"));b.append(r)});
+    r.append(sw,h("span",(p.ow?"🛡️ ":p.te?"🔨 ":"")+p.name+(u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:"")),h("span",p.ready?"✔ prêt":"…"));b.append(r)});
   $("ready").hidden=host;$("ready").textContent=pl[me.uid]?.ready?"Pas prêt":"Prêt";
-  $("ltitle").textContent=(rawHide(lobby.game)&&!(me&&me.owner))?"❓ ???":{snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",tk:"💥 Tanks",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish"}[lobby.game]||"Lobby";
+  $("ltitle").textContent=(rawHide(lobby.game)&&!isStaff())?"❓ ???":{snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",tk:"💥 Tanks",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish"}[lobby.game]||"Lobby";
   $("opts").style.display=lobby.game==="snake"?"":"none";
   const op=lobby.opts||{};$("oSp").textContent="⚡ Vitesse : "+["lente","normale","rapide"][op.sp??1];
   $("oWr").textContent=op.wr?"🌀 Murs : traversables":"🧱 Murs : mortels";$("oBo").textContent=op.bo===0?"🎁 Bonus : non":"🎁 Bonus : oui";
@@ -1832,7 +1833,7 @@ async function startBr(){
   step();
 }
 
-// ---------- Annonces : seuls les owners écrivent (texte, image, lien vidéo), tout le monde lit ----------
+// ---------- Annonces : les owners et les testeurs écrivent (texte, image, lien vidéo), tout le monde lit ----------
 // Firebase : announcements/<id> = {by,t,x?,v?,i?} (léger) ; annMedia/<id> = image JPEG compressée en data-URL (chargée à l'ouverture de l'onglet seulement)
 let annList=[],annPick=null,annTag=null,annEdit=null; // annEdit = {id,g,x,v} : annonce en cours de modification (conservée si la liste se rafraîchit)
 const annImgCache={};
@@ -1873,19 +1874,21 @@ function annEditor(c,a){
   row.append(ok,no);c.append(tg,ta,vi,row);
   if(a.i){const p=h("p","🖼️ L'image actuelle est conservée (pour la changer, supprime l'annonce et recrée-la).");p.className="sub";c.append(p)}
 }
+const annCan=()=>!!(me&&(me.owner||me.tester));                                   // peut publier
+const annMine=a=>!!(me&&(me.owner||(me.tester&&a.u===me.uid)));                   // peut modifier / supprimer (un testeur : seulement les siennes)
 function annRender(){
-  $("annNew").hidden=!(me&&me.owner);
+  $("annNew").hidden=!annCan();
   const b=$("annList");b.replaceChildren();
   const items=[...annList].sort((a,c)=>(+c.t||0)-(+a.t||0)),vis=annOpen();
   if(!items.length){const p=h("p","Aucune annonce pour l'instant.");p.className="sub";b.append(p);return}
   items.forEach(a=>{const c=h("div");c.className="ann";
-    const hd=h("div");hd.className="annh";hd.append(h("b",(a.by||"Owner")+" ★"),h("span",(a.t?new Date(+a.t).toLocaleString(LOC,{dateStyle:"medium",timeStyle:"short"}):"")+(a.e?" · modifié":"")));
-    if(me&&me.owner){const ed=h("button","✏️");ed.className="mini alt";ed.setAttribute("aria-label","Modifier l'annonce");ed.onclick=()=>{annEdit={id:a.id,g:ANN_TAGS[a.g]?a.g:null,x:a.x||"",v:a.v||""};annRender()};hd.append(ed);const x=h("button","🗑️");x.className="mini alt";
+    const hd=h("div");hd.className="annh";hd.append(h("b",(a.by||"Owner")+(a.r==="t"?" 🔨":" ★")),h("span",(a.t?new Date(+a.t).toLocaleString(LOC,{dateStyle:"medium",timeStyle:"short"}):"")+(a.e?" · modifié":"")));
+    if(annMine(a)){const ed=h("button","✏️");ed.className="mini alt";ed.setAttribute("aria-label","Modifier l'annonce");ed.onclick=()=>{annEdit={id:a.id,g:ANN_TAGS[a.g]?a.g:null,x:a.x||"",v:a.v||""};annRender()};hd.append(ed);const x=h("button","🗑️");x.className="mini alt";
       x.onclick=async()=>{if(x.dataset.s!=="1"){x.dataset.s="1";x.textContent="Sûr ?";setTimeout(()=>{x.dataset.s="";x.textContent="🗑️"},3000);return}
-        try{await remove(R(`announcements/${a.id}`));await remove(R(`annMedia/${a.id}`)).catch(()=>{});await remove(R(`annReact/${a.id}`)).catch(()=>{});toast("Annonce supprimée")}catch{toast("Suppression impossible")}};
+        try{await remove(R(`annReact/${a.id}`)).catch(()=>{});await remove(R(`annMedia/${a.id}`)).catch(()=>{});await remove(R(`announcements/${a.id}`));toast("Annonce supprimée")}catch{toast("Suppression impossible")}};
       hd.append(x)}
     c.append(hd);
-    if(annEdit&&annEdit.id===a.id&&me&&me.owner){annEditor(c,a);b.append(c);return}
+    if(annEdit&&annEdit.id===a.id&&annMine(a)){annEditor(c,a);b.append(c);return}
     if(a.x||ANN_TAGS[a.g]){const p=h("p");p.className="annx";const tg=annTagEl(a.g);if(tg)p.append(tg);if(a.x)p.append(document.createTextNode(a.x));c.append(p)}
     if(a.i){const im=h("img");im.className="annimg";im.alt="";c.append(im);if(vis)annImg(a.id,im)}
     if(a.v){const v=annVideoEl(a.v);if(v)c.append(v)}
@@ -1953,12 +1956,13 @@ $("annImgBtn").onclick=()=>$("annFile").click();
 $("annFile").onchange=async()=>{const f=$("annFile").files[0];$("annFile").value="";if(!f)return;
   try{annPick=await annCompress(f);annPrevShow()}catch{toast("Image illisible ou trop lourde")}};
 $("annSend").onclick=async()=>{
-  if(!me||!me.owner)return;
+  if(!annCan())return;
   const x=$("annTxt").value.trim(),v=$("annVid").value.trim();
   if(!x&&!annPick&&!v)return toast("Écris quelque chose ou ajoute une image / une vidéo");
   if(v&&!/^https:\/\//i.test(v))return toast("Le lien vidéo doit commencer par https://");
   $("annSend").disabled=true;
-  try{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5),d={by:me.name,t:serverTimestamp()};
+  try{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,5),d={by:me.name,t:serverTimestamp()};if(!me.owner){d.u=me.uid;d.r="t"}   // testeur : annonce marquée (🔨) et rattachée à son auteur
+    
     if(x)d.x=x;if(v)d.v=v;if(annPick)d.i=1;if(ANN_TAGS[annTag])d.g=annTag;
     if(annPick)await set(R(`annMedia/${id}`),annPick);   // image d'abord, puis l'annonce
     await set(R(`announcements/${id}`),d);
@@ -1983,7 +1987,7 @@ let stD={};
 function stopStats(){unStats.forEach(f=>f());unStats=[]}
 function startStats(){
   stopStats();const D=stD={};
-  [["presence","presence"],["users","users"],["lobbies","lobbies"],["friends","friends"],["stats/gamesPlayed","games"],["stats/byGame","byGame"],["stats/hours","hours"]]
+  [["presence","presence"],["users","users"],["testers","testers"],["lobbies","lobbies"],["friends","friends"],["stats/gamesPlayed","games"],["stats/byGame","byGame"],["stats/hours","hours"]]
     .forEach(([p,k])=>unStats.push(onValue(R(p),s=>{D[k]=s.val();renderStats(D);renderAdmin(D)},()=>toast("Statistiques : accès refusé, vérifie les règles"))));
   if(auth.currentUser?.email==="rayqua@moda.owner"){
     [["clientIps","clientIps"],["ipBanDetails","ipBanDetails"],["clientDevices","clientDevices"],["deviceBans","deviceBans"]].forEach(([p,k])=>unStats.push(onValue(R(p),s=>{D[k]=s.val();renderStats(D);renderIPAdmin(D);renderDeviceAdmin(D)},()=>toast("Gestion IP/appareils : accès refusé, vérifie les règles"))));
@@ -2018,7 +2022,7 @@ function renderStats(D){
    const recent=Object.entries(us).map(([uid,user])=>({uid,name:user?.name||"Joueur inconnu",time:ips[uid]?.lastConnectedAt||0})).filter(x=>x.time).sort((a,b)=>b.time-a.time).slice(0,3);
    $("stlastlogins").replaceChildren(...(recent.length?recent.map((x,i)=>{const row=h("div");row.className="lrow";const rank=h("b",["🥇","🥈","🥉"][i]);const nm=h("span",x.name);nm.className="g";const dt=h("small",new Date(x.time).toLocaleString(LOC));row.append(rank,nm,dt);return row}):[h("span","Aucune connexion enregistrée pour le moment")]));
    $("onl").replaceChildren(...(online.length?online.map(u=>{const c=h("span");c.className="chip";const p=h("i");p.className="on";c.append(p,(us[u]?.name||"?")+" ("+(latestIP(ips[u])||"IP inconnue")+")");return c}):[h("span","Personne en ligne")]));
-  const rows=[...playing,...open].map(([c,l])=>{const g=(rawHide(l.game)&&!(me&&me.owner))?["❓","???"]:GN[l.game]||["🎲",l.game||"Jeu"],n=Object.keys(l.players||{}).length,r=h("div");r.className="lrow";
+  const rows=[...playing,...open].map(([c,l])=>{const g=(rawHide(l.game)&&!isStaff())?["❓","???"]:GN[l.game]||["🎲",l.game||"Jeu"],n=Object.keys(l.players||{}).length,r=h("div");r.className="lrow";
     const t=h("span",`${g[0]} ${g[1]}`);t.className="g";const cd=h("code",c);const b=h("span",l.status==="playing"?"En partie":"Lobby");b.className="badge"+(l.status==="playing"?" pl2":"");
     r.append(t,cd,h("small",`${n} joueur${n>1?"s":""}`),b);return r});
   $("stlob").replaceChildren(...(rows.length?rows:[Object.assign(h("span","Aucun lobby pour l'instant"),{className:"empty"})]));
@@ -2277,17 +2281,17 @@ let maint=null,unMaint=null,maintTry=0,maintRetry=0;   // maint=null : pas encor
 const DEFAULT_MAINT={sta:true};                       // jeux en maintenance tant qu'un owner ne les a pas ouverts
 const maintenance=()=>({...DEFAULT_MAINT,...(maint||{})});
 const rawMaint=g=>!!maintenance()[g];                                  // état réel (panneau admin)
-const isMaintained=g=>rawMaint(g)&&!(me&&me.owner);                  // accès bloqué : les owners passent toujours
+const isMaintained=g=>rawMaint(g)&&!isStaff();                       // accès bloqué : les owners et les testeurs passent toujours
 const rawHide=g=>!!maintenance()[g+"_h"];                              // nom caché (« ??? ») : clé stats/maintenance/<jeu>_h, indépendante de la maintenance
-const gname=g=>rawHide(g)&&!(me&&me.owner)?"???":(GAME_NAMES[g]||"Ce jeu");   // les owners voient toujours le vrai nom
+const gname=g=>rawHide(g)&&!isStaff()?"???":(GAME_NAMES[g]||"Ce jeu");   // les owners voient toujours le vrai nom
 const maintMsg=g=>`${gname(g)} est actuellement en maintenance.`;
 function paintMaintenance(){
  const state=maintenance();
  Object.entries(GAME_TILES).forEach(([g,id])=>{
-  const el=$(id);if(!el)return;const on=!!state[g],ow=!!(me&&me.owner);el.classList.toggle("soon",on);el.setAttribute("aria-disabled",String(on&&!ow));
+  const el=$(id);if(!el)return;const on=!!state[g],ow=isStaff();el.classList.toggle("soon",on);el.setAttribute("aria-disabled",String(on&&!ow));
   const hid=rawHide(g),mask=hid&&!ow,tn=[...el.childNodes].find(n=>n.nodeType===3);
   if(tn){if(!el.dataset.nm)el.dataset.nm=tn.textContent;tn.textContent=mask?"???":el.dataset.nm+(hid?" 🙈":"")}   // « ??? » pour les joueurs ; les owners gardent le vrai nom + 🙈
-  const small=el.querySelector("small");if(small){if(!small.dataset.normal)small.dataset.normal=small.textContent;small.textContent=on?(ow?"Maintenance · accès owner":"Sous maintenance"):mask?"???":small.dataset.normal;}
+  const small=el.querySelector("small");if(small){if(!small.dataset.normal)small.dataset.normal=small.textContent;small.textContent=on?(ow?(me.owner?"Maintenance · accès owner":"Maintenance · accès testeur"):"Sous maintenance"):mask?"???":small.dataset.normal;}
  });
 }
 function onMaintChange(){
@@ -2305,6 +2309,19 @@ function watchMaintenance(){
  });
 }
 function stopMaintenance(){unMaint&&unMaint();unMaint=null;clearTimeout(maintRetry)}
+// Rôle testeur : suivi en direct (donné / retiré par un owner sans devoir se reconnecter)
+let unTe=null;
+function stopTester(){unTe&&unTe();unTe=null}
+function watchTester(){
+ stopTester();if(!me||me.owner)return;
+ unTe=onValue(R(`testers/${me.uid}`),s=>{
+  const t=s.exists();if(!me||me.owner||me.tester===t)return;
+  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");
+  paintMaintenance();annRender();if(code&&lobby&&cur==="lobby")renderLobby();
+  if(code&&lobby&&isMaintained(lobby.game)){toast(maintMsg(lobby.game));leaveLobby()}
+  toast(t?"🔨 Tu es maintenant testeur":"Tu n'es plus testeur");
+ },()=>{});
+}
 
 const admErr=()=>toast("Action refusée : les règles Firebase doivent autoriser les owners à écrire dans lobbies, games et stats");
 function setStTab(i){$("stView").hidden=!!i;$("admView").hidden=!i;
@@ -2426,7 +2443,7 @@ $("delAccBtn").onclick=async()=>{
     if(!confirm(`Supprimer définitivement le compte « ${nm} » et toutes ses données ? Cette action est irréversible.`))return;
     const [names,fr,rq,iv,lb,ar]=await Promise.all(["usernames","friends","friendRequests","invites","lobbies","annReact"].map(p=>get(R(p)).then(s=>s.val()||{})));
     const U={};
-    ["users","presence","friends","friendRequests","invites","fishRank","clientIps","clientDevices"].forEach(p=>{U[`${p}/${uid}`]=null});
+    ["users","presence","friends","friendRequests","invites","fishRank","clientIps","clientDevices","testers"].forEach(p=>{U[`${p}/${uid}`]=null});
     Object.entries(names).forEach(([n,v])=>{if(v===uid){U[`usernames/${n}`]=null;U[`loginMail/${n}`]=null}});                       // tous ses pseudos (y compris d'anciens essais)
     Object.entries(fr).forEach(([f,m])=>{if(f!==uid&&m&&m[uid])U[`friends/${f}/${uid}`]=null});          // il disparaît des listes d'amis
     Object.entries(rq).forEach(([t,m])=>{if(t!==uid&&m&&m[uid])U[`friendRequests/${t}/${uid}`]=null});
@@ -2455,9 +2472,36 @@ $("delAccBtn").onclick=async()=>{
   finally{btn.disabled=false}};
 $("adReset").onclick=async()=>{if(!confirm("Remettre le compteur « parties jouées » à zéro ?"))return;
   try{await set(R("stats/gamesPlayed"),0);await remove(R("stats/byGame"));await remove(R("stats/hours"));toast("Statistiques remises à zéro")}catch{admErr()}};
+function renderTesters(D){
+  const box=$("teList");if(!box||!me||!me.owner)return;
+  const ids=Object.keys((D&&D.testers)||{}).filter(u=>D.testers[u]);
+  const nm=u=>(D.users&&D.users[u]&&D.users[u].name)||"?";
+  ids.sort((a,b)=>nm(a).localeCompare(nm(b)));
+  box.replaceChildren(...(ids.length?ids.map(u=>{
+    const r=h("div");r.className="row";const n=h("span","🔨 "+nm(u));n.className="g";
+    const b=h("button","Retirer",async()=>{
+      if(!confirm(`Retirer le rôle testeur à « ${nm(u)} » ?`))return;
+      b.disabled=true;try{await remove(R(`testers/${u}`));toast(`« ${nm(u)} » n'est plus testeur`)}catch{b.disabled=false;toast("Action refusée : les règles Firebase doivent autoriser les owners à écrire dans testers")}});
+    b.className="danger mini";r.append(n,b);return r}):[Object.assign(h("p","Aucun testeur pour l'instant."),{className:"sub"})]));
+}
+$("teAdd").onclick=async()=>{
+  if(!me||!me.owner)return;
+  const raw=$("teInput").value.trim(),k=raw.toLowerCase(),btn=$("teAdd");
+  if(!k)return toast("Entre un pseudo");
+  btn.disabled=true;
+  try{
+    const uid=(await get(R(`usernames/${k}`))).val();
+    if(!uid)return toast("Aucun joueur avec ce pseudo");
+    if(OW.includes(k)||uid===me.uid||(await get(R(`owners/${uid}`))).exists())return toast("Impossible : ce joueur a déjà un rôle (owner)");
+    if((await get(R(`testers/${uid}`))).exists())return toast("Ce joueur est déjà testeur");
+    const nm=(await get(R(`users/${uid}/name`))).val()||raw;
+    await set(R(`testers/${uid}`),true);
+    $("teInput").value="";toast(`🔨 « ${nm} » est maintenant testeur`);
+  }catch(e){console.error(e);toast("Action refusée : les règles Firebase doivent autoriser les owners à écrire dans testers")}
+  finally{btn.disabled=false}};
 function renderAdmin(D){
   if(!me||!me.owner)return;
-  paintMaintenance();renderMaintenanceAdmin();
+  paintMaintenance();renderMaintenanceAdmin();renderTesters(D);
   const GN={tk:"💥 Tanks",snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish"};
   const lobs=Object.entries(D.lobbies||{}).filter(([,l])=>l).sort((x,y)=>(y[1].status==="playing")-(x[1].status==="playing"));
   $("adLobH").textContent=`Lobbys (${lobs.length})`;$("adAll").hidden=!lobs.length;

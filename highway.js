@@ -193,7 +193,7 @@ export function createHighwayClient(env) {
         snowMesh.frustumCulled = false;
         list.forEach(([x, z, y], i) => {
           const h0 = C.initH(x, z, tier);
-          if (y === h0 - 1 && h0 >= 16) { dummy.position.set(x - off, y + 0.99, z - off); dummy.scale.set(1, 1, 1); }
+          if (y === h0 - 1 && h0 >= 16 && y < s.heights[z * GRID + x]) { dummy.position.set(x - off, y + 0.99, z - off); dummy.scale.set(1, 1, 1); }
           else { dummy.position.set(0, -500, 0); dummy.scale.set(0, 0, 0); }
           dummy.updateMatrix(); snowMesh.setMatrixAt(i, dummy.matrix);
         });
@@ -384,7 +384,12 @@ export function createHighwayClient(env) {
         const legR = new THREE.Mesh(legGeo,navy); legR.position.set(0.13,0.28,0);
         const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.3),navy); bootL.position.set(-0.13,0.08,0.07);
         const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.3),navy); bootR.position.set(0.13,0.08,0.07);
-        player.add(body,head,hat,brim,pack,armL,armR,legL,legR,bootL,bootR); player.visible=false; scene.add(player);
+        player.add(body,head,hat,brim,pack,armL,armR,legL,legR,bootL,bootR);
+         const vest = new THREE.Mesh(new THREE.BoxGeometry(0.47,0.38,0.29),yellow); vest.position.set(0,0.9,0.025); player.add(vest);
+         const stripeMat = new THREE.MeshStandardMaterial({color:0xf4edc9,roughness:0.5});
+         for (const y of [0.78,1.02]) { const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.045,0.3),stripeMat); stripe.position.set(0,y,0.03); player.add(stripe); }
+         for (const x of [-0.07,0.07]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02,8,6),navy); eye.position.set(x,1.39,0.17); player.add(eye); }
+         player.visible=false; scene.add(player);
       }
       // La vue à pied est la seule vue : on apparaît à l'entrée ouest de l'autoroute, face à la montagne
       function spawn() { P.x = -(GRID / 2 + 3); P.z = 0; P.y = footH(P.x, P.z); P.vy = 0; P.on = true; P.jumps = 0; P.face = Math.PI / 2; wyaw = -Math.PI / 2; wpitch = 0.45; }
@@ -576,7 +581,7 @@ export function createHighwayClient(env) {
         });
         cars.forEach(c => { if (!c.g.visible) return; const lo = -SEC / 2, end = SEC / 2; c.x += c.sp * dt; if (c.x > end) c.x = lo; if (c.x < lo) c.x = end; c.g.position.set(c.x, 0.27, c.z); c.g.rotation.y = c.sp > 0 ? 0 : Math.PI; });
         deb.forEach(d => { if (!d.m.visible) return; d.life -= dt; d.v.y -= 14 * dt; d.m.position.addScaledVector(d.v, dt); d.m.rotation.x += dt * 6; if (d.life <= 0 || d.m.position.y < 0) d.m.visible = false; });
-        if (dirty && mesh) { mesh.instanceMatrix.needsUpdate = true; dirty = false; }
+        if (dirty && mesh) { mesh.instanceMatrix.needsUpdate = true; if (snowMesh) snowMesh.instanceMatrix.needsUpdate = true; dirty = false; }
         uiT += dt; if (uiT > 0.25) { uiT = 0; buildRoad(); refresh(); }
         svT += dt; if (svT > 15) { svT = 0; save(); }
         renderer.render(scene, cam);

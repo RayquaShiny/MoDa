@@ -1,7 +1,7 @@
 /* MoDa : calendrier de l'avent 🎄
    - 24 cases (1er → 24 décembre 2026). La case N s'ouvre à minuit, heure de Paris, le N décembre.
    - L'heure vient du serveur Firebase (.info/serverTimeOffset) : changer l'heure de son téléphone ne débloque rien.
-   - Les cases ratées restent récupérables plus tard. Progression : users/<uid>/advent = { d1:1, d5:1, … , sel:"🎄" }
+   - Chaque case est disponible uniquement pendant sa journée (minuit à minuit, heure de Paris). Une case non récupérée se reverrouille définitivement le lendemain. Progression : users/<uid>/advent = { d1:1, d5:1, … , sel:"🎄" }
    - Récompenses : pièces Mine Simulator / Fish, œufs et pets de Noël (Mine Simulator), badges à côté du pseudo, neige sur l'accueil.
    - Les owners voient tout avant l'heure et peuvent « tester » une récompense (elle est donnée mais la case n'est pas marquée). */
 import * as C from "./simcore.js";
@@ -69,7 +69,7 @@ export function createAdvent(env) {
   const { R, get, update, onValue, increment, runTransaction, $, h, toast, getMe, beep } = env;
   let tSnow = false, tBadge = "", tCol = "", tFx = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", lastFx = "", panelOn = false, panelB = false, msg = "";
   const now = () => Date.now() + off;
-  const isOpen = d => now() >= openAt(d);
+  const isOpen = d => now() >= openAt(d) && now() < openAt(d + 1);
   const owner = () => { const m = getMe(); return !!(m && m.owner); };
   const has = d => !!cl["d" + d];
   const path = (...a) => R(`users/${getMe().uid}/${a.join("/")}`);
@@ -105,7 +105,7 @@ export function createAdvent(env) {
   async function claim(d, test) {
     const m = getMe(), r = REWARDS[d - 1]; if (!m || !r) return;
     if (!test) {
-      if (!isOpen(d) && !owner()) return;
+      if (!isOpen(d) && !owner()) { toast("Cette case était disponible uniquement le jour indiqué."); return; }
       let tx; try { tx = await runTransaction(path("advent", "d" + d), v => v ? undefined : 1); } catch { toast("Connexion impossible, réessaie"); return; }
       if (!tx.committed) { toast("Déjà récupéré 🎁"); return; }
     }
@@ -167,7 +167,9 @@ export function createAdvent(env) {
     const r = REWARDS[sel - 1], op = isOpen(sel), got = has(sel), ow = owner();
     box.append(h("div", `Case ${sel} · ${dayName(sel)}`)); box.lastChild.className = "hint";
     if (!op && !ow) {
-      box.append(h("div", "🔒"), h("b", "Récompense surprise !"), h("div", "S'ouvre dans " + fmtCd(openAt(sel) - now())));
+      const expired = now() >= openAt(sel + 1);
+      box.append(h("div", "🔒"), h("b", expired ? "Case refermée" : "Récompense surprise !"),
+        h("div", expired ? "Cette case était disponible uniquement le " + dayName(sel) + ". Elle n'a pas été récupérée à temps." : "S'ouvre dans " + fmtCd(openAt(sel) - now())));
       box.lastChild.className = "hint"; return box;
     }
     const big = h("div", r.e); big.className = "advemo"; box.append(big, h("b", r.n));

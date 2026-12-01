@@ -172,7 +172,7 @@ export function createAdvent(env) {
     r.items.forEach(it => { const p = h("div", itemText(it)); p.className = "hint"; box.append(p); });
     const row = h("div"); row.className = "row"; row.style.justifyContent = "center";
     if (op) {
-      const b = h("button", got ? "✅ Déjà récupéré" : "🎁 Récupérer", () => claim(sel, false)); b.type = "button"; b.disabled = got; row.append(b);
+      const b = h("button", got ? "✅ Déjà récupéré" : "🎁 Récupérer", () => claim(sel)); b.type = "button"; b.disabled = got; row.append(b);
     } else { const t = h("div", (now() >= openAt(sel + 1) ? "Case refermée : elle n'est plus récupérable." : "Pas encore ouverte : " + fmtCd(openAt(sel) - now()))); t.className = "hint"; box.append(t); }
     box.append(row);
     if (msg) { const m = h("div", msg); m.className = "hint good"; box.append(m); }

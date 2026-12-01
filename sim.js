@@ -459,7 +459,7 @@ export function createSimClient(env) {
     if (stick) { x.strokeStyle = "#ffffff55"; x.lineWidth = 3; x.beginPath(); x.arc(stick.ox, stick.oy, 55, 0, 7); x.stroke(); x.fillStyle = "#ffffff12"; x.beginPath(); x.arc(stick.ox, stick.oy, 55, 0, 7); x.fill(); x.fillStyle = "#ffffff88"; x.beginPath(); x.arc(stick.ox + stick.dx * 55, stick.oy + stick.dy * 55, 22, 0, 7); x.fill(); }
   }
   function frame(now) {
-    if (!active) { raf = 0; return; } raf = requestAnimationFrame(frame);
+    if (!active) { raf = 0; return; } raf = requestAnimationFrame(frame); if (window.MoDaPerfFrame && !window.MoDaPerfFrame("sim", now)) return;
     const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; if (!loaded) return;
     update(dt, now); draw(now);
   }

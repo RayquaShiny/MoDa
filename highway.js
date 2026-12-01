@@ -14,19 +14,19 @@ const loadThree = () => window.THREE ? Promise.resolve(window.THREE) : thP || (t
 
 const CSS = `
 body[data-g=highway] #cv,body[data-g=highway] #pad,body[data-g=highway] #gctl,body[data-g=highway] #score{display:none!important}
-#hwcv{display:block;width:100%;aspect-ratio:800/560;border-radius:var(--r);background:#9fd8ff;touch-action:none;-webkit-user-select:none;user-select:none}
+#hwcv{display:block;width:100%;aspect-ratio:800/560;border-radius:var(--r);background:linear-gradient(180deg,#63b7f4 0%,#c9e8f7 65%,#7ba85b 100%);box-shadow:0 12px 35px #0005,inset 0 0 0 1px #ffffff55;touch-action:none;-webkit-user-select:none;user-select:none}
 body.gm #hwcv{border-radius:0}
 #hwui{position:absolute;inset:0;pointer-events:none;font-size:clamp(11px,1.9vw,15px);color:#fff;text-shadow:0 1px 4px #000a}
 #hwui button{pointer-events:auto}
 .hwhud{position:absolute;left:8px;right:8px;top:6px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.hwm{font:800 clamp(18px,3.6vw,28px) 'Bricolage Grotesque',sans-serif;background:#0008;padding:2px 12px;border-radius:12px}
-.hwi{background:#0007;padding:2px 10px;border-radius:10px}
+.hwm{font:800 clamp(18px,3.6vw,28px) 'Bricolage Grotesque',sans-serif;background:linear-gradient(135deg,#17263bef,#31445ddd);padding:4px 14px;border:1px solid #ffffff44;border-radius:13px;box-shadow:0 4px 16px #0005;backdrop-filter:blur(8px)}
+.hwi{background:#17263bcc;padding:4px 11px;border:1px solid #ffffff33;border-radius:10px;backdrop-filter:blur(7px)}
 .hwbar{position:relative;width:min(340px,70%);height:18px;border-radius:9px;background:#0009;overflow:hidden}
 .hwbar i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd23f,#ff9f1c);transition:width .3s}
 .hwbar span{position:absolute;inset:0;text-align:center;font-weight:700;font-size:.9em;line-height:18px}
 .hwbtns{position:absolute;right:8px;top:6px;display:flex;gap:6px}
 .hwbtns button{min-width:40px;padding:6px 10px;font-size:1em}
-.hwpanel{position:absolute;left:0;right:0;bottom:0;height:52%;background:#14102bf0;border-top:2px solid var(--s2);border-radius:14px 14px 0 0;display:flex;flex-direction:column;pointer-events:auto;text-shadow:none;touch-action:pan-y}
+.hwpanel{position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(160deg,#171d35f5,#101629f7);border-top:2px solid #7eb7d8;border-radius:18px 18px 0 0;box-shadow:0 -12px 35px #0006;display:flex;flex-direction:column;pointer-events:auto;text-shadow:none;touch-action:pan-y}
 .hwtabs{display:flex;gap:4px;padding:6px 8px 0;flex-wrap:wrap}.hwtabs button{padding:5px 9px;font-size:.95em}.hwtabs button.on{background:var(--a);color:var(--on-a)}
 .hwlist{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:6px 8px 10px;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
 .hwr{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--s1);border-radius:12px;padding:8px 10px}
@@ -97,15 +97,28 @@ export function createHighwayClient(env) {
       rendererRef = renderer;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x9fd8ff);
-      scene.fog = new THREE.Fog(0x9fd8ff, 70, 140);
+      scene.background = new THREE.Color(0x8bcaf1);
+      scene.fog = new THREE.Fog(0xa9d7ed, 105, 190);
       const cam = new THREE.PerspectiveCamera(45, 800 / 560, 0.5, 300);
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x6a8a5a, 0.85));
-      const sun = new THREE.DirectionalLight(0xfff2d6, 0.9); sun.position.set(-20, 40, 25); scene.add(sun);
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshLambertMaterial({ color: 0x5c9a52 }));
+      scene.add(new THREE.HemisphereLight(0xeaf7ff, 0x526b43, 1.15));
+      const sun = new THREE.DirectionalLight(0xffedc2, 1.35); sun.position.set(-28, 48, 22); scene.add(sun);
+      const fill = new THREE.DirectionalLight(0xb9dcff, 0.38); fill.position.set(25, 18, -30); scene.add(fill);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color: 0x638d4d, roughness: 1 }));
       ground.rotation.x = -Math.PI / 2; scene.add(ground);
-      const dirt = new THREE.Mesh(new THREE.CircleGeometry(GRID * 0.62, 40), new THREE.MeshLambertMaterial({ color: 0x7a5a38 }));
-      dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.02; scene.add(dirt);
+      const dirt = new THREE.Mesh(new THREE.CircleGeometry(GRID * 0.78, 56), new THREE.MeshStandardMaterial({ color: 0x806044, roughness: 1 }));
+      dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.025; scene.add(dirt);
+      const far = new THREE.Group(); scene.add(far);
+      [[-42,-34,18,24],[38,-42,24,30],[-48,35,22,28],[48,38,19,25],[0,-58,28,34]].forEach(([x,z,r,h],i)=>{
+        const hill=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),new THREE.MeshStandardMaterial({color:[0x789b78,0x668b73,0x8aa47c][i%3],roughness:1}));
+        hill.position.set(x,h*0.42,z);hill.rotation.y=i*0.7;far.add(hill);
+      });
+      const sunBall=new THREE.Mesh(new THREE.SphereGeometry(3.2,20,16),new THREE.MeshBasicMaterial({color:0xffe6a1}));
+      sunBall.position.set(-38,38,-55);far.add(sunBall);
+      for(let i=0;i<7;i++){
+        const cloud=new THREE.Group(),cx=-42+i*14,cy=25+(i%3)*5,cz=-45-(i%2)*18;
+        for(let j=0;j<4;j++){const puff=new THREE.Mesh(new THREE.SphereGeometry(2.2+(j%2)*0.7,12,8),new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.82}));puff.position.set((j-1.5)*2.1,(j%2)*0.8,0);cloud.add(puff);}
+        cloud.position.set(cx,cy,cz);far.add(cloud);
+      }
 
       // ---------- montagne ----------
       const dummy = new THREE.Object3D();
@@ -118,15 +131,18 @@ export function createHighwayClient(env) {
         ids = new Int32Array(GRID * GRID * MAXH).fill(-1);
         for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) { const h0 = C.initH(x, z, tier); for (let y = 0; y < h0; y++) list.push([x, z, y]); }
         N = list.length; ix = new Uint8Array(N); iz = new Uint8Array(N); iy = new Uint8Array(N); it = new Uint8Array(N); hp = new Float32Array(N);
-        mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+        mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.985, 0.985, 0.985), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.015 }), N);
         mesh.frustumCulled = false;
         const col = new THREE.Color(), tint = new THREE.Color(0xffd84a);
         list.forEach(([x, z, y], i) => {
           ix[i] = x; iz[i] = z; iy[i] = y; ids[(z * GRID + x) * MAXH + y] = i;
           const t = C.blockType(x, z, y, tier); it[i] = t; hp[i] = C.hpOf(x, z, y, tier);
           col.setHex(C.BLOCKS[t].c);
-          const v = 0.86 + ((x * 7 + z * 13 + y * 5) % 9) * 0.02; col.multiplyScalar(v);
-          if (C.inCorr(x, z)) col.lerp(tint, 0.3);   // tracé de l'autoroute : teinté en doré
+          const v = 0.78 + ((x * 7 + z * 13 + y * 5) % 13) * 0.025; col.multiplyScalar(v);
+          if (y === h0 - 1 && t === 0) col.lerp(new THREE.Color(0x6fa34d), 0.76);
+          else if (t === 2) col.lerp(new THREE.Color(0x62d4d1), 0.16);
+          else if (t === 3) col.lerp(new THREE.Color(0x272b42), 0.18);
+          if (C.inCorr(x, z)) col.lerp(tint, 0.22);   // tracé de l'autoroute : teinté en doré
           mesh.setColorAt(i, col);
           if (y >= s.heights[z * GRID + x]) hide(i);
           else { dummy.position.set(x - off, y + 0.5, z - off); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); }
@@ -142,7 +158,7 @@ export function createHighwayClient(env) {
       const APP = 4, SEC = GRID + 2 * APP, SL = 1, RZ = 0;   // route : 4 de plateforme à chaque bout + une tranche par colonne de montagne, au centre
       const road = [];
       {
-        const am = new THREE.MeshLambertMaterial({ color: 0x3a3d46 }), lm = new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }), gm = new THREE.MeshLambertMaterial({ color: 0x8a7a55 });
+        const am = new THREE.MeshStandardMaterial({ color: 0x343b47, roughness: 0.82 }), lm = new THREE.MeshStandardMaterial({ color: 0xf6d66b, roughness: 0.7 }), gm = new THREE.MeshStandardMaterial({ color: 0x8b8067, roughness: 1 });
         for (let i = 0; i < SEC; i++) {
           const x = -(GRID + 8) / 2 + (i + 0.5) * SL;
           const g = new THREE.Mesh(new THREE.BoxGeometry(SL, 0.05, C.CORR_W), gm); g.position.set(x, 0.03, RZ); roadG.add(g);
@@ -202,13 +218,13 @@ export function createHighwayClient(env) {
       }
 
       // ---------- débris, textes flottants, sons ----------
-      const dgeo = new THREE.BoxGeometry(0.3, 0.3, 0.3), dmat = C.BLOCKS.map(b => new THREE.MeshLambertMaterial({ color: b.c }));
+      const dgeo = new THREE.BoxGeometry(0.32, 0.32, 0.32), dmat = C.BLOCKS.map(b => new THREE.MeshLambertMaterial({ color: b.c }));
       const deb = []; for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(dgeo, dmat[0]); m.visible = false; scene.add(m); deb.push({ m, v: new THREE.Vector3(), life: 0 }); }
       let debN = 0;
       const spawnDebris = (x, y, z, t) => {
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; k < 5; k++) {
           const d = deb[debN++ % deb.length]; d.m.material = dmat[t]; d.m.position.set(x, y, z); d.m.visible = true; d.life = 0.7;
-          d.v.set((Math.random() - 0.5) * 5, 3 + Math.random() * 3, (Math.random() - 0.5) * 5);
+          d.v.set((Math.random() - 0.5) * 6, 3.5 + Math.random() * 4, (Math.random() - 0.5) * 6);
         }
       };
       const fts = []; let ftN = 0;

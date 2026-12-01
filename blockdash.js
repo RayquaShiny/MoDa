@@ -314,7 +314,7 @@ export function createBlockDashClient(env){
  /* ---- image ---- */
  const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
  function frame(now){
-  if(!active)return;raf=requestAnimationFrame(frame);
+  if(!active)return;raf=requestAnimationFrame(frame);if(window.MoDaPerfFrame&&!window.MoDaPerfFrame("blockdash",now))return;
   const dt=Math.min(.05,Math.max(.001,(now-lastT)/1000||.016));lastT=now;send();
   const k0=cv.width/W,k1=cv.height/H;
   const S=state,ex=S&&!S.o?Math.min(.3,(now-snapT)/1000):0,pl=S?S.p:[];

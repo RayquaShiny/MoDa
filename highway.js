@@ -172,9 +172,19 @@ export function createHighwayClient(env) {
         const cc = [0xff4d6d, 0x3ec6ff, 0xffd23f, 0x7bff7b, 0xffffff, 0xb48cff];
         cc.forEach((c, i) => {
           const g = new THREE.Group();
-          const b = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 0.8), new THREE.MeshLambertMaterial({ color: c })); b.position.y = 0.45;
-          const t = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.35, 0.7), new THREE.MeshLambertMaterial({ color: 0x1b2230 })); t.position.set(-0.1, 0.8, 0);
-          g.add(b, t); g.visible = false; scene.add(g);
+          const paint = new THREE.MeshStandardMaterial({ color: c, roughness: 0.38, metalness: 0.18 });
+          const glass = new THREE.MeshStandardMaterial({ color: 0x243b50, roughness: 0.2, metalness: 0.25 });
+          const dark = new THREE.MeshStandardMaterial({ color: 0x202631, roughness: 0.9 });
+          const b = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.42, 0.82), paint); b.position.y = 0.43;
+          const t = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.38, 0.68), glass); t.position.set(-0.08, 0.81, 0);
+          const hood = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.78), paint); hood.position.set(0.55,0.68,0);
+          g.add(b,t,hood);
+          for(const z of [-0.43,0.43]) for(const x of [-0.48,0.48]){
+            const w=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.12,12),dark);w.rotation.x=Math.PI/2;w.position.set(x,0.25,z);g.add(w);
+          }
+          const lampMat = new THREE.MeshBasicMaterial({color:0xfff0b0});
+          for(const z of [-0.25,0.25]){const lamp=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.1,0.16),lampMat);lamp.position.set(0.84,0.49,z);g.add(lamp);}
+          g.visible = false; scene.add(g);
           cars.push({ g, x: Math.random() * 30 - 15, sp: (4 + Math.random() * 3) * (i % 2 ? 1 : -1), z: RZ + (i % 2 ? 0.9 : -0.9) });
         });
       }
@@ -284,11 +294,22 @@ export function createHighwayClient(env) {
       const footH = (x, z) => Math.max(colH(x - PR, z - PR), colH(x + PR, z - PR), colH(x - PR, z + PR), colH(x + PR, z + PR));
       const player = new THREE.Group();
       {
-        const bo = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.4), new THREE.MeshLambertMaterial({ color: 0xff8a1c })); bo.position.y = 0.55;
-        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: 0xffd2a1 })); hd.position.y = 1.2;
-        const hat = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xffd23f })); hat.position.y = 1.24;
-        const lg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.3), new THREE.MeshLambertMaterial({ color: 0x2a3a5a })); lg.position.y = 0.15;
-        player.add(bo, hd, hat, lg); player.visible = false; scene.add(player);
+        const orange = new THREE.MeshStandardMaterial({color:0xf07825,roughness:0.78});
+        const skin = new THREE.MeshStandardMaterial({color:0xf0bd91,roughness:0.9});
+        const navy = new THREE.MeshStandardMaterial({color:0x26374e,roughness:0.9});
+        const yellow = new THREE.MeshStandardMaterial({color:0xffc928,roughness:0.65});
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.27,0.68,10),orange); body.position.y=0.83;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.19,16,12),skin); head.position.y=1.35;
+        const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.23,0.25,0.13,12),yellow); hat.position.y=1.51;
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.29,0.29,0.045,12),yellow); brim.position.y=1.45;
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.27,0.42,0.18),navy); pack.position.set(0,0.91,-0.23);
+        const armGeo = new THREE.CylinderGeometry(0.075,0.09,0.48,8);
+        const armL = new THREE.Mesh(armGeo,orange); armL.position.set(-0.29,0.88,0); armL.rotation.z=-0.2;
+        const armR = new THREE.Mesh(armGeo,orange); armR.position.set(0.29,0.88,0); armR.rotation.z=0.2;
+        const legGeo = new THREE.CylinderGeometry(0.085,0.09,0.38,8);
+        const legL = new THREE.Mesh(legGeo,navy); legL.position.set(-0.13,0.28,0);
+        const legR = new THREE.Mesh(legGeo,navy); legR.position.set(0.13,0.28,0);
+        const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.3),navy); bootL.position.set(-0.13,0.08,0.07);\n        const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.3),navy); bootR.position.set(0.13,0.08,0.07);\n        player.add(body,head,hat,brim,pack,armL,armR,legL,legR,bootL,bootR); player.visible=false; scene.add(player);
       }
       // La vue à pied est la seule vue : on apparaît à l'entrée ouest de l'autoroute, face à la montagne
       function spawn() { P.x = -(GRID / 2 + 3); P.z = 0; P.y = footH(P.x, P.z); P.vy = 0; P.on = true; P.jumps = 0; P.face = Math.PI / 2; wyaw = -Math.PI / 2; wpitch = 0.45; }

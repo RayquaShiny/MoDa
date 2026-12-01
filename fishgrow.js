@@ -536,7 +536,7 @@ export function createFishClient(env){
  function rays(now){x.save();for(let i=0;i<8;i++){const bx=(((i*137-cam.yaw*260+now*.012*(i%3+1))%(W+500))+W+500)%(W+500)-250,wd=30+(i%4)*26;x.fillStyle=`rgba(210,245,255,${.035+.015*(i%3)})`;x.beginPath();x.moveTo(bx,-10);x.lineTo(bx+wd,-10);x.lineTo(bx+wd*2.4+80,H);x.lineTo(bx-wd*.4+80,H);x.fill()}x.restore()}
  function vignette(){const g=x.createRadialGradient(W/2,H/2,H*.38,W/2,H/2,H*.95);g.addColorStop(0,"rgba(0,12,28,0)");g.addColorStop(1,"rgba(0,12,28,.38)");x.fillStyle=g;x.fillRect(0,0,W,H)}
  function frame(now){
-  if(!active)return;raf=requestAnimationFrame(frame);
+  if(!active)return;raf=requestAnimationFrame(frame);if(window.MoDaPerfFrame&&!window.MoDaPerfFrame("fish",now))return;
   const dt=Math.min(.05,Math.max(.001,(now-lastT)/1000||.016));lastT=now;ema+=(dt-ema)*.05;const lq=lowq;lowq=ema>.032?1:ema<.02?0:lowq;if(lq!==lowq)dirty=1;   // qualité adaptative
   if(dirty)layout();
   if([...btn.values()].includes("b"))bite();   // tactile : rester appuyé à droite = mordre en boucle

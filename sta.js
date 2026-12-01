@@ -2336,6 +2336,7 @@ function drawTruck(q, now, labels) {
 function frame(now) {
   if (!active) { raf = 0; return; }
   raf = requestAnimationFrame(frame);
+  if (window.MoDaPerfFrame && !window.MoDaPerfFrame("sta", now)) return;
   const dt = Math.min(.05, (now - (tPrev || now)) / 1000); tPrev = now; tNow = now;
   const k = 1 - Math.exp(-13 * dt);
   for (const d of dPeds.values()) { if (Math.abs(d.tx - d.x) + Math.abs(d.ty - d.y) > 70) { d.x = d.tx; d.y = d.ty; d.a = d.ta; } else { d.x += (d.tx - d.x) * k; d.y += (d.ty - d.y) * k; d.a = angLerp(d.a, d.ta, k); } }   // un PNJ recyclé (déplacé loin par l'hôte) apparaît d'un coup à sa nouvelle place au lieu de « glisser » à travers l'écran

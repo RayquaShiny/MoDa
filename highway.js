@@ -37,6 +37,13 @@ body.gm #hwcv{border-radius:0}
 .hwdone b{font:800 clamp(22px,5vw,38px) 'Bricolage Grotesque',sans-serif}
 .hwft{position:absolute;pointer-events:none;font:800 1.05em 'Bricolage Grotesque',sans-serif;color:#ffe066;text-shadow:0 1px 3px #000;transform:translate(-50%,-50%);animation:hwf .9s ease-out forwards;white-space:nowrap}
 @keyframes hwf{to{opacity:0;margin-top:-34px}}
+#hwWalkUI{position:absolute;inset:0;pointer-events:none;display:none}
+#hwJoy{position:absolute;left:18px;bottom:22px;width:120px;height:120px;border-radius:50%;background:#0005;border:2px solid #fff6;pointer-events:auto;touch-action:none}
+#hwKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:#fffc;transform:translate(-50%,-50%);pointer-events:none}
+#hwJump,#hwDig{position:absolute;bottom:26px;width:72px;height:72px;border-radius:50%;font-size:28px;pointer-events:auto;touch-action:none;padding:0}
+#hwJump{right:18px}#hwDig{right:104px}
+#hwCross{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px;border:2px solid #fff;border-radius:50%;opacity:.75}
+#hwTip{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:.8em;background:#0007;padding:2px 10px;border-radius:10px;white-space:nowrap}
 `;
 
 export function createHighwayClient(env) {
@@ -69,7 +76,7 @@ export function createHighwayClient(env) {
     if (!document.getElementById("hwstyle")) { const st = document.createElement("style"); st.id = "hwstyle"; st.textContent = CSS; document.head.appendChild(st); }
     const canvas = document.createElement("canvas"); canvas.id = "hwcv"; gw.insertBefore(canvas, gw.firstChild);
     const ui = document.createElement("div"); ui.id = "hwui"; gw.appendChild(ui);
-    $("ghelp").textContent = "Appuie ou maintiens sur la montagne pour creuser · Deux doigts (ou clic droit) : tourner la vue · Pince ou molette : zoom · 🛒 : boutique (outils, ouvriers, machines)";
+    $("ghelp").textContent = "Appuie ou maintiens sur la montagne pour creuser · Deux doigts (ou clic droit) : tourner la vue · Pince ou molette : zoom · 🚶 : te balader sur le chantier (joystick, saut, ⛏️ pour creuser) · 🛒 : boutique (outils, ouvriers, machines)";
     ui.innerHTML = '<div class="hwhud"><div class="hwm">💰 <span id="hwMoney">0</span></div><div class="hwi" id="hwInfo"></div><div class="hwbar"><i id="hwFill"></i><span id="hwKm"></span></div></div>' +
       '<div class="hwbtns"><button class="alt mini" id="hwL" aria-label="Tourner à gauche">⟲</button><button class="alt mini" id="hwR" aria-label="Tourner à droite">⟳</button><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button></div>';
     ui.insertAdjacentHTML("beforeend", '<div class="hwdone" id="hwLoad"><b>🏗️ Chargement du chantier…</b></div>');
@@ -126,6 +133,7 @@ export function createHighwayClient(env) {
         mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         scene.add(mesh);
         buildRoad(); buildCrew();
+        if (walk) { P.y = footH(P.x, P.z); P.vy = 0; }
       }
 
       // ---------- route et voitures ----------
@@ -255,6 +263,86 @@ export function createHighwayClient(env) {
         if (n) { if (sum > 0) floatText(lx - off, ly + 1.2, lz - off, "+" + C.fmt(sum)); snd(90 + Math.random() * 40, 0.03, 0.02); afterChange(); }
       }
 
+      // ---------- balade à pied (personnage jouable) ----------
+      ui.querySelector(".hwbtns").insertAdjacentHTML("afterbegin", '<button class="alt mini" id="hwWalk" aria-label="Se balader">🚶</button>');
+      ui.insertAdjacentHTML("beforeend", '<div id="hwWalkUI"><div id="hwCross"></div><div id="hwJoy"><div id="hwKnob"></div></div><button id="hwDig" aria-label="Creuser">⛏️</button><button id="hwJump" aria-label="Sauter">⬆️</button><div id="hwTip">ZQSD / flèches · Espace : saut (×3) · E : creuser · glisse pour regarder</div></div>');
+      let walk = false, wyaw = 0, wpitch = 0.45, jumpReq = false, digHeld = false, wdT = 0, lookId = -1, lx = 0, ly = 0, joyId = -1, bob = 0;
+      const P = { x: 0, y: 0, z: GRID / 2 + 1, vy: 0, on: false, jumps: 0, face: Math.PI }, keys = {}, joy = { x: 0, y: 0 }, PR = 0.3;
+      const colH = (x, z) => { const cx = Math.floor(x + off + 0.5), cz = Math.floor(z + off + 0.5); return cx < 0 || cz < 0 || cx >= GRID || cz >= GRID ? 0 : s.heights[cz * GRID + cx]; };
+      const footH = (x, z) => Math.max(colH(x - PR, z - PR), colH(x + PR, z - PR), colH(x - PR, z + PR), colH(x + PR, z + PR));
+      const player = new THREE.Group();
+      {
+        const bo = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.4), new THREE.MeshLambertMaterial({ color: 0xff8a1c })); bo.position.y = 0.55;
+        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: 0xffd2a1 })); hd.position.y = 1.2;
+        const hat = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xffd23f })); hat.position.y = 1.24;
+        const lg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.3), new THREE.MeshLambertMaterial({ color: 0x2a3a5a })); lg.position.y = 0.15;
+        player.add(bo, hd, hat, lg); player.visible = false; scene.add(player);
+      }
+      function setWalk(v) {
+        walk = v; player.visible = v;
+        if (v) { P.x = 0; P.z = GRID / 2 + 1; P.y = footH(P.x, P.z); P.vy = 0; P.on = true; P.jumps = 0; wyaw = 0; panelOpen = false; panel.hidden = true; }
+        else { panelOpen = true; panel.hidden = false; digHeld = false; joy.x = joy.y = 0; }
+        cam.fov = v ? 60 : 45; cam.updateProjectionMatrix();
+        ui.querySelector("#hwWalkUI").style.display = v ? "block" : "none";
+        ui.querySelector("#hwWalk").textContent = v ? "🏔️" : "🚶";
+        ui.querySelector("#hwL").style.display = ui.querySelector("#hwR").style.display = v ? "none" : "";
+      }
+      const won = (t, ev, fn) => { t.addEventListener(ev, fn); offList.push(() => t.removeEventListener(ev, fn)); };
+      const joyEl = ui.querySelector("#hwJoy"), knob = ui.querySelector("#hwKnob");
+      function joyMove(e) {
+        const r = joyEl.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const l = Math.hypot(dx, dy);
+        if (l > R) { dx = dx / l * R; dy = dy / l * R; }
+        joy.x = dx / R; joy.y = -dy / R; knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      }
+      const joyEnd = e => { if (e.pointerId !== joyId) return; joyId = -1; joy.x = joy.y = 0; knob.style.transform = "translate(-50%,-50%)"; };
+      joyEl.addEventListener("pointerdown", e => { e.preventDefault(); joyId = e.pointerId; try { joyEl.setPointerCapture(e.pointerId); } catch { } joyMove(e); });
+      joyEl.addEventListener("pointermove", e => { if (e.pointerId === joyId) joyMove(e); });
+      joyEl.addEventListener("pointerup", joyEnd); joyEl.addEventListener("pointercancel", joyEnd);
+      ui.querySelector("#hwJump").addEventListener("pointerdown", e => { e.preventDefault(); jumpReq = true; });
+      const dg = ui.querySelector("#hwDig");
+      dg.addEventListener("pointerdown", e => { e.preventDefault(); digHeld = true; });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(t => dg.addEventListener(t, () => { digHeld = false; }));
+      ui.querySelector("#hwWalk").addEventListener("click", () => setWalk(!walk));
+      won(window, "keydown", e => {
+        if (!walk) return;
+        if (e.code === "Space") { if (!e.repeat) jumpReq = true; e.preventDefault(); return; }
+        if (/^(Arrow(Up|Down|Left|Right)|Key[WASDE])$/.test(e.code)) { keys[e.code] = true; e.preventDefault(); }
+      });
+      won(window, "keyup", e => { keys[e.code] = false; });
+      won(window, "blur", () => { for (const k in keys) keys[k] = false; digHeld = false; });
+      const pc = new THREE.Vector3();
+      function pickCenter() {
+        ndc.set(0, 0); ray.setFromCamera(ndc, cam);
+        const hit = ray.intersectObject(mesh, false)[0];
+        if (!hit || hit.instanceId == null) return -1;
+        pc.set(P.x, P.y + 0.6, P.z); if (hit.point.distanceTo(pc) > 9) return -1;
+        return iz[hit.instanceId] * GRID + ix[hit.instanceId];
+      }
+      function walkStep(dt) {
+        let jx = joy.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
+        let jy = joy.y + ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0);
+        const m = Math.hypot(jx, jy); if (m > 1) { jx /= m; jy /= m; }
+        if (m < 0.15) { jx = jy = 0; }
+        const fx = -Math.sin(wyaw), fz = -Math.cos(wyaw), rx = Math.cos(wyaw), rz = -Math.sin(wyaw);
+        const vx = (fx * jy + rx * jx) * 6, vz = (fz * jy + rz * jx) * 6;
+        const nx = P.x + vx * dt; if (footH(nx, P.z) <= P.y + 0.05) P.x = nx;
+        const nz = P.z + vz * dt; if (footH(P.x, nz) <= P.y + 0.05) P.z = nz;
+        P.x = Math.max(-70, Math.min(70, P.x)); P.z = Math.max(-70, Math.min(70, P.z));
+        if (jumpReq) { jumpReq = false; if (P.on) { P.vy = 8.6; P.on = false; P.jumps = 0; } else if (P.jumps < 2) { P.vy = 8.6; P.jumps++; snd(420, 0.06, 0.03); } }
+        P.vy -= 26 * dt; P.y += P.vy * dt;
+        const g = footH(P.x, P.z);
+        if (P.y <= g && P.vy <= 0) { P.y = g; P.vy = 0; P.on = true; P.jumps = 0; } else P.on = false;
+        const mv = jx !== 0 || jy !== 0;
+        if (mv) { const tg = Math.atan2(vx, vz); let d = tg - P.face; d = Math.atan2(Math.sin(d), Math.cos(d)); P.face += d * Math.min(1, dt * 12); bob += dt * 12; }
+        player.position.set(P.x, P.y + (P.on && mv ? Math.abs(Math.sin(bob)) * 0.08 : 0), P.z); player.rotation.y = P.face;
+        if ((digHeld || keys.KeyE) && !completeShown) { wdT += dt; if (wdT >= 0.11) { wdT = 0; const c = pickCenter(); if (c >= 0) hitCol(c, C.power(s)); } }
+        wpitch = Math.max(0.05, Math.min(1.2, wpitch));
+        const hx = P.x, hy = P.y + 1.3, hz = P.z, d = 7;
+        const cx = hx + d * Math.cos(wpitch) * Math.sin(wyaw), cz = hz + d * Math.cos(wpitch) * Math.cos(wyaw);
+        const cy = Math.max(hy + d * Math.sin(wpitch), colH(cx, cz) + 0.6);
+        cam.position.set(cx, cy, cz); cam.lookAt(hx, hy, hz);
+      }
+
       // ---------- caméra et commandes ----------
       let az = 0.6, el = 0.85, dist = 40;
       const tgt = new THREE.Vector3(0, 3, 2);
@@ -268,11 +356,13 @@ export function createHighwayClient(env) {
       on(canvas, "contextmenu", e => e.preventDefault());
       on(canvas, "pointerdown", e => {
         e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { }
+        if (walk) { if (lookId < 0) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; } return; }
         ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button });
         if (ptrs.size === 1 && e.button === 0 && !completeShown) { digging = true; dPos = { x: e.clientX, y: e.clientY }; dT = 0; const c = pick(e.clientX, e.clientY); if (c >= 0) hitCol(c, C.power(s)); }
         else { digging = false; gest = null; }
       });
       on(canvas, "pointermove", e => {
+        if (walk) { if (e.pointerId === lookId) { wyaw -= (e.clientX - lx) * 0.006; wpitch += (e.clientY - ly) * 0.004; lx = e.clientX; ly = e.clientY; } return; }
         const p = ptrs.get(e.pointerId); if (!p) return;
         const dx = e.clientX - p.x, dy = e.clientY - p.y;
         if (ptrs.size === 1) {
@@ -285,7 +375,7 @@ export function createHighwayClient(env) {
         }
         p.x = e.clientX; p.y = e.clientY;
       });
-      const up = e => { ptrs.delete(e.pointerId); if (ptrs.size === 0) digging = false; };
+      const up = e => { if (e.pointerId === lookId) lookId = -1; ptrs.delete(e.pointerId); if (ptrs.size === 0) digging = false; };
       on(canvas, "pointerup", up); on(canvas, "pointercancel", up);
       on(canvas, "wheel", e => { e.preventDefault(); dist *= e.deltaY > 0 ? 1.08 : 0.925; }, { passive: false });
       let rot = 0;
@@ -397,7 +487,7 @@ export function createHighwayClient(env) {
         if (rot) az += rot * dt * 1.4;
         if (digging && dPos && ptrs.size === 1 && !completeShown) { dT += dt; if (dT >= 0.11) { dT = 0; const c = pick(dPos.x, dPos.y); if (c >= 0) hitCol(c, C.power(s)); } }
         autoTick(dt);
-        camUpdate();
+        if (walk) walkStep(dt); else camUpdate();
         const t = now / 1000;
         crew.forEach((c, i) => {
           c.a += c.sp * dt; const x = Math.cos(c.a) * c.r, z = Math.sin(c.a) * c.r;

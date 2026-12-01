@@ -3,7 +3,7 @@
    - L'heure vient du serveur Firebase (.info/serverTimeOffset) : changer l'heure de son téléphone ne débloque rien.
    - Chaque case est disponible uniquement pendant sa journée (minuit à minuit, heure de Paris). Une case non récupérée se reverrouille définitivement le lendemain. Progression : users/<uid>/advent = { d1:1, d5:1, … , sel:"🎄" }
    - Récompenses : pièces Mine Simulator / Fish, œufs et pets de Noël (Mine Simulator), badges à côté du pseudo, neige sur l'accueil.
-   - Les owners voient tout avant l'heure et peuvent « tester » une récompense (elle est donnée mais la case n'est pas marquée). */
+   - Les owners voient tout avant l'heure mais ne peuvent rien récupérer à l'avance : « Aperçu » n'affiche que l'apparence (rien n'est donné). */
 import * as C from "./simcore.js";
 
 export const ADV_YEAR = 2026;
@@ -104,12 +104,14 @@ export function createAdvent(env) {
 
   async function claim(d, test) {
     const m = getMe(), r = REWARDS[d - 1]; if (!m || !r) return;
+    if (test && !owner()) return;
     if (!test) {
-      if (!isOpen(d) && !owner()) { toast("Cette case était disponible uniquement le jour indiqué."); return; }
+      if (!isOpen(d)) { toast(now() < openAt(d) ? "Cette case n'est pas encore ouverte." : "Cette case était disponible uniquement le jour indiqué."); return; }
       let tx; try { tx = await runTransaction(path("advent", "d" + d), v => v ? undefined : 1); } catch { toast("Connexion impossible, réessaie"); return; }
       if (!tx.committed) { toast("Déjà récupéré 🎁"); return; }
     }
     if (test) { r.items.forEach(it => { if (it.k === "snow") tSnow = true; if (it.k === "snowfx") { tSnow = true; tFx = it.s; } if (it.k === "badge") tBadge = it.e; if (it.k === "color") tCol = it.c; }); applySnow(); applyBadge(); renderBadges(); }
+    if (test) { msg = "🛠️ APERÇU owner (rien n'est donné, case non marquée) : " + r.items.map(itemText).join(" · "); toast(msg); render(); return; }
     try {
       const out = []; for (const it of r.items) { try { out.push(await give(it)); } catch (e) { console.error("[MoDa Avent] élément de récompense en échec", { day: d, item: it, error: e }); throw e; } }
       msg = (test ? "🛠️ TEST (case non marquée) : " : "🎁 ") + out.join(" · ");
@@ -130,8 +132,8 @@ export function createAdvent(env) {
   const badgesUnlocked = () => cosm("badge").map(i => i.e);
   const colorsUnlocked = () => cosm("color").map(i => i.c);
   const fxUnlocked = () => ["flake", ...cosm("snowfx").map(i => i.s)];
-  const curBadge = () => tBadge || ((owner() || badgesUnlocked().includes(cl.sel)) ? cl.sel : "");
-  const curCol = () => tCol || ((owner() || colorsUnlocked().includes(cl.col)) ? cl.col : "");
+  const curBadge = () => tBadge || (badgesUnlocked().includes(cl.sel) ? cl.sel : "");
+  const curCol = () => tCol || (colorsUnlocked().includes(cl.col) ? cl.col : "");
   const curFx = () => tFx || (fxUnlocked().includes(cl.fx) ? cl.fx : "flake");
   function applySnow() {
     const box = $("snow"); if (!box) return;
@@ -177,8 +179,8 @@ export function createAdvent(env) {
     const row = h("div"); row.className = "row"; row.style.justifyContent = "center";
     if (op) {
       const b = h("button", got ? "✅ Déjà récupéré" : "🎁 Récupérer", () => claim(sel, false)); b.type = "button"; b.disabled = got; row.append(b);
-    } else { const t = h("div", "Pas encore ouvert pour les joueurs : " + fmtCd(openAt(sel) - now())); t.className = "hint"; box.append(t); }
-    if (ow) { const t = h("button", "🛠️ Tester (owner)", () => claim(sel, true)); t.type = "button"; t.className = "alt"; row.append(t); }
+    } else { const t = h("div", (now() >= openAt(sel + 1) ? "Case refermée : elle n'est plus récupérable." : "Pas encore ouverte : " + fmtCd(openAt(sel) - now()))); t.className = "hint"; box.append(t); }
+    if (ow) { const t = h("button", "🛠️ Aperçu (owner)", () => claim(sel, true)); t.type = "button"; t.className = "alt"; row.append(t); }
     box.append(row);
     if (msg) { const m = h("div", msg); m.className = "hint good"; box.append(m); }
     return box;
@@ -220,17 +222,17 @@ export function createAdvent(env) {
     // Badges
     const bt = [tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; setPref("sel", ""); }, "Aucun badge")];
     REWARDS.forEach(r => r.items.filter(i => i.k === "badge").forEach(i => {
-      const st = state(r.d), on = st === "got" || owner();
+      const st = state(r.d), on = st === "got";
       if (!shown(r.d)) { bt.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Badge de la case ${r.d}`)); return; }
       bt.push(tile(i.e, on ? (b === i.e ? "Équipé" : "Choisir") : st === "can" ? `Case ${r.d} 🎁` : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (b === i.e ? " sel" : ""),
         on ? () => { tBadge = ""; setPref("sel", i.e); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
     }));
-    section(root, `🏅 Badge (${owner() ? bt.length - 1 : badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
+    section(root, `🏅 Badge (${badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
     // Couleurs
     const sw = col => { const s = h("span"); s.className = "bdsw"; s.style.background = col; return s; };
     const ct = [tile(sw("var(--ink)"), "Normal", c ? "" : "sel", () => { tCol = ""; setPref("col", ""); }, "Couleur normale")];
     REWARDS.forEach(r => r.items.filter(i => i.k === "color").forEach(i => {
-      const st = state(r.d), on = st === "got" || owner();
+      const st = state(r.d), on = st === "got";
       if (!shown(r.d)) { ct.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Couleur de la case ${r.d}`)); return; }
       ct.push(tile(sw(i.c), on ? i.n : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (c === i.c ? " sel" : ""),
         on ? () => { tCol = ""; setPref("col", i.c); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Cette couleur s'ouvre le ${r.d} décembre`), `Couleur ${i.n}`));
@@ -247,7 +249,7 @@ export function createAdvent(env) {
       const t = h("button", null, () => { try { localStorage.setItem("moda.snow", snowOn() ? "0" : "1"); } catch { } applySnow(); renderBadges(); }); t.type = "button"; t.className = "tgl"; t.setAttribute("role", "switch"); t.setAttribute("aria-checked", String(snowOn())); t.setAttribute("aria-label", "Neige");
       row.append(l, t); root.append(row);
       const ft = Object.keys(FX).map(k => {
-        const un = fxUnlocked().includes(k) || tFx === k || owner();
+        const un = fxUnlocked().includes(k) || tFx === k;
         if (un) return tile(FX[k].c, FX[k].n, fx === k ? "sel" : "", () => { tFx = ""; setPref("fx", k === "flake" ? "" : k); }, FX[k].n);
         const r = REWARDS.find(r => r.items.some(i => i.k === "snowfx" && i.s === k));
         return shown(r.d) ? tile(FX[k].c, `Case ${r.d}`, "lock", () => toast(`À débloquer avec la case ${r.d} de l'avent`), FX[k].n) : tile("❓", `Case ${r.d}`, "lock", () => { }, "Style de neige à débloquer");
@@ -263,7 +265,7 @@ export function createAdvent(env) {
     if (before) {
       head.append(h("div", "🎄 Le calendrier de l'avent ouvre bientôt !"), h("div", fmtCd(openAt(1) - now())));
       head.firstChild.className = "advt"; head.lastChild.className = "advcd";
-      if (ow) { const o = h("div", "🛠️ Mode owner : tu vois toutes les cases et tu peux tester les récompenses avant l'ouverture."); o.className = "hint good"; head.append(o); }
+      if (ow) { const o = h("div", "🛠️ Mode owner : tu vois toutes les cases en aperçu, mais tu ne peux les récupérer que le jour J."); o.className = "hint good"; head.append(o); }
     } else {
       const n = REWARDS.filter(r => has(r.d)).length, av = REWARDS.filter(r => isOpen(r.d) && !has(r.d)).length;
       head.append(h("div", `🎄 ${n} / 24 cadeaux récupérés`), h("div", av ? `🎁 ${av} case${av > 1 ? "s" : ""} à ouvrir !` : "Reviens demain à minuit pour la prochaine case."));

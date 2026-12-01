@@ -309,7 +309,9 @@ export function createHighwayClient(env) {
         const legGeo = new THREE.CylinderGeometry(0.085,0.09,0.38,8);
         const legL = new THREE.Mesh(legGeo,navy); legL.position.set(-0.13,0.28,0);
         const legR = new THREE.Mesh(legGeo,navy); legR.position.set(0.13,0.28,0);
-        const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.3),navy); bootL.position.set(-0.13,0.08,0.07);\n        const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.3),navy); bootR.position.set(0.13,0.08,0.07);\n        player.add(body,head,hat,brim,pack,armL,armR,legL,legR,bootL,bootR); player.visible=false; scene.add(player);
+        const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.3),navy); bootL.position.set(-0.13,0.08,0.07);
+        const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.3),navy); bootR.position.set(0.13,0.08,0.07);
+        player.add(body,head,hat,brim,pack,armL,armR,legL,legR,bootL,bootR); player.visible=false; scene.add(player);
       }
       // La vue à pied est la seule vue : on apparaît à l'entrée ouest de l'autoroute, face à la montagne
       function spawn() { P.x = -(GRID / 2 + 3); P.z = 0; P.y = footH(P.x, P.z); P.vy = 0; P.on = true; P.jumps = 0; P.face = Math.PI / 2; wyaw = -Math.PI / 2; wpitch = 0.45; }

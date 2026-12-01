@@ -135,6 +135,7 @@ export function createHighwayClient(env) {
         mesh.frustumCulled = false;
         const col = new THREE.Color(), tint = new THREE.Color(0xffd84a);
         list.forEach(([x, z, y], i) => {
+          const h0 = C.initH(x, z, tier);
           ix[i] = x; iz[i] = z; iy[i] = y; ids[(z * GRID + x) * MAXH + y] = i;
           const t = C.blockType(x, z, y, tier); it[i] = t; hp[i] = C.hpOf(x, z, y, tier);
           col.setHex(C.BLOCKS[t].c);

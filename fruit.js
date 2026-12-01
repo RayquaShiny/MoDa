@@ -470,7 +470,7 @@ export function createFruitClient(env) {
     if (stick) { x.globalAlpha = .35; x.fillStyle = "#fff"; x.beginPath(); x.arc(stick.ox, stick.oy, 40, 0, 7); x.fill(); x.beginPath(); x.arc(stick.ox + stick.dx * 40, stick.oy + stick.dy * 40, 20, 0, 7); x.fill(); x.globalAlpha = 1; }
   }
   function frame(now) {
-    if (!active) { raf = 0; return; } raf = requestAnimationFrame(frame);
+    if (!active) { raf = 0; return; } raf = requestAnimationFrame(frame); if (window.MoDaPerfFrame && !window.MoDaPerfFrame("fruit", now)) return;
     const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
     if (loaded) update(dt, now); draw(now);
   }

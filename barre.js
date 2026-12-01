@@ -408,6 +408,7 @@ export function createBarreClient(env) {
   function frame(now) {
     if (!active) { raf = 0; return; }
     raf = requestAnimationFrame(frame);
+    if (window.MoDaPerfFrame && !window.MoDaPerfFrame("barre", now)) return;
     const dt = Math.min(.05, (now - (tPrev || now)) / 1000); tPrev = now;
     sendInput(now);
     const T = (ax, ay) => x.setTransform(cv.width / W, 0, 0, cv.height / H, ax * cv.width / W, ay * cv.height / H);   // décalage de caméra (le décor de fond et l'interface restent fixes)

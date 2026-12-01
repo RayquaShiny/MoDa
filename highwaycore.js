@@ -54,11 +54,22 @@ const hash = (a, b, c, d) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 };
-export const initH = (x, z, tier) => {   // hauteur de départ d'une colonne : cône irrégulier, un peu plus haut à chaque chantier
+const legacyInitH = (x, z, tier) => {
   const cx = (GRID - 1) / 2, d = Math.hypot(x - cx, z - cx) / (GRID * 0.5);
   const top = Math.min(MAXH, 22 + Math.min(tier, 4));
   const n = hash(x, z, 7, tier) * 1.6 - 0.8;
   return Math.max(0, Math.round((1 - d * d) * top + n));
+};
+// Massif montagneux avec plusieurs sommets reliés par une crête.
+export const initH = (x, z, tier) => {
+  const u=x/(GRID-1), v=z/(GRID-1), top=Math.min(MAXH,21+Math.min(tier,4));
+  const peaks=[[0.27,0.34,0.94,0.19],[0.53,0.48,1,0.22],[0.76,0.30,0.78,0.18],[0.42,0.76,0.72,0.20],[0.76,0.72,0.68,0.19]];
+  let h=0;
+  for(const [px,pz,strength,spread] of peaks){const dx=(u-px)/(spread*1.35),dz=(v-pz)/spread;h=Math.max(h,strength*Math.exp(-(dx*dx+dz*dz)*1.45));}
+  const ridge=Math.max(0,1-Math.abs(v-(0.43+0.12*Math.sin(u*7.5)))*5.2)*0.34;
+  const edge=Math.min(1,u*4.2,(1-u)*4.2,v*4.2,(1-v)*4.2);
+  const noise=(hash(x,z,7,tier)-0.5)*1.8;
+  return Math.max(0,Math.min(MAXH,Math.round((h+ridge)*top*Math.pow(edge,0.55)+noise)));
 };
 export const newHeights = tier => {
   const a = [];
@@ -86,11 +97,13 @@ export const valueOf = (x, z, y, tier) => {
 };
 
 // ---------- sauvegarde ----------
-export const newSave = () => ({ v: 1, tier: 0, money: 0, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0 });
+export const newSave = () => ({ v: 2, tier: 0, money: 0, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0 });
 export const clean = s => {
   const d = newSave();
   if (!s || typeof s !== "object") return d;
   const num = (v, def) => (Number.isFinite(+v) && +v >= 0 ? +v : def);
+  const oldVersion = Math.floor(num(s.v, 1));
+  d.v = 2;
   d.tier = Math.floor(num(s.tier, 0)); d.money = num(s.money, 0); d.total = num(s.total, 0);
   d.tool = Math.min(TOOLS.length - 1, Math.floor(num(s.tool, 0))); d.force = Math.floor(num(s.force, 0)); d.sell = Math.floor(num(s.sell, 0));
   d.pool = num(s.pool, 0); d.t = num(s.t, Date.now()); d.best = num(s.best, 0); d.stars = Math.floor(num(s.stars, 0)); d.done = Math.floor(num(s.done, 0));
@@ -98,6 +111,7 @@ export const clean = s => {
   if (s.units) UNITS.forEach(u => { const n = Math.floor(num(s.units[u.id], 0)); if (n) d.units[u.id] = n; });
   let h = s.heights;
   if (typeof h === "string") h = h.split(",").map(Number);
+  if(Array.isArray(h)&&h.length===GRID*GRID&&oldVersion<2){h=h.map((v,i)=>{const x=i%GRID,z=Math.floor(i/GRID),before=legacyInitH(x,z,d.tier),after=initH(x,z,d.tier),remaining=Math.max(0,Math.min(before,Math.floor(+v)||0));return before?Math.round(remaining/before*after):0;});}
   d.heights = Array.isArray(h) && h.length === GRID * GRID ? h.map((v, i) => Math.max(0, Math.min(initH(i % GRID, Math.floor(i / GRID), d.tier), Math.floor(+v) || 0))) : newHeights(d.tier);
   return d;
 };

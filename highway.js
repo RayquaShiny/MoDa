@@ -95,7 +95,10 @@ export function createHighwayClient(env) {
       const { GRID, MAXH } = C;
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
       rendererRef = renderer;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.outputEncoding = THREE.sRGBEncoding || renderer.outputEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping || renderer.toneMapping;
+      renderer.toneMappingExposure = 1.08;
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x8bcaf1);
       scene.fog = new THREE.Fog(0xa9d7ed, 105, 190);
@@ -103,15 +106,51 @@ export function createHighwayClient(env) {
       scene.add(new THREE.HemisphereLight(0xeaf7ff, 0x526b43, 1.15));
       const sun = new THREE.DirectionalLight(0xffedc2, 1.35); sun.position.set(-28, 48, 22); scene.add(sun);
       const fill = new THREE.DirectionalLight(0xb9dcff, 0.38); fill.position.set(25, 18, -30); scene.add(fill);
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color: 0x638d4d, roughness: 1 }));
+      // Textures procédurales : aucun téléchargement d'images, donc chargement rapide et hors ligne.
+      function makeTexture(base, seed, count, size = 256) {
+        const c = document.createElement("canvas"); c.width = c.height = size;
+        const g = c.getContext("2d"); g.fillStyle = base; g.fillRect(0, 0, size, size);
+        let n = seed >>> 0; const rnd = () => { n = (n * 1664525 + 1013904223) >>> 0; return n / 4294967296; };
+        for (let i = 0; i < count; i++) {
+          const a = rnd(), x = rnd() * size, y = rnd() * size, r = 0.5 + rnd() * 3.2;
+          g.globalAlpha = 0.035 + a * 0.12; g.fillStyle = a > 0.52 ? "#ffffff" : "#18251a";
+          g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+        }
+        g.globalAlpha = 1;
+        const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(2, 2); t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+      const grassTex = makeTexture("#648b4c", 31, 1700);
+      const soilTex = makeTexture("#796047", 73, 1250);
+      const rockTex = makeTexture("#8a8174", 119, 1900);
+      const skyCanvas = document.createElement("canvas"); skyCanvas.width = 16; skyCanvas.height = 256;
+      const skyCtx = skyCanvas.getContext("2d"), skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
+      skyGrad.addColorStop(0, "#438bc8"); skyGrad.addColorStop(0.58, "#a9d8f0"); skyGrad.addColorStop(1, "#f4dfb6");
+      skyCtx.fillStyle = skyGrad; skyCtx.fillRect(0, 0, 16, 256);
+      const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 24, 16), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(skyCanvas), side: THREE.BackSide, depthWrite: false }));
+      sky.renderOrder = -10; scene.add(sky);
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassTex, roughness: 1 }));
       ground.rotation.x = -Math.PI / 2; scene.add(ground);
-      const dirt = new THREE.Mesh(new THREE.CircleGeometry(GRID * 0.78, 56), new THREE.MeshStandardMaterial({ color: 0x806044, roughness: 1 }));
+      const dirt = new THREE.Mesh(new THREE.CircleGeometry(GRID * 0.78, 56), new THREE.MeshStandardMaterial({ color: 0xffffff, map: soilTex, roughness: 1 }));
       dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.025; scene.add(dirt);
       const far = new THREE.Group(); scene.add(far);
       [[-42,-34,18,24],[38,-42,24,30],[-48,35,22,28],[48,38,19,25],[0,-58,28,34]].forEach(([x,z,r,h],i)=>{
         const hill=new THREE.Mesh(new THREE.ConeGeometry(r,h,7),new THREE.MeshStandardMaterial({color:[0x789b78,0x668b73,0x8aa47c][i%3],roughness:1}));
         hill.position.set(x,h*0.42,z);hill.rotation.y=i*0.7;far.add(hill);
       });
+      // Lisière d'arbres low-poly pour donner de l'échelle et encadrer le chantier.
+      const forest = new THREE.Group(); scene.add(forest);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x70503a, roughness: 1 });
+      const leafMats = [0x477b4c, 0x5d914f, 0x789c58].map(color => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+      for (let i = 0; i < 22; i++) {
+        const a = i * 2.399, radius = 43 + (i % 4) * 4, x = Math.cos(a) * radius, z = Math.sin(a) * radius;
+        const h = 3.8 + (i % 5) * 0.55, tree = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, h * 0.48, 6), trunkMat); trunk.position.y = h * 0.24; tree.add(trunk);
+        for (let j = 0; j < 3; j++) { const crown = new THREE.Mesh(new THREE.ConeGeometry(1.25 - j * 0.12, h * 0.48, 7), leafMats[(i + j) % leafMats.length]); crown.position.y = h * (0.48 + j * 0.19); tree.add(crown); }
+        tree.position.set(x, 0, z); tree.rotation.y = a; forest.add(tree);
+      }
       const sunBall=new THREE.Mesh(new THREE.SphereGeometry(3.2,20,16),new THREE.MeshBasicMaterial({color:0xffe6a1}));
       sunBall.position.set(-38,38,-55);far.add(sunBall);
       for(let i=0;i<7;i++){
@@ -131,7 +170,7 @@ export function createHighwayClient(env) {
         ids = new Int32Array(GRID * GRID * MAXH).fill(-1);
         for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) { const h0 = C.initH(x, z, tier); for (let y = 0; y < h0; y++) list.push([x, z, y]); }
         N = list.length; ix = new Uint8Array(N); iz = new Uint8Array(N); iy = new Uint8Array(N); it = new Uint8Array(N); hp = new Float32Array(N);
-        mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.985, 0.985, 0.985), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.015 }), N);
+        mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.985, 0.985, 0.985), new THREE.MeshStandardMaterial({ color: 0xffffff, map: rockTex, roughness: 0.94, metalness: 0.015 }), N);
         mesh.frustumCulled = false;
         const col = new THREE.Color(), tint = new THREE.Color(0xffd84a);
         list.forEach(([x, z, y], i) => {
@@ -491,6 +530,7 @@ export function createHighwayClient(env) {
       function frame(now) {
         if (stop) return;
         raf = requestAnimationFrame(frame);
+        if (window.MoDaPerfFrame && !window.MoDaPerfFrame("highway", now)) return;
         const dt = Math.min(0.1, (now - last) / 1000); last = now;
         const w = canvas.clientWidth, hh = canvas.clientHeight;
         if (w && hh && (w !== W || hh !== Hh)) { W = w; Hh = hh; renderer.setSize(w, hh, false); cam.aspect = w / hh; cam.updateProjectionMatrix(); }

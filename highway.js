@@ -252,29 +252,52 @@ export function createHighwayClient(env) {
       // ---------- équipe (décor) ----------
       const crewG = new THREE.Group(); scene.add(crewG);
       let crew = [], crewKey = "";
+      const cm = (color, roughness=0.78, metalness=0) => new THREE.MeshStandardMaterial({color,roughness,metalness});
+      function workerModel() {
+        const g=new THREE.Group(), orange=cm(0xf07825), yellow=cm(0xffc928), skin=cm(0xe9b58e), navy=cm(0x26374e), white=cm(0xf3edcf);
+        const torso=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.58,0.3),orange);torso.position.y=0.86;g.add(torso);
+        const vest=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.36,0.32),yellow);vest.position.y=0.91;g.add(vest);
+        for(const y of [0.79,1.04]){const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.51,0.045,0.33),white);stripe.position.y=y;g.add(stripe);}
+        const head=new THREE.Mesh(new THREE.SphereGeometry(0.19,16,12),skin);head.position.y=1.35;g.add(head);
+        for(const x of [-0.07,0.07]){const eye=new THREE.Mesh(new THREE.SphereGeometry(0.02,8,6),navy);eye.position.set(x,1.39,0.17);g.add(eye);}
+        const helmet=new THREE.Mesh(new THREE.SphereGeometry(0.22,16,10,0,Math.PI*2,0,Math.PI/2),yellow);helmet.position.y=1.53;g.add(helmet);
+        const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.28,0.04,16),yellow);brim.position.y=1.5;g.add(brim);
+        const arms=[];
+        for(const x of [-0.3,0.3]){const pivot=new THREE.Group();pivot.position.set(x,1.08,0);const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.085,0.43,8),orange);arm.position.y=-0.2;pivot.add(arm);const hand=new THREE.Mesh(new THREE.SphereGeometry(0.075,8,6),skin);hand.position.y=-0.43;pivot.add(hand);g.add(pivot);arms.push(pivot);}
+        for(const x of [-0.13,0.13]){const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.09,0.38,8),navy);leg.position.set(x,0.29,0);g.add(leg);const boot=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.12,0.29),navy);boot.position.set(x,0.08,0.06);g.add(boot);}
+        const pack=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.4,0.17),navy);pack.position.set(0,0.88,-0.22);g.add(pack);
+        return {g,arms};
+      }
+      function machineModel(kind) {
+        const g=new THREE.Group(), yellow=cm(0xffc928,0.55), steel=cm(0x87939b,0.42,0.45), glass=cm(0x25465b,0.22,0.2), rubber=cm(0x20242a);
+        const track=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.38,1.16),rubber);track.position.y=0.27;g.add(track);
+        for(const z of [-0.61,0.61])for(let x=-0.48;x<=0.49;x+=0.32){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,0.13,12),steel);wheel.rotation.x=Math.PI/2;wheel.position.set(x,0.25,z);g.add(wheel);}
+        const body=new THREE.Mesh(new THREE.BoxGeometry(1.02,0.45,0.9),yellow);body.position.set(-0.08,0.65,0);g.add(body);
+        const cab=new THREE.Mesh(new THREE.BoxGeometry(0.58,0.68,0.66),glass);cab.position.set(0.35,1.14,0);g.add(cab);
+        const roof=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.1,0.8),yellow);roof.position.set(0.35,1.53,0);g.add(roof);
+        if(kind==="dozer"){const blade=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.72,1.5),steel);blade.position.set(0.92,0.52,0);g.add(blade);}
+        else {const boom=new THREE.Mesh(new THREE.BoxGeometry(0.95,0.16,0.18),yellow);boom.position.set(-0.72,1.14,0);boom.rotation.z=-0.48;g.add(boom);const arm=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.76,0.18),yellow);arm.position.set(-1.12,0.78,0);arm.rotation.z=-0.3;g.add(arm);const bucket=new THREE.Mesh(new THREE.BoxGeometry(0.38,0.22,0.34),steel);bucket.position.set(-1.32,0.4,0);g.add(bucket);}
+        return g;
+      }
+      function dumpTruckModel() {
+        const g=new THREE.Group(),yellow=cm(0xf5b91e),steel=cm(0x87939b,0.45,0.4),glass=cm(0x25465b,0.2),rubber=cm(0x20242a);
+        const chassis=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.22,0.86),steel);chassis.position.y=0.48;g.add(chassis);
+        const cab=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.78,0.82),yellow);cab.position.set(0.58,0.88,0);g.add(cab);
+        const wind=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.42,0.64),glass);wind.position.set(0.96,0.95,0);g.add(wind);
+        const bed=new THREE.Mesh(new THREE.BoxGeometry(1.05,0.56,0.84),steel);bed.position.set(-0.48,0.88,0);g.add(bed);
+        const bedfloor=new THREE.Mesh(new THREE.BoxGeometry(0.98,0.06,0.76),cm(0x59636a));bedfloor.position.set(-0.48,1.18,0);g.add(bedfloor);
+        for(const x of [-0.76,0.56])for(const z of [-0.48,0.48]){const w=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.26,0.15,14),rubber);w.rotation.x=Math.PI/2;w.position.set(x,0.25,z);g.add(w);const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.16,12),steel);hub.rotation.x=Math.PI/2;hub.position.copy(w.position);g.add(hub);}
+        return g;
+      }
       function buildCrew() {
-        const w = C.owned(s, 0) + C.owned(s, 1), m = C.owned(s, 2) + C.owned(s, 3) + C.owned(s, 4), a = C.owned(s, 5) + C.owned(s, 6) + C.owned(s, 7);
-        const nw = Math.min(10, w ? 1 + Math.floor(Math.log2(w + 1)) : 0), nm = Math.min(5, m ? 1 + Math.floor(Math.log2(m + 1) / 1.5) : 0), na = Math.min(3, a);
-        const key = nw + "," + nm + "," + na; if (key === crewKey) return; crewKey = key;
-        while (crewG.children.length) crewG.remove(crewG.children[0]); crew = [];
-        const R = GRID / 2 + 1.6;
-        for (let i = 0; i < nw; i++) {
-          const g = new THREE.Group();
-          const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.8, 0.4), new THREE.MeshLambertMaterial({ color: 0xff8a1c })); b.position.y = 0.4;
-          const hd = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: 0xffd23f })); hd.position.y = 0.95;
-          g.add(b, hd); crewG.add(g); crew.push({ g, a: i / Math.max(1, nw) * 6.283, sp: 0.07 + (i % 3) * 0.02, r: R });
-        }
-        for (let i = 0; i < nm; i++) {
-          const g = new THREE.Group();
-          const b = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.1), new THREE.MeshLambertMaterial({ color: 0xffc400 })); b.position.y = 0.7;
-          const sc = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 1.1), new THREE.MeshLambertMaterial({ color: 0x555a66 })); sc.position.set(1.0, 0.35, 0);
-          g.add(b, sc); crewG.add(g); crew.push({ g, a: 3.14 + i * 1.3, sp: -0.045, r: R + 2.4, big: true });
-        }
-        for (let i = 0; i < na; i++) {   // automatisation : tours-foreuses lumineuses autour du chantier
-          const g = new THREE.Group();
-          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 2.2, 10), new THREE.MeshLambertMaterial({ color: 0x3ee6c4, emissive: 0x0b6a58 })); b.position.y = 1.1;
-          g.add(b); crewG.add(g); crew.push({ g, a: i * 2.1 + 0.5, sp: 0, r: R + 5 });
-        }
+        const w=C.owned(s,0)+C.owned(s,1), m=C.owned(s,2)+C.owned(s,3)+C.owned(s,4), a=C.owned(s,5)+C.owned(s,6)+C.owned(s,7);
+        const nw=Math.min(10,w?1+Math.floor(Math.log2(w+1)):0),nm=Math.min(5,m?1+Math.floor(Math.log2(m+1)/1.5):0),na=Math.min(3,a);
+        const key=nw+","+nm+","+na;if(key===crewKey)return;crewKey=key;
+        while(crewG.children.length)crewG.remove(crewG.children[0]);crew=[];
+        const R=GRID/2+1.6;
+        for(let i=0;i<nw;i++){const worker=workerModel();crewG.add(worker.g);crew.push({g:worker.g,arms:worker.arms,a:i/Math.max(1,nw)*6.283,sp:0.07+(i%3)*0.02,r:R});}
+        for(let i=0;i<nm;i++){const kind=i%3===2?"truck":i%3===1?"dozer":"excavator",g=kind==="truck"?dumpTruckModel():machineModel(kind);crewG.add(g);crew.push({g,a:3.14+i*1.3,sp:-0.045,r:R+2.4,big:true,kind});}
+        for(let i=0;i<na;i++){const g=machineModel("excavator");g.scale.setScalar(1.2);crewG.add(g);crew.push({g,a:i*2.1+0.5,sp:0,r:R+5,big:true,kind:"heavy"});}
       }
 
       // ---------- débris, textes flottants, sons ----------

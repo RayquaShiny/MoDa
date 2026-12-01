@@ -15,7 +15,7 @@ export const TOOLS = [
   { n: "Marteau-piqueur", e: "🔨", p: 100, c: 40000 },
   { n: "Perforatrice", e: "🛠️", p: 700, c: 1.5e6 }
 ];
-// auto : unités qui creusent toutes seules (dégâts par seconde). lock : "prog" = 20 % de la montagne dégagée, "star" = une autoroute déjà finie
+// auto : unités qui creusent toutes seules (uniquement dans le couloir de l'autoroute) (dégâts par seconde). lock : "prog" = 20 % de la route dégagée, "star" = une autoroute déjà finie
 export const UNITS = [
   { id: 0, n: "Ouvrier", e: "👷", c: 15, d: 1.2 },
   { id: 1, n: "Équipe de chantier", e: "👷‍♂️", c: 600, d: 9 },
@@ -26,6 +26,9 @@ export const UNITS = [
   { id: 6, n: "Foreuse géante", e: "🌀", c: 4e9, d: 410000, lock: "prog" },
   { id: 7, n: "Dynamite", e: "🧨", c: 1e11, d: 3.5e6, lock: "star" }
 ];
+export const CORR_W = 4;          // largeur de l'autoroute : 4 colonnes, d'un bout à l'autre de la montagne (axe ouest → est)
+export const CORR_Z0 = (GRID - CORR_W) / 2;
+export const inCorr = (x, z) => z >= CORR_Z0 && z < CORR_Z0 + CORR_W && x >= 0 && x < GRID;
 export const CM = 10;             // multiplicateur de prix global (réglage d'équilibrage)
 export const MILES = [10, 25, 50, 100, 200];   // paliers : ×2 les dégâts de l'unité
 
@@ -114,8 +117,12 @@ export const toolCost = s => (s.tool + 1 < TOOLS.length ? TOOLS[s.tool + 1].c * 
 export const power = s => TOOLS[s.tool].p * forceMult(s) * starMult(s);
 export const dps = s => UNITS.reduce((a, u) => a + unitDps(s, u.id), 0) * forceMult(s) * starMult(s);
 export const blocksLeft = s => s.heights.reduce((a, b) => a + b, 0);
+export const corridorLeft = s => { let a = 0; for (let z = CORR_Z0; z < CORR_Z0 + CORR_W; z++) for (let x = 0; x < GRID; x++) a += s.heights[z * GRID + x]; return a; };
+export const corridorAll = tier => { let a = 0; for (let z = CORR_Z0; z < CORR_Z0 + CORR_W; z++) for (let x = 0; x < GRID; x++) a += initH(x, z, tier); return a; };
+export const sliceClear = (s, x) => { for (let z = CORR_Z0; z < CORR_Z0 + CORR_W; z++) if (s.heights[z * GRID + x] > 0) return false; return true; };
+export const roadDone = s => corridorLeft(s) <= 0;           // l'autoroute traverse la montagne de part en part
 export const blocksAll = tier => newHeights(tier).reduce((a, b) => a + b, 0);
-export const progress = s => { const all = blocksAll(s.tier); return all ? 1 - blocksLeft(s) / all : 1; };
+export const progress = s => { const all = corridorAll(s.tier); return all ? 1 - corridorLeft(s) / all : 1; };   // avancement = couloir de l'autoroute dégagé
 export const unlocked = (s, u) => !u.lock || (u.lock === "prog" ? (progress(s) >= 0.2 || s.stars > 0 || s.best >= 0.2) : s.stars > 0);
 export const km = s => progress(s) * 12;                    // 12 km d'autoroute par chantier
 
@@ -133,7 +140,7 @@ export const breakAt = (s, x, z) => {
 export const autoDig = (s, dmg, rnd = Math.random, maxBreaks = 400, onBreak) => {
   let pool = s.pool + dmg, n = 0;
   const cols = [];
-  s.heights.forEach((h, i) => { if (h > 0) cols.push(i); });
+  s.heights.forEach((h, i) => { if (h > 0 && inCorr(i % GRID, Math.floor(i / GRID))) cols.push(i); });   // les machines ne creusent que le tracé de l'autoroute
   while (pool > 0 && cols.length && n < maxBreaks) {
     const k = Math.floor(rnd() * cols.length), i = cols[k], x = i % GRID, z = Math.floor(i / GRID), y = s.heights[i] - 1;
     const hp = hpOf(x, z, y, s.tier);
@@ -156,7 +163,7 @@ export const offlineGain = (s, now = Date.now()) => {
     const chunk = Math.min(left, Math.max(left / 8, 1));
     breaks += autoDig(s, chunk, Math.random, 5000);
     left -= chunk;
-    if (blocksLeft(s) <= 0) break;
+    if (roadDone(s)) break;
   }
   return { sec, money: s.money - m0, breaks };
 };

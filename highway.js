@@ -161,11 +161,12 @@ export function createHighwayClient(env) {
 
       // ---------- montagne ----------
       const dummy = new THREE.Object3D();
-      let mesh = null, ids = null, ix, iz, iy, it, hp, N = 0, dirty = false;
+      let mesh = null, snowMesh = null, ids = null, ix, iz, iy, it, hp, N = 0, dirty = false;
       const off = GRID / 2 - 0.5;
-      const hide = i => { dummy.position.set(0, -500, 0); dummy.scale.set(0, 0, 0); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); dirty = true; };
+      const hide = i => { dummy.position.set(0, -500, 0); dummy.scale.set(0, 0, 0); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); if (snowMesh) snowMesh.setMatrixAt(i, dummy.matrix); dirty = true; };
       function build() {
         if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose && mesh.dispose(); }
+        if (snowMesh) { scene.remove(snowMesh); snowMesh.geometry.dispose(); snowMesh.material.dispose(); snowMesh = null; }
         const tier = s.tier, list = [];
         ids = new Int32Array(GRID * GRID * MAXH).fill(-1);
         for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) { const h0 = C.initH(x, z, tier); for (let y = 0; y < h0; y++) list.push([x, z, y]); }
@@ -188,7 +189,16 @@ export function createHighwayClient(env) {
           else { dummy.position.set(x - off, y + 0.5, z - off); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); }
         });
         mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        scene.add(mesh);
+        snowMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.99, 0.13, 0.99), new THREE.MeshStandardMaterial({ color: 0xf3f8ff, roughness: 0.92 }), N);
+        snowMesh.frustumCulled = false;
+        list.forEach(([x, z, y], i) => {
+          const h0 = C.initH(x, z, tier);
+          if (y === h0 - 1 && h0 >= 16) { dummy.position.set(x - off, y + 0.99, z - off); dummy.scale.set(1, 1, 1); }
+          else { dummy.position.set(0, -500, 0); dummy.scale.set(0, 0, 0); }
+          dummy.updateMatrix(); snowMesh.setMatrixAt(i, dummy.matrix);
+        });
+        snowMesh.instanceMatrix.needsUpdate = true;
+        scene.add(mesh, snowMesh);
         buildRoad(); buildCrew();
         if (walk) { P.y = footH(P.x, P.z); P.vy = 0; }
       }

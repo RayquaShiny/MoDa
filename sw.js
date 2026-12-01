@@ -3,12 +3,12 @@
    - Mises à jour rapides : à chaque ouverture, index.html et app.js sont re-téléchargés en contournant
      tous les caches ; s'ils ont changé, la page est prévenue et se recharge (sans jamais couper une partie).
    - Les appels Firebase ne sont jamais mis en cache (aucune donnée de jeu n'est stockée ici). */
-const VERSION = 'moda-v193';
+const VERSION = 'moda-v194';
 const SHELL = 'shell-' + VERSION;
 const LIBS = 'libs-' + VERSION;
-const FILES = ['./', 'index.html', 'app.js', 'i18n.js', 'sim.js', 'simcore.js', 'sumo.js', 'barre.js', 'fruit.js', 'fruitcore.js', 'voice.js', 'amog.js', 'blockdash.js', 'fishgrow.js', 'sta.js', 'advent.js', 'pricedown.otf', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
-const WATCHED = ['index.html', 'app.js', 'i18n.js', 'sim.js', 'simcore.js', 'sumo.js', 'barre.js', 'fruit.js', 'fruitcore.js', 'voice.js', 'amog.js', 'blockdash.js', 'fishgrow.js', 'sta.js', 'advent.js']; // les fichiers dont un changement déclenche la mise à jour
-const LIB_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+const FILES = ['./', 'index.html', 'app.js', 'i18n.js', 'sim.js', 'simcore.js', 'sumo.js', 'barre.js', 'fruit.js', 'fruitcore.js', 'voice.js', 'amog.js', 'blockdash.js', 'fishgrow.js', 'highway.js', 'highwaycore.js', 'sta.js', 'advent.js', 'pricedown.otf', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const WATCHED = ['index.html', 'app.js', 'i18n.js', 'sim.js', 'simcore.js', 'sumo.js', 'barre.js', 'fruit.js', 'fruitcore.js', 'voice.js', 'amog.js', 'blockdash.js', 'fishgrow.js', 'highway.js', 'highwaycore.js', 'sta.js', 'advent.js']; // les fichiers dont un changement déclenche la mise à jour
+const LIB_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com'];   // cdnjs : Three.js (Highway Builder)
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -110,7 +110,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (LIB_HOSTS.includes(url.hostname)) {
-    if (/\/\d+\.\d+\.\d+\//.test(url.pathname) || url.hostname === 'fonts.gstatic.com') cacheFirst(event, LIBS);
+    if (/\/(\d+\.\d+\.\d+|r\d+)\//.test(url.pathname) || url.hostname === 'fonts.gstatic.com') cacheFirst(event, LIBS);
     else staleWhileRevalidate(event, LIBS, false);
   }
   // Firebase Auth / Realtime Database : directement par le réseau

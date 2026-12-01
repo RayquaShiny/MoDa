@@ -1,0 +1,169 @@
+/* MoDa : Highway Builder, logique pure (aucun accès à la page : testable seul)
+   Montagne en blocs (colonnes de hauteur variable) à dégager pour faire passer une autoroute.
+   Sauvegarde : { v, tier, money, total, tool, force, sell, units:{id:n}, heights:"…", pool, t, best, stars } */
+export const GRID = 26;          // montagne de 26 × 26 colonnes
+export const MAXH = 26;          // hauteur max (nombre de couches)
+export const GROWTH = 1.15;      // coût des améliorations : +15 % à chaque achat
+export const VAL_RATIO = 2.0;    // valeur d'un bloc : ×2 à chaque couche plus profonde
+export const HP_RATIO = 2.15;    // dureté d un bloc : x2,15 a chaque couche plus profonde
+export const OFFLINE_CAP = 8 * 3600, OFFLINE_RATE = 0.5;
+
+export const TOOLS = [
+  { n: "Mains", e: "✋", p: 1, c: 0 },
+  { n: "Pelle", e: "🥄", p: 4, c: 80 },
+  { n: "Pioche", e: "⛏️", p: 16, c: 1500 },
+  { n: "Marteau-piqueur", e: "🔨", p: 100, c: 40000 },
+  { n: "Perforatrice", e: "🛠️", p: 700, c: 1.5e6 }
+];
+// auto : unités qui creusent toutes seules (dégâts par seconde). lock : "prog" = 20 % de la montagne dégagée, "star" = une autoroute déjà finie
+export const UNITS = [
+  { id: 0, n: "Ouvrier", e: "👷", c: 15, d: 1.2 },
+  { id: 1, n: "Équipe de chantier", e: "👷‍♂️", c: 600, d: 9 },
+  { id: 2, n: "Mini-pelle", e: "🚜", c: 12000, d: 75 },
+  { id: 3, n: "Bulldozer", e: "🏗️", c: 260000, d: 650 },
+  { id: 4, n: "Camion benne", e: "🚛", c: 6e6, d: 5600 },
+  { id: 5, n: "Convoyeur", e: "🛤️", c: 1.5e8, d: 48000, lock: "prog" },
+  { id: 6, n: "Foreuse géante", e: "🌀", c: 4e9, d: 410000, lock: "prog" },
+  { id: 7, n: "Dynamite", e: "🧨", c: 1e11, d: 3.5e6, lock: "star" }
+];
+export const CM = 10;             // multiplicateur de prix global (réglage d'équilibrage)
+export const MILES = [10, 25, 50, 100, 200];   // paliers : ×2 les dégâts de l'unité
+
+export const BLOCKS = [   // aspect selon la profondeur relative (0 = surface)
+  { n: "Terre", c: 0x8b5a2b },
+  { n: "Roche", c: 0x8d8d97 },
+  { n: "Minerai", c: 0x4aa3a8 },
+  { n: "Roche dure", c: 0x3a3a52 },
+  { n: "Coffre caché", c: 0xffc83d }
+];
+
+// ---------- fonctions utilitaires ----------
+export const fmt = n => {
+  n = Math.floor(n);
+  if (n < 1000) return String(n);
+  const s = ["", "k", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc"];
+  let i = 0, v = n;
+  while (v >= 1000 && i < s.length - 1) { v /= 1000; i++; }
+  return (v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : v.toFixed(0)) + s[i];
+};
+const hash = (a, b, c, d) => {
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647 + d * 1274126177) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+};
+export const initH = (x, z, tier) => {   // hauteur de départ d'une colonne : cône irrégulier, un peu plus haut à chaque chantier
+  const cx = (GRID - 1) / 2, d = Math.hypot(x - cx, z - cx) / (GRID * 0.5);
+  const top = Math.min(MAXH, 22 + Math.min(tier, 4));
+  const n = hash(x, z, 7, tier) * 1.6 - 0.8;
+  return Math.max(0, Math.round((1 - d * d) * top + n));
+};
+export const newHeights = tier => {
+  const a = [];
+  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) a.push(initH(x, z, tier));
+  return a;
+};
+// profondeur d'un bloc = distance depuis la surface d'origine de sa colonne
+export const depthOf = (x, z, y, tier) => initH(x, z, tier) - 1 - y;
+export const blockType = (x, z, y, tier) => {
+  const d = depthOf(x, z, y, tier), r = hash(x, z, y, tier + 31);
+  if (r > 0.985) return 4;
+  if (d <= 1) return 0;
+  if (d <= 3) return r > 0.9 ? 2 : 1;
+  if (d <= 6) return r > 0.7 ? 2 : 1;
+  return r > 0.8 ? 3 : 2;
+};
+export const siteMult = tier => Math.pow(3, tier);        // les chantiers suivants rapportent plus et résistent plus
+export const hpOf = (x, z, y, tier) => {
+  const t = blockType(x, z, y, tier), d = Math.max(0, depthOf(x, z, y, tier));
+  return Math.max(1, Math.pow(HP_RATIO, d) * (t === 4 ? 2 : 1) * Math.pow(2.4, tier));
+};
+export const valueOf = (x, z, y, tier) => {
+  const t = blockType(x, z, y, tier), d = Math.max(0, depthOf(x, z, y, tier));
+  return Math.pow(VAL_RATIO, d) * (t === 4 ? 40 : 1) * siteMult(tier);
+};
+
+// ---------- sauvegarde ----------
+export const newSave = () => ({ v: 1, tier: 0, money: 0, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0 });
+export const clean = s => {
+  const d = newSave();
+  if (!s || typeof s !== "object") return d;
+  const num = (v, def) => (Number.isFinite(+v) && +v >= 0 ? +v : def);
+  d.tier = Math.floor(num(s.tier, 0)); d.money = num(s.money, 0); d.total = num(s.total, 0);
+  d.tool = Math.min(TOOLS.length - 1, Math.floor(num(s.tool, 0))); d.force = Math.floor(num(s.force, 0)); d.sell = Math.floor(num(s.sell, 0));
+  d.pool = num(s.pool, 0); d.t = num(s.t, Date.now()); d.best = num(s.best, 0); d.stars = Math.floor(num(s.stars, 0)); d.done = Math.floor(num(s.done, 0));
+  d.units = {};
+  if (s.units) UNITS.forEach(u => { const n = Math.floor(num(s.units[u.id], 0)); if (n) d.units[u.id] = n; });
+  let h = s.heights;
+  if (typeof h === "string") h = h.split(",").map(Number);
+  d.heights = Array.isArray(h) && h.length === GRID * GRID ? h.map((v, i) => Math.max(0, Math.min(initH(i % GRID, Math.floor(i / GRID), d.tier), Math.floor(+v) || 0))) : newHeights(d.tier);
+  return d;
+};
+export const pack = s => ({ ...s, heights: s.heights.join(",") });
+
+// ---------- économie ----------
+export const owned = (s, id) => s.units[id] || 0;
+export const unitCost = (s, id) => Math.ceil(UNITS[id].c * CM * Math.pow(GROWTH, owned(s, id)));
+export const mile = n => MILES.reduce((m, k) => (n >= k ? m * 2 : m), 1);
+export const unitDps = (s, id) => UNITS[id].d * owned(s, id) * mile(owned(s, id));
+export const starMult = s => 1 + 0.25 * s.stars;            // bonus permanent à chaque autoroute terminée
+export const forceMult = s => Math.pow(1.1, s.force);
+export const sellMult = s => Math.pow(1.15, s.sell) * starMult(s);
+export const forceCost = s => Math.ceil(30 * CM * Math.pow(GROWTH, s.force) * Math.pow(1.35, s.force));
+export const sellCost = s => Math.ceil(120 * CM * Math.pow(2.1, s.sell));
+export const toolCost = s => (s.tool + 1 < TOOLS.length ? TOOLS[s.tool + 1].c * CM : 0);
+export const power = s => TOOLS[s.tool].p * forceMult(s) * starMult(s);
+export const dps = s => UNITS.reduce((a, u) => a + unitDps(s, u.id), 0) * forceMult(s) * starMult(s);
+export const blocksLeft = s => s.heights.reduce((a, b) => a + b, 0);
+export const blocksAll = tier => newHeights(tier).reduce((a, b) => a + b, 0);
+export const progress = s => { const all = blocksAll(s.tier); return all ? 1 - blocksLeft(s) / all : 1; };
+export const unlocked = (s, u) => !u.lock || (u.lock === "prog" ? (progress(s) >= 0.2 || s.stars > 0 || s.best >= 0.2) : s.stars > 0);
+export const km = s => progress(s) * 12;                    // 12 km d'autoroute par chantier
+
+// Un bloc est cassé : argent (prix de vente) et statistiques
+export const gain = (s, x, z, y) => valueOf(x, z, y, s.tier) * sellMult(s);
+export const breakAt = (s, x, z) => {
+  const i = z * GRID + x, h = s.heights[i];
+  if (h <= 0) return 0;
+  const g = gain(s, x, z, h - 1);
+  s.heights[i] = h - 1; s.money += g; s.total += g;
+  s.best = Math.max(s.best, progress(s));
+  return g;
+};
+// Creuse « dmg » points de dégâts au hasard sur les sommets de colonne (automatisation et hors-ligne). rnd = () => [0,1[
+export const autoDig = (s, dmg, rnd = Math.random, maxBreaks = 400, onBreak) => {
+  let pool = s.pool + dmg, n = 0;
+  const cols = [];
+  s.heights.forEach((h, i) => { if (h > 0) cols.push(i); });
+  while (pool > 0 && cols.length && n < maxBreaks) {
+    const k = Math.floor(rnd() * cols.length), i = cols[k], x = i % GRID, z = Math.floor(i / GRID), y = s.heights[i] - 1;
+    const hp = hpOf(x, z, y, s.tier);
+    if (pool < hp) break;
+    pool -= hp;
+    const g = breakAt(s, x, z);
+    if (onBreak) onBreak(x, z, y, g);
+    if (s.heights[i] <= 0) cols.splice(k, 1);
+    n++;
+  }
+  s.pool = n >= maxBreaks ? 0 : Math.min(pool, 1e18);
+  return n;
+};
+export const offlineGain = (s, now = Date.now()) => {
+  const sec = Math.max(0, Math.min(OFFLINE_CAP, (now - s.t) / 1000));
+  if (sec < 30 || dps(s) <= 0) return { sec: 0, money: 0, breaks: 0 };
+  const m0 = s.money;
+  let left = dps(s) * sec * OFFLINE_RATE, breaks = 0;
+  for (let r = 0; r < 60 && left > 0; r++) {   // par tranches, pour ne pas figer l'appareil
+    const chunk = Math.min(left, Math.max(left / 8, 1));
+    breaks += autoDig(s, chunk, Math.random, 5000);
+    left -= chunk;
+    if (blocksLeft(s) <= 0) break;
+  }
+  return { sec, money: s.money - m0, breaks };
+};
+// Autoroute terminée : nouveau chantier plus gros, bonus permanent
+export const rebirth = s => {
+  const stars = s.stars + 1, tier = s.tier + 1, best = 0, done = s.done + 1, total = s.total;
+  const n = newSave();
+  Object.assign(n, { stars, tier, done, total, best, t: Date.now(), heights: newHeights(tier) });
+  return n;
+};

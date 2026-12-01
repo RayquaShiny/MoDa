@@ -1149,6 +1149,7 @@ export function createAmogClient(env) {
   function frame(now) {
     if (!active) { raf = 0; return; }
     raf = requestAnimationFrame(frame);
+    if (window.MoDaPerfFrame && !window.MoDaPerfFrame("amog", now)) return;
     const dt = Math.min(.05, (now - (tPrev || now)) / 1000); tPrev = now; tNow = now;
     sendInput(now);
     x.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);

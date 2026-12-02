@@ -60,8 +60,8 @@ const legacyInitH = (x, z, tier) => {
   const n = hash(x, z, 7, tier) * 1.6 - 0.8;
   return Math.max(0, Math.round((1 - d * d) * top + n));
 };
-// Massif montagneux avec plusieurs sommets reliés par une crête.
-export const initH = (x, z, tier) => {
+// Ancienne montagne (v2), gardée uniquement pour convertir les anciennes sauvegardes.
+const initH2 = (x, z, tier) => {
   const u=x/(GRID-1), v=z/(GRID-1), top=Math.min(MAXH,21+Math.min(tier,4));
   const peaks=[[0.27,0.34,0.94,0.19],[0.53,0.48,1,0.22],[0.76,0.30,0.78,0.18],[0.42,0.76,0.72,0.20],[0.76,0.72,0.68,0.19]];
   let h=0;
@@ -70,6 +70,44 @@ export const initH = (x, z, tier) => {
   const edge=Math.min(1,u*4.2,(1-u)*4.2,v*4.2,(1-v)*4.2);
   const noise=(hash(x,z,7,tier)-0.5)*1.8;
   return Math.max(0,Math.min(MAXH,Math.round((h+ridge)*top*Math.pow(edge,0.55)+noise)));
+};
+// ---------- nouvelle montagne (v3) ----------
+const vnoise = (x, z, sd, t) => {
+  const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, u = fx * fx * (3 - 2 * fx), w = fz * fz * (3 - 2 * fz);
+  const a = hash(xi, zi, sd, t), b = hash(xi + 1, zi, sd, t), c = hash(xi, zi + 1, sd, t), d = hash(xi + 1, zi + 1, sd, t);
+  return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w;
+};
+const fbm = (x, z, sd, t, oct = 3) => {
+  let a = 0, amp = 0.5, f = 1, n = 0;
+  for (let i = 0; i < oct; i++) { a += amp * vnoise(x * f, z * f, sd + i * 17, t); n += amp; amp *= 0.5; f *= 2.03; }
+  return a / n;
+};
+const sstep = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+// sommets : [x, z, force, rayon] (0..1). Profil en pointe (pas en cloche) pour de vraies cimes.
+const PEAKS = [[0.50, 0.47, 1.00, 0.36], [0.27, 0.33, 0.82, 0.24], [0.75, 0.32, 0.74, 0.23], [0.32, 0.71, 0.60, 0.22], [0.73, 0.70, 0.64, 0.22], [0.11, 0.54, 0.30, 0.16], [0.90, 0.50, 0.30, 0.16], [0.52, 0.12, 0.26, 0.16]];
+const rawH = (x, z, tier) => {
+  const u = x / (GRID - 1), v = z / (GRID - 1), top = Math.min(MAXH, 22 + Math.min(tier, 4));
+  // déformation du plan : les flancs ne sont plus symétriques
+  const wu = u + (fbm(u * 3.1, v * 3.1, 5, tier, 2) - 0.5) * 0.14, wv = v + (fbm(u * 3.1 + 9, v * 3.1 + 4, 6, tier, 2) - 0.5) * 0.14;
+  let mx = 0, sum = 0;
+  for (const [px, pz, st, r] of PEAKS) {
+    const dx = (wu - px) / (r * 1.25), dz = (wv - pz) / r, t = Math.max(0, 1 - Math.hypot(dx, dz)), p = st * Math.pow(t, 1.2);
+    sum += p; if (p > mx) mx = p;
+  }
+  let h = Math.min(1.04, mx + 0.34 * (sum - mx));                 // sommets reliés par des cols
+  const ridge = 1 - Math.abs(2 * fbm(wu * 5.2, wv * 5.2, 11, tier, 3) - 1);   // arêtes et couloirs rocheux
+  h += (ridge - 0.5) * 0.36 * sstep(0.04, 0.5, h);
+  h += (fbm(wu * 2.4, wv * 2.4, 19, tier, 2) - 0.5) * 0.14;      // ondulations des contreforts
+  h = Math.max(h, 0.16 * fbm(wu * 3.3, wv * 3.3, 23, tier, 2) * sstep(0, 0.2, Math.min(u, 1 - u, v, 1 - v)));   // piémont bas
+  const edge = sstep(0, 0.26, Math.min(u, 1 - u, v, 1 - v));
+  const noise = (hash(x, z, 7, tier) - 0.5) * 0.7;
+  return Math.max(0, Math.min(MAXH, Math.round(h * top * Math.pow(edge, 0.7) + noise)));
+};
+const hCache = {};
+export const initH = (x, z, tier) => {
+  let a = hCache[tier];
+  if (!a) { a = hCache[tier] = new Int16Array(GRID * GRID); for (let k = 0; k < GRID; k++) for (let i = 0; i < GRID; i++) a[k * GRID + i] = rawH(i, k, tier); }
+  return a[z * GRID + x];
 };
 export const newHeights = tier => {
   const a = [];
@@ -97,13 +135,13 @@ export const valueOf = (x, z, y, tier) => {
 };
 
 // ---------- sauvegarde ----------
-export const newSave = () => ({ v: 2, tier: 0, money: 0, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0 });
+export const newSave = () => ({ v: 3, tier: 0, money: 0, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0 });
 export const clean = s => {
   const d = newSave();
   if (!s || typeof s !== "object") return d;
   const num = (v, def) => (Number.isFinite(+v) && +v >= 0 ? +v : def);
   const oldVersion = Math.floor(num(s.v, 1));
-  d.v = 2;
+  d.v = 3;
   d.tier = Math.floor(num(s.tier, 0)); d.money = num(s.money, 0); d.total = num(s.total, 0);
   d.tool = Math.min(TOOLS.length - 1, Math.floor(num(s.tool, 0))); d.force = Math.floor(num(s.force, 0)); d.sell = Math.floor(num(s.sell, 0));
   d.pool = num(s.pool, 0); d.t = num(s.t, Date.now()); d.best = num(s.best, 0); d.stars = Math.floor(num(s.stars, 0)); d.done = Math.floor(num(s.done, 0));
@@ -111,7 +149,10 @@ export const clean = s => {
   if (s.units) UNITS.forEach(u => { const n = Math.floor(num(s.units[u.id], 0)); if (n) d.units[u.id] = n; });
   let h = s.heights;
   if (typeof h === "string") h = h.split(",").map(Number);
-  if(Array.isArray(h)&&h.length===GRID*GRID&&oldVersion<2){h=h.map((v,i)=>{const x=i%GRID,z=Math.floor(i/GRID),before=legacyInitH(x,z,d.tier),after=initH(x,z,d.tier),remaining=Math.max(0,Math.min(before,Math.floor(+v)||0));return before?Math.round(remaining/before*after):0;});}
+  if (Array.isArray(h) && h.length === GRID * GRID && oldVersion < 3) {   // ancienne montagne → nouvelle : on garde la même part de blocs restants
+    const prev = oldVersion < 2 ? legacyInitH : initH2;
+    h = h.map((v, i) => { const x = i % GRID, z = Math.floor(i / GRID), before = prev(x, z, d.tier), after = initH(x, z, d.tier), remaining = Math.max(0, Math.min(before, Math.floor(+v) || 0)); return before ? Math.round(remaining / before * after) : after; });
+  }
   d.heights = Array.isArray(h) && h.length === GRID * GRID ? h.map((v, i) => Math.max(0, Math.min(initH(i % GRID, Math.floor(i / GRID), d.tier), Math.floor(+v) || 0))) : newHeights(d.tier);
   return d;
 };

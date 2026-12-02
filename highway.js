@@ -1,4 +1,4 @@
-/* MoDa : Highway Builder (solo, 3D). Perce une montagne de blocs de part en part pour faire passer l'autoroute (vue à pied obligatoire).
+/* MoDa : Highway Builder (solo, 3D). Perce une montagne de blocs de part en part pour faire passer l'autoroute (vue à la première personne obligatoire).
    Dessiné avec Three.js (chargé à la demande depuis cdnjs, mis en cache par sw.js).
    Sauvegarde : localStorage (instantané, hors ligne) + users/<uid>/highway (autre appareil). */
 import * as C from "./highwaycore.js";
@@ -90,14 +90,14 @@ export function createHighwayClient(env) {
     if (!document.getElementById("hwstyle")) { const st = document.createElement("style"); st.id = "hwstyle"; st.textContent = CSS; document.head.appendChild(st); }
     const canvas = document.createElement("canvas"); canvas.id = "hwcv"; gw.insertBefore(canvas, gw.firstChild);
     const ui = document.createElement("div"); ui.id = "hwui"; gw.appendChild(ui);
-    $("ghelp").textContent = "Joystick ou ZQSD / flèches : te déplacer · glisse pour regarder · ⛏️ ou E : creuser · ⬆️ ou Espace : sauter (×3) · Dégage le couloir doré pour que l'autoroute traverse la montagne d'un bout à l'autre · 🛒 : boutique";
+    $("ghelp").textContent = "Vue à la première personne : joystick ou ZQSD / flèches pour te déplacer · glisse (ou souris : clic pour la verrouiller) pour regarder · ⛏️, E ou clic gauche : creuser · ⬆️ ou Espace : sauter (×3) · Dégage le couloir doré pour que l'autoroute traverse la montagne d'un bout à l'autre · 🛒 : boutique";
     ui.innerHTML = '<div class="hwhud"><div class="hwm">💰 <span id="hwMoney">0</span></div><div class="hwi" id="hwInfo"></div><div class="hwbar"><i id="hwFill"></i><span id="hwKm"></span></div></div>' +
       '<div class="hwbtns"><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button></div>';
     ui.insertAdjacentHTML("beforeend", '<div class="hwdone" id="hwLoad"><b>🏗️ Chargement du chantier…</b></div>');
     try { env.played("highway", true); } catch { }
 
     let stop = false, rendererRef = null, offList = [];
-    cleanup = () => { stop = true; alive = false; cancelAnimationFrame(raf); offList.forEach(f => { try { f(); } catch { } }); save(); try { rendererRef && rendererRef.dispose(); } catch { } canvas.remove(); ui.remove(); };
+    cleanup = () => { stop = true; alive = false; cancelAnimationFrame(raf); offList.forEach(f => { try { f(); } catch { } }); try { document.exitPointerLock && document.exitPointerLock(); } catch { } save(); try { rendererRef && rendererRef.dispose(); } catch { } canvas.remove(); ui.remove(); };
 
     Promise.all([loadThree(), loadSave()]).then(([THREE, sv]) => { if (!stop) run(THREE, sv); }).catch(() => {
       const l = ui.querySelector("#hwLoad");
@@ -584,7 +584,7 @@ export function createHighwayClient(env) {
       }
 
       // ---------- balade à pied (personnage jouable) ----------
-      ui.insertAdjacentHTML("beforeend", '<div id="hwWalkUI"><div id="hwCross"></div><div id="hwJoy"><div id="hwKnob"></div></div><button id="hwDig" aria-label="Creuser">⛏️</button><button id="hwJump" aria-label="Sauter">⬆️</button><div id="hwTip">ZQSD / flèches · Espace : saut (×3) · E : creuser · glisse pour regarder</div></div>');
+      ui.insertAdjacentHTML("beforeend", '<div id="hwWalkUI"><div id="hwCross"></div><div id="hwJoy"><div id="hwKnob"></div></div><button id="hwDig" aria-label="Creuser">⛏️</button><button id="hwJump" aria-label="Sauter">⬆️</button><div id="hwTip">ZQSD / flèches · Espace : saut (×3) · E / clic : creuser · glisse ou souris pour regarder</div></div>');
       let walk = true, wyaw = 0, wpitch = 0.45, jumpReq = false, digHeld = false, wdT = 0, lookId = -1, lx = 0, ly = 0, joyId = -1, bob = 0;
       const P = { x: -(GRID / 2 + 3), y: 0, z: 0, vy: 0, on: false, jumps: 0, face: Math.PI / 2 }, keys = {}, joy = { x: 0, y: 0 }, PR = 0.3;
       const colH = (x, z) => { const cx = Math.floor(x + off + 0.5), cz = Math.floor(z + off + 0.5); return cx < 0 || cz < 0 || cx >= GRID || cz >= GRID ? 0 : s.heights[cz * GRID + cx]; };
@@ -613,14 +613,14 @@ export function createHighwayClient(env) {
          const stripeMat = cm(0xf4edc9,0.5);
          for (const y of [0.78,1.02]) { const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.045,0.3),stripeMat); stripe.position.set(0,y,0.03); player.add(stripe); }
          for (const x of [-0.07,0.07]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02,8,6),navy); eye.position.set(x,1.39,0.17); player.add(eye); }
-         player.traverse(o=>{if(o.isMesh)o.castShadow=true;}); player.visible=false; scene.add(player);
+         player.traverse(o=>{if(o.isMesh){o.castShadow=true;o.material.colorWrite=false;o.material.depthWrite=false;}}); player.visible=false; scene.add(player);
       }
       // La vue à pied est la seule vue : on apparaît à l'entrée ouest de l'autoroute, face à la montagne
-      function spawn() { P.x = -(GRID / 2 + 3); P.z = 0; P.y = footH(P.x, P.z); P.vy = 0; P.on = true; P.jumps = 0; P.face = Math.PI / 2; wyaw = -Math.PI / 2; wpitch = 0.45; }
+      function spawn() { P.x = -(GRID / 2 + 3); P.z = 0; P.y = footH(P.x, P.z); P.vy = 0; P.on = true; P.jumps = 0; P.face = Math.PI / 2; wyaw = -Math.PI / 2; wpitch = 0.08; }
       function setWalk() {
         walk = true; player.visible = true; spawn();
         panelOpen = false; panel.hidden = true;
-        cam.fov = 60; cam.updateProjectionMatrix();
+        cam.fov = 75; cam.near = 0.1; cam.updateProjectionMatrix(); buildHand();
         ui.querySelector("#hwWalkUI").style.display = "block";
       }
       const won = (t, ev, fn) => { t.addEventListener(ev, fn); offList.push(() => t.removeEventListener(ev, fn)); };
@@ -650,8 +650,35 @@ export function createHighwayClient(env) {
         ndc.set(0, 0); ray.setFromCamera(ndc, cam);
         const hit = ray.intersectObject(mesh, false)[0];
         if (!hit || hit.instanceId == null) return -1;
-        pc.set(P.x, P.y + 0.6, P.z); if (hit.point.distanceTo(pc) > 9) return -1;
+        pc.set(P.x, P.y + 1.6, P.z); if (hit.point.distanceTo(pc) > 7.5) return -1;
         return iz[hit.instanceId] * GRID + ix[hit.instanceId];
+      }
+      // ---------- outil en main (vue subjective) ----------
+      const hand = new THREE.Group(); cam.add(hand); scene.add(cam);
+      let handTool = -1, handRoot = null, hwt = 0;
+      function buildHand() {
+        while (hand.children.length) hand.remove(hand.children[0]);
+        handTool = s.tool;
+        const root = new THREE.Group(), T = s.tool, wood = cm(0x8a5a33, 0.8), steel = cm(0xb7c0c8, 0.35, 0.7), orange = cm(0xf07825, 0.75), skin = cm(0xf0bd91, 0.9), yellow = cm(0xffc928, 0.55, 0.2), dk = cm(0x2b3138, 0.6, 0.4);
+        const bx = (w, h, d, m, x, y, z, rx, rz) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); if (rx) b.rotation.x = rx; if (rz) b.rotation.z = rz; root.add(b); return b; };
+        const cy = (r1, r2, h, m, x, y, z) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 12), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, z); root.add(c); return c; };
+        bx(0.13, 0.13, 0.5, orange, 0, -0.02, 0.28);                       // manche
+        const fist = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), skin); root.add(fist);
+        if (T === 0) { fist.position.set(0, 0.02, -0.02); fist.scale.set(1.2, 1, 1.3); }
+        else if (T === 1) { cy(0.022, 0.022, 0.95, wood, 0, 0.0, -0.3); bx(0.2, 0.03, 0.26, steel, 0, 0.0, -0.84); }
+        else if (T === 2) { cy(0.024, 0.024, 0.85, wood, 0, 0, -0.25); bx(0.52, 0.06, 0.06, steel, 0, 0.0, -0.68); bx(0.06, 0.1, 0.06, steel, 0.27, -0.04, -0.68); bx(0.06, 0.1, 0.06, steel, -0.27, -0.04, -0.68); }
+        else if (T === 3) { bx(0.2, 0.26, 0.55, yellow, 0, 0.03, -0.12); cy(0.03, 0.03, 0.5, steel, 0, 0.02, -0.62); bx(0.04, 0.24, 0.04, dk, 0, 0.22, -0.05); fist.position.set(0, 0.2, -0.05); }
+        else { bx(0.26, 0.26, 0.7, orange, 0, 0.03, -0.2); const c = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.5, 12), steel); c.rotation.x = -Math.PI / 2; c.position.set(0, 0.03, -0.8); root.add(c); bx(0.3, 0.05, 0.3, dk, 0, 0.18, -0.2); }
+        root.traverse(o => { if (o.isMesh) { o.material.depthTest = false; o.renderOrder = 999; } });
+        root.position.set(0.34, -0.34, -0.55); root.rotation.set(0.3, 0.12, 0);
+        hand.add(root); handRoot = root;
+      }
+      function handStep(dt, moving, digging) {
+        if (handTool !== s.tool) buildHand();
+        hwt += dt * (digging ? 11 : moving ? 8 : 1.6);
+        const k = digging ? Math.abs(Math.sin(hwt)) : 0, shake = digging && s.tool >= 3 ? (Math.random() - 0.5) * 0.012 : 0;
+        handRoot.rotation.x = 0.3 - k * 0.85 + (moving && !digging ? Math.sin(hwt) * 0.03 : 0);
+        handRoot.position.set(0.34 + shake + (moving && !digging ? Math.cos(hwt * 0.5) * 0.015 : 0), -0.34 + (moving && !digging ? Math.abs(Math.sin(hwt)) * 0.02 : Math.sin(hwt) * 0.004) + shake, -0.55 + k * 0.1);
       }
       // surbrillance du bloc visé (rafraîchie ~14 fois par seconde)
       const aimBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.04, 1.04, 1.04)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: false }));
@@ -682,12 +709,13 @@ export function createHighwayClient(env) {
         const mv = jx !== 0 || jy !== 0;
         if (mv) { const tg = Math.atan2(vx, vz); let d = tg - P.face; d = Math.atan2(Math.sin(d), Math.cos(d)); P.face += d * Math.min(1, dt * 12); bob += dt * 12; }
         player.position.set(P.x, P.y + (P.on && mv ? Math.abs(Math.sin(bob)) * 0.08 : 0), P.z); player.rotation.y = P.face;
-        if ((digHeld || keys.KeyE) && !completeShown) { wdT += dt; if (wdT >= 0.11) { wdT = 0; const c = pickCenter(); if (c >= 0) hitCol(c, C.power(s)); } }
-        wpitch = Math.max(0.05, Math.min(1.2, wpitch));
-        const hx = P.x, hy = P.y + 1.3, hz = P.z, d = 7;
-        const cx = hx + d * Math.cos(wpitch) * Math.sin(wyaw), cz = hz + d * Math.cos(wpitch) * Math.cos(wyaw);
-        const cy = Math.max(hy + d * Math.sin(wpitch), colH(cx, cz) + 0.6);
-        cam.position.set(cx, cy, cz); cam.lookAt(hx, hy, hz);
+        const digging = (digHeld || keys.KeyE) && !completeShown;
+        if (digging) { wdT += dt; if (wdT >= 0.11) { wdT = 0; const c = pickCenter(); if (c >= 0) hitCol(c, C.power(s)); } }
+        wpitch = Math.max(-1.45, Math.min(1.45, wpitch));
+        const e = -wpitch, ce = Math.cos(e), hx = P.x, hy = P.y + 1.6 + (P.on && mv ? Math.sin(bob * 2) * 0.035 : 0), hz = P.z;
+        cam.position.set(hx, hy, hz);
+        cam.lookAt(hx - Math.sin(wyaw) * ce, hy + Math.sin(e), hz - Math.cos(wyaw) * ce);
+        handStep(dt, mv, digging);
       }
 
       // ---------- commandes (regarder autour de soi) ----------
@@ -703,6 +731,10 @@ export function createHighwayClient(env) {
       const up = e => { if (e.pointerId === lookId) lookId = -1; };
       on(canvas, "pointerup", up); on(canvas, "pointercancel", up);
       on(canvas, "wheel", e => e.preventDefault(), { passive: false });
+      on(canvas, "pointerdown", e => { if (e.pointerType !== "mouse") return; if (document.pointerLockElement !== canvas) { try { canvas.requestPointerLock(); } catch { } } else if (e.button === 0) digHeld = true; });
+      on(canvas, "pointerup", e => { if (e.pointerType === "mouse") digHeld = false; });
+      on(document, "mousemove", e => { if (document.pointerLockElement === canvas) { wyaw -= e.movementX * 0.0025; wpitch += e.movementY * 0.0025; } });
+      on(document, "pointerlockchange", () => { if (document.pointerLockElement !== canvas) digHeld = false; });
 
       // ---------- boutique ----------
       let tab = 0, bulk = 1, panelOpen = true;
@@ -775,7 +807,7 @@ export function createHighwayClient(env) {
         $("hwFill").style.width = pr * 100 + "%";
         $("hwKm").textContent = `🛣️ ${(pr * 12).toFixed(1)} km sur 12`;
       };
-      ui.querySelector("#hwShop").onclick = () => { panelOpen = !panelOpen; panel.hidden = !panelOpen; };
+      ui.querySelector("#hwShop").onclick = () => { panelOpen = !panelOpen; panel.hidden = !panelOpen; if (panelOpen) { try { document.exitPointerLock && document.exitPointerLock(); } catch { } } };
       drawList();
       setWalk();
 

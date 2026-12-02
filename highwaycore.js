@@ -192,12 +192,15 @@ export const breakAt = (s, x, z) => {
   return g;
 };
 // Creuse « dmg » points de dégâts au hasard sur les sommets de colonne (automatisation et hors-ligne). rnd = () => [0,1[
-export const autoDig = (s, dmg, rnd = Math.random, maxBreaks = 400, onBreak) => {
+export const autoDig = (s, dmg, rnd = Math.random, maxBreaks = 400, onBreak, focus) => {   // focus : colonnes visées en priorité (barres de vie des machines), la moins dure d'abord
   let pool = s.pool + dmg, n = 0;
   const cols = [];
   s.heights.forEach((h, i) => { if (h > 0 && inCorr(i % GRID, Math.floor(i / GRID))) cols.push(i); });   // les machines ne creusent que le tracé de l'autoroute
   while (pool > 0 && cols.length && n < maxBreaks) {
-    const k = Math.floor(rnd() * cols.length), i = cols[k], x = i % GRID, z = Math.floor(i / GRID), y = s.heights[i] - 1;
+    let k = -1, best = Infinity;
+    if (focus && focus.length) for (const f of focus) { const kk = cols.indexOf(f); if (kk < 0) continue; const h2 = hpOf(f % GRID, Math.floor(f / GRID), s.heights[f] - 1, s.tier); if (h2 < best) { best = h2; k = kk; } }
+    if (k < 0) k = Math.floor(rnd() * cols.length);
+    const i = cols[k], x = i % GRID, z = Math.floor(i / GRID), y = s.heights[i] - 1;
     const hp = hpOf(x, z, y, s.tier);
     if (pool < hp) break;
     pool -= hp;

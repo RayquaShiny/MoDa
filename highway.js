@@ -556,6 +556,8 @@ export function createHighwayClient(env) {
         if (i >= 0) { spawnDebris(x - off, y + 0.5, z - off, it[i]); hide(i); }
         if (manual && g) floatText(x - off, y + 1.2, z - off, "+" + C.fmt(g));
       }
+      // replace un bloc à SA place (position, rotation, taille) : ne dépend jamais de l'état du « dummy » partagé
+      const placeBlock = (i, k) => { dummy.position.set(ix[i] - off, iy[i] + 0.5, iz[i] - off); dummy.rotation.set(0, 0, 0); dummy.scale.set(k, k, k); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); dirty = true; };
       function hitCol(col, dmg) {
         let loops = 0;
         while (dmg > 0 && s.heights[col] > 0 && loops++ < 10) {
@@ -564,8 +566,9 @@ export function createHighwayClient(env) {
           if (dmg >= hp[i]) { dmg -= hp[i]; const g = C.breakAt(s, x, z); removeVisual(x, z, y, g, true); snd(180 + Math.random() * 80); }
           else {
             hp[i] -= dmg; dmg = 0; snd(120, 0.03, 0.03);
-            dummy.position.set(x - off, y + 0.5, z - off); const k = 0.9 + Math.random() * 0.1; dummy.scale.set(k, k, k); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); dirty = true;
-            setTimeout(() => { if (mesh && s.heights[col] === y + 1) { dummy.scale.set(1, 1, 1); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); dirty = true; } }, 80);
+            placeBlock(i, 0.9 + Math.random() * 0.1);
+            const m0 = mesh;
+            setTimeout(() => { if (m0 === mesh && s.heights[col] === y + 1 && ids[col * MAXH + y] === i) placeBlock(i, 1); }, 80);
           }
         }
         afterChange();

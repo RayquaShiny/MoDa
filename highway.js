@@ -81,7 +81,7 @@ body.gm #hwcv{border-radius:0}
 
 export function createHighwayClient(env) {
   const $ = env.$;
-  let alive = false, s = null, uid = "", raf = 0, cleanup = null;
+  let alive = false, s = null, uid = "", raf = 0, cleanup = null, coop = null;   // coop : salle coopérative en cours (null = solo)
 
   const LK = u => "moda.highway." + u;
   const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
@@ -97,14 +97,14 @@ export function createHighwayClient(env) {
   function save() {
     if (!s || !uid) return Promise.resolve();
     s.t = Date.now();
-    const p = C.pack(s);
+    const p = C.pack(coop ? { ...s, tier: coop.solo.tier, heights: coop.solo.heights } : s);   // en coop, la montagne solo n'est jamais écrasée
     try { localStorage.setItem(LK(uid), JSON.stringify(p)); } catch { }
     return env.set(env.R(`users/${uid}/highway`), p).catch(() => { });
   }
 
   function enter() {
     const me = env.getMe();
-    uid = me.uid; alive = true;
+    uid = me.uid; alive = true; coop = null;
     const gw = $("gw");
     if (!document.getElementById("hwstyle")) { const st = document.createElement("style"); st.id = "hwstyle"; st.textContent = CSS; document.head.appendChild(st); }
     const canvas = document.createElement("canvas"); canvas.id = "hwcv"; gw.insertBefore(canvas, gw.firstChild);
@@ -545,15 +545,22 @@ export function createHighwayClient(env) {
         g.userData.beacon=mkm(g,new THREE.SphereGeometry(0.075,10,8),new THREE.MeshBasicMaterial({color:0xff8a1c}),0.55,1.35,0.22);
         return g;
       }
+      // les ouvriers et les machines vont sur les blocs du tracé et creusent vraiment à côté (ceux visés par les barres de vie en priorité)
+      function crewPick(c, i) {
+        c.age = Math.random() * 3; c.col = -1;
+        const wc = workCols();
+        if (wc.length && Math.random() < 0.8) c.col = wc[i % wc.length];
+        else for (let q = 0; q < 14; q++) { const x = Math.floor(Math.random() * GRID), z = C.CORR_Z0 + Math.floor(Math.random() * C.CORR_W), k = z * GRID + x; if (s.heights[k] > 0) { c.col = k; break; } }
+      }
       function buildCrew() {
         const w=C.owned(s,0)+C.owned(s,1), m=C.owned(s,2)+C.owned(s,3)+C.owned(s,4), a=C.owned(s,5)+C.owned(s,6)+C.owned(s,7);
         const nw=Math.min(10,w?1+Math.floor(Math.log2(w+1)):0),nm=Math.min(5,m?1+Math.floor(Math.log2(m+1)/1.5):0),na=Math.min(3,a);
         const key=nw+","+nm+","+na;if(key===crewKey)return;crewKey=key;
         while(crewG.children.length)crewG.remove(crewG.children[0]);crew=[];
-        const R=GRID/2+1.6;
-        for(let i=0;i<nw;i++){const worker=workerModel();crewG.add(worker.g);crew.push({g:worker.g,arms:worker.arms,a:i/Math.max(1,nw)*6.283,sp:0.07+(i%3)*0.02,r:R});}
-        for(let i=0;i<nm;i++){const kind=i%3===2?"truck":i%3===1?"dozer":"excavator",g=kind==="truck"?dumpTruckModel():machineModel(kind);crewG.add(g);crew.push({g,a:3.14+i*1.3,sp:-0.045,r:R+2.4,big:true,kind});}
-        for(let i=0;i<na;i++){const g=machineModel("excavator");g.scale.setScalar(1.2);crewG.add(g);crew.push({g,a:i*2.1+0.5,sp:0,r:R+5,big:true,kind:"heavy"});}
+        const R=GRID/2+1.6, mkc=(g,a,r,i,o)=>Object.assign({g,x:Math.cos(a)*r,z:Math.sin(a)*r,y:0,ry:0,col:-1,age:99,side:i%2?1:-1,j:((i*37)%10)/10*0.8-0.4},o);
+        for(let i=0;i<nw;i++){const worker=workerModel();crewG.add(worker.g);crew.push(mkc(worker.g,i/Math.max(1,nw)*6.283,R,i,{arms:worker.arms,kind:"worker",spd:2.0+(i%3)*0.25}));}
+        for(let i=0;i<nm;i++){const kind=i%3===2?"truck":i%3===1?"dozer":"excavator",g=kind==="truck"?dumpTruckModel():machineModel(kind);crewG.add(g);crew.push(mkc(g,3.14+i*1.3,R+2.4,i,{big:true,kind,spd:1.4}));}
+        for(let i=0;i<na;i++){const g=machineModel("excavator");g.scale.setScalar(1.2);crewG.add(g);crew.push(mkc(g,i*2.1+0.5,R+5,i,{big:true,kind:"heavy",spd:1.0}));}
         crewG.traverse(o=>{if(o.isMesh)o.castShadow=true;});
       }
 
@@ -883,7 +890,7 @@ export function createHighwayClient(env) {
       const tabsEl = document.createElement("div"); tabsEl.className = "hwtabs";
       const listEl = document.createElement("div"); listEl.className = "hwlist";
       panel.append(tabsEl, listEl);
-      const TABS = ["⛏️ Outils", "👷 Équipe", "🤖 Auto", "📊 Chantier"];
+      const TABS = ["⛏️ Outils", "👷 Équipe", "🤖 Auto", "📊 Chantier", "👥 Coop"];
       TABS.forEach((n, i) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = n; b.onclick = () => { tab = i; drawList(); }; tabsEl.appendChild(b); });
       const bl = document.createElement("div"); bl.className = "hwbulk"; bl.style.marginLeft = "auto";
       [[1, "×1"], [10, "×10"], [0, "Max"]].forEach(([v, t]) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = t; b.onclick = () => { bulk = v; refresh(); }; b.dataset.v = v; bl.appendChild(b); });
@@ -917,12 +924,13 @@ export function createHighwayClient(env) {
         return { html: `${u.e} <b>${u.n}</b> × ${n}<small>${C.fmt(each)} dégâts/s chacun · ${C.fmt(C.unitDps(s, id) * C.forceMult(s) * C.starMult(s))}/s au total · ${nextMile(n)}</small>`, btn: (p.k > 1 ? "×" + p.k + " " : "") + "💰 " + C.fmt(p.cost), can: p.k > 0, buy: () => buyUnit(id) };
       };
       rowsDef[1] = [0, 1, 2, 3, 4].map(unitDef); rowsDef[2] = [5, 6, 7].map(unitDef);
-      let rows = [], statEl = null;
+      let rows = [], statEl = null, coopCnt = null;
       function drawList() {
         [...tabsEl.children].forEach((b, i) => { if (i < TABS.length) b.classList.toggle("on", i === tab); });
         bl.style.display = tab === 1 || tab === 2 ? "" : "none";
-        listEl.textContent = ""; rows = []; statEl = null;
-        if (tab === 3) { statEl = document.createElement("div"); statEl.className = "hwr"; statEl.style.display = "block"; listEl.appendChild(statEl); }
+        listEl.textContent = ""; rows = []; statEl = null; coopCnt = null;
+        if (tab === 4) coopUI();
+        else if (tab === 3) { statEl = document.createElement("div"); statEl.className = "hwr"; statEl.style.display = "block"; listEl.appendChild(statEl); }
         else (rowsDef[tab] || []).forEach(def => {
           const d = document.createElement("div"); d.className = "hwr";
           const t = document.createElement("div"); const b = document.createElement("button");
@@ -933,6 +941,7 @@ export function createHighwayClient(env) {
         refresh();
       }
       function refresh() {
+        if (coopCnt) coopCnt.textContent = coopInfo();
         [...bl.children].forEach(b => b.classList.toggle("on", +b.dataset.v === bulk));
         rows.forEach(r => { const o = r.def(); r.set(o); if (r.t._h !== o.html) { r.t.innerHTML = o.html; r.t._h = o.html; } r.b.textContent = o.btn; r.b.disabled = !o.can; });
         if (statEl) {
@@ -944,13 +953,129 @@ export function createHighwayClient(env) {
       const hud = () => {
         const pr = C.progress(s);
         $("hwMoney").textContent = C.fmt(s.money);
-        $("hwInfo").textContent = `⛏️ ${C.fmt(C.power(s))}/coup · 🤖 ${C.fmt(C.dps(s))}/s`;
+        $("hwInfo").textContent = `⛏️ ${C.fmt(C.power(s))}/coup · 🤖 ${C.fmt(C.dps(s))}/s` + (coop ? ` · 👥 ${coop.code}` : "");
         $("hwFill").style.width = pr * 100 + "%";
         $("hwKm").textContent = `🛣️ ${(pr * 12).toFixed(1)} km sur 12`;
       };
       ui.querySelector("#hwShop").onclick = () => { panelOpen = !panelOpen; panel.hidden = !panelOpen; if (panelOpen) { try { document.exitPointerLock && document.exitPointerLock(); } catch { } } };
       drawList();
       setWalk();
+
+
+      // ---------- mode coopératif : une montagne partagée (Firebase : highwayCoop/<code>) ----------
+      // Chaque joueur garde son argent, ses outils et ses machines. Seuls les blocs dégagés et les positions sont partagés.
+      const CK = GRID * GRID, coopAv = new Map();
+      const coopInfo = () => coop ? `Salle ${coop.code} · ${1 + [...coopAv.values()].filter(a => a.ok).length} joueur(s) · chantier n°${s.tier + 1}` : "Pas de salle";
+      function coopUI() {
+        const box = document.createElement("div"); box.className = "hwr"; box.style.display = "block"; listEl.appendChild(box);
+        const mkb = (txt, fn) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = txt; b.onclick = fn; b.style.margin = "4px 4px 0 0"; return b; };
+        const info = document.createElement("div"); info.style.margin = "4px 0"; box.appendChild(info); coopCnt = info;
+        if (coop) {
+          const tip = document.createElement("small"); tip.textContent = "Donne ce code à tes amis : ils creusent la même montagne que toi. L'argent reste personnel."; tip.style.display = "block"; box.appendChild(tip);
+          box.appendChild(mkb("🚪 Quitter la salle", () => coopLeave()));
+        } else {
+          const tip = document.createElement("small"); tip.textContent = "Creuse la même montagne que tes amis : les blocs cassés par l'un disparaissent chez tous. Ta montagne solo est mise de côté et revient quand tu quittes."; tip.style.display = "block"; box.appendChild(tip);
+          box.appendChild(mkb("➕ Créer une salle", () => coopCreate()));
+          const inp = document.createElement("input"); inp.placeholder = "CODE"; inp.maxLength = 4; inp.style.cssText = "width:70px;margin:4px 4px 0 0;text-transform:uppercase"; box.appendChild(inp);
+          box.appendChild(mkb("▶ Rejoindre", () => coopJoin(inp.value.trim().toUpperCase())));
+        }
+        refresh();
+      }
+      async function coopCreate() {
+        const A = "ABCDEFGHJKMNPQRSTUVWXYZ"; let code = "";
+        for (let i = 0; i < 4; i++) code += A[Math.floor(Math.random() * A.length)];
+        try { await env.set(env.R(`highwayCoop/${code}`), { host: uid, tier: s.tier, created: Date.now() }); } catch (e) { return env.toast("Coop impossible (règles Firebase : voir highwayCoop)"); }
+        coopStart(code, s.tier);
+      }
+      async function coopJoin(code) {
+        if (code.length !== 4) return env.toast("Entre le code à 4 lettres");
+        let r = null;
+        try { r = await within(env.get(env.R(`highwayCoop/${code}`)), 5000); } catch { }
+        const v = r && r.val ? r.val() : null;
+        if (!v || !Number.isFinite(+v.tier)) return env.toast("Salle introuvable");
+        coopStart(code, Math.floor(+v.tier));
+      }
+      function coopStart(code, tier) {
+        if (coop) return;
+        save();
+        coop = { code, solo: { tier: s.tier, heights: s.heights.slice() }, last: [], t: 0, subs: [], unH: null, tierSeen: -1 };
+        s.tier = tier; s.heights = C.newHeights(tier); completeShown = false; coop.last = s.heights.slice();
+        ui.querySelectorAll(".hwdone").forEach(d => d.remove());
+        build(); spawn(); tab = 4; drawList(); hud();
+        coop.subs.push(env.onValue(env.R(`highwayCoop/${code}/tier`), sn => { const v = sn.val(); if (coop && coop.code === code && Number.isFinite(+v)) coopTier(Math.floor(+v)); }));
+        coop.subs.push(env.onValue(env.R(`highwayCoop/${code}/p`), sn => { if (coop) coopPlayers(sn.val() || {}); }));
+        env.toast("👥 Salle " + code + " rejointe");
+      }
+      function coopTier(v) {
+        if (v !== s.tier) {
+          if (v > s.tier && C.roadDone(s)) { s.stars++; s.done++; }   // chantier coop terminé : bonus pour tous
+          s.tier = v; s.heights = C.newHeights(v); completeShown = false;
+          ui.querySelectorAll(".hwdone").forEach(d => d.remove());
+          build(); spawn(); drawList();
+        }
+        coop.last = s.heights.slice();
+        if (coop.unH) { try { coop.unH(); } catch { } }
+        coop.unH = env.onValue(env.R(`highwayCoop/${coop.code}/h/${v}`), sn => coopApply(sn.val() || {}));
+      }
+      function coopApply(o) {
+        if (!coop) return; let ch = false;
+        for (let i = 0; i < CK; i++) {
+          const x = i % GRID, z = Math.floor(i / GRID), full = C.initH(x, z, s.tier), r = o[i] == null ? full : Math.min(full, Math.max(0, Math.floor(+o[i]) || 0)), l = s.heights[i];
+          if (r < l) { for (let y = l - 1; y >= r; y--) removeVisual(x, z, y, 0, false); s.heights[i] = r; coop.last[i] = r; ch = true; }
+          else if (r > l) coop.last[i] = -1;   // un autre a écrit une valeur plus haute : on republie la nôtre
+        }
+        if (ch) { aimT = 1; afterChange(); snd(140, 0.04, 0.02); }
+      }
+      let avG = null;
+      function coopPlayers(o) {
+        const now = Date.now();
+        for (const [id, d] of Object.entries(o)) {
+          if (id === uid || !d) continue;
+          let a = coopAv.get(id);
+          if (!a) {
+            const g = new THREE.Group(), hue = (parseInt(id.slice(0, 6), 36) || 1) % 360, col = new THREE.Color().setHSL(hue / 360, 0.7, 0.55);
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 1.0, 12), std(0xffffff, 0.6)); body.material.color.copy(col.clone().convertSRGBToLinear()); body.position.y = 0.75; body.castShadow = true;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), std(0xf0bd98, 0.6)); head.position.y = 1.5;
+            const hat = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), std(0xffc928, 0.5)); hat.position.y = 1.55;
+            const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64; const cx = cv.getContext("2d");
+            cx.font = "bold 34px sans-serif"; cx.textAlign = "center"; cx.fillStyle = "rgba(0,0,0,.55)"; cx.fillRect(0, 8, 256, 48); cx.fillStyle = "#fff"; cx.fillText(String(d.n || "Joueur").slice(0, 14), 128, 44);
+            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true })); sp.scale.set(2.4, 0.6, 1); sp.position.y = 2.25;
+            g.add(body, head, hat, sp); g.visible = false; scene.add(g);
+            a = { g, tx: 0, tz: 0, ty: 0, ok: false }; coopAv.set(id, a);
+          }
+          a.tx = +d.x || 0; a.tz = +d.z || 0; a.ty = +d.y || 0; a.t = +d.t || 0; a.ok = now - a.t < 12000;
+          if (a.ok && !a.g.visible) { a.g.visible = true; a.g.position.set(a.tx, a.ty, a.tz); }
+        }
+        for (const [id, a] of coopAv) if (!o[id] || !a.ok) { a.ok = false; a.g.visible = false; }
+      }
+      function coopStep(dt) {
+        const nowT = Date.now();
+        for (const a of coopAv.values()) { if (a.ok && nowT - a.t > 12000) { a.ok = false; a.g.visible = false; } }
+        for (const a of coopAv.values()) if (a.ok) { const k = Math.min(1, dt * 8); a.g.position.x += (a.tx - a.g.position.x) * k; a.g.position.y += (a.ty - a.g.position.y) * k; a.g.position.z += (a.tz - a.g.position.z) * k; a.g.visible = true; }
+        if (!coop) return;
+        coop.t += dt; if (coop.t < 0.4) return; coop.t = 0;
+        let u = null;
+        for (let i = 0; i < CK; i++) if (s.heights[i] !== coop.last[i]) { (u = u || {})[i] = s.heights[i]; coop.last[i] = s.heights[i]; }
+        if (u) env.update(env.R(`highwayCoop/${coop.code}/h/${s.tier}`), u).catch(() => { });
+        env.set(env.R(`highwayCoop/${coop.code}/p/${uid}`), { n: env.getMe().name || "Joueur", x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), t: Date.now() }).catch(() => { });
+      }
+      function coopDrop() {   // coupe les écouteurs et retire nos traces (sans toucher à la montagne)
+        if (!coop) return;
+        coop.subs.forEach(f => { try { f(); } catch { } }); coop.subs = [];
+        if (coop.unH) { try { coop.unH(); } catch { } coop.unH = null; }
+        env.remove(env.R(`highwayCoop/${coop.code}/p/${uid}`)).catch(() => { });
+        for (const a of coopAv.values()) scene.remove(a.g); coopAv.clear();
+      }
+      function coopLeave(silent) {
+        if (!coop) return;
+        const solo = coop.solo; coopDrop(); coop = null;
+        if (silent) return;
+        s.tier = solo.tier; s.heights = solo.heights; completeShown = C.roadDone(s);
+        ui.querySelectorAll(".hwdone").forEach(d => d.remove());
+        build(); spawn(); drawList(); hud(); save();
+        if (completeShown) showDone();
+      }
+      offList.push(() => coopDrop());
 
       // ---------- fin de chantier / retour hors-ligne ----------
       function showDone() {
@@ -959,6 +1084,7 @@ export function createHighwayClient(env) {
         d.innerHTML = `<b>🛣️ Autoroute terminée !</b><span>Le chantier n°${s.tier + 1} est fini : la route traverse la montagne d'un bout à l'autre. Le suivant est une montagne plus grosse, plus dure et qui rapporte plus, avec un bonus permanent de +25 % sur tout.</span>`;
         const b = document.createElement("button"); b.textContent = "🏗️ Nouveau chantier (+25 % permanent)";
         b.onclick = () => { s = C.rebirth(s); completeShown = false; build(); spawn(); save(); d.remove(); drawList(); };
+        if (coop) { b.textContent = "🏗️ Chantier coop suivant (+25 % permanent)"; b.onclick = () => { env.set(env.R(`highwayCoop/${coop.code}/tier`), s.tier + 1).catch(() => { }); d.remove(); }; }
         d.appendChild(b); ui.appendChild(d);
       }
       const off0 = !C.roadDone(s) ? C.offlineGain(s) : { sec: 0, money: 0, breaks: 0 };   // gain hors-ligne calculé AVANT de construire la montagne
@@ -986,13 +1112,28 @@ export function createHighwayClient(env) {
         const t = now / 1000;
         sky.position.copy(cam.position);
         crew.forEach((c, i) => {
-          c.a += c.sp * dt; const x = Math.cos(c.a) * c.r, z = Math.sin(c.a) * c.r;
-          c.g.position.set(x, c.big ? 0 : Math.abs(Math.sin(t * 6 + i)) * 0.15, z); c.g.rotation.y = -c.a + (c.sp < 0 ? 0 : Math.PI);
-          if (c.arms) { const sw = Math.sin(t * 7 + i * 1.7) * 0.8; c.arms[0].rotation.x = sw; c.arms[1].rotation.x = -sw; }
-          const u = c.g.userData; if (u.boom) u.boom.rotation.z = Math.sin(t * 1.7 + i) * 0.13; if (u.blade) u.blade.position.y = Math.sin(t * 2.2 + i) * 0.035; if (u.beacon) u.beacon.visible = Math.sin(t * 10 + i) > -0.2;
+          c.age += dt;
+          if (c.col < 0 || s.heights[c.col] <= 0 || c.age > (c.big ? 14 : 8)) crewPick(c, i);
+          let fx = 0, fz = 1, moving = false, work = false, bx = 0, bz = 0;
+          if (c.col >= 0) {
+            bx = c.col % GRID - off; bz = Math.floor(c.col / GRID) - off;
+            const tx = bx + c.j, tz = bz + c.side * (c.big ? 2.6 : 1.25), dx = tx - c.x, dz = tz - c.z, L = Math.hypot(dx, dz);
+            if (L > 0.08) { const st = Math.min(L, c.spd * dt); c.x += dx / L * st; c.z += dz / L * st; moving = true; fx = dx; fz = dz; }
+            else { work = true; fx = bx - c.x; fz = bz - c.z; }
+          }
+          const gy = footH(c.x, c.z); c.y += (gy - c.y) * Math.min(1, dt * 10);
+          const want = c.kind === "worker" ? Math.atan2(fx, fz) : c.kind === "truck" ? Math.atan2(-fz, fx) : Math.atan2(fz, -fx);
+          let dA = want - c.ry; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); c.ry += dA * Math.min(1, dt * 6);
+          c.g.position.set(c.x, c.y + (c.kind === "worker" && moving ? Math.abs(Math.sin(t * 9 + i)) * 0.12 : 0), c.z); c.g.rotation.y = c.ry;
+          if (c.arms) {
+            if (work) { c.arms[1].rotation.x = -1.0 + Math.sin(t * 10 + i) * 0.95; c.arms[0].rotation.x = Math.sin(t * 10 + i + 1.5) * 0.25; }
+            else { const sw = Math.sin(t * 8 + i * 1.7) * (moving ? 0.8 : 0.1); c.arms[0].rotation.x = sw; c.arms[1].rotation.x = -sw; }
+          }
+          const u = c.g.userData; if (u.boom) u.boom.rotation.z = Math.sin(t * (work ? 2.6 : 1.2) + i) * (work ? 0.3 : 0.1); if (u.blade) u.blade.position.y = Math.sin(t * (work ? 4 : 2.2) + i) * (work ? 0.07 : 0.03); if (u.beacon) u.beacon.visible = Math.sin(t * 10 + i) > -0.2;
+          if (work && s.heights[c.col] > 0 && Math.random() < dt * (c.big ? 1.2 : 2)) spawnDebris(bx, s.heights[c.col] + 0.1, bz, 1);
         });
         cars.forEach(c => { if (!c.g.visible) return; const lo = -SEC / 2, end = SEC / 2; c.x += c.sp * dt; if (c.x > end) c.x = lo; if (c.x < lo) c.x = end; c.g.position.set(c.x, 0.27, c.z); c.g.rotation.y = c.sp > 0 ? 0 : Math.PI; });
-        fxStep(dt, t); aimStep(dt, t); workBars(dt); cineStep(dt);
+        fxStep(dt, t); aimStep(dt, t); workBars(dt); cineStep(dt); coopStep(dt);
         if (dirty && mesh) { mesh.instanceMatrix.needsUpdate = true; if (capMesh) capMesh.instanceMatrix.needsUpdate = true; dirty = false; }
         uiT += dt; if (uiT > 0.25) { uiT = 0; buildRoad(); refresh(); }
         svT += dt; if (svT > 15) { svT = 0; save(); }

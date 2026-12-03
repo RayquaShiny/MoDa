@@ -1136,6 +1136,11 @@ export function createHighwayClient(env) {
       const fbMain = fbBtn("✅ Placer", () => facPlace()); fbBtn("↻", fbRot); fbBtn("↩️", () => { fb.start = null; });
       fbBtn("🗑️", () => { fb.tool = fb.tool === "del" ? null : "del"; fbShow(); }); fbBtn("✖", () => { fb.tool = null; fbShow(); });
       const fbShow = () => { fbar.style.display = fb.tool ? "flex" : "none"; if (!fb.tool) { fb.start = null; ghost.visible = ghostArrow.visible = false; hidePath(); } };
+      // choisir un bâtiment (ou 🗑️) dans le menu Construction : ferme le menu et passe en mode placement
+      function fbSelect(k) {
+        fb.tool = k; fb.start = null; fb.auto = true; fb.flip = false;
+        setBuild(false); fbShow();
+      }
       // rayon parti du centre de l'écran : la première case touchée est la case visée
       function aimCell() {
         const pad = C.FAC_PAD, cl = v => Math.max(-pad, Math.min(GRID - 1 + pad, v));

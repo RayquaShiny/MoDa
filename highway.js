@@ -114,9 +114,9 @@ export function createHighwayClient(env) {
     if (!document.getElementById("hwstyle")) { const st = document.createElement("style"); st.id = "hwstyle"; st.textContent = CSS; document.head.appendChild(st); }
     const canvas = document.createElement("canvas"); canvas.id = "hwcv"; gw.insertBefore(canvas, gw.firstChild);
     const ui = document.createElement("div"); ui.id = "hwui"; gw.appendChild(ui);
-    $("ghelp").textContent = "Vue à la première personne : joystick ou ZQSD / flèches pour te déplacer · glisse (ou souris : clic pour la verrouiller) pour regarder · ⛏️, E ou clic gauche : creuser · ⬆️ ou Espace : sauter (×3) · Dégage le couloir doré pour que l'autoroute traverse la montagne d'un bout à l'autre · approche la cabane bleue (bouton 🏪 ou touche F) : boutique";
+    $("ghelp").textContent = "Vue à la première personne : joystick ou ZQSD / flèches pour te déplacer · glisse (ou souris : clic pour la verrouiller) pour regarder · ⛏️, E ou clic gauche : creuser · ⬆️ ou Espace : sauter (×3) · Dégage le couloir doré pour que l'autoroute traverse la montagne d'un bout à l'autre · approche la cabane bleue (bouton 🏪 ou touche F) : boutique · 🏗️ (ou touche B) : menu de construction";
     ui.innerHTML = '<div class="hwhud"><div class="hwm">💰 <span id="hwMoney">0</span></div><div class="hwi" id="hwInfo"></div><div class="hwbar"><i id="hwFill"></i><span id="hwKm"></span></div></div>' +
-      '<div class="hwbtns"><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button></div>';
+      '<div class="hwbtns"><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button><button class="alt mini" id="hwBuild" aria-label="Construction">🏗️</button></div>';
     ui.insertAdjacentHTML("beforeend", '<div class="hwdone" id="hwLoad"><b>🏗️ Chargement du chantier…</b></div>');
     try { env.played("highway", true); } catch { }
 
@@ -895,7 +895,7 @@ export function createHighwayClient(env) {
       const tabsEl = document.createElement("div"); tabsEl.className = "hwtabs";
       const listEl = document.createElement("div"); listEl.className = "hwlist";
       panel.append(tabsEl, listEl);
-      const TABS = ["⛏️ Outils", "👷 Équipe", "🤖 Auto", "📊 Chantier", "👥 Coop", "🏭 Usine"];
+      const TABS = ["⛏️ Outils", "👷 Équipe", "🤖 Auto", "📊 Chantier", "👥 Coop"];
       TABS.forEach((n, i) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = n; b.onclick = () => { tab = i; drawList(); }; tabsEl.appendChild(b); });
       const bl = document.createElement("div"); bl.className = "hwbulk"; bl.style.marginLeft = "auto";
       [[1, "×1"], [10, "×10"], [0, "Max"]].forEach(([v, t]) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = t; b.onclick = () => { bulk = v; refresh(); }; b.dataset.v = v; bl.appendChild(b); });
@@ -929,7 +929,7 @@ export function createHighwayClient(env) {
         return { html: `${u.e} <b>${u.n}</b> × ${n}<small>${C.fmt(each)} dégâts/s chacun · ${C.fmt(C.unitDps(s, id) * C.forceMult(s) * C.starMult(s))}/s au total · ${nextMile(n)}</small>`, btn: (p.k > 1 ? "×" + p.k + " " : "") + "💰 " + C.fmt(p.cost), can: p.k > 0, buy: () => buyUnit(id) };
       };
       rowsDef[1] = [0, 1, 2, 3, 4].map(unitDef); rowsDef[2] = [5, 6, 7].map(unitDef);
-      let rows = [], statEl = null, coopCnt = null;
+      let rows = [], brows = [], bOpen = false, statEl = null, coopCnt = null;
       function drawList() {
         [...tabsEl.children].forEach((b, i) => { if (i < TABS.length) b.classList.toggle("on", i === tab); });
         bl.style.display = tab === 1 || tab === 2 ? "" : "none";
@@ -948,7 +948,7 @@ export function createHighwayClient(env) {
       function refresh() {
         if (coopCnt) coopCnt.textContent = coopInfo();
         [...bl.children].forEach(b => b.classList.toggle("on", +b.dataset.v === bulk));
-        rows.forEach(r => { const o = r.def(); r.set(o); if (r.t._h !== o.html) { r.t.innerHTML = o.html; r.t._h = o.html; } r.b.textContent = o.btn; r.b.disabled = !o.can; });
+        rows.concat(brows).forEach(r => { const o = r.def(); r.set(o); if (r.t._h !== o.html) { r.t.innerHTML = o.html; r.t._h = o.html; } r.b.textContent = o.btn; r.b.disabled = !o.can; });
         if (statEl) {
           const pr = C.progress(s);
           statEl.innerHTML = `<b>Chantier n°${s.tier + 1}</b> · autoroute : ${(pr * 12).toFixed(1)} / 12 km<br>Blocs restants sur le tracé : ${C.corridorLeft(s)}<br>Total gagné : 💰 ${C.fmt(s.total)}<br>Autoroutes terminées : ${s.done} · bonus permanent ×${C.starMult(s).toFixed(2)}<br><small>Hors-ligne, tes machines continuent jusqu'à 8 h à moitié de leur rythme.</small>`;
@@ -962,7 +962,7 @@ export function createHighwayClient(env) {
         $("hwFill").style.width = pr * 100 + "%";
         $("hwKm").textContent = `🛣️ ${(pr * 12).toFixed(1)} km sur 12`;
       };
-      ui.querySelector("#hwShop").onclick = () => { panelOpen = !panelOpen; panel.hidden = !panelOpen; if (panelOpen) { try { document.exitPointerLock && document.exitPointerLock(); } catch { } } };
+      ui.querySelector("#hwShop").onclick = () => { panelOpen = !panelOpen; panel.hidden = !panelOpen; if (panelOpen) { setBuild(false); try { document.exitPointerLock && document.exitPointerLock(); } catch { } } };
       drawList();
       setWalk();
 
@@ -1117,42 +1117,97 @@ export function createHighwayClient(env) {
         }
         for (; pi < itemPool.length; pi++) { if (!itemPool[pi].visible) break; itemPool[pi].visible = false; }
       }
-      // ----- placement -----
-      const fb = { tool: null, dir: 0, auto: true, cx: 0, cz: 0, ok: false };
+      // ----- placement : visée au centre de l'écran, convoyeurs posés en ligne de A à B -----
+      const fb = { tool: null, dir: 0, auto: true, cx: 0, cz: 0, ok: false, start: null, path: [], flip: false };
       const ghost = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.96, 0.96), new THREE.MeshBasicMaterial({ color: 0x44ff88, transparent: true, opacity: 0.4, depthWrite: false })); ghost.visible = false; scene.add(ghost);
       const ghostArrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 3), new THREE.MeshBasicMaterial({ color: 0xffffff })); ghostArrow.visible = false; scene.add(ghostArrow);
+      const pOk = new THREE.MeshBasicMaterial({ color: 0x44ff88, transparent: true, opacity: 0.55, depthWrite: false }), pBad = new THREE.MeshBasicMaterial({ color: 0xff4444, transparent: true, opacity: 0.55, depthWrite: false }), pArw = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const pathG = [];
+      for (let i = 0; i < 40; i++) {
+        const g = new THREE.Group(), bxm = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.92), pOk); bxm.position.y = 0.1;
+        const ar = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.4, 3), pArw); ar.position.y = 0.24; ar.rotation.z = -Math.PI / 2;
+        g.add(bxm, ar); g.visible = false; g.userData.bx = bxm; scene.add(g); pathG.push(g);
+      }
+      const hidePath = () => pathG.forEach(g => { g.visible = false; });
       const fbar = document.createElement("div"); fbar.className = "hwfb"; fbar.style.display = "none"; ui.appendChild(fbar);
       const fbInfo = document.createElement("span"); fbar.appendChild(fbInfo);
       const fbBtn = (t, f) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = t; b.onclick = f; fbar.appendChild(b); return b; };
-      fbBtn("✅ Placer", () => facPlace()); fbBtn("↻ Sens", () => { fb.auto = false; fb.dir = (fb.dir + 1) % 4; });
+      const fbRot = () => { if (fb.tool === "belt" && fb.start) fb.flip = !fb.flip; else { fb.auto = false; fb.dir = (fb.dir + 1) % 4; } };
+      const fbMain = fbBtn("✅ Placer", () => facPlace()); fbBtn("↻", fbRot); fbBtn("↩️", () => { fb.start = null; });
       fbBtn("🗑️", () => { fb.tool = fb.tool === "del" ? null : "del"; fbShow(); }); fbBtn("✖", () => { fb.tool = null; fbShow(); });
-      const fbShow = () => { fbar.style.display = fb.tool ? "flex" : "none"; if (!fb.tool) { ghost.visible = ghostArrow.visible = false; } };
-      function fbSelect(k) { fb.tool = k; fb.auto = true; panelOpen = false; panel.hidden = true; fbShow(); }
+      const fbShow = () => { fbar.style.display = fb.tool ? "flex" : "none"; if (!fb.tool) { fb.start = null; ghost.visible = ghostArrow.visible = false; hidePath(); } };
+      // rayon parti du centre de l'écran : la première case touchée est la case visée
+      function aimCell() {
+        const pad = C.FAC_PAD, cl = v => Math.max(-pad, Math.min(GRID - 1 + pad, v));
+        const e = -wpitch, ce = Math.cos(e), dx = -Math.sin(wyaw) * ce, dy = Math.sin(e), dz = -Math.cos(wyaw) * ce;
+        const ox = cam.position.x, oy = cam.position.y, oz = cam.position.z;
+        for (let tt = 0.6; tt <= 14; tt += 0.12) {
+          const x = ox + dx * tt, y = oy + dy * tt, z = oz + dz * tt, cx = Math.round(x + off), cz = Math.round(z + off);
+          if (y <= surf(cx, cz) + 0.02 || y <= 0) return [cl(cx), cl(cz)];
+        }
+        return null;
+      }
+      const dirOf = (px, pz) => px > 0 ? 0 : pz > 0 ? 1 : px < 0 ? 2 : 3;
       function facAim() {
         if (!fb.tool) return;
         const fx = -Math.sin(wyaw), fz = -Math.cos(wyaw), pad = C.FAC_PAD, cl = v => Math.max(-pad, Math.min(GRID - 1 + pad, v));
-        const pcx = Math.round(P.x + off), pcz = Math.round(P.z + off); let pick = null;
-        for (let d = 3.4; d >= 1.2 && !pick; d -= 0.4) {   // la case la plus loin devant toi, à portée de main (pas en l'air sur le flanc d'une montagne)
-          const cx = cl(Math.round(P.x + fx * d + off)), cz = cl(Math.round(P.z + fz * d + off));
-          if ((cx !== pcx || cz !== pcz) && surf(cx, cz) <= P.y + 1.01) pick = [cx, cz];
-        }
-        if (!pick) pick = [cl(Math.round(P.x + fx * 1.6 + off)), cl(Math.round(P.z + fz * 1.6 + off))];
-        fb.cx = pick[0]; fb.cz = pick[1];
+        const hit = aimCell(), cx = hit ? hit[0] : cl(Math.round(P.x + fx * 3 + off)), cz = hit ? hit[1] : cl(Math.round(P.z + fz * 3 + off));
+        fb.cx = cx; fb.cz = cz;
         if (fb.auto) fb.dir = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 0 : 2) : (fz > 0 ? 1 : 3);
-        const here = facAt(fb.cx, fb.cz), k = fb.tool, cost = k === "del" || admFree ? 0 : C.facCost(s, k);
-        fb.ok = k === "del" ? !!here : !here && s.fac.length < C.FAC_MAX && s.money >= cost && C.facUnlocked(s, k);
-        ghost.visible = true; ghost.position.set(fb.cx - off, surf(fb.cx, fb.cz) + 0.5, fb.cz - off); ghost.material.color.set(fb.ok ? (k === "del" ? 0xff9a3a : 0x44ff88) : 0xff4444);
-        ghostArrow.visible = k === "belt"; if (k === "belt") { ghostArrow.position.set(ghost.position.x, ghost.position.y + 0.6, ghost.position.z); ghostArrow.rotation.set(0, 0, 0); ghostArrow.rotation.z = -Math.PI / 2; ghostArrow.rotation.order = "YXZ"; ghostArrow.rotation.y = -fb.dir * Math.PI / 2; }
-        fbInfo.textContent = k === "del" ? (here ? "Démolir " + C.FAC[here.type].n : "Vise un bâtiment") : `${C.FAC[k].e} ${C.FAC[k].n} · 💰 ${C.fmt(cost)}${here ? " · case occupée" : s.money < cost ? " · pas assez" : !C.facUnlocked(s, k) ? " · verrouillé" : ""}`;
+        const here = facAt(cx, cz), k = fb.tool, unit = k === "del" || admFree ? 0 : C.facCost(s, k), unl = k === "del" || C.facUnlocked(s, k);
+        let msg = "", cost = unit; hidePath(); fb.path = [];
+        if (k === "belt" && fb.start) {
+          const a = fb.start, adx = Math.abs(cx - a[0]), adz = Math.abs(cz - a[1]), sx = Math.sign(cx - a[0]), sz = Math.sign(cz - a[1]);
+          const cells = [[a[0], a[1]]]; let x = a[0], z = a[1];
+          const mx = () => { for (let i = 0; i < adx; i++) { x += sx; cells.push([x, z]); } }, mz = () => { for (let i = 0; i < adz; i++) { z += sz; cells.push([x, z]); } };
+          if ((adx >= adz) !== fb.flip) { mx(); mz(); } else { mz(); mx(); }
+          const dirs = cells.map((c, i) => { const nx = cells[i + 1], pv = cells[i - 1]; return nx ? dirOf(nx[0] - c[0], nx[1] - c[1]) : pv ? dirOf(c[0] - pv[0], c[1] - pv[1]) : fb.dir; });
+          let lo = 0, hi = cells.length - 1;
+          if (cells.length > 1 && facAt(cells[0][0], cells[0][1])) lo++;                       // départ sur une machine : la ligne commence juste à côté
+          if (cells.length > 1 && facAt(cells[hi][0], cells[hi][1])) hi--;                     // arrivée sur une machine : la ligne s'arrête devant et la vise
+          const use = []; let bad = false;
+          for (let i = lo; i <= hi; i++) { const occ = !!facAt(cells[i][0], cells[i][1]); if (occ) bad = true; use.push([cells[i][0], cells[i][1], dirs[i], occ]); }
+          cost = unit * use.length;
+          const tooLong = use.length > 40;
+          fb.ok = !bad && use.length > 0 && !tooLong && unl && s.fac.length + use.length <= C.FAC_MAX && (admFree || s.money >= cost);
+          msg = !use.length ? "rien à poser" : tooLong ? "trop long (40 max)" : bad ? "case occupée sur le trajet" : !unl ? "verrouillé" : s.fac.length + use.length > C.FAC_MAX ? "limite de bâtiments atteinte" : (!admFree && s.money < cost) ? "pas assez" : "";
+          fb.path = fb.ok ? use : [];
+          use.slice(0, 40).forEach(([ux, uz, ud, occ], j) => { const g = pathG[j]; g.visible = true; g.position.set(ux - off, surf(ux, uz), uz - off); g.rotation.y = -ud * Math.PI / 2; g.userData.bx.material = occ || !fb.ok ? pBad : pOk; });
+          fbInfo.textContent = `🛤️ ${use.length} convoyeur${use.length > 1 ? "s" : ""} · 💰 ${C.fmt(cost)}${msg ? " · " + msg : ""}`;
+          fbMain.textContent = "✅ Poser la ligne";
+        } else if (k === "belt") {
+          fb.ok = unl && s.fac.length < C.FAC_MAX;
+          fbInfo.textContent = `🛤️ Convoyeur · 💰 ${C.fmt(unit)} chacun · vise le DÉPART, puis 📍`; fbMain.textContent = "📍 Départ";
+        } else {
+          fb.ok = k === "del" ? !!here : !here && s.fac.length < C.FAC_MAX && (admFree || s.money >= unit) && unl;
+          fbInfo.textContent = k === "del" ? (here ? "Démolir " + C.FAC[here.type].n : "Vise un bâtiment") : `${C.FAC[k].e} ${C.FAC[k].n} · 💰 ${C.fmt(unit)}${here ? " · case occupée" : s.money < unit && !admFree ? " · pas assez" : !unl ? " · verrouillé" : ""}`;
+          fbMain.textContent = k === "del" ? "🗑️ Démolir" : "✅ Placer";
+        }
+        ghost.visible = true; ghost.position.set(cx - off, surf(cx, cz) + 0.5, cz - off); ghost.material.color.set(fb.ok ? (k === "del" ? 0xff9a3a : (k === "belt" && fb.start ? 0xffe27a : 0x44ff88)) : 0xff4444);
+        ghost.scale.setScalar(k === "belt" && fb.start ? 0.5 : 1);
+        ghostArrow.visible = k === "belt" && !fb.start; if (ghostArrow.visible) { ghostArrow.position.set(ghost.position.x, ghost.position.y + 0.6, ghost.position.z); ghostArrow.rotation.set(0, 0, 0); ghostArrow.rotation.z = -Math.PI / 2; ghostArrow.rotation.order = "YXZ"; ghostArrow.rotation.y = -fb.dir * Math.PI / 2; }
       }
       function facPlace() {
         if (!fb.tool || !fb.ok) { snd(120, 0.08, 0.04); return; }
+        if (fb.tool === "belt") {
+          if (!fb.start) { fb.start = [fb.cx, fb.cz]; snd(640, 0.06, 0.04); return; }
+          const n = fb.path.length; if (!n) { snd(120, 0.08, 0.04); return; }
+          s.money -= admFree ? 0 : C.facCost(s, "belt") * n;
+          fb.path.forEach(([x, z, d]) => { const b = ["belt", x, z, d]; s.fac.push(b); facAdd(b); });
+          fb.start = null; snd(520, 0.08, 0.05); save(); hud(); return;
+        }
         const here = facAt(fb.cx, fb.cz);
         if (fb.tool === "del") { s.money += Math.floor(C.FAC[here.type].c * C.CM * 0.5); facRemove(here); }
         else { const k = fb.tool; s.money -= admFree ? 0 : C.facCost(s, k); const b = [k, fb.cx, fb.cz, fb.dir]; s.fac.push(b); facAdd(b); }
         snd(520, 0.08, 0.05); save(); hud();
       }
-      won(window, "keydown", e => { if (fb.tool && e.code === "KeyG") facPlace(); });
+      won(window, "keydown", e => {
+        if (e.repeat || /INPUT|TEXTAREA/.test((e.target && e.target.tagName) || "")) return;
+        if (e.code === "KeyB") setBuild(!bOpen);
+        else if (fb.tool && e.code === "KeyG") facPlace();
+        else if (fb.tool && e.code === "KeyR") fbRot();
+        else if (fb.tool && e.code === "Escape") { if (fb.start) fb.start = null; else { fb.tool = null; fbShow(); } }
+      });
       const fuelCost = () => 40 * C.CM;
       rowsDef[5] = [
         ...C.FAC_IDS.map(k => () => {
@@ -1163,8 +1218,29 @@ export function createHighwayClient(env) {
         }),
         () => ({ html: `🗑️ <b>Démolir</b><small>Rembourse 50 % du prix de base</small>`, btn: "Choisir", can: true, buy: () => fbSelect("del") }),
         () => { const nb = [...facObjs.values()].filter(o => o.type === "burner"), cost = fuelCost() * Math.max(1, nb.length); return { html: `🪵 <b>Charbon</b> (remplit les brûleurs)<small>Pour démarrer : le convoyeur prend ensuite le relais · ${nb.length} brûleur(s) · ⚡ ${C.BURN_PW} chacun</small>`, btn: "💰 " + C.fmt(cost), can: nb.length > 0 && s.money >= cost, buy: () => { s.money -= cost; nb.forEach(o => { o.fuelBuf = C.FUEL_CAP; }); powerDirty = true; bump(); } }; },
-        () => ({ html: `ℹ️ <b>Comment ça marche</b><small>🔥 Brûleur ⚡ → 🗼 pylônes (≤ 5 cases) → 🦾 bras (casse les blocs du tracé autour de lui) → 🛤️ convoyeur → 📦 dépôt (argent) ou 🔥 brûleur (carburant). Vise une case, ✅ ou G pour placer.</small>`, btn: "", can: false })
+        () => ({ html: `ℹ️ <b>Comment ça marche</b><small>🔥 Brûleur ⚡ → 🗼 pylônes (≤ 5 cases) → 🦾 bras (casse les blocs du tracé autour de lui) → 🛤️ convoyeur → 📦 dépôt (argent) ou 🔥 brûleur (carburant). Convoyeur : vise avec le centre de l'écran, 📍 pour le départ, puis vise l'arrivée et ✅ : toute la ligne se pose (↻ change le coude). Si l'arrivée est une machine, la ligne s'arrête devant.</small>`, btn: "", can: false })
       ];
+      // ---------- menu de construction : à part de la boutique (bouton 🏗️ ou touche B) ----------
+      const bpanel = document.createElement("div"); bpanel.className = "hwpanel"; bpanel.hidden = true; ui.appendChild(bpanel);
+      const bhead = document.createElement("div"); bhead.className = "hwtabs"; bhead.innerHTML = "<b style=\"align-self:center;padding:0 6px\">🏗️ Construction</b>";
+      const bclose = document.createElement("button"); bclose.className = "alt mini"; bclose.textContent = "✖"; bclose.style.marginLeft = "auto"; bclose.onclick = () => setBuild(false); bhead.appendChild(bclose);
+      const blist = document.createElement("div"); blist.className = "hwlist"; bpanel.append(bhead, blist);
+      function drawBuild() {
+        blist.textContent = ""; brows = [];
+        rowsDef[5].forEach(def => {
+          const d = document.createElement("div"), t2 = document.createElement("div"), b = document.createElement("button"); d.className = "hwr";
+          d.append(t2, b); blist.appendChild(d);
+          let cur = null; b.onclick = () => { if (cur && cur.can && cur.buy) { cur.buy(); refresh(); } };
+          brows.push({ t: t2, b, def, set(o) { cur = o; } });
+        });
+        refresh();
+      }
+      function setBuild(v) {
+        bOpen = v; bpanel.hidden = !v;
+        if (v) { panelOpen = false; panel.hidden = true; try { document.exitPointerLock && document.exitPointerLock(); } catch { } drawBuild(); } else brows = [];
+      }
+      ui.querySelector("#hwBuild").onclick = () => setBuild(!bOpen);
+
       const facWipe = () => { [...facObjs.values()].forEach(facRemove); s.fac = []; powerDirty = true; if (fb.tool) { fb.tool = null; fbShow(); } };   // nouvelle montagne : plus rien de construit
       const facInit = () => { s.fac = s.fac || []; s.fac.forEach(b => { if (!facObjs.has(fk(b[1], b[2]))) facAdd(b); }); };
 

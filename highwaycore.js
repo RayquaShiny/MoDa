@@ -43,7 +43,7 @@ export const BLOCKS = [   // aspect selon la profondeur relative (0 = surface)
 // ---------- mode construction (usine) : bras à pics, électricité, convoyeurs, brûleur, dépôt ----------
 // c : prix de base (×CM). g : hausse du prix à chaque exemplaire posé. d : dégâts/s du bras. pw : électricité consommée. reach : portée en cases.
 export const FAC = {
-  belt:   { n: "Convoyeur", e: "🛤️", c: 15, g: 1.0, info: "Transporte les blocs cassés dans le sens de la flèche (un bras en pose jusqu'à 2 cases autour de lui)" },
+  belt:   { n: "Convoyeur", e: "🛤️", c: 15, g: 1.0, info: "Pose une ligne de A à B (coude auto). Transporte les blocs dans le sens des flèches ; un bras en dépose jusqu'à 2 cases autour de lui" },
   pylon:  { n: "Pylône", e: "🗼", c: 100, g: 1.04, info: "Relais électrique (portée 5 cases)" },
   burner: { n: "Brûleur", e: "🔥", c: 3000, g: 1.12, info: "Brûle les blocs reçus pour produire 30 ⚡" },
   depot:  { n: "Dépôt", e: "📦", c: 1500, g: 1.1, info: "Vend les blocs reçus par convoyeur" },

@@ -172,7 +172,7 @@ export const clean = s => {
   let f = s.fac;
   if (typeof f === "string") f = f ? f.split(";").map(q => q.split(":")) : [];
   d.fac = [];
-  if (Array.isArray(f)) { const seen = new Set(); for (const b of f) { if (!Array.isArray(b)) continue; const k = String(b[0]), x = Math.floor(+b[1]), z = Math.floor(+b[2]), dir = (((Math.floor(+b[3]) || 0) % 4) + 4) % 4, key = x + "," + z; if (!FAC[k] || !(x >= -FAC_PAD && x < GRID + FAC_PAD && z >= -FAC_PAD && z < GRID + FAC_PAD) || seen.has(key) || d.fac.length >= FAC_MAX) continue; seen.add(key); d.fac.push([k, x, z, dir]); } }
+  if (Array.isArray(f)) { const seen = new Set(); for (const b of f) { if (!Array.isArray(b)) continue; const k = String(b[0]), x = Math.floor(+b[1]), z = Math.floor(+b[2]), dir = (((Math.floor(+b[3]) || 0) % 4) + 4) % 4, key = x + "," + z; if (!FAC[k] || !(x >= -FAC_PAD && x < GRID + FAC_PAD && z >= -FAC_PAD && z < GRID + FAC_PAD) || seen.has(key) || d.fac.length >= FAC_MAX) continue; seen.add(key); d.fac.push(k === "burner" ? [k, x, z, dir, Math.max(0, Math.min(FUEL_CAP, Math.floor(+b[4]) || 0))] : [k, x, z, dir]); } }
   d.heights = Array.isArray(h) && h.length === GRID * GRID ? h.map((v, i) => Math.max(0, Math.min(initH(i % GRID, Math.floor(i / GRID), d.tier), Math.floor(+v) || 0))) : newHeights(d.tier);
   return d;
 };

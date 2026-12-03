@@ -62,8 +62,8 @@ body.gm #hwcv{border-radius:0}
 .hwr button:disabled{opacity:.55}
 .hwbulk{display:flex;gap:6px;align-items:center}
 .hwbulk button{padding:3px 10px;font-size:.9em;border-radius:9px}.hwbulk button.on{background:var(--b);color:var(--on-b)}
-.hwpanel.hwb{height:auto;max-height:46%;min-height:120px;background:linear-gradient(165deg,#1a2342d6,#0f1730dc);backdrop-filter:blur(6px)}
-.hwpanel.hwb .hwlist{flex-direction:row;overflow-x:auto;overflow-y:hidden;align-items:stretch;gap:8px;padding:6px 10px 10px;scroll-snap-type:x proximity}
+.hwpanel.hwb{height:auto;max-height:46%;min-height:120px;background:linear-gradient(165deg,#1a2342f0,#0f1730f4);backdrop-filter:blur(8px)}
+.hwpanel.hwb .hwlist{flex-direction:row;overflow-x:auto;overflow-y:auto;align-items:stretch;gap:8px;padding:6px 10px 10px;scroll-snap-type:x proximity}
 .hwpanel.hwb .hwr{flex-direction:column;align-items:stretch;justify-content:space-between;flex:none;width:158px;scroll-snap-align:start;gap:6px;padding:8px 9px}
 .hwpanel.hwb .hwr>div:first-child{font-size:.95em;line-height:1.25}
 .hwpanel.hwb .hwr small{font-size:.76em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
@@ -71,6 +71,15 @@ body.gm #hwcv{border-radius:0}
 .hwpanel.hwb .hwr button:empty{display:none}
 .hwpanel.hwb .hwr:has(button:empty){width:270px}
 .hwpanel.hwb .hwr:has(button:empty) small{display:block;overflow-y:auto;max-height:90px}
+.hwpanel.hwb.hwtiny{max-height:54%;min-height:0}
+.hwpanel.hwb.hwtiny::before{display:none}
+.hwpanel.hwb.hwtiny .hwtabs{padding:4px 8px 0}
+.hwpanel.hwb.hwtiny .hwlist{padding:5px 8px 8px}
+.hwpanel.hwb.hwtiny .hwr{width:132px;padding:6px 7px;gap:4px}
+.hwpanel.hwb.hwtiny .hwr small{display:none}
+.hwpanel.hwb.hwtiny .hwr button{padding:5px 3px}
+.hwpanel.hwb.hwtiny .hwr:has(button:empty){width:235px}
+.hwpanel.hwb.hwtiny .hwr:has(button:empty) small{display:block;font-size:.7em;max-height:60px}
 .hwfb{box-shadow:0 6px 18px #0007;border:1px solid #ffffff33}
 .hwdone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 40%,#12203ae6,#050a14f2);text-align:center;padding:16px;pointer-events:auto;animation:hwin .35s ease-out}
 @keyframes hwin{from{opacity:0;transform:scale(1.04)}}
@@ -1318,7 +1327,7 @@ export function createHighwayClient(env) {
         refresh();
       }
       function setBuild(v) {
-        bOpen = v; bpanel.hidden = !v; fbShow();
+        bOpen = v; bpanel.hidden = !v; bpanel.classList.toggle("hwtiny", ui.clientHeight < 420); fbShow();
         if (v) { panelOpen = false; panel.hidden = true; try { document.exitPointerLock && document.exitPointerLock(); } catch { } drawBuild(); } else brows = [];
       }
       ui.querySelector("#hwBuild").onclick = () => setBuild(!bOpen);

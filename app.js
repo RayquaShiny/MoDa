@@ -16,7 +16,7 @@ import {createAdvent} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="214";
+const VER="216";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2299,17 +2299,19 @@ let maint=null,unMaint=null,maintTry=0,maintRetry=0;   // maint=null : pas encor
 const DEFAULT_MAINT={sta:true};                       // jeux en maintenance tant qu'un owner ne les a pas ouverts
 const maintenance=()=>({...DEFAULT_MAINT,...(maint||{})});
 const rawMaint=g=>!!maintenance()[g];                                  // état réel (panneau admin)
-const isMaintained=g=>rawMaint(g)&&!isStaff();                       // accès bloqué : les owners et les testeurs passent toujours
+const rawClosed=g=>!!maintenance()[g+"_c"];                           // jeu FERMÉ : clé stats/maintenance/<jeu>_c (comme la maintenance, mais réservé aux owners)
+const isOwner=()=>!!(me&&me.owner);
+const isMaintained=g=>(rawMaint(g)&&!isStaff())||(rawClosed(g)&&!isOwner());   // accès bloqué : maintenance → owners + testeurs passent ; fermé → owners seulement
 const rawHide=g=>!!maintenance()[g+"_h"];                              // nom caché (« ??? ») : clé stats/maintenance/<jeu>_h, indépendante de la maintenance
 const gname=g=>rawHide(g)&&!isStaff()?"???":(GAME_NAMES[g]||"Ce jeu");   // les owners voient toujours le vrai nom
-const maintMsg=g=>`${gname(g)} est actuellement en maintenance.`;
+const maintMsg=g=>rawClosed(g)&&!isOwner()?`${gname(g)} est actuellement fermé.`:`${gname(g)} est actuellement en maintenance.`;
 function paintMaintenance(){
  const state=maintenance();
  Object.entries(GAME_TILES).forEach(([g,id])=>{
-  const el=$(id);if(!el)return;const on=!!state[g],ow=isStaff();el.classList.toggle("soon",on);el.setAttribute("aria-disabled",String(on&&!ow));
+  const el=$(id);if(!el)return;const cl=!!state[g+"_c"],mt=!!state[g],on=mt||cl,ow=isStaff()&&(!cl||isOwner());el.classList.toggle("soon",on);el.classList.toggle("closed",cl);el.setAttribute("aria-disabled",String(on&&!ow));
   const hid=rawHide(g),mask=hid&&!ow,tn=[...el.childNodes].find(n=>n.nodeType===3);
   if(tn){if(!el.dataset.nm)el.dataset.nm=tn.textContent;tn.textContent=mask?"???":el.dataset.nm+(hid?" 🙈":"")}   // « ??? » pour les joueurs ; les owners gardent le vrai nom + 🙈
-  const small=el.querySelector("small");if(small){if(!small.dataset.normal)small.dataset.normal=small.textContent;small.textContent=on?(ow?(me.owner?"Maintenance · accès owner":"Maintenance · accès testeur"):"Sous maintenance"):mask?"???":small.dataset.normal;}
+  const small=el.querySelector("small");if(small){if(!small.dataset.normal)small.dataset.normal=small.textContent;small.textContent=cl?(ow?"🔒 Fermé · accès owner":"🔒 Fermé"):mt?(ow?(me.owner?"Maintenance · accès owner":"Maintenance · accès testeur"):"Sous maintenance"):mask?"???":small.dataset.normal;}
  });
 }
 function onMaintChange(){
@@ -2404,7 +2406,7 @@ function renderMaintenanceAdmin(){
  const state=maintenance();
  root.replaceChildren(...Object.entries(GAME_NAMES).map(([g,name])=>{
   const row=h("div");row.className="adl";row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";
-  const label=h("span",name+(state[g]?" · Sous maintenance":" · Disponible")+(state[g+"_h"]?" · 🙈 Nom caché":""));label.className="g";
+  const label=h("span",name+(state[g+"_c"]?" · 🔒 Fermé (owners)":state[g]?" · Sous maintenance":" · Disponible")+(state[g+"_h"]?" · 🙈 Nom caché":""));label.className="g";
   const btn=h("button",state[g]?"Désactiver la maintenance":"Mettre en maintenance");btn.type="button";btn.className=state[g]?"alt mini":"danger mini";
   btn.onclick=async()=>{
    const next=!rawMaint(g);   // état lu au moment du clic (pas celui du rendu)
@@ -2425,7 +2427,21 @@ function renderMaintenanceAdmin(){
    try{await set(R("stats/maintenance/"+g+"_h"),next);maint={...(maint||{}),[g+"_h"]:next};onMaintChange();toast(name+(next?" : nom caché (???).":" : nom visible."))}
    catch{admErr()}finally{hb.disabled=false}
   };
-  const bx=h("div");bx.style.cssText="display:flex;gap:8px;flex-wrap:wrap";bx.append(hb,btn);
+  const cb=h("button",rawClosed(g)?"Rouvrir":"🔒 Fermer (owners)");cb.type="button";cb.className=rawClosed(g)?"alt mini":"danger mini";
+  cb.onclick=async()=>{
+   const next=!rawClosed(g);   // état lu au moment du clic
+   cb.disabled=true;
+   try{
+    await set(R("stats/maintenance/"+g+"_c"),next);
+    maint={...(maint||{}),[g+"_c"]:next};onMaintChange();
+    if(next){   // on ferme les lobbys de ce jeu, comme pour la maintenance
+     const all=(await get(R("lobbies"))).val()||{};
+     await Promise.all(Object.entries(all).filter(([,l])=>l&&l.game===g).map(async([c])=>{await remove(R("games/"+c));await remove(R("lobbies/"+c))}));
+    }
+    toast(name+(next?" : fermé, accès réservé aux owners.":" : rouvert."));
+   }catch{admErr()}finally{cb.disabled=false}
+  };
+  const bx=h("div");bx.style.cssText="display:flex;gap:8px;flex-wrap:wrap";bx.append(hb,btn,cb);
   row.append(label,bx);return row;
  }));
 }

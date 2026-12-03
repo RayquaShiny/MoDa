@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="214"/>
+<meta name="moda-v" content="216"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -381,12 +381,14 @@ html.neon ::selection{background:#ff1f4b;color:#fff}
 .badge{display:inline-block;font:800 11px 'DM Sans',sans-serif;letter-spacing:.5px;text-transform:uppercase;padding:2px 8px;border-radius:20px;background:#2ecc7133;color:#7dffb0}.badge.pl2{background:#ff9f1c33;color:#ffc766}
 .nrow .n{flex:1}.empty{color:var(--mute)}
 .tile.soon{background:repeating-linear-gradient(135deg,var(--s1) 0 14px,var(--card) 14px 28px);color:var(--mute);cursor:default;position:relative;opacity:.9;border:2px dashed var(--s2)}
+.tile.closed{border-style:solid;border-color:#c0392b}
 .tile.soon .badge{position:absolute;top:12px;left:12px;background:#ffd20033;color:#ffe066;font-size:12px}
 html.neon .stat .ic{filter:drop-shadow(0 0 6px #ff1f4b)}
 html.neon .live i{background:#ff1f4b;box-shadow:0 0 10px #ff1f4b}
 html.neon .bar>div{background:#2a0a12}html.neon .bar i{box-shadow:0 0 10px #ff1f4b}
 html.neon .lrow,html.neon .nrow{border-top-color:#ff1f4b33}
 html.neon .tile.soon{background:repeating-linear-gradient(135deg,#1a060c 0 14px,#12060a 14px 28px);color:#ff8a9b;border:2px dashed #ff1f4b;box-shadow:0 0 14px #ff1f4b55}
+html.neon .tile.closed{border-style:solid;box-shadow:0 0 18px #ff1f4b99,inset 0 0 12px #ff1f4b33}
 html.neon .tile.soon .badge{background:#ff1f4b;color:#fff;box-shadow:0 0 10px #ff1f4b}
 
 /* ---- Onglets Stats / Admin ---- */
@@ -614,10 +616,10 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
     <h3 class="stsec" id="adLobH">Lobbys</h3><div id="adLob"></div>
     <div class="row"><button type="button" class="danger" id="adAll" hidden>Fermer tous les lobbys</button></div></div>
    <div class="panel" style="margin-top:14px"><h3>🛠️ Maintenance des jeux</h3>
-    <p class="sub">Désactive ou réactive chaque jeu. Les changements sont enregistrés et visibles par tous les joueurs.</p>
+    <p class="sub">Désactive ou réactive chaque jeu. 🛠️ Maintenance : les owners et les testeurs peuvent encore y jouer. 🔒 Fermé : seuls les owners y ont accès. Les changements sont enregistrés et visibles par tous les joueurs.</p>
     <div id="adMaintenance"></div></div>
    <div class="panel" style="margin-top:14px"><h3>🔨 Testeurs</h3>
-    <p class="sub">Un testeur accède à tous les jeux en maintenance, publie des annonces (il ne peut modifier que les siennes) et a un 🔨 à côté de son pseudo en lobby. Impossible de choisir un joueur qui a déjà un rôle (owner). Tu peux seulement retirer le rôle testeur.</p>
+    <p class="sub">Un testeur accède à tous les jeux en maintenance (mais pas aux jeux fermés, réservés aux owners), publie des annonces (il ne peut modifier que les siennes) et a un 🔨 à côté de son pseudo en lobby. Impossible de choisir un joueur qui a déjà un rôle (owner). Tu peux seulement retirer le rôle testeur.</p>
     <div class="row"><input id="teInput" placeholder="Pseudo du futur testeur" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" id="teAdd">Donner le rôle</button></div>
     <div id="teList"></div></div>
    <div class="panel" style="margin-top:14px"><h3>🎨 Thèmes de saison</h3>

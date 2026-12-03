@@ -252,6 +252,6 @@ export const offlineGain = (s, now = Date.now()) => {
 export const rebirth = s => {
   const stars = s.stars + 1, tier = s.tier + 1, best = 0, done = s.done + 1, total = s.total;
   const n = newSave();
-  Object.assign(n, { stars, tier, done, total, best, t: Date.now(), heights: newHeights(tier), fac: s.fac || [] });
+  Object.assign(n, { stars, tier, done, total, best, t: Date.now(), heights: newHeights(tier), fac: [] });
   return n;
 };

@@ -114,7 +114,7 @@ export function createHighwayClient(env) {
     if (!document.getElementById("hwstyle")) { const st = document.createElement("style"); st.id = "hwstyle"; st.textContent = CSS; document.head.appendChild(st); }
     const canvas = document.createElement("canvas"); canvas.id = "hwcv"; gw.insertBefore(canvas, gw.firstChild);
     const ui = document.createElement("div"); ui.id = "hwui"; gw.appendChild(ui);
-    $("ghelp").textContent = "Vue à la première personne : joystick ou ZQSD / flèches pour te déplacer · glisse (ou souris : clic pour la verrouiller) pour regarder · ⛏️, E ou clic gauche : creuser · ⬆️ ou Espace : sauter (×3) · Dégage le couloir doré pour que l'autoroute traverse la montagne d'un bout à l'autre · 🛒 : boutique";
+    $("ghelp").textContent = "Vue à la première personne : joystick ou ZQSD / flèches pour te déplacer · glisse (ou souris : clic pour la verrouiller) pour regarder · ⛏️, E ou clic gauche : creuser · ⬆️ ou Espace : sauter (×3) · Dégage le couloir doré pour que l'autoroute traverse la montagne d'un bout à l'autre · approche la cabane bleue (bouton 🏪 ou touche F) : boutique";
     ui.innerHTML = '<div class="hwhud"><div class="hwm">💰 <span id="hwMoney">0</span></div><div class="hwi" id="hwInfo"></div><div class="hwbar"><i id="hwFill"></i><span id="hwKm"></span></div></div>' +
       '<div class="hwbtns"><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button></div>';
     ui.insertAdjacentHTML("beforeend", '<div class="hwdone" id="hwLoad"><b>🏗️ Chargement du chantier…</b></div>');
@@ -969,7 +969,7 @@ export function createHighwayClient(env) {
 
       // ---------- mode construction : bras à pics ⚡ électricité, convoyeurs, brûleur, dépôt ----------
       // Les bras cassent les blocs du tracé, les posent sur un convoyeur ; le convoyeur les amène au dépôt (argent) ou au brûleur (électricité).
-      let admFree = false;   // owners : construction gratuite
+      let admFree = false, shopStep = () => { };   // owners : construction gratuite
       const DX = [1, 0, -1, 0], DZ = [0, 1, 0, -1], facObjs = new Map(), FR = C.FAC_RANGE;
       const fk = (x, z) => x + "," + z, facAt = (x, z) => facObjs.get(fk(x, z));
       const surf = (cx, cz) => (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) ? 0 : s.heights[cz * GRID + cx];
@@ -981,7 +981,7 @@ export function createHighwayClient(env) {
         if (k === "belt") {
           bx_(g, new THREE.BoxGeometry(1, 0.1, 0.8), fm.dark, 0, 0.07, 0);
           for (const z of [-0.4, 0.4]) bx_(g, new THREE.BoxGeometry(1, 0.16, 0.06), fm.steel, 0, 0.12, z);
-          const ar = bx_(g, new THREE.ConeGeometry(0.16, 0.3, 3), fm.yellow, 0.02, 0.14, 0); ar.rotation.z = -Math.PI / 2; ar.rotation.x = Math.PI / 2; ar.scale.set(1, 1, 0.5);
+          const ar = bx_(g, new THREE.ConeGeometry(0.16, 0.3, 3), fm.yellow, 0.02, 0.14, 0); ar.rotation.z = -Math.PI / 2;
           g.rotation.y = -dir * Math.PI / 2; o.items = [];
         } else if (k === "pylon") {
           bx_(g, new THREE.CylinderGeometry(0.1, 0.16, 1.7, 8), fm.steel, 0, 0.85, 0); bx_(g, new THREE.BoxGeometry(0.8, 0.07, 0.07), fm.steel, 0, 1.5, 0);
@@ -1000,12 +1000,12 @@ export function createHighwayClient(env) {
           bx_(g, new THREE.BoxGeometry(0.9, 0.22, 0.9), fm.dark, 0, 0.11, 0); bx_(g, new THREE.CylinderGeometry(0.28, 0.34, 0.6, 12), cmat, 0, 0.5, 0);
           const root = new THREE.Group(); root.position.y = 0.95; g.add(root);
           const sh = new THREE.Group(); root.add(sh); bx_(sh, new THREE.SphereGeometry(0.17, 10, 8), fm.steel, 0, 0, 0);
-          bx_(sh, new THREE.BoxGeometry(l, 0.16, 0.16), cmat, l / 2, 0, 0);
+          const up = bx_(sh, new THREE.BoxGeometry(l, 0.16, 0.16), cmat, l / 2, 0, 0);
           const el = new THREE.Group(); el.position.x = l; sh.add(el); bx_(el, new THREE.SphereGeometry(0.14, 10, 8), fm.steel, 0, 0, 0);
-          bx_(el, new THREE.BoxGeometry(l, 0.13, 0.13), cmat, l / 2, 0, 0);
+          const lo = bx_(el, new THREE.BoxGeometry(l, 0.13, 0.13), cmat, l / 2, 0, 0);
           const pk = new THREE.Group(); pk.position.x = l; el.add(pk); bx_(pk, new THREE.BoxGeometry(0.16, 0.3, 0.3), fm.dark, 0, 0, 0);
           for (const z of [-0.09, 0.09]) { const c = bx_(pk, new THREE.ConeGeometry(0.06, 0.4, 6), fm.steel, 0.25, 0, z); c.rotation.z = -Math.PI / 2; }
-          Object.assign(o, { root, sh, el, l, d, out: [], dmg: 0, tc: -1, eff: 0, ph: Math.random() * 6, rr: 0, act: 0, top: 1.2 });
+          Object.assign(o, { root, sh, el, up, lo, pk, Ld: l, l, d, out: [], dmg: 0, tc: -1, eff: 0, ph: Math.random() * 6, rr: 0, act: 0, top: 1.2 });
         }
         return o;
       }
@@ -1078,7 +1078,7 @@ export function createHighwayClient(env) {
               if (o.tc < 0 || s.heights[o.tc] <= 0) {
                 o.tc = -1; let bd = 1e9;
                 for (let z = Math.max(0, o.cz - o.d.reach); z <= Math.min(GRID - 1, o.cz + o.d.reach); z++) for (let x = Math.max(0, o.cx - o.d.reach); x <= Math.min(GRID - 1, o.cx + o.d.reach); x++) {
-                  const c = z * GRID + x, d = Math.hypot(x - o.cx, z - o.cz); if (s.heights[c] > 0 && d <= o.d.reach + 0.5 && d < bd) { bd = d; o.tc = c; }
+                  const c = z * GRID + x, d = Math.hypot(x - o.cx, z - o.cz); if (s.heights[c] > 0 && d > 0 && d <= o.d.reach + 0.5 && d < bd) { bd = d; o.tc = c; }
                 }
               }
               let n = 0;
@@ -1105,7 +1105,11 @@ export function createHighwayClient(env) {
             if (tgt !== null) { txw = tgt % GRID - off; tzw = Math.floor(tgt / GRID) - off; tyw = s.heights[tgt]; if (!o.had) { o.had = true; } }
             else { o.had = false; const a = o.root.rotation.y; txw = bxw + Math.cos(a) * o.l * 1.1; tzw = bzw - Math.sin(a) * o.l * 1.1; tyw = byw - 0.5; }
             const dxw = txw - bxw, dzw = tzw - bzw, D = Math.hypot(dxw, dzw);
-            const H = tyw - byw + (tgt !== null ? Math.sin(t * 9 + o.ph) * 0.3 : 0), dd = Math.min(Math.hypot(D, H), 2 * o.l - 0.03), ang = Math.atan2(H, D), kk = Math.acos(Math.max(-1, Math.min(1, dd / (2 * o.l))));
+            const H = tyw - byw + (tgt !== null ? Math.sin(t * 9 + o.ph) * 0.3 : 0), D3 = Math.hypot(D, H);
+            o.Ld += (Math.max(o.l, D3 / 2 + 0.03) - o.Ld) * Math.min(1, dt * 10);   // le bras est télescopique : il atteint le bloc visé, même en hauteur
+            if (o.Ld < D3 / 2 + 0.02 && D3 > 2 * o.l) o.Ld = D3 / 2 + 0.03;
+            const Ld = o.Ld, sc = Ld / o.l; o.up.scale.x = sc; o.up.position.x = Ld / 2; o.lo.scale.x = sc; o.lo.position.x = Ld / 2; o.el.position.x = Ld; o.pk.position.x = Ld;
+            const dd = Math.min(D3, 2 * Ld - 0.03), ang = Math.atan2(H, D), kk = Math.acos(Math.max(-1, Math.min(1, dd / (2 * Ld))));
             if (D > 0.05) { let want = Math.atan2(-dzw, dxw), da = want - o.root.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); o.root.rotation.y += da * Math.min(1, dt * 8); }
             o.sh.rotation.z += (ang + kk - o.sh.rotation.z) * Math.min(1, dt * 12); o.el.rotation.z += (-2 * kk - o.el.rotation.z) * Math.min(1, dt * 12);
             if (tgt !== null && Math.sin(t * 9 + o.ph) > 0.92 && Math.random() < 0.5) spawnDebris(txw, tyw + 0.1, tzw, 1);
@@ -1126,8 +1130,14 @@ export function createHighwayClient(env) {
       function fbSelect(k) { fb.tool = k; fb.auto = true; panelOpen = false; panel.hidden = true; fbShow(); }
       function facAim() {
         if (!fb.tool) return;
-        const fx = -Math.sin(wyaw), fz = -Math.cos(wyaw), wx = P.x + fx * 2.6, wz = P.z + fz * 2.6, pad = C.FAC_PAD;
-        fb.cx = Math.max(-pad, Math.min(GRID - 1 + pad, Math.round(wx + off))); fb.cz = Math.max(-pad, Math.min(GRID - 1 + pad, Math.round(wz + off)));
+        const fx = -Math.sin(wyaw), fz = -Math.cos(wyaw), pad = C.FAC_PAD, cl = v => Math.max(-pad, Math.min(GRID - 1 + pad, v));
+        const pcx = Math.round(P.x + off), pcz = Math.round(P.z + off); let pick = null;
+        for (let d = 3.4; d >= 1.2 && !pick; d -= 0.4) {   // la case la plus loin devant toi, à portée de main (pas en l'air sur le flanc d'une montagne)
+          const cx = cl(Math.round(P.x + fx * d + off)), cz = cl(Math.round(P.z + fz * d + off));
+          if ((cx !== pcx || cz !== pcz) && surf(cx, cz) <= P.y + 1.01) pick = [cx, cz];
+        }
+        if (!pick) pick = [cl(Math.round(P.x + fx * 1.6 + off)), cl(Math.round(P.z + fz * 1.6 + off))];
+        fb.cx = pick[0]; fb.cz = pick[1];
         if (fb.auto) fb.dir = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 0 : 2) : (fz > 0 ? 1 : 3);
         const here = facAt(fb.cx, fb.cz), k = fb.tool, cost = k === "del" || admFree ? 0 : C.facCost(s, k);
         fb.ok = k === "del" ? !!here : !here && s.fac.length < C.FAC_MAX && s.money >= cost && C.facUnlocked(s, k);
@@ -1155,8 +1165,27 @@ export function createHighwayClient(env) {
         () => { const nb = [...facObjs.values()].filter(o => o.type === "burner"), cost = fuelCost() * Math.max(1, nb.length); return { html: `🪵 <b>Charbon</b> (remplit les brûleurs)<small>Pour démarrer : le convoyeur prend ensuite le relais · ${nb.length} brûleur(s) · ⚡ ${C.BURN_PW} chacun</small>`, btn: "💰 " + C.fmt(cost), can: nb.length > 0 && s.money >= cost, buy: () => { s.money -= cost; nb.forEach(o => { o.fuelBuf = C.FUEL_CAP; }); powerDirty = true; bump(); } }; },
         () => ({ html: `ℹ️ <b>Comment ça marche</b><small>🔥 Brûleur ⚡ → 🗼 pylônes (≤ 5 cases) → 🦾 bras (casse les blocs du tracé autour de lui) → 🛤️ convoyeur → 📦 dépôt (argent) ou 🔥 brûleur (carburant). Vise une case, ✅ ou G pour placer.</small>`, btn: "", can: false })
       ];
+      const facWipe = () => { [...facObjs.values()].forEach(facRemove); s.fac = []; powerDirty = true; if (fb.tool) { fb.tool = null; fbShow(); } };   // nouvelle montagne : plus rien de construit
       const facInit = () => { s.fac = s.fac || []; s.fac.forEach(b => { if (!facObjs.has(fk(b[1], b[2]))) facAdd(b); }); };
 
+
+
+      // ---------- la boutique, c'est la cabane bleue de la map ----------
+      {
+        const SX = -21, SZ = -8.5, shopBtn = ui.querySelector("#hwShop");
+        shopBtn.textContent = "🏪 Boutique"; shopBtn.style.display = "none";
+        const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64; const cx2 = cv.getContext("2d");
+        cx2.fillStyle = "#1c5fb0"; cx2.fillRect(0, 0, 256, 64); cx2.strokeStyle = "#fff"; cx2.lineWidth = 4; cx2.strokeRect(3, 3, 250, 58);
+        cx2.fillStyle = "#fff"; cx2.font = "800 34px sans-serif"; cx2.textAlign = "center"; cx2.fillText("🏪 BOUTIQUE", 128, 44);
+        const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
+        const lab = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex })); lab.scale.set(3.4, 0.85, 1); lab.position.set(SX, 3.5, SZ); scene.add(lab);
+        const near = () => Math.hypot(P.x - SX, P.z - SZ) < 5.5;
+        shopStep = () => {
+          const n = near(); shopBtn.style.display = n ? "" : "none";
+          if (!n && panelOpen) { panelOpen = false; panel.hidden = true; }
+        };
+        won(window, "keydown", e => { if (e.code === "KeyF" && near() && !e.repeat) shopBtn.click(); });
+      }
 
       // ---------- panneau admin : réservé aux owners (jamais aux testeurs) ----------
       const isOwn = () => { const m = env.getMe(); return !!(m && m.owner); };
@@ -1178,7 +1207,7 @@ export function createHighwayClient(env) {
           afterChange();
         });
         act("🔄 Remettre la montagne", () => { if (coop) return env.toast("Indisponible en coop"); s.heights = C.newHeights(s.tier); completeShown = false; ui.querySelectorAll(".hwdone").forEach(d => d.remove()); build(); spawn(); });
-        act("➡️ Chantier suivant", () => { if (coop) return env.toast("Indisponible en coop"); s.tier++; s.best = 0; s.heights = C.newHeights(s.tier); completeShown = false; ui.querySelectorAll(".hwdone").forEach(d => d.remove()); build(); spawn(); drawList(); });
+        act("➡️ Chantier suivant", () => { if (coop) return env.toast("Indisponible en coop"); facWipe(); s.tier++; s.best = 0; s.heights = C.newHeights(s.tier); completeShown = false; ui.querySelectorAll(".hwdone").forEach(d => d.remove()); build(); spawn(); drawList(); });
         const fr = act("🏭 Construction gratuite : non", () => { admFree = !admFree; fr.textContent = "🏭 Construction gratuite : " + (admFree ? "oui" : "non"); });
         act("🔥 Remplir les brûleurs", () => { facObjs.forEach(o => { if (o.type === "burner") o.fuelBuf = C.FUEL_CAP; }); powerDirty = true; });
         act("🧹 Vider l'usine", () => { if (!confirm("Supprimer tous les bâtiments ?")) return; [...facObjs.values()].forEach(facRemove); });
@@ -1235,7 +1264,8 @@ export function createHighwayClient(env) {
       }
       function coopTier(v) {
         if (v !== s.tier) {
-          if (v > s.tier && C.roadDone(s)) { s.stars++; s.done++; }   // chantier coop terminé : bonus pour tous
+          if (v > s.tier && C.roadDone(s)) { s.stars++; s.done++; }
+          if (v !== s.tier) facWipe();   // chantier coop terminé : bonus pour tous
           s.tier = v; s.heights = C.newHeights(v); completeShown = false;
           ui.querySelectorAll(".hwdone").forEach(d => d.remove());
           build(); spawn(); drawList();
@@ -1310,7 +1340,7 @@ export function createHighwayClient(env) {
         const d = document.createElement("div"); d.className = "hwdone";
         d.innerHTML = `<b>🛣️ Autoroute terminée !</b><span>Le chantier n°${s.tier + 1} est fini : la route traverse la montagne d'un bout à l'autre. Le suivant est une montagne plus grosse, plus dure et qui rapporte plus, avec un bonus permanent de +25 % sur tout.</span>`;
         const b = document.createElement("button"); b.textContent = "🏗️ Nouveau chantier (+25 % permanent)";
-        b.onclick = () => { s = C.rebirth(s); completeShown = false; build(); spawn(); save(); d.remove(); drawList(); };
+        b.onclick = () => { facWipe(); s = C.rebirth(s); completeShown = false; build(); spawn(); save(); d.remove(); drawList(); };
         if (coop) { b.textContent = "🏗️ Chantier coop suivant (+25 % permanent)"; b.onclick = () => { env.set(env.R(`highwayCoop/${coop.code}/tier`), s.tier + 1).catch(() => { }); d.remove(); }; }
         d.appendChild(b); ui.appendChild(d);
       }
@@ -1360,7 +1390,7 @@ export function createHighwayClient(env) {
           if (work && s.heights[c.col] > 0 && Math.random() < dt * (c.big ? 1.2 : 2)) spawnDebris(bx, s.heights[c.col] + 0.1, bz, 1);
         });
         cars.forEach(c => { if (!c.g.visible) return; const lo = -SEC / 2, end = SEC / 2; c.x += c.sp * dt; if (c.x > end) c.x = lo; if (c.x < lo) c.x = end; c.g.position.set(c.x, 0.27, c.z); c.g.rotation.y = c.sp > 0 ? 0 : Math.PI; });
-        fxStep(dt, t); aimStep(dt, t); workBars(dt); cineStep(dt); coopStep(dt); facAim(); facStep(dt, t);
+        fxStep(dt, t); aimStep(dt, t); workBars(dt); cineStep(dt); coopStep(dt); facAim(); facStep(dt, t); shopStep();
         if (dirty && mesh) { mesh.instanceMatrix.needsUpdate = true; if (capMesh) capMesh.instanceMatrix.needsUpdate = true; dirty = false; }
         uiT += dt; if (uiT > 0.25) { uiT = 0; buildRoad(); refresh(); }
         svT += dt; if (svT > 15) { svT = 0; save(); }

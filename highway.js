@@ -77,6 +77,11 @@ body.gm #hwcv{border-radius:0}
 #hwCross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border:2px solid #fff;border-radius:50%;opacity:.8;box-shadow:0 0 6px #000a,inset 0 0 4px #0008}
 #hwCross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#ffd23f}
 #hwTip{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:.8em;background:#0a1424a8;border:1px solid #ffffff2a;padding:2px 12px;border-radius:10px;white-space:nowrap;backdrop-filter:blur(6px)}
+.hwfb{position:absolute;left:50%;transform:translateX(-50%);bottom:88px;gap:6px;align-items:center;padding:6px 10px;border-radius:14px;background:#0f1a2ed8;color:#fff;font-weight:700;font-size:.9em;pointer-events:auto;backdrop-filter:blur(8px);flex-wrap:wrap;justify-content:center;max-width:94%}
+.hwadm{position:absolute;left:50%;top:48px;transform:translateX(-50%);width:min(92%,420px);max-height:70%;overflow:auto;padding:10px;border-radius:16px;background:#101830f2;border:2px solid #ff5a5a;color:#fff;pointer-events:auto;z-index:5}
+.hwadmh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.hwadmg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hwadmg button{font-size:.85em;padding:8px 6px}
 `;
 
 export function createHighwayClient(env) {
@@ -890,7 +895,7 @@ export function createHighwayClient(env) {
       const tabsEl = document.createElement("div"); tabsEl.className = "hwtabs";
       const listEl = document.createElement("div"); listEl.className = "hwlist";
       panel.append(tabsEl, listEl);
-      const TABS = ["⛏️ Outils", "👷 Équipe", "🤖 Auto", "📊 Chantier", "👥 Coop"];
+      const TABS = ["⛏️ Outils", "👷 Équipe", "🤖 Auto", "📊 Chantier", "👥 Coop", "🏭 Usine"];
       TABS.forEach((n, i) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = n; b.onclick = () => { tab = i; drawList(); }; tabsEl.appendChild(b); });
       const bl = document.createElement("div"); bl.className = "hwbulk"; bl.style.marginLeft = "auto";
       [[1, "×1"], [10, "×10"], [0, "Max"]].forEach(([v, t]) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = t; b.onclick = () => { bulk = v; refresh(); }; b.dataset.v = v; bl.appendChild(b); });
@@ -961,6 +966,228 @@ export function createHighwayClient(env) {
       drawList();
       setWalk();
 
+
+      // ---------- mode construction : bras à pics ⚡ électricité, convoyeurs, brûleur, dépôt ----------
+      // Les bras cassent les blocs du tracé, les posent sur un convoyeur ; le convoyeur les amène au dépôt (argent) ou au brûleur (électricité).
+      let admFree = false;   // owners : construction gratuite
+      const DX = [1, 0, -1, 0], DZ = [0, 1, 0, -1], facObjs = new Map(), FR = C.FAC_RANGE;
+      const fk = (x, z) => x + "," + z, facAt = (x, z) => facObjs.get(fk(x, z));
+      const surf = (cx, cz) => (cx < 0 || cz < 0 || cx >= GRID || cz >= GRID) ? 0 : s.heights[cz * GRID + cx];
+      const facG = new THREE.Group(); scene.add(facG);
+      const fm = { dark: cm(0x2c313a, 0.7, 0.3), steel: cm(0x8e9aa2, 0.4, 0.6), yellow: cm(0xffc928, 0.5), brick: cm(0x8a4b32, 0.85), wood: cm(0x7a5230, 0.85), red: cm(0xc23b2c, 0.6), gold: cm(0xffd34a, 0.3, 0.7), glow: new THREE.MeshBasicMaterial({ color: 0xff7a1c }), flame: new THREE.MeshBasicMaterial({ color: 0xffc23a, transparent: true, opacity: 0.9 }), bulb: new THREE.MeshBasicMaterial({ color: 0xffe27a }) };
+      const bx_ = (g, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+      function facModel(k, dir) {
+        const g = new THREE.Group(), o = { g };
+        if (k === "belt") {
+          bx_(g, new THREE.BoxGeometry(1, 0.1, 0.8), fm.dark, 0, 0.07, 0);
+          for (const z of [-0.4, 0.4]) bx_(g, new THREE.BoxGeometry(1, 0.16, 0.06), fm.steel, 0, 0.12, z);
+          const ar = bx_(g, new THREE.ConeGeometry(0.16, 0.3, 3), fm.yellow, 0.02, 0.14, 0); ar.rotation.z = -Math.PI / 2; ar.rotation.x = Math.PI / 2; ar.scale.set(1, 1, 0.5);
+          g.rotation.y = -dir * Math.PI / 2; o.items = [];
+        } else if (k === "pylon") {
+          bx_(g, new THREE.CylinderGeometry(0.1, 0.16, 1.7, 8), fm.steel, 0, 0.85, 0); bx_(g, new THREE.BoxGeometry(0.8, 0.07, 0.07), fm.steel, 0, 1.5, 0);
+          for (const x of [-0.38, 0.38]) bx_(g, new THREE.SphereGeometry(0.07, 8, 6), fm.bulb, x, 1.58, 0);
+          bx_(g, new THREE.SphereGeometry(0.1, 8, 6), fm.bulb, 0, 1.75, 0); o.top = 1.7;
+        } else if (k === "burner") {
+          bx_(g, new THREE.BoxGeometry(0.9, 0.8, 0.9), fm.brick, 0, 0.4, 0); bx_(g, new THREE.BoxGeometry(0.96, 0.08, 0.96), fm.dark, 0, 0.82, 0);
+          bx_(g, new THREE.CylinderGeometry(0.13, 0.17, 0.9, 10), fm.dark, 0.25, 1.25, -0.25);
+          o.mouth = bx_(g, new THREE.BoxGeometry(0.4, 0.3, 0.06), fm.glow, 0, 0.4, 0.46);
+          o.flame = bx_(g, new THREE.ConeGeometry(0.14, 0.4, 8), fm.flame, 0, 0.55, 0.38); o.top = 1.7; o.fuelSec = 0; o.fuelBuf = 0; o.load = 0;
+        } else if (k === "depot") {
+          bx_(g, new THREE.BoxGeometry(0.9, 0.55, 0.9), fm.wood, 0, 0.28, 0); bx_(g, new THREE.BoxGeometry(0.94, 0.08, 0.94), fm.gold, 0, 0.58, 0);
+          const f = bx_(g, new THREE.ConeGeometry(0.4, 0.4, 4, 1, true), fm.steel, 0, 0.82, 0); f.rotation.x = Math.PI; f.rotation.y = Math.PI / 4; o.top = 1.1;
+        } else {
+          const d = C.FAC[k], col = [0xf07825, 0x2f86d4, 0xd23b3b, 0x8a4fd6][d.lvl], cmat = cm(col, 0.5, 0.2), l = d.reach * 0.8;
+          bx_(g, new THREE.BoxGeometry(0.9, 0.22, 0.9), fm.dark, 0, 0.11, 0); bx_(g, new THREE.CylinderGeometry(0.28, 0.34, 0.6, 12), cmat, 0, 0.5, 0);
+          const root = new THREE.Group(); root.position.y = 0.95; g.add(root);
+          const sh = new THREE.Group(); root.add(sh); bx_(sh, new THREE.SphereGeometry(0.17, 10, 8), fm.steel, 0, 0, 0);
+          bx_(sh, new THREE.BoxGeometry(l, 0.16, 0.16), cmat, l / 2, 0, 0);
+          const el = new THREE.Group(); el.position.x = l; sh.add(el); bx_(el, new THREE.SphereGeometry(0.14, 10, 8), fm.steel, 0, 0, 0);
+          bx_(el, new THREE.BoxGeometry(l, 0.13, 0.13), cmat, l / 2, 0, 0);
+          const pk = new THREE.Group(); pk.position.x = l; el.add(pk); bx_(pk, new THREE.BoxGeometry(0.16, 0.3, 0.3), fm.dark, 0, 0, 0);
+          for (const z of [-0.09, 0.09]) { const c = bx_(pk, new THREE.ConeGeometry(0.06, 0.4, 6), fm.steel, 0.25, 0, z); c.rotation.z = -Math.PI / 2; }
+          Object.assign(o, { root, sh, el, l, d, out: [], dmg: 0, tc: -1, eff: 0, ph: Math.random() * 6, rr: 0, act: 0, top: 1.2 });
+        }
+        return o;
+      }
+      function facAdd(b) {
+        const [k, cx, cz, dir] = b, o = facModel(k, dir);
+        Object.assign(o, { type: k, cx, cz, dir, b, key: fk(cx, cz) });
+        o.g.position.set(cx - off, surf(cx, cz), cz - off); facG.add(o.g); facObjs.set(o.key, o);
+        powerDirty = true;
+      }
+      function facRemove(o) { facG.remove(o.g); facObjs.delete(o.key); const i = s.fac.indexOf(o.b); if (i >= 0) s.fac.splice(i, 1); powerDirty = true; }
+      // ----- électricité -----
+      let powerDirty = true, powerT = 0, nPow = 0;
+      const cab = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true }));
+      const cabP = new Float32Array(500 * 6), cabC = new Float32Array(500 * 6);
+      cab.geometry.setAttribute("position", new THREE.BufferAttribute(cabP, 3)); cab.geometry.setAttribute("color", new THREE.BufferAttribute(cabC, 3)); cab.frustumCulled = false; scene.add(cab);
+      function powerCalc() {
+        const all = [...facObjs.values()], nodes = all.filter(o => o.type === "burner" || o.type === "pylon"), arms = all.filter(o => C.isArm(o.type));
+        const par = nodes.map((_, i) => i), find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+        const dist = (a, b) => Math.hypot(a.cx - b.cx, a.cz - b.cz), links = [];
+        for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) if (dist(nodes[i], nodes[j]) <= FR) { par[find(i)] = find(j); links.push([nodes[i], nodes[j]]); }
+        const sup = {}, dem = {};
+        nodes.forEach((n, i) => { if (n.type === "burner" && (n.fuelSec > 0 || n.fuelBuf > 0)) { const r = find(i); sup[r] = (sup[r] || 0) + C.BURN_PW; } n.root_ = find(i); });
+        for (const a of arms) {
+          let best = -1, bd = 1e9; nodes.forEach((n, i) => { const d = dist(a, n); if (d <= FR && d < bd) { bd = d; best = i; } });
+          a.node = best >= 0 ? nodes[best] : null; a.comp = best >= 0 ? find(best) : -1;
+          if (a.comp >= 0) dem[a.comp] = (dem[a.comp] || 0) + a.d.pw;
+        }
+        for (const a of arms) a.eff = a.comp >= 0 && sup[a.comp] ? Math.min(1, sup[a.comp] / dem[a.comp]) : 0;
+        for (const n of nodes) { const r = find(nodes.indexOf(n)); n.load = n.type === "burner" && sup[r] ? Math.min(1, (dem[r] || 0) / sup[r]) : 0; n.lit = !!sup[r]; }
+        let k = 0; const put = (a, b, on) => { if (k >= 500) return; const ya = a.g.position.y + (a.top || 1.2), yb = b.g.position.y + (b.top || 1.2); cabP.set([a.g.position.x, ya, a.g.position.z, b.g.position.x, yb, b.g.position.z], k * 6); const c = on ? [1, 0.85, 0.2] : [0.45, 0.45, 0.52]; cabC.set([...c, ...c], k * 6); k++; };
+        for (const [a, b] of links) put(a, b, !!sup[a.root_]);
+        for (const a of arms) if (a.node) put(a.node, a, a.eff > 0);
+        nPow = k; cab.geometry.setDrawRange(0, k * 2); cab.geometry.attributes.position.needsUpdate = true; cab.geometry.attributes.color.needsUpdate = true; powerDirty = false;
+      }
+      // ----- objets transportés -----
+      const itemGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2), itemMats = Array.from({ length: 12 }, (_, i) => new THREE.MeshLambertMaterial({ color: new THREE.Color().setHSL(0.08 + i * 0.07, 0.65, 0.5).convertSRGBToLinear() }));
+      const itemPool = []; for (let i = 0; i < 220; i++) { const m = new THREE.Mesh(itemGeo, itemMats[0]); m.visible = false; facG.add(m); itemPool.push(m); }
+      const beltRoom = o => o.items.length < 3 && (!o.items.length || o.items[o.items.length - 1].t >= 0.34);
+      function deliver(it, nx) {
+        if (!nx) return false;
+        if (nx.type === "belt") { if (!beltRoom(nx)) return false; nx.items.push({ t: 0, v: it.v }); return true; }
+        if (nx.type === "depot") { s.money += it.v; s.total += it.v; floatText(nx.g.position.x, nx.g.position.y + 1.3, nx.g.position.z, "+" + C.fmt(it.v)); snd(700, 0.04, 0.03); return true; }
+        if (nx.type === "burner") { if (nx.fuelBuf >= C.FUEL_CAP) return false; nx.fuelBuf++; powerDirty = true; return true; }
+        return false;
+      }
+      let facClock = 0;
+      function facStep(dt, t) {
+        if (!facObjs.size) { cab.visible = false; itemPool.forEach(m => m.visible = false); return; }
+        cab.visible = true; powerT += dt;
+        if (powerDirty || powerT > 0.25) { powerT = 0; powerCalc(); }
+        const mult = C.forceMult(s) * C.starMult(s); let pi = 0;
+        for (const o of facObjs.values()) {
+          o.g.position.y = surf(o.cx, o.cz);
+          if (o.type === "belt") {
+            const nx = facAt(o.cx + DX[o.dir], o.cz + DZ[o.dir]); let lim = 1;
+            for (let k = 0; k < o.items.length; k++) {
+              const it = o.items[k]; it.t = Math.min(it.t + 1.7 * dt, lim);
+              if (k === 0 && it.t >= 1 && deliver(it, nx)) { o.items.shift(); k--; lim = 1; continue; }
+              lim = it.t - 0.34;
+              if (pi < itemPool.length) { const m = itemPool[pi++]; m.visible = true; m.material = itemMats[Math.max(0, Math.min(11, Math.floor(Math.log10(it.v + 1) * 1.6)))]; m.position.set(o.g.position.x + DX[o.dir] * (it.t - 0.5), o.g.position.y + 0.27, o.g.position.z + DZ[o.dir] * (it.t - 0.5)); }
+            }
+          } else if (o.type === "burner") {
+            if (o.load > 0) { o.fuelSec -= dt * o.load; if (o.fuelSec <= 0 && o.fuelBuf > 0) { o.fuelBuf--; o.fuelSec += C.BURN_SEC; powerDirty = true; } if (o.fuelSec < 0) o.fuelSec = 0; }
+            else if (o.fuelSec <= 0 && o.fuelBuf > 0 && o.lit) { /* en veille : on garde le combustible */ }
+            const on = o.fuelSec > 0; o.flame.visible = on; o.mouth.material = on ? fm.glow : fm.dark; if (on) o.flame.scale.set(1, 0.8 + Math.sin(t * 17) * 0.25, 1);
+          } else if (o.d) {
+            let tgt = null;
+            if (o.eff > 0 && o.out.length < 6) {
+              o.dmg += o.d.d * o.eff * dt * mult;
+              if (o.tc < 0 || s.heights[o.tc] <= 0) {
+                o.tc = -1; let bd = 1e9;
+                for (let z = Math.max(0, o.cz - o.d.reach); z <= Math.min(GRID - 1, o.cz + o.d.reach); z++) for (let x = Math.max(0, o.cx - o.d.reach); x <= Math.min(GRID - 1, o.cx + o.d.reach); x++) {
+                  const c = z * GRID + x, d = Math.hypot(x - o.cx, z - o.cz); if (s.heights[c] > 0 && d <= o.d.reach + 0.5 && d < bd) { bd = d; o.tc = c; }
+                }
+              }
+              let n = 0;
+              while (o.tc >= 0 && n++ < 3) {
+                const x = o.tc % GRID, z = Math.floor(o.tc / GRID), y = s.heights[o.tc] - 1, hp0 = C.hpOf(x, z, y, s.tier);
+                if (o.dmg < hp0) break;
+                o.dmg -= hp0; const g = C.breakAt(s, x, z); s.money -= g; s.total -= g; o.out.push(g);   // l'argent n'arrive qu'au dépôt
+                removeVisual(x, z, y, 0, false); snd(160 + Math.random() * 60, 0.04, 0.025); o.act = 0.5;
+                if (s.heights[o.tc] <= 0) { o.tc = -1; break; }
+              }
+              if (n > 1 || o.act > 0) afterChange();
+              if (o.out.length >= 6) o.dmg = Math.min(o.dmg, 1);
+              if (o.tc >= 0) tgt = o.tc;
+            }
+            o.act = Math.max(0, o.act - dt);
+            if (o.out.length) {   // pose sur un convoyeur voisin
+              let bn = null, bd2 = 1e9;   // convoyeur le plus proche (jusqu'à 2 cases) qui a de la place
+              for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const nb = (dx || dz) && facAt(o.cx + dx, o.cz + dz); if (nb && nb.type === "belt" && beltRoom(nb)) { const d2 = dx * dx + dz * dz; if (d2 < bd2) { bd2 = d2; bn = nb; } } }
+              if (bn) bn.items.push({ t: 0, v: o.out.shift() });
+            }
+            // pose du bras : le pic va sur le bloc visé (cinématique inverse à deux segments)
+            const bxw = o.g.position.x, bzw = o.g.position.z, byw = o.g.position.y + 0.95;
+            let txw, tyw, tzw;
+            if (tgt !== null) { txw = tgt % GRID - off; tzw = Math.floor(tgt / GRID) - off; tyw = s.heights[tgt]; if (!o.had) { o.had = true; } }
+            else { o.had = false; const a = o.root.rotation.y; txw = bxw + Math.cos(a) * o.l * 1.1; tzw = bzw - Math.sin(a) * o.l * 1.1; tyw = byw - 0.5; }
+            const dxw = txw - bxw, dzw = tzw - bzw, D = Math.hypot(dxw, dzw);
+            const H = tyw - byw + (tgt !== null ? Math.sin(t * 9 + o.ph) * 0.3 : 0), dd = Math.min(Math.hypot(D, H), 2 * o.l - 0.03), ang = Math.atan2(H, D), kk = Math.acos(Math.max(-1, Math.min(1, dd / (2 * o.l))));
+            if (D > 0.05) { let want = Math.atan2(-dzw, dxw), da = want - o.root.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); o.root.rotation.y += da * Math.min(1, dt * 8); }
+            o.sh.rotation.z += (ang + kk - o.sh.rotation.z) * Math.min(1, dt * 12); o.el.rotation.z += (-2 * kk - o.el.rotation.z) * Math.min(1, dt * 12);
+            if (tgt !== null && Math.sin(t * 9 + o.ph) > 0.92 && Math.random() < 0.5) spawnDebris(txw, tyw + 0.1, tzw, 1);
+          }
+        }
+        for (; pi < itemPool.length; pi++) { if (!itemPool[pi].visible) break; itemPool[pi].visible = false; }
+      }
+      // ----- placement -----
+      const fb = { tool: null, dir: 0, auto: true, cx: 0, cz: 0, ok: false };
+      const ghost = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.96, 0.96), new THREE.MeshBasicMaterial({ color: 0x44ff88, transparent: true, opacity: 0.4, depthWrite: false })); ghost.visible = false; scene.add(ghost);
+      const ghostArrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 3), new THREE.MeshBasicMaterial({ color: 0xffffff })); ghostArrow.visible = false; scene.add(ghostArrow);
+      const fbar = document.createElement("div"); fbar.className = "hwfb"; fbar.style.display = "none"; ui.appendChild(fbar);
+      const fbInfo = document.createElement("span"); fbar.appendChild(fbInfo);
+      const fbBtn = (t, f) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = t; b.onclick = f; fbar.appendChild(b); return b; };
+      fbBtn("✅ Placer", () => facPlace()); fbBtn("↻ Sens", () => { fb.auto = false; fb.dir = (fb.dir + 1) % 4; });
+      fbBtn("🗑️", () => { fb.tool = fb.tool === "del" ? null : "del"; fbShow(); }); fbBtn("✖", () => { fb.tool = null; fbShow(); });
+      const fbShow = () => { fbar.style.display = fb.tool ? "flex" : "none"; if (!fb.tool) { ghost.visible = ghostArrow.visible = false; } };
+      function fbSelect(k) { fb.tool = k; fb.auto = true; panelOpen = false; panel.hidden = true; fbShow(); }
+      function facAim() {
+        if (!fb.tool) return;
+        const fx = -Math.sin(wyaw), fz = -Math.cos(wyaw), wx = P.x + fx * 2.6, wz = P.z + fz * 2.6, pad = C.FAC_PAD;
+        fb.cx = Math.max(-pad, Math.min(GRID - 1 + pad, Math.round(wx + off))); fb.cz = Math.max(-pad, Math.min(GRID - 1 + pad, Math.round(wz + off)));
+        if (fb.auto) fb.dir = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 0 : 2) : (fz > 0 ? 1 : 3);
+        const here = facAt(fb.cx, fb.cz), k = fb.tool, cost = k === "del" || admFree ? 0 : C.facCost(s, k);
+        fb.ok = k === "del" ? !!here : !here && s.fac.length < C.FAC_MAX && s.money >= cost && C.facUnlocked(s, k);
+        ghost.visible = true; ghost.position.set(fb.cx - off, surf(fb.cx, fb.cz) + 0.5, fb.cz - off); ghost.material.color.set(fb.ok ? (k === "del" ? 0xff9a3a : 0x44ff88) : 0xff4444);
+        ghostArrow.visible = k === "belt"; if (k === "belt") { ghostArrow.position.set(ghost.position.x, ghost.position.y + 0.6, ghost.position.z); ghostArrow.rotation.set(0, 0, 0); ghostArrow.rotation.z = -Math.PI / 2; ghostArrow.rotation.order = "YXZ"; ghostArrow.rotation.y = -fb.dir * Math.PI / 2; }
+        fbInfo.textContent = k === "del" ? (here ? "Démolir " + C.FAC[here.type].n : "Vise un bâtiment") : `${C.FAC[k].e} ${C.FAC[k].n} · 💰 ${C.fmt(cost)}${here ? " · case occupée" : s.money < cost ? " · pas assez" : !C.facUnlocked(s, k) ? " · verrouillé" : ""}`;
+      }
+      function facPlace() {
+        if (!fb.tool || !fb.ok) { snd(120, 0.08, 0.04); return; }
+        const here = facAt(fb.cx, fb.cz);
+        if (fb.tool === "del") { s.money += Math.floor(C.FAC[here.type].c * C.CM * 0.5); facRemove(here); }
+        else { const k = fb.tool; s.money -= admFree ? 0 : C.facCost(s, k); const b = [k, fb.cx, fb.cz, fb.dir]; s.fac.push(b); facAdd(b); }
+        snd(520, 0.08, 0.05); save(); hud();
+      }
+      won(window, "keydown", e => { if (fb.tool && e.code === "KeyG") facPlace(); });
+      const fuelCost = () => 40 * C.CM;
+      rowsDef[5] = [
+        ...C.FAC_IDS.map(k => () => {
+          const f = C.FAC[k], n = C.facOwned(s, k), cost = C.facCost(s, k), ok = C.facUnlocked(s, k);
+          const desc = f.info || `${C.fmt(f.d)} dégâts/s · ⚡ ${f.pw} · portée ${f.reach} cases`;
+          if (!ok) return { html: `🔒 <b>${f.n}</b><small>${f.lock === "prog" ? "Se débloque à 20 % de route dégagée" : "Se débloque après ta première autoroute"}</small>`, btn: "🔒", can: false };
+          return { html: `${f.e} <b>${f.n}</b> × ${n}<small>${desc}</small>`, btn: "🏗️ 💰 " + C.fmt(cost), can: (admFree || s.money >= cost) && s.fac.length < C.FAC_MAX, buy: () => fbSelect(k) };
+        }),
+        () => ({ html: `🗑️ <b>Démolir</b><small>Rembourse 50 % du prix de base</small>`, btn: "Choisir", can: true, buy: () => fbSelect("del") }),
+        () => { const nb = [...facObjs.values()].filter(o => o.type === "burner"), cost = fuelCost() * Math.max(1, nb.length); return { html: `🪵 <b>Charbon</b> (remplit les brûleurs)<small>Pour démarrer : le convoyeur prend ensuite le relais · ${nb.length} brûleur(s) · ⚡ ${C.BURN_PW} chacun</small>`, btn: "💰 " + C.fmt(cost), can: nb.length > 0 && s.money >= cost, buy: () => { s.money -= cost; nb.forEach(o => { o.fuelBuf = C.FUEL_CAP; }); powerDirty = true; bump(); } }; },
+        () => ({ html: `ℹ️ <b>Comment ça marche</b><small>🔥 Brûleur ⚡ → 🗼 pylônes (≤ 5 cases) → 🦾 bras (casse les blocs du tracé autour de lui) → 🛤️ convoyeur → 📦 dépôt (argent) ou 🔥 brûleur (carburant). Vise une case, ✅ ou G pour placer.</small>`, btn: "", can: false })
+      ];
+      const facInit = () => { s.fac = s.fac || []; s.fac.forEach(b => { if (!facObjs.has(fk(b[1], b[2]))) facAdd(b); }); };
+
+
+      // ---------- panneau admin : réservé aux owners (jamais aux testeurs) ----------
+      const isOwn = () => { const m = env.getMe(); return !!(m && m.owner); };
+      {
+        const bar = ui.querySelector(".hwbtns");
+        const box = document.createElement("div"); box.className = "hwadm"; box.hidden = true; ui.appendChild(box);
+        const head = document.createElement("div"); head.className = "hwadmh"; head.innerHTML = "<b>🛡️ Admin · Highway Builder</b>"; box.appendChild(head);
+        const closeB = document.createElement("button"); closeB.className = "alt mini"; closeB.textContent = "✖"; closeB.onclick = () => { box.hidden = true; }; head.appendChild(closeB);
+        const grid = document.createElement("div"); grid.className = "hwadmg"; box.appendChild(grid);
+        const act = (label, fn) => { const b = document.createElement("button"); b.className = "alt mini"; b.textContent = label; b.onclick = () => { if (!isOwn()) { box.hidden = true; return; } fn(b); hud(); refresh(); save(); }; grid.appendChild(b); return b; };
+        [["+1 k", 1e3], ["+1 M", 1e6], ["+1 B", 1e9], ["+1 T", 1e12], ["+1 Qa", 1e15], ["×10", 0]].forEach(([l, v]) => act("💰 " + l, () => { const g = v || s.money * 9; s.money += g; s.total += g; bump(); }));
+        act("⛏️ Meilleur outil", () => { s.tool = C.TOOLS.length - 1; });
+        act("💪 Force +10", () => { s.force += 10; });
+        act("💎 Prix de vente +10", () => { s.sell += 10; });
+        act("🤖 +10 de chaque machine", () => { C.UNITS.forEach(u => { s.units[u.id] = (s.units[u.id] || 0) + 10; }); });
+        act("⭐ +1 étoile", () => { s.stars++; });
+        act("🏔️ Dégager le tracé", () => {
+          for (let z = C.CORR_Z0; z < C.CORR_Z0 + C.CORR_W; z++) for (let x = 0; x < GRID; x++) { const i = z * GRID + x; for (let y = s.heights[i] - 1; y >= 0; y--) removeVisual(x, z, y, 0, false); s.heights[i] = 0; }
+          afterChange();
+        });
+        act("🔄 Remettre la montagne", () => { if (coop) return env.toast("Indisponible en coop"); s.heights = C.newHeights(s.tier); completeShown = false; ui.querySelectorAll(".hwdone").forEach(d => d.remove()); build(); spawn(); });
+        act("➡️ Chantier suivant", () => { if (coop) return env.toast("Indisponible en coop"); s.tier++; s.best = 0; s.heights = C.newHeights(s.tier); completeShown = false; ui.querySelectorAll(".hwdone").forEach(d => d.remove()); build(); spawn(); drawList(); });
+        const fr = act("🏭 Construction gratuite : non", () => { admFree = !admFree; fr.textContent = "🏭 Construction gratuite : " + (admFree ? "oui" : "non"); });
+        act("🔥 Remplir les brûleurs", () => { facObjs.forEach(o => { if (o.type === "burner") o.fuelBuf = C.FUEL_CAP; }); powerDirty = true; });
+        act("🧹 Vider l'usine", () => { if (!confirm("Supprimer tous les bâtiments ?")) return; [...facObjs.values()].forEach(facRemove); });
+        const ab = document.createElement("button"); ab.textContent = "🛡️"; ab.title = "Admin (owners)"; ab.hidden = true;
+        ab.onclick = () => { if (isOwn()) box.hidden = !box.hidden; };
+        if (bar) bar.appendChild(ab);
+        const chk = () => { const o = isOwn(); ab.hidden = !o; if (!o) box.hidden = true; };
+        chk(); const ti = setInterval(chk, 3000); offList.push(() => clearInterval(ti));
+      }
 
       // ---------- mode coopératif : une montagne partagée (Firebase : highwayCoop/<code>) ----------
       // Chaque joueur garde son argent, ses outils et ses machines. Seuls les blocs dégagés et les positions sont partagés.
@@ -1088,7 +1315,7 @@ export function createHighwayClient(env) {
         d.appendChild(b); ui.appendChild(d);
       }
       const off0 = !C.roadDone(s) ? C.offlineGain(s) : { sec: 0, money: 0, breaks: 0 };   // gain hors-ligne calculé AVANT de construire la montagne
-      build();
+      build(); facInit();
       ui.querySelector("#hwLoad").remove();
       if (off0.sec > 0 && off0.money > 0) {
         const m = Math.floor(off0.sec / 60), d = document.createElement("div"); d.className = "hwdone";
@@ -1133,7 +1360,7 @@ export function createHighwayClient(env) {
           if (work && s.heights[c.col] > 0 && Math.random() < dt * (c.big ? 1.2 : 2)) spawnDebris(bx, s.heights[c.col] + 0.1, bz, 1);
         });
         cars.forEach(c => { if (!c.g.visible) return; const lo = -SEC / 2, end = SEC / 2; c.x += c.sp * dt; if (c.x > end) c.x = lo; if (c.x < lo) c.x = end; c.g.position.set(c.x, 0.27, c.z); c.g.rotation.y = c.sp > 0 ? 0 : Math.PI; });
-        fxStep(dt, t); aimStep(dt, t); workBars(dt); cineStep(dt); coopStep(dt);
+        fxStep(dt, t); aimStep(dt, t); workBars(dt); cineStep(dt); coopStep(dt); facAim(); facStep(dt, t);
         if (dirty && mesh) { mesh.instanceMatrix.needsUpdate = true; if (capMesh) capMesh.instanceMatrix.needsUpdate = true; dirty = false; }
         uiT += dt; if (uiT > 0.25) { uiT = 0; buildRoad(); refresh(); }
         svT += dt; if (svT > 15) { svT = 0; save(); }

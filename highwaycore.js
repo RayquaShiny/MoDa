@@ -40,6 +40,22 @@ export const BLOCKS = [   // aspect selon la profondeur relative (0 = surface)
   { n: "Coffre caché", c: 0xffc83d }
 ];
 
+// ---------- mode construction (usine) : bras à pics, électricité, convoyeurs, brûleur, dépôt ----------
+// c : prix de base (×CM). g : hausse du prix à chaque exemplaire posé. d : dégâts/s du bras. pw : électricité consommée. reach : portée en cases.
+export const FAC = {
+  belt:   { n: "Convoyeur", e: "🛤️", c: 15, g: 1.0, info: "Transporte les blocs cassés dans le sens de la flèche (un bras en pose jusqu'à 2 cases autour de lui)" },
+  pylon:  { n: "Pylône", e: "🗼", c: 100, g: 1.04, info: "Relais électrique (portée 5 cases)" },
+  burner: { n: "Brûleur", e: "🔥", c: 3000, g: 1.12, info: "Brûle les blocs reçus pour produire 30 ⚡" },
+  depot:  { n: "Dépôt", e: "📦", c: 1500, g: 1.1, info: "Vend les blocs reçus par convoyeur" },
+  arm1:   { n: "Bras à pics", e: "🦾", c: 2500, g: 1.1, d: 30, pw: 3, reach: 3, lvl: 0 },
+  arm2:   { n: "Bras hydraulique", e: "🦾", c: 40000, g: 1.1, d: 300, pw: 8, reach: 3, lvl: 1 },
+  arm3:   { n: "Bras titan", e: "🦾", c: 8e5, g: 1.1, d: 3000, pw: 20, reach: 4, lvl: 2, lock: "prog" },
+  arm4:   { n: "Bras colosse", e: "🦾", c: 1.6e7, g: 1.1, d: 30000, pw: 50, reach: 5, lvl: 3, lock: "star" }
+};
+export const FAC_IDS = Object.keys(FAC);
+export const BURN_PW = 30, BURN_SEC = 6, FUEL_CAP = 5, FAC_MAX = 140, FAC_RANGE = 5, FAC_PAD = 3;
+export const isArm = k => k.indexOf("arm") === 0;
+
 // ---------- fonctions utilitaires ----------
 export const fmt = n => {
   n = Math.floor(n);
@@ -135,7 +151,7 @@ export const valueOf = (x, z, y, tier) => {
 };
 
 // ---------- sauvegarde ----------
-export const newSave = () => ({ v: 3, tier: 0, money: 0, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0 });
+export const newSave = () => ({ v: 3, tier: 0, money: 0, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0, fac: [] });
 export const clean = s => {
   const d = newSave();
   if (!s || typeof s !== "object") return d;
@@ -153,13 +169,20 @@ export const clean = s => {
     const prev = oldVersion < 2 ? legacyInitH : initH2;
     h = h.map((v, i) => { const x = i % GRID, z = Math.floor(i / GRID), before = prev(x, z, d.tier), after = initH(x, z, d.tier), remaining = Math.max(0, Math.min(before, Math.floor(+v) || 0)); return before ? Math.round(remaining / before * after) : after; });
   }
+  let f = s.fac;
+  if (typeof f === "string") f = f ? f.split(";").map(q => q.split(":")) : [];
+  d.fac = [];
+  if (Array.isArray(f)) { const seen = new Set(); for (const b of f) { if (!Array.isArray(b)) continue; const k = String(b[0]), x = Math.floor(+b[1]), z = Math.floor(+b[2]), dir = (((Math.floor(+b[3]) || 0) % 4) + 4) % 4, key = x + "," + z; if (!FAC[k] || !(x >= -FAC_PAD && x < GRID + FAC_PAD && z >= -FAC_PAD && z < GRID + FAC_PAD) || seen.has(key) || d.fac.length >= FAC_MAX) continue; seen.add(key); d.fac.push([k, x, z, dir]); } }
   d.heights = Array.isArray(h) && h.length === GRID * GRID ? h.map((v, i) => Math.max(0, Math.min(initH(i % GRID, Math.floor(i / GRID), d.tier), Math.floor(+v) || 0))) : newHeights(d.tier);
   return d;
 };
-export const pack = s => ({ ...s, heights: s.heights.join(",") });
+export const pack = s => ({ ...s, heights: s.heights.join(","), fac: (s.fac || []).map(b => b.join(":")).join(";") });
 
 // ---------- économie ----------
 export const owned = (s, id) => s.units[id] || 0;
+export const facOwned = (s, k) => (s.fac || []).reduce((a, b) => a + (b[0] === k ? 1 : 0), 0);
+export const facCost = (s, k) => Math.ceil(FAC[k].c * CM * Math.pow(FAC[k].g, facOwned(s, k)));
+export const facUnlocked = (s, k) => unlocked(s, FAC[k]);
 export const unitCost = (s, id) => Math.ceil(UNITS[id].c * CM * Math.pow(GROWTH, owned(s, id)));
 export const mile = n => MILES.reduce((m, k) => (n >= k ? m * 2 : m), 1);
 export const unitDps = (s, id) => UNITS[id].d * owned(s, id) * mile(owned(s, id));
@@ -229,6 +252,6 @@ export const offlineGain = (s, now = Date.now()) => {
 export const rebirth = s => {
   const stars = s.stars + 1, tier = s.tier + 1, best = 0, done = s.done + 1, total = s.total;
   const n = newSave();
-  Object.assign(n, { stars, tier, done, total, best, t: Date.now(), heights: newHeights(tier) });
+  Object.assign(n, { stars, tier, done, total, best, t: Date.now(), heights: newHeights(tier), fac: s.fac || [] });
   return n;
 };

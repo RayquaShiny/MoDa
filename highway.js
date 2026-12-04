@@ -62,24 +62,16 @@ body.gm #hwcv{border-radius:0}
 .hwr button:disabled{opacity:.55}
 .hwbulk{display:flex;gap:6px;align-items:center}
 .hwbulk button{padding:3px 10px;font-size:.9em;border-radius:9px}.hwbulk button.on{background:var(--b);color:var(--on-b)}
-.hwpanel.hwb{height:auto;max-height:46%;min-height:120px;background:linear-gradient(165deg,#1a2342f0,#0f1730f4);backdrop-filter:blur(8px)}
-.hwpanel.hwb .hwlist{flex-direction:row;overflow-x:auto;overflow-y:auto;align-items:stretch;gap:8px;padding:6px 10px 10px;scroll-snap-type:x proximity}
-.hwpanel.hwb .hwr{flex-direction:column;align-items:stretch;justify-content:space-between;flex:none;width:158px;scroll-snap-align:start;gap:6px;padding:8px 9px}
-.hwpanel.hwb .hwr>div:first-child{font-size:.95em;line-height:1.25}
-.hwpanel.hwb .hwr small{font-size:.76em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
-.hwpanel.hwb .hwr button{min-width:0;width:100%;padding:6px 4px}
+.hwpanel.hwb{height:auto;max-height:62%;min-height:0;background:linear-gradient(165deg,#1a2342f0,#0f1730f4);backdrop-filter:blur(8px)}
+.hwpanel.hwb .hwlist{flex-direction:row;flex-wrap:wrap;align-content:flex-start;overflow-x:hidden;overflow-y:auto;gap:6px;padding:6px 8px 10px}
+.hwpanel.hwb .hwr{flex-direction:column;align-items:stretch;justify-content:space-between;flex:1 1 104px;max-width:150px;gap:4px;padding:6px 7px;cursor:pointer}
+.hwpanel.hwb .hwr>div:first-child{font-size:.88em;line-height:1.2}
+.hwpanel.hwb .hwr small{display:none}
+.hwpanel.hwb .hwr button{min-width:0;width:100%;padding:5px 3px;font-size:.85em}
 .hwpanel.hwb .hwr button:empty{display:none}
-.hwpanel.hwb .hwr:has(button:empty){width:270px}
-.hwpanel.hwb .hwr:has(button:empty) small{display:block;overflow-y:auto;max-height:90px}
-.hwpanel.hwb.hwtiny{max-height:54%;min-height:0}
-.hwpanel.hwb.hwtiny::before{display:none}
-.hwpanel.hwb.hwtiny .hwtabs{padding:4px 8px 0}
-.hwpanel.hwb.hwtiny .hwlist{padding:5px 8px 8px}
-.hwpanel.hwb.hwtiny .hwr{width:132px;padding:6px 7px;gap:4px}
-.hwpanel.hwb.hwtiny .hwr small{display:none}
-.hwpanel.hwb.hwtiny .hwr button{padding:5px 3px}
-.hwpanel.hwb.hwtiny .hwr:has(button:empty){width:235px}
-.hwpanel.hwb.hwtiny .hwr:has(button:empty) small{display:block;font-size:.7em;max-height:60px}
+.hwpanel.hwb .hwr:has(button:empty){flex:1 1 100%;max-width:none}
+.hwpanel.hwb .hwr:has(button:empty) small{display:block;overflow-y:auto;max-height:70px}
+.hwpanel.hwb .hwr .hwk{float:right;opacity:.6;font-size:.8em}
 .hwfb{box-shadow:0 6px 18px #0007;border:1px solid #ffffff33}
 .hwdone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 40%,#12203ae6,#050a14f2);text-align:center;padding:16px;pointer-events:auto;animation:hwin .35s ease-out}
 @keyframes hwin{from{opacity:0;transform:scale(1.04)}}
@@ -1294,7 +1286,9 @@ export function createHighwayClient(env) {
       }
       won(window, "keydown", e => {
         if (e.repeat || /INPUT|TEXTAREA/.test((e.target && e.target.tagName) || "")) return;
+        const dg = /^(Digit|Numpad)([1-9])$/.exec(e.code);
         if (e.code === "KeyB") setBuild(!bOpen);
+        else if (dg && (fb.tool || bOpen)) { const ids = C.FAC_IDS.concat("del"), k = ids[+dg[2] - 1]; if (k && (k === "del" || C.facUnlocked(s, k))) fbSelect(k); }
         else if (fb.tool && e.code === "KeyG") facPlace();
         else if (fb.tool && e.code === "KeyR") fbRot();
         else if (fb.tool && e.code === "Escape") { if (fb.start) fb.start = null; else { fb.tool = null; fbShow(); } }
@@ -1305,9 +1299,9 @@ export function createHighwayClient(env) {
           const f = C.FAC[k], n = C.facOwned(s, k), cost = C.facCost(s, k), ok = C.facUnlocked(s, k);
           const desc = f.info || `${C.fmt(f.d)} dégâts/s · ⚡ ${f.pw} · portée ${f.reach} cases`;
           if (!ok) return { html: `🔒 <b>${f.n}</b><small>${f.lock === "prog" ? "Se débloque à 20 % de route dégagée" : "Se débloque après ta première autoroute"}</small>`, btn: "🔒", can: false };
-          return { html: `${f.e} <b>${f.n}</b> × ${n}<small>${desc}</small>`, btn: "🏗️ 💰 " + C.fmt(cost), can: (admFree || s.money >= cost) && s.fac.length < C.FAC_MAX, buy: () => fbSelect(k) };
+          return { html: `<span class="hwk">${C.FAC_IDS.indexOf(k) + 1}</span>${f.e} <b>${f.n}</b> × ${n}<small>${desc}</small>`, btn: "🏗️ 💰 " + C.fmt(cost), can: (admFree || s.money >= cost) && s.fac.length < C.FAC_MAX, buy: () => fbSelect(k) };
         }),
-        () => ({ html: `🗑️ <b>Démolir</b><small>Rembourse 50 % du prix de base</small>`, btn: "Choisir", can: true, buy: () => fbSelect("del") }),
+        () => ({ html: `<span class="hwk">${C.FAC_IDS.length + 1}</span>🗑️ <b>Démolir</b><small>Rembourse 50 % du prix de base</small>`, btn: "Choisir", can: true, buy: () => fbSelect("del") }),
         () => { const nb = [...facObjs.values()].filter(o => o.type === "burner"), cost = fuelCost() * Math.max(1, nb.length); return { html: `🪵 <b>Charbon</b> (remplit les brûleurs)<small>Pour démarrer : le convoyeur prend ensuite le relais · ${nb.length} brûleur(s) · ⚡ ${C.BURN_PW} chacun</small>`, btn: "💰 " + C.fmt(cost), can: nb.length > 0 && s.money >= cost, buy: () => { s.money -= cost; nb.forEach(o => { o.fuelBuf = C.FUEL_CAP; }); powerDirty = true; bump(); } }; },
         () => ({ html: `ℹ️ <b>Comment ça marche</b><small>🔥 Brûleur ⚡ → 🗼 pylônes (≤ 5 cases) → 🦾 bras (casse les blocs du tracé autour de lui) → 🛤️ convoyeur → 📦 dépôt (argent) ou 🔥 brûleur (carburant). Convoyeur : vise avec le centre de l'écran, 📍 pour le départ, puis vise l'arrivée et ✅ : toute la ligne se pose (↻ change le coude). Si l'arrivée est une machine, la ligne s'arrête devant.</small>`, btn: "", can: false })
       ];
@@ -1321,7 +1315,8 @@ export function createHighwayClient(env) {
         rowsDef[5].forEach(def => {
           const d = document.createElement("div"), t2 = document.createElement("div"), b = document.createElement("button"); d.className = "hwr";
           d.append(t2, b); blist.appendChild(d);
-          let cur = null; b.onclick = () => { if (cur && cur.can && cur.buy) { cur.buy(); refresh(); } };
+          let cur = null; const go = () => { if (cur && cur.can && cur.buy) { cur.buy(); refresh(); } };
+          b.onclick = e => { e.stopPropagation(); go(); }; d.onclick = go;
           brows.push({ t: t2, b, def, set(o) { cur = o; } });
         });
         refresh();

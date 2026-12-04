@@ -49,7 +49,7 @@ export function createSimClient(env) {
   const path = () => R(`users/${me().uid}/sim`);
   function save(now) {
     if (!loaded || !dirty && !now) return; dirty = false; saveT = performance.now();
-    const o = { ...s, pets: s.pets.slice(), ts: Date.now() };
+    const o = { ...s, pets: s.pets.slice(), eq: s.eq ? (s.eq.length ? s.eq.slice() : [-1]) : null, ts: Date.now() };   // [-1] : « aucun équipé » (un tableau vide disparaît dans Firebase)
     set(path(), o).catch(() => { });
   }
   const touch = () => { dirty = true; };
@@ -82,7 +82,7 @@ export function createSimClient(env) {
   // ---------- boutique ----------
   const mod = $("smod"); let holding = false, shopKey = "";
   mod.addEventListener("pointerdown", () => { holding = true; }); addEventListener("pointerup", () => { holding = false; }); addEventListener("pointercancel", () => { holding = false; });
-  const TABS = [["tools", "⚒️ Outils"], ["eggs", "🥚 Œufs"], ["zones", "🗺️ Zones"], ["rebirth", "⭐ Renaissance"]];
+  const TABS = [["tools", "⚒️ Outils"], ["eggs", "🥚 Œufs"], ["zones", "🗺️ Zones"], ["pets", "🐾 Pets"], ["rebirth", "⭐ Renaissance"]];
   const card = (title, sub, label, can, fn) => {
     const d = h("div"); d.className = "scard";
     const t = h("div"); t.append(h("b", title), h("div", sub)); t.lastChild.className = "hint";
@@ -111,9 +111,24 @@ export function createSimClient(env) {
         }));
       });
       if (lastHatch) { const l = h("div", "🎉 " + lastHatch); l.className = "shatch"; body.append(l); }
-      const cnt = {}; s.pets.forEach(p => cnt[p] = (cnt[p] || 0) + 1);
-      const eq = C.equipped(s), inv = h("div", s.pets.length ? "Tes pets : " + Object.keys(cnt).sort((a, b) => PETS[b].m - PETS[a].m).map(p => `${PETS[p].e}×${cnt[p]}`).join("  ") : "Tu n'as pas encore de pet. Éclos un œuf !"); inv.className = "hint";
-      const e2 = h("div", `Équipés (les ${C.SLOTS} meilleurs) : ${eq.map(p => PETS[p].e).join(" ") || "—"}`); e2.className = "hint"; body.append(inv, e2);
+      const inv = h("div", s.pets.length ? `Tu as ${s.pets.length} pet(s) : choisis ceux que tu équipes dans l'onglet 🐾 Pets.` : "Tu n'as pas encore de pet. Éclos un œuf !"); inv.className = "hint"; body.append(inv);
+    } else if (tab === "pets") {
+      const eq = C.equipped(s), manual = Array.isArray(s.eq);
+      const slots = h("div"); slots.className = "scard";
+      const st = h("div"); st.append(h("b", `Équipés ${eq.length}/${C.SLOTS} · ${manual ? "choix manuel" : "automatique (les meilleurs)"}`));
+      const row = h("div", Array.from({ length: C.SLOTS }, (_, i) => eq[i] !== undefined ? PETS[eq[i]].e : "▫️").join("  ")); row.style.fontSize = "26px"; st.append(row);
+      const au = h("button", "🔄 Auto", () => { C.autoEquip(s); touch(); save(true); renderShop(); }); au.disabled = !manual; slots.append(st, au); body.append(slots);
+      if (!s.pets.length) { const l = h("div", "Tu n'as pas encore de pet. Éclos un œuf !"); l.className = "hint"; body.append(l); }
+      Array.from(new Set(s.pets)).sort((a, b) => PETS[b].m - PETS[a].m).forEach(p => {
+        const P = PETS[p], n = C.petCount(s, p), e = C.equippedCount(s, p);
+        const d = h("div"); d.className = "scard";
+        const t = h("div"); t.append(h("b", `${P.e} ${P.n} ×${n}`), h("div", `${P.r} · +${Math.round(P.m * 100)}% de gains · équipé ${e}/${n}`)); t.lastChild.className = "hint";
+        const bt = h("div"); bt.style.cssText = "display:flex;gap:6px";
+        const less = h("button", "−", () => { if (C.unequipPet(s, p)) { touch(); save(true); beep(300, .06, "square", .03, 400); } renderShop(); hud(true); }); less.disabled = e === 0; less.className = "alt";
+        const more = h("button", "Équiper", () => { if (C.equipPet(s, p)) { touch(); save(true); beep(700, .08, "square", .04, 1000); } else beep(160, .15, "sawtooth", .04); renderShop(); hud(true); });
+        more.disabled = e >= n || eq.length >= C.SLOTS;
+        bt.append(less, more); d.append(t, bt); body.append(d);
+      });
     } else if (tab === "zones") {
       ZONES.forEach((z, i) => {
         const open = i < s.zones, next = i === s.zones;
@@ -459,7 +474,7 @@ export function createSimClient(env) {
     if (stick) { x.strokeStyle = "#ffffff55"; x.lineWidth = 3; x.beginPath(); x.arc(stick.ox, stick.oy, 55, 0, 7); x.stroke(); x.fillStyle = "#ffffff12"; x.beginPath(); x.arc(stick.ox, stick.oy, 55, 0, 7); x.fill(); x.fillStyle = "#ffffff88"; x.beginPath(); x.arc(stick.ox + stick.dx * 55, stick.oy + stick.dy * 55, 22, 0, 7); x.fill(); }
   }
   function frame(now) {
-    if (!active) { raf = 0; return; } raf = requestAnimationFrame(frame); if (window.MoDaPerfFrame && !window.MoDaPerfFrame("sim", now)) return;
+    if (!active) { raf = 0; return; } raf = requestAnimationFrame(frame);
     const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; if (!loaded) return;
     update(dt, now); draw(now);
   }

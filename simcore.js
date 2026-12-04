@@ -30,16 +30,36 @@ export const bagCost = l => Math.round(20 * Math.pow(1.4, l));
 export const power = l => 1 + l;
 export const capacity = l => 15 + 10 * l;
 export const rebirthCost = r => Math.round(400000 * Math.pow(5, r));
-export const equipped = s => s.pets.slice().sort((a, b) => PETS[b].m - PETS[a].m).slice(0, SLOTS);
+// s.eq : null = automatique (les SLOTS meilleurs) ; tableau = choix manuel (ids d'espèces, doublons possibles si tu en possèdes plusieurs)
+export const petCount = (s, p) => s.pets.reduce((t, q) => t + (q === p ? 1 : 0), 0);
+export const equipped = s => {
+  if (Array.isArray(s.eq)) {
+    const left = {}; s.pets.forEach(p => { left[p] = (left[p] || 0) + 1; });
+    const out = []; for (const p of s.eq) if (out.length < SLOTS && left[p] > 0) { left[p]--; out.push(p); }
+    return out;
+  }
+  return s.pets.slice().sort((a, b) => PETS[b].m - PETS[a].m).slice(0, SLOTS);
+};
+export const equippedCount = (s, p) => equipped(s).reduce((t, q) => t + (q === p ? 1 : 0), 0);
+export function equipPet(s, p) {   // true si équipé
+  const cur = equipped(s); if (cur.length >= SLOTS || equippedCount(s, p) >= petCount(s, p)) return false;
+  s.eq = cur.concat(p); return true;
+}
+export function unequipPet(s, p) {
+  const cur = equipped(s), i = cur.lastIndexOf(p); if (i < 0) return false;
+  cur.splice(i, 1); s.eq = cur; return true;
+}
+export const autoEquip = s => { s.eq = null; };
 export const mult = s => (1 + equipped(s).reduce((t, p) => t + PETS[p].m, 0)) * (1 + 0.6 * s.rb);
 
-export const fresh = () => ({ coins: 0, total: 0, tool: 0, bagL: 0, bn: 0, bv: 0, pets: [], zones: 1, rb: 0 });
+export const fresh = () => ({ coins: 0, total: 0, tool: 0, bagL: 0, bn: 0, bv: 0, pets: [], zones: 1, rb: 0, eq: null });
 export const sanitize = o => { // données venant de Firebase : on ne fait confiance à rien
   const s = fresh(), n = (v, d = 0) => (Number.isFinite(+v) && +v >= 0 ? +v : d);
   if (!o || typeof o !== "object") return s;
   s.coins = n(o.coins); s.total = n(o.total); s.tool = Math.floor(n(o.tool)); s.bagL = Math.floor(n(o.bagL)); s.rb = Math.floor(n(o.rb));
   s.zones = Math.max(1, Math.min(ZONES.length, Math.floor(n(o.zones, 1)))); s.bn = Math.floor(n(o.bn)); s.bv = n(o.bv);
   s.pets = (Array.isArray(o.pets) ? o.pets : Object.values(o.pets || {})).map(Number).filter(p => PETS[p]).slice(0, MAXPETS);
+  if (o.eq && typeof o.eq === "object") s.eq = Object.values(o.eq).map(Number).filter(p => PETS[p]).slice(0, SLOTS);   // [] = « aucun équipé » (Firebase n'enregistre pas un tableau vide : voir save() dans sim.js)
   if (s.bn > capacity(s.bagL)) { s.bn = capacity(s.bagL); }
   return s;
 };

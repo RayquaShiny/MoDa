@@ -780,12 +780,17 @@ export function createHighwayClient(env) {
         root.position.set(0.34, -0.34, -0.55); root.rotation.set(0.3, 0.12, 0);
         hand.add(root); handRoot = root;
       }
+      let hSw = 0, hMv = 0;   // amplitudes lissées (coup de pioche / marche) : plus de saut brusque quand on commence ou arrête de creuser
       function handStep(dt, moving, digging) {
         if (handTool !== s.tool) buildHand();
+        dt = Math.min(dt, 0.05);
         hwt += dt * (digging ? 11 : moving ? 8 : 1.6);
-        const k = digging ? Math.abs(Math.sin(hwt)) : 0, shake = digging && s.tool >= 3 ? (Math.random() - 0.5) * 0.012 : 0;
-        handRoot.rotation.x = 0.3 - k * 0.85 + (moving && !digging ? Math.sin(hwt) * 0.03 : 0);
-        handRoot.position.set(0.34 + shake + (moving && !digging ? Math.cos(hwt * 0.5) * 0.015 : 0), -0.34 + (moving && !digging ? Math.abs(Math.sin(hwt)) * 0.02 : Math.sin(hwt) * 0.004) + shake, -0.55 + k * 0.1);
+        hSw += ((digging ? 1 : 0) - hSw) * Math.min(1, dt * 14);
+        hMv += ((moving && !digging ? 1 : 0) - hMv) * Math.min(1, dt * 10);
+        const k = (0.5 - 0.5 * Math.cos(hwt * 2)) * hSw, shake = s.tool >= 3 ? (Math.random() - 0.5) * 0.012 * hSw : 0;   // courbe douce : pas de cassure en haut du geste
+        const bx0 = Math.min(0.34, 0.26 * cam.aspect);   // écran étroit (portrait) : la main reste visible
+        handRoot.rotation.x = 0.3 - k * 0.85 + Math.sin(hwt) * 0.03 * hMv;
+        handRoot.position.set(bx0 + shake + Math.cos(hwt * 0.5) * 0.015 * hMv, -0.34 + Math.abs(Math.sin(hwt)) * 0.02 * hMv + Math.sin(hwt) * 0.004 * (1 - hMv) * (1 - hSw) + shake, -0.55 + k * 0.1);
       }
       // cinématique : la caméra tourne autour de la montagne, feux d'artifice dorés
       const cine = { on: false, t: 0, dur: 8, a0: 0, fx: 0, p0: new THREE.Vector3(), pv: true };

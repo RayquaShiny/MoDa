@@ -23,7 +23,7 @@ export const EGGS = [
   { n: "Œuf des bois",   e: "🪺", cost: 4000,  pets: [4, 5, 6, 7],    w: [60, 30, 9, 1] },
   { n: "Œuf mythique",   e: "🔮", cost: 60000, pets: [8, 9, 10, 11],  w: [60, 30, 9, 1] }
 ];
-export const MAXPETS = 60, SLOTS = 3;
+export const SLOTS = 3;   // plus de plafond sur le nombre de pets possédés
 
 export const toolCost = l => Math.round(15 * Math.pow(1.45, l));
 export const bagCost = l => Math.round(20 * Math.pow(1.4, l));
@@ -58,7 +58,7 @@ export const sanitize = o => { // données venant de Firebase : on ne fait confi
   if (!o || typeof o !== "object") return s;
   s.coins = n(o.coins); s.total = n(o.total); s.tool = Math.floor(n(o.tool)); s.bagL = Math.floor(n(o.bagL)); s.rb = Math.floor(n(o.rb));
   s.zones = Math.max(1, Math.min(ZONES.length, Math.floor(n(o.zones, 1)))); s.bn = Math.floor(n(o.bn)); s.bv = n(o.bv);
-  s.pets = (Array.isArray(o.pets) ? o.pets : Object.values(o.pets || {})).map(Number).filter(p => PETS[p]).slice(0, MAXPETS);
+  s.pets = (Array.isArray(o.pets) ? o.pets : Object.values(o.pets || {})).map(Number).filter(p => PETS[p]);
   if (o.eq && typeof o.eq === "object") s.eq = Object.values(o.eq).map(Number).filter(p => PETS[p]).slice(0, SLOTS);   // [] = « aucun équipé » (Firebase n'enregistre pas un tableau vide : voir save() dans sim.js)
   if (s.bn > capacity(s.bagL)) { s.bn = capacity(s.bagL); }
   return s;
@@ -73,9 +73,6 @@ export function hatch(s, i, rnd = Math.random) {
   const e = EGGS[i]; if (!e || s.coins < e.cost) return -1; s.coins -= e.cost;
   let r = rnd() * e.w.reduce((a, b) => a + b, 0), k = 0; while (k < e.w.length - 1 && (r -= e.w[k]) >= 0) k++;
   const p = e.pets[k]; s.pets.push(p);
-  if (s.pets.length > MAXPETS) { // inventaire plein : le moins bon pet part
-    let w = 0; s.pets.forEach((q, j) => { if (PETS[q].m < PETS[s.pets[w]].m) w = j; }); s.pets.splice(w, 1);
-  }
   return p;
 }
 export function rebirth(s) {

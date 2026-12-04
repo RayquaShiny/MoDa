@@ -38,6 +38,8 @@ export function createSimClient(env) {
   const { R, get, set, onValue, $, h, toast, beep, getMe, getCode, getLobby } = env;
   const cv = $("cv"), x = cv.getContext("2d");
   const nodes = genNodes();
+  let base = null, unSim = null;   // base : ce que Firebase contient d'après nous (pour fusionner les ajouts de l'avent)
+  const snapOf = o => ({ coins: o.coins, tool: o.tool, bagL: o.bagL, pets: o.pets.slice() });
   let active = false, loaded = false, raf = 0, last = 0, s = C.fresh(), dirty = false, saveT = 0, sendT = 0, hudT = 0;
   let px = 1000, py = 700, vx = 0, vy = 0, face = 1, hitT = 0, target = null, fullMsgAt = 0, padIn = {}, tab = "tools", lastHatch = "", emoSeq = 0, myEmo = null, hpAcc = 0;
   const keys = new Set(), floats = [], others = {}, trail = [{ x: 1000, y: 700 }, { x: 1000, y: 700 }, { x: 1000, y: 700 }];
@@ -50,6 +52,7 @@ export function createSimClient(env) {
   function save(now) {
     if (!loaded || !dirty && !now) return; dirty = false; saveT = performance.now();
     const o = { ...s, pets: s.pets.slice(), eq: s.eq ? (s.eq.length ? s.eq.slice() : [-1]) : null, ts: Date.now() };   // [-1] : « aucun équipé » (un tableau vide disparaît dans Firebase)
+    base = snapOf(s);
     set(path(), o).catch(() => { });
   }
   const touch = () => { dirty = true; };
@@ -483,15 +486,23 @@ export function createSimClient(env) {
 
   return {
     enter(c) {
-      active = true; loaded = false; camOK = false; fx.length = 0; s = C.fresh(); dirty = false; px = 1000 + (Math.random() - .5) * 120; py = 700; face = 1; Object.keys(others).forEach(k => delete others[k]);
+      active = true; loaded = false; base = null; camOK = false; fx.length = 0; s = C.fresh(); dirty = false; px = 1000 + (Math.random() - .5) * 120; py = 700; face = 1; Object.keys(others).forEach(k => delete others[k]);
       floats.length = 0; padIn = {}; keys.clear(); stick = null; myEmo = null; mod.hidden = true; $("semo").hidden = true; lastHatch = ""; trail.forEach(t => { t.x = px; t.y = py; }); send.last = null;
       $("ov").style.fontSize = "min(22px,4.5vw)"; $("ov").textContent = "Chargement de ta sauvegarde…"; $("ghelp").textContent = "ZQSD / WASD / flèches pour bouger · glisse sur mobile";
       const myUid = me().uid;
-      get(path()).then(r => { if (!active) return; s = C.sanitize(r.val()); loaded = true; $("ov").textContent = ""; hud(true);
+      get(path()).then(r => { if (!active) return; s = C.sanitize(r.val()); base = snapOf(s); loaded = true; $("ov").textContent = ""; hud(true);
+        unSim = onValue(path(), r2 => {   // changements venus d'ailleurs (calendrier de l'avent…) : on ajoute la différence au lieu de les écraser
+          if (!active || !loaded || !base) return;
+          const v = C.sanitize(r2.val());
+          s.coins += v.coins - base.coins; s.tool += v.tool - base.tool; s.bagL += v.bagL - base.bagL;
+          const have = {}; base.pets.forEach(p => { have[p] = (have[p] || 0) + 1; });
+          v.pets.forEach(p => { if (have[p] > 0) have[p]--; else s.pets.push(p); });
+          base = snapOf(v); hud(true);
+        });
         toast(s.total > 0 ? `Bon retour ! 💰 ${fmt(s.coins)}` : "Bienvenue ! Marche vers un filon pour miner 🍄, puis vends au 💰");
         if (!raf) raf = requestAnimationFrame(frame); }).catch(() => { if (!active) return; loaded = true; $("ov").textContent = ""; toast("⚠️ Sauvegarde illisible : tu démarres à zéro (vérifie les règles Firebase)"); if (!raf) raf = requestAnimationFrame(frame); });
       const un = onValue(R(`games/${c}/inputs`), snap => { inputs = snap.val() || {}; Object.entries(inputs).forEach(([u, v]) => { if (u !== myUid) parse(u, v); }); Object.keys(others).forEach(u => { if (!inputs[u]) delete others[u]; }); });
-      return () => { if (active && loaded) save(true); active = false; un(); raf = 0; mod.hidden = true; emo.hidden = true; $("ov").textContent = ""; $("score").replaceChildren(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.setLineDash([]); x.textBaseline = "alphabetic"; };
+      return () => { if (active && loaded) save(true); active = false; un(); if (unSim) { unSim(); unSim = null; } base = null; raf = 0; mod.hidden = true; emo.hidden = true; $("ov").textContent = ""; $("score").replaceChildren(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.setLineDash([]); x.textBaseline = "alphabetic"; };
     }
   };
 }

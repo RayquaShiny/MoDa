@@ -77,7 +77,6 @@ export function createAdvent(env) {
   async function readSim() { return C.sanitize((await get(path("sim"))).val()); }
   function addPet(s, p) {
     s.pets.push(p);
-    if (s.pets.length > C.MAXPETS) { let w = 0; s.pets.forEach((q, j) => { if (C.PETS[q].m < C.PETS[s.pets[w]].m) w = j; }); s.pets.splice(w, 1); }
   }
   async function give(it) {
     switch (it.k) {

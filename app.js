@@ -16,7 +16,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="231";
+const VER="232";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -1956,7 +1956,7 @@ function annEditor(c,a){
   const tg=h("div");tg.className="row anntags";
   Object.keys(ANN_TAGS).forEach(k=>{const e=annTagEl(k);e.classList.add("pick");e.classList.toggle("on",E.g===k);e.setAttribute("role","button");e.tabIndex=0;
     e.onclick=()=>{E.g=E.g===k?null:k;annRender()};e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();e.click()}};tg.append(e)});
-  const ta=h("textarea");ta.maxLength=1000;ta.value=E.x;ta.placeholder="Texte de l'annonce…";ta.oninput=()=>{E.x=ta.value};
+  const ta=h("textarea");ta.value=E.x;ta.placeholder="Texte de l'annonce…";ta.oninput=()=>{E.x=ta.value};
   const vi=h("input");vi.maxLength=500;vi.value=E.v;vi.placeholder="Lien vidéo (YouTube ou .mp4, en https)";vi.autocomplete="off";vi.autocapitalize="off";vi.spellcheck=false;vi.oninput=()=>{E.v=vi.value};
   const row=h("div");row.className="row";
   const ok=h("button","💾 Enregistrer",async()=>{

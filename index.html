@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="231"/>
+<meta name="moda-v" content="232"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -577,7 +577,7 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
   <div id="hAnn" hidden><div class="panel"><h2>📢 Annonces</h2><p class="sub">Les infos importantes de l'équipe MoDa.</p>
    <div id="annNew" hidden>
     <div id="annTags" class="row" aria-label="Étiquette de l'annonce (optionnel)"></div>
-    <textarea id="annTxt" maxlength="1000" placeholder="Écris une annonce…"></textarea>
+    <textarea id="annTxt" placeholder="Écris une annonce…"></textarea>
     <div id="annPrev"></div>
     <div class="row"><button type="button" class="alt" id="annImgBtn">🖼️ Image</button><input id="annFile" type="file" accept="image/*" hidden><input id="annVid" placeholder="Lien vidéo (YouTube ou .mp4, en https)" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <button type="button" id="annSend">Publier</button>

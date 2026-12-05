@@ -1,7 +1,10 @@
 /* MoDa : Highway Builder, logique pure (aucun accès à la page : testable seul)
    Montagne en blocs (colonnes de hauteur variable) à dégager pour faire passer une autoroute.
    Sauvegarde : { v, tier, money, total, tool, force, sell, units:{id:n}, heights:"…", pool, t, best, stars } */
-export const GRID = 26;          // montagne de 26 × 26 colonnes
+export const GRID0 = 26;         // montagne du chantier n°1 : 26 × 26 colonnes
+export const GROW_MAX = 3;       // la montagne double (en blocs) à chaque chantier, jusqu'au chantier n°4 (puis elle garde cette taille : ~8× la première)
+// côté de la montagne pour un chantier : ×√2 par côté = ×2 en nombre de colonnes (toujours pair : le tracé reste centré). 26 → 36 → 52 → 74
+export const gridOf = tier => 2 * Math.round(13 * Math.pow(Math.SQRT2, Math.min(GROW_MAX, Math.max(0, Math.floor(+tier) || 0))));
 export const MAXH = 26;          // hauteur max (nombre de couches)
 export const GROWTH = 1.15;      // coût des améliorations : +15 % à chaque achat
 export const VAL_RATIO = 2.0;    // valeur d'un bloc : ×2 à chaque couche plus profonde
@@ -27,8 +30,8 @@ export const UNITS = [
   { id: 7, n: "Dynamite", e: "🧨", c: 1e11, d: 3.5e6, lock: "star" }
 ];
 export const CORR_W = 4;          // largeur de l'autoroute : 4 colonnes, d'un bout à l'autre de la montagne (axe ouest → est)
-export const CORR_Z0 = (GRID - CORR_W) / 2;
-export const inCorr = (x, z) => z >= CORR_Z0 && z < CORR_Z0 + CORR_W && x >= 0 && x < GRID;
+export const corrZ0 = tier => (gridOf(tier) - CORR_W) / 2;
+export const inCorr = (x, z, tier) => { const z0 = corrZ0(tier); return z >= z0 && z < z0 + CORR_W && x >= 0 && x < gridOf(tier); };
 export const CM = 10;             // multiplicateur de prix global (réglage d'équilibrage)
 export const MILES = [10, 25, 50, 100, 200];   // paliers : ×2 les dégâts de l'unité
 
@@ -71,14 +74,14 @@ const hash = (a, b, c, d) => {
   return (h >>> 0) / 4294967296;
 };
 const legacyInitH = (x, z, tier) => {
-  const cx = (GRID - 1) / 2, d = Math.hypot(x - cx, z - cx) / (GRID * 0.5);
+  const cx = (GRID0 - 1) / 2, d = Math.hypot(x - cx, z - cx) / (GRID0 * 0.5);
   const top = Math.min(MAXH, 22 + Math.min(tier, 4));
   const n = hash(x, z, 7, tier) * 1.6 - 0.8;
   return Math.max(0, Math.round((1 - d * d) * top + n));
 };
 // Ancienne montagne (v2), gardée uniquement pour convertir les anciennes sauvegardes.
 const initH2 = (x, z, tier) => {
-  const u=x/(GRID-1), v=z/(GRID-1), top=Math.min(MAXH,21+Math.min(tier,4));
+  const u=x/(GRID0-1), v=z/(GRID0-1), top=Math.min(MAXH,21+Math.min(tier,4));
   const peaks=[[0.27,0.34,0.94,0.19],[0.53,0.48,1,0.22],[0.76,0.30,0.78,0.18],[0.42,0.76,0.72,0.20],[0.76,0.72,0.68,0.19]];
   let h=0;
   for(const [px,pz,strength,spread] of peaks){const dx=(u-px)/(spread*1.35),dz=(v-pz)/spread;h=Math.max(h,strength*Math.exp(-(dx*dx+dz*dz)*1.45));}
@@ -102,7 +105,7 @@ const sstep = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a)
 // sommets : [x, z, force, rayon] (0..1). Profil en pointe (pas en cloche) pour de vraies cimes.
 const PEAKS = [[0.50, 0.47, 1.00, 0.36], [0.27, 0.33, 0.82, 0.24], [0.75, 0.32, 0.74, 0.23], [0.32, 0.71, 0.60, 0.22], [0.73, 0.70, 0.64, 0.22], [0.11, 0.54, 0.30, 0.16], [0.90, 0.50, 0.30, 0.16], [0.52, 0.12, 0.26, 0.16]];
 const rawH = (x, z, tier) => {
-  const u = x / (GRID - 1), v = z / (GRID - 1), top = Math.min(MAXH, 22 + Math.min(tier, 4));
+  const G = gridOf(tier), u = x / (G - 1), v = z / (G - 1), top = Math.min(MAXH, 22 + Math.min(tier, 4));
   // déformation du plan : les flancs ne sont plus symétriques
   const wu = u + (fbm(u * 3.1, v * 3.1, 5, tier, 2) - 0.5) * 0.14, wv = v + (fbm(u * 3.1 + 9, v * 3.1 + 4, 6, tier, 2) - 0.5) * 0.14;
   let mx = 0, sum = 0;
@@ -121,13 +124,14 @@ const rawH = (x, z, tier) => {
 };
 const hCache = {};
 export const initH = (x, z, tier) => {
+  const G = gridOf(tier);
   let a = hCache[tier];
-  if (!a) { a = hCache[tier] = new Int16Array(GRID * GRID); for (let k = 0; k < GRID; k++) for (let i = 0; i < GRID; i++) a[k * GRID + i] = rawH(i, k, tier); }
-  return a[z * GRID + x];
+  if (!a) { a = hCache[tier] = new Int16Array(G * G); for (let k = 0; k < G; k++) for (let i = 0; i < G; i++) a[k * G + i] = rawH(i, k, tier); }
+  return a[z * G + x];
 };
 export const newHeights = tier => {
-  const a = [];
-  for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) a.push(initH(x, z, tier));
+  const a = [], G = gridOf(tier);
+  for (let z = 0; z < G; z++) for (let x = 0; x < G; x++) a.push(initH(x, z, tier));
   return a;
 };
 // profondeur d'un bloc = distance depuis la surface d'origine de sa colonne
@@ -163,17 +167,18 @@ export const clean = s => {
   d.pool = num(s.pool, 0); d.t = num(s.t, Date.now()); d.best = num(s.best, 0); d.stars = Math.floor(num(s.stars, 0)); d.done = Math.floor(num(s.done, 0));
   d.units = {};
   if (s.units) UNITS.forEach(u => { const n = Math.floor(num(s.units[u.id], 0)); if (n) d.units[u.id] = n; });
+  const G = gridOf(d.tier);
   let h = s.heights;
   if (typeof h === "string") h = h.split(",").map(Number);
-  if (Array.isArray(h) && h.length === GRID * GRID && oldVersion < 3) {   // ancienne montagne → nouvelle : on garde la même part de blocs restants
+  if (Array.isArray(h) && h.length === G * G && G === GRID0 && oldVersion < 3) {   // ancienne montagne → nouvelle : on garde la même part de blocs restants
     const prev = oldVersion < 2 ? legacyInitH : initH2;
-    h = h.map((v, i) => { const x = i % GRID, z = Math.floor(i / GRID), before = prev(x, z, d.tier), after = initH(x, z, d.tier), remaining = Math.max(0, Math.min(before, Math.floor(+v) || 0)); return before ? Math.round(remaining / before * after) : after; });
+    h = h.map((v, i) => { const x = i % G, z = Math.floor(i / G), before = prev(x, z, d.tier), after = initH(x, z, d.tier), remaining = Math.max(0, Math.min(before, Math.floor(+v) || 0)); return before ? Math.round(remaining / before * after) : after; });
   }
   let f = s.fac;
   if (typeof f === "string") f = f ? f.split(";").map(q => q.split(":")) : [];
   d.fac = [];
-  if (Array.isArray(f)) { const seen = new Set(); for (const b of f) { if (!Array.isArray(b)) continue; const k = String(b[0]), x = Math.floor(+b[1]), z = Math.floor(+b[2]), dir = (((Math.floor(+b[3]) || 0) % 4) + 4) % 4, key = x + "," + z; if (!FAC[k] || !(x >= -FAC_PAD && x < GRID + FAC_PAD && z >= -FAC_PAD && z < GRID + FAC_PAD) || seen.has(key) || d.fac.length >= FAC_MAX) continue; seen.add(key); d.fac.push(k === "burner" ? [k, x, z, dir, Math.max(0, Math.min(FUEL_CAP, Math.floor(+b[4]) || 0))] : [k, x, z, dir]); } }
-  d.heights = Array.isArray(h) && h.length === GRID * GRID ? h.map((v, i) => Math.max(0, Math.min(initH(i % GRID, Math.floor(i / GRID), d.tier), Math.floor(+v) || 0))) : newHeights(d.tier);
+  if (Array.isArray(f)) { const seen = new Set(); for (const b of f) { if (!Array.isArray(b)) continue; const k = String(b[0]), x = Math.floor(+b[1]), z = Math.floor(+b[2]), dir = (((Math.floor(+b[3]) || 0) % 4) + 4) % 4, key = x + "," + z; if (!FAC[k] || !(x >= -FAC_PAD && x < G + FAC_PAD && z >= -FAC_PAD && z < G + FAC_PAD) || seen.has(key) || d.fac.length >= FAC_MAX) continue; seen.add(key); d.fac.push(k === "burner" ? [k, x, z, dir, Math.max(0, Math.min(FUEL_CAP, Math.floor(+b[4]) || 0))] : [k, x, z, dir]); } }
+  d.heights = Array.isArray(h) && h.length === G * G ? h.map((v, i) => Math.max(0, Math.min(initH(i % G, Math.floor(i / G), d.tier), Math.floor(+v) || 0))) : newHeights(d.tier);
   return d;
 };
 export const pack = s => ({ ...s, heights: s.heights.join(","), fac: (s.fac || []).map(b => b.join(":")).join(";") });
@@ -195,9 +200,9 @@ export const toolCost = s => (s.tool + 1 < TOOLS.length ? TOOLS[s.tool + 1].c * 
 export const power = s => TOOLS[s.tool].p * forceMult(s) * starMult(s);
 export const dps = s => UNITS.reduce((a, u) => a + unitDps(s, u.id), 0) * forceMult(s) * starMult(s);
 export const blocksLeft = s => s.heights.reduce((a, b) => a + b, 0);
-export const corridorLeft = s => { let a = 0; for (let z = CORR_Z0; z < CORR_Z0 + CORR_W; z++) for (let x = 0; x < GRID; x++) a += s.heights[z * GRID + x]; return a; };
-export const corridorAll = tier => { let a = 0; for (let z = CORR_Z0; z < CORR_Z0 + CORR_W; z++) for (let x = 0; x < GRID; x++) a += initH(x, z, tier); return a; };
-export const sliceClear = (s, x) => { for (let z = CORR_Z0; z < CORR_Z0 + CORR_W; z++) if (s.heights[z * GRID + x] > 0) return false; return true; };
+export const corridorLeft = s => { let a = 0; const G = gridOf(s.tier), z0 = corrZ0(s.tier); for (let z = z0; z < z0 + CORR_W; z++) for (let x = 0; x < G; x++) a += s.heights[z * G + x]; return a; };
+export const corridorAll = tier => { let a = 0; const G = gridOf(tier), z0 = corrZ0(tier); for (let z = z0; z < z0 + CORR_W; z++) for (let x = 0; x < G; x++) a += initH(x, z, tier); return a; };
+export const sliceClear = (s, x) => { const G = gridOf(s.tier), z0 = corrZ0(s.tier); for (let z = z0; z < z0 + CORR_W; z++) if (s.heights[z * G + x] > 0) return false; return true; };
 export const roadDone = s => corridorLeft(s) <= 0;           // l'autoroute traverse la montagne de part en part
 export const blocksAll = tier => newHeights(tier).reduce((a, b) => a + b, 0);
 export const progress = s => { const all = corridorAll(s.tier); return all ? 1 - corridorLeft(s) / all : 1; };   // avancement = couloir de l'autoroute dégagé
@@ -207,7 +212,7 @@ export const km = s => progress(s) * 12;                    // 12 km d'autoroute
 // Un bloc est cassé : argent (prix de vente) et statistiques
 export const gain = (s, x, z, y) => valueOf(x, z, y, s.tier) * sellMult(s);
 export const breakAt = (s, x, z) => {
-  const i = z * GRID + x, h = s.heights[i];
+  const i = z * gridOf(s.tier) + x, h = s.heights[i];
   if (h <= 0) return 0;
   const g = gain(s, x, z, h - 1);
   s.heights[i] = h - 1; s.money += g; s.total += g;
@@ -217,13 +222,13 @@ export const breakAt = (s, x, z) => {
 // Creuse « dmg » points de dégâts au hasard sur les sommets de colonne (automatisation et hors-ligne). rnd = () => [0,1[
 export const autoDig = (s, dmg, rnd = Math.random, maxBreaks = 400, onBreak, focus) => {   // focus : colonnes visées en priorité (barres de vie des machines), la moins dure d'abord
   let pool = s.pool + dmg, n = 0;
-  const cols = [];
-  s.heights.forEach((h, i) => { if (h > 0 && inCorr(i % GRID, Math.floor(i / GRID))) cols.push(i); });   // les machines ne creusent que le tracé de l'autoroute
+  const cols = [], G = gridOf(s.tier);
+  s.heights.forEach((h, i) => { if (h > 0 && inCorr(i % G, Math.floor(i / G), s.tier)) cols.push(i); });   // les machines ne creusent que le tracé de l'autoroute
   while (pool > 0 && cols.length && n < maxBreaks) {
     let k = -1, best = Infinity;
-    if (focus && focus.length) for (const f of focus) { const kk = cols.indexOf(f); if (kk < 0) continue; const h2 = hpOf(f % GRID, Math.floor(f / GRID), s.heights[f] - 1, s.tier); if (h2 < best) { best = h2; k = kk; } }
+    if (focus && focus.length) for (const f of focus) { const kk = cols.indexOf(f); if (kk < 0) continue; const h2 = hpOf(f % G, Math.floor(f / G), s.heights[f] - 1, s.tier); if (h2 < best) { best = h2; k = kk; } }
     if (k < 0) k = Math.floor(rnd() * cols.length);
-    const i = cols[k], x = i % GRID, z = Math.floor(i / GRID), y = s.heights[i] - 1;
+    const i = cols[k], x = i % G, z = Math.floor(i / G), y = s.heights[i] - 1;
     const hp = hpOf(x, z, y, s.tier);
     if (pool < hp) break;
     pool -= hp;

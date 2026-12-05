@@ -47,7 +47,7 @@ body.gm #hwcv{border-radius:0}
 #hwHp.low .hwhb{animation:hwpulse .5s ease-in-out infinite alternate}
 @keyframes hwpulse{to{border-color:#ff5a4acc;box-shadow:0 0 12px #ff3b2e99,inset 0 2px 4px #000a}}
 .hwbar span{position:absolute;inset:0;z-index:2;text-align:center;font-weight:800;font-size:.9em;line-height:20px;text-shadow:0 1px 3px #000,0 0 6px #000a}
-.hwbtns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.hwbtns{position:absolute;right:8px;top:6px;display:flex;gap:6px}
 .hwbtns button{min-width:42px;padding:6px 10px;font-size:1.05em;border-radius:12px;box-shadow:0 4px 14px #0005;backdrop-filter:blur(8px)}
 .hwpanel{position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(165deg,#1a2342f6,#0f1730f8);border-top:2px solid #8fc4e6;border-radius:20px 20px 0 0;box-shadow:0 -14px 40px #0007,inset 0 1px 0 #ffffff40;backdrop-filter:blur(12px);display:flex;flex-direction:column;pointer-events:auto;text-shadow:none;touch-action:pan-y}
 .hwpanel::before{content:"";align-self:center;width:44px;height:4px;margin-top:6px;border-radius:3px;background:#ffffff40;flex:none}
@@ -126,7 +126,8 @@ export function createHighwayClient(env) {
     const canvas = document.createElement("canvas"); canvas.id = "hwcv"; gw.insertBefore(canvas, gw.firstChild);
     const ui = document.createElement("div"); ui.id = "hwui"; gw.appendChild(ui);
     $("ghelp").textContent = "Vue à la première personne : joystick ou ZQSD / flèches pour te déplacer · glisse (ou souris : clic pour la verrouiller) pour regarder · ⛏️, E ou clic gauche : creuser · ⬆️ ou Espace : sauter (×3) · Dégage le couloir doré pour que l'autoroute traverse la montagne d'un bout à l'autre · approche la cabane bleue (bouton 🏪 ou touche F) : boutique · 🏗️ (ou touche B) : menu de construction";
-    ui.innerHTML = '<div class="hwhud"><div class="hwm">💰 <span id="hwMoney">0</span></div><div class="hwbtns"><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button><button class="alt mini" id="hwBuild" aria-label="Construction">🏗️</button></div><div class="hwi" id="hwInfo"></div><div class="hwbar"><i id="hwFill"></i><span id="hwKm"></span></div></div>';
+    ui.innerHTML = '<div class="hwhud"><div class="hwm">💰 <span id="hwMoney">0</span></div><div class="hwi" id="hwInfo"></div><div class="hwbar"><i id="hwFill"></i><span id="hwKm"></span></div></div>' +
+      '<div class="hwbtns"><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button><button class="alt mini" id="hwBuild" aria-label="Construction">🏗️</button></div>';
     ui.insertAdjacentHTML("beforeend", '<div class="hwdone" id="hwLoad"><b>🏗️ Chargement du chantier…</b></div>');
     try { env.played("highway", true); } catch { }
 
@@ -140,7 +141,8 @@ export function createHighwayClient(env) {
 
     function run(THREE, sv) {
       s = sv;
-      const { GRID, MAXH } = C;
+      let GRID = C.gridOf(s.tier), K = GRID / C.GRID0;   // taille de la montagne : change à chaque chantier (voir syncWorld)
+      const MAXH = C.MAXH;
       // ---------- rendu : couleurs corrigées (sRGB → linéaire), ombres douces, tons cinéma ----------
       const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
       const std = (hex, roughness = 0.85, metalness = 0, o) => new THREE.MeshStandardMaterial(Object.assign({ color: lin(hex), roughness, metalness }, o || {}));
@@ -217,6 +219,7 @@ export function createHighwayClient(env) {
         return q(xi, zi) * (1 - u) * (1 - w) + q(xi + 1, zi) * u * (1 - w) + q(xi, zi + 1) * (1 - u) * w + q(xi + 1, zi + 1) * u * w;
       };
       const tfbm = (x, z) => (nz(x, z) * 0.5 + nz(x * 2.1, z * 2.1) * 0.25 + nz(x * 4.3, z * 4.3) * 0.125) / 0.875;
+      let terrainM = null, dirtM = null, siteG = null, worldFor = 0; const pondMs = [];
       const sst = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
       {
         const tg = new THREE.PlaneGeometry(420, 420, 105, 105); tg.rotateX(-Math.PI / 2);
@@ -236,7 +239,7 @@ export function createHighwayClient(env) {
         }
         tg.setAttribute("color", new THREE.BufferAttribute(tc, 3));
         const terrain = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ color: 0xffffff, map: grassDetail, vertexColors: true, roughness: 1, flatShading: true }));
-        terrain.receiveShadow = true; scene.add(terrain);
+        terrain.receiveShadow = true; scene.add(terrain); terrainM = terrain;
       }
       // aire de chantier : terre battue aux bords fondus
       {
@@ -248,28 +251,29 @@ export function createHighwayClient(env) {
         const mg = dg.createRadialGradient(256, 256, 130, 256, 256, 256); mg.addColorStop(0, "rgba(0,0,0,1)"); mg.addColorStop(0.7, "rgba(0,0,0,.95)"); mg.addColorStop(1, "rgba(0,0,0,0)");
         dg.fillStyle = mg; dg.fillRect(0, 0, 512, 512);
         const dt = texOf(dc, 1, 1); dt.wrapS = dt.wrapT = THREE.ClampToEdgeWrapping;
-        const dirt = new THREE.Mesh(new THREE.PlaneGeometry(GRID * 1.75, GRID * 1.75), new THREE.MeshStandardMaterial({ map: dt, transparent: true, roughness: 1, depthWrite: false }));
-        dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.02; dirt.receiveShadow = true; scene.add(dirt);
+        const dirt = new THREE.Mesh(new THREE.PlaneGeometry(C.GRID0 * 1.75, C.GRID0 * 1.75), new THREE.MeshStandardMaterial({ map: dt, transparent: true, roughness: 1, depthWrite: false }));
+        dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.02; dirt.receiveShadow = true; scene.add(dirt); dirtM = dirt;
       }
       // lacs
       const ponds = [[-38, 30, 9.5], [44, -34, 7]];
       ponds.forEach(([px, pz, pr]) => {
         const shore = new THREE.Mesh(new THREE.CircleGeometry(pr + 1.3, 40), std(0xcdbb8a, 1)); shore.rotation.x = -Math.PI / 2; shore.position.set(px, 0.03, pz); shore.receiveShadow = true; scene.add(shore);
         const w = new THREE.Mesh(new THREE.CircleGeometry(pr, 40), std(0x3f8fc4, 0.15, 0.1, { transparent: true, opacity: 0.92 })); w.rotation.x = -Math.PI / 2; w.position.set(px, 0.06, pz); scene.add(w);
+        pondMs.push({ shore, w, px, pz });
       });
 
       // ---------- végétation et rochers (instances : très léger) ----------
       const dummy = new THREE.Object3D(), rr = mkRnd(2024), decor = new THREE.Group(); scene.add(decor);
       const okSpot = (x, z, pad) => {
-        if (Math.abs(z) < 5.5 + pad && Math.abs(x) < 62) return false;           // couloir dégagé le long de la route
-        if (Math.hypot(x + 21, z + 8.5) < 5 + pad) return false;                  // cabane de chantier
-        for (const [px, pz, pr] of ponds) if (Math.hypot(x - px, z - pz) < pr + pad + 1.6) return false;
+        if (Math.abs(z) < 5.5 + pad && Math.abs(x) < GRID / 2 + 49) return false;           // couloir dégagé le long de la route
+        if (Math.hypot(x - (-21 - (GRID - C.GRID0) / 2), z + 8.5) < 5 + pad) return false;   // cabane de chantier
+        for (const [px, pz, pr] of ponds) if (Math.hypot(x - px * K, z - pz * K) < pr * K + pad + 1.6) return false;
         return true;
       };
       function spots(n, r0, r1, bias, pad) {
         const out = []; let tries = 0;
         while (out.length < n && tries++ < n * 40) {
-          const a = rr() * 6.2832, rad = r0 + (r1 - r0) * Math.sqrt(rr()), x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+          const a = rr() * 6.2832, rad = r0 + (r1 - r0) * Math.sqrt(rr()) + (K - 1) * 22, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
           if (!okSpot(x, z, pad || 0)) continue;
           if (bias && nz(x * 0.07 + 5, z * 0.07 + 9) < bias) continue;
           out.push([x, z]);
@@ -279,7 +283,8 @@ export function createHighwayClient(env) {
       const mk = (g, m, n, shadow) => { const im = new THREE.InstancedMesh(g, m, n); im.castShadow = !!shadow; im.frustumCulled = false; decor.add(im); return im; };
       const put = (im, i, x, y, z, sx, sy, sz, ry, color) => { dummy.position.set(x, y, z); dummy.scale.set(sx, sy, sz); dummy.rotation.set(0, ry || 0, 0); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); if (color) im.setColorAt(i, color); };
       const tmpC = new THREE.Color();
-      {
+      function buildDecor() {
+        while (decor.children.length) { const o = decor.children[0]; decor.remove(o); if (o.geometry) o.geometry.dispose(); }
         const greens = [0x2f6b3d, 0x3d7a43, 0x4c8a4a, 0x2a5e3a].map(lin);
         const pines = spots(260, 25, 92, 0.42, 0), n = pines.length, trunkG = new THREE.CylinderGeometry(0.16, 0.24, 1, 6), coneG = new THREE.ConeGeometry(1, 1, 8);
         const pT = mk(trunkG, std(0x6e4f38, 1), n, true), pC = [0, 1, 2].map(() => mk(coneG, std(0xffffff, 0.95, 0, { flatShading: true }), n, true));
@@ -302,6 +307,7 @@ export function createHighwayClient(env) {
         const fl = spots(260, 21, 66, 0.3, 0), fc = [0xffffff, 0xffd93b, 0xff7aa8, 0xb98cff, 0xff8a4d].map(lin), fm = mk(new THREE.SphereGeometry(0.1, 6, 5), std(0xffffff, 0.8), fl.length, false);
         fl.forEach(([x, z], i) => put(fm, i, x, 0.13, z, 1, 1, 1, 0, fc[Math.floor(rr() * fc.length)]));
       }
+      buildDecor();
 
       // ---------- nuages qui dérivent et oiseaux ----------
       const clouds = [], birds = [];
@@ -321,9 +327,25 @@ export function createHighwayClient(env) {
         }
       }
 
+      // ---------- la montagne double à chaque chantier : tout ce qui dépend de sa taille suit ----------
+      function syncWorld() {
+        const g = C.gridOf(s.tier);
+        if (g === worldFor) return;
+        const first = worldFor === 0;
+        worldFor = g; GRID = g; K = g / C.GRID0; off = GRID / 2 - 0.5; SEC = GRID + 2 * APP; CK = GRID * GRID;
+        const F = Math.max(1, K * 0.85);   // vue, brouillard et ombres s'élargissent avec la montagne
+        scene.fog.near = 75 * F; scene.fog.far = 215 * F; cam.far = 420 * F; cam.updateProjectionMatrix();
+        sun.position.set(-32 * F, 52 * F, 26 * F);
+        Object.assign(sun.shadow.camera, { left: -42 * F, right: 42 * F, top: 42 * F, bottom: -42 * F, near: 5, far: 150 * F }); sun.shadow.camera.updateProjectionMatrix();
+        if (terrainM) terrainM.scale.set(K, 1, K);
+        if (dirtM) dirtM.scale.set(K, K, 1);
+        pondMs.forEach(p => { p.shore.position.set(p.px * K, 0.03, p.pz * K); p.shore.scale.set(K, K, 1); p.w.position.set(p.px * K, 0.06, p.pz * K); p.w.scale.set(K, K, 1); });
+        if (siteG) siteG.position.x = -(GRID - C.GRID0) / 2;
+        if (!first) { makeRoad(); shown = ""; buildDecor(); crewKey = ""; }
+      }
       // ---------- montagne ----------
       let mesh = null, capMesh = null, ids = null, capOf = null, ix, iz, iy, it, hp, N = 0, dirty = false;
-      const off = GRID / 2 - 0.5;
+      let off = GRID / 2 - 0.5;
       const bt = blockTex(119);
       const blockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: bt, bumpMap: bt, bumpScale: 0.5, roughness: 0.92, metalness: 0.02 });
       // minerai (aKind 1) : éclats turquoise qui brillent · coffre (aKind 2) : or étincelant
@@ -354,6 +376,7 @@ export function createHighwayClient(env) {
       function build() {
         if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.dispose && mesh.dispose(); }
         if (capMesh) { scene.remove(capMesh); capMesh.geometry.dispose(); capMesh = null; }
+        syncWorld();   // la montagne change de taille d'un chantier à l'autre
         const tier = s.tier, list = [], caps = [];
         ids = new Int32Array(GRID * GRID * MAXH).fill(-1);
         for (let z = 0; z < GRID; z++) for (let x = 0; x < GRID; x++) { const h0 = C.initH(x, z, tier); for (let y = 0; y < h0; y++) list.push([x, z, y]); }
@@ -374,7 +397,7 @@ export function createHighwayClient(env) {
           if (t === 1) col.lerp(warm, Math.max(0, Math.min(1, (y - 9) / 16)) * 0.3);                    // roche plus claire en altitude
           else if (t === 2) col.lerp(teal, 0.14);
           else if (t === 3) col.lerp(dark, 0.18);
-          if (C.inCorr(x, z)) col.lerp(tint, 0.2);   // tracé de l'autoroute : teinté en doré
+          if (C.inCorr(x, z, tier)) col.lerp(tint, 0.2);   // tracé de l'autoroute : teinté en doré
           mesh.setColorAt(i, col);
           if (y === h0 - 1 && t === 0) { capOf[i] = caps.length; caps.push(i); }
         });
@@ -400,9 +423,11 @@ export function createHighwayClient(env) {
 
       // ---------- route et voitures ----------
       const roadG = new THREE.Group(); scene.add(roadG);
-      const APP = 4, SEC = GRID + 2 * APP, SL = 1, RZ = 0;   // route : 4 de plateforme à chaque bout + une tranche par colonne de montagne, au centre
+      const APP = 4, SL = 1, RZ = 0; let SEC = GRID + 2 * APP;   // route : 4 de plateforme à chaque bout + une tranche par colonne de montagne, au centre
       const road = [];
-      {
+      function makeRoad() {
+        while (roadG.children.length) { const o = roadG.children[0]; roadG.remove(o); if (o.geometry) o.geometry.dispose(); }
+        road.length = 0;
         const [ac, ag] = cnv(64, 256), ar = mkRnd(5);   // bitume : grain fin, 1 × 4 unités
         ag.fillStyle = "#454c59"; ag.fillRect(0, 0, 64, 256);
         for (let i = 0; i < 1500; i++) { ag.fillStyle = ar() > 0.5 ? "rgba(255,255,255,.07)" : "rgba(0,0,0,.14)"; ag.fillRect(ar() * 64, ar() * 256, 1 + ar() * 2, 1 + ar() * 2); }
@@ -432,9 +457,10 @@ export function createHighwayClient(env) {
           road.push({ parts });
         }
       }
+      makeRoad();
       // chantier : cabane, cônes, barrières et panneau
       {
-        const site = new THREE.Group(); scene.add(site);
+        const site = new THREE.Group(); scene.add(site); siteG = site;
         const sb = (w, h, d, m, x, y, z, ry) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); if (ry) b.rotation.y = ry; b.castShadow = true; b.receiveShadow = true; site.add(b); return b; };
         const cab = new THREE.Group(); cab.position.set(-21, 0, -8.5); cab.rotation.y = 0.45; site.add(cab);
         const cb = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; cab.add(b); return b; };
@@ -565,7 +591,7 @@ export function createHighwayClient(env) {
         c.age = Math.random() * 3; c.col = -1;
         const wc = workCols();
         if (wc.length && Math.random() < 0.8) c.col = wc[i % wc.length];
-        else for (let q = 0; q < 14; q++) { const x = Math.floor(Math.random() * GRID), z = C.CORR_Z0 + Math.floor(Math.random() * C.CORR_W), k = z * GRID + x; if (s.heights[k] > 0) { c.col = k; break; } }
+        else for (let q = 0; q < 14; q++) { const x = Math.floor(Math.random() * GRID), z = C.corrZ0(s.tier) + Math.floor(Math.random() * C.CORR_W), k = z * GRID + x; if (s.heights[k] > 0) { c.col = k; break; } }
       }
       function buildCrew() {
         const w=C.owned(s,0)+C.owned(s,1), m=C.owned(s,2)+C.owned(s,3)+C.owned(s,4), a=C.owned(s,5)+C.owned(s,6)+C.owned(s,7);
@@ -676,7 +702,7 @@ export function createHighwayClient(env) {
           w.age += dt;
           if (w.col < 0 || s.heights[w.col] <= 0 || w.age > 9) {
             w.col = -1; w.age = 0;
-            for (let q = 0; q < 12; q++) { const x = Math.floor(Math.random() * GRID), z = C.CORR_Z0 + Math.floor(Math.random() * C.CORR_W), c = z * GRID + x; if (s.heights[c] > 0 && !wb.some(o => o.col === c)) { w.col = c; break; } }
+            for (let q = 0; q < 12; q++) { const x = Math.floor(Math.random() * GRID), z = C.corrZ0(s.tier) + Math.floor(Math.random() * C.CORR_W), c = z * GRID + x; if (s.heights[c] > 0 && !wb.some(o => o.col === c)) { w.col = c; break; } }
             if (w.col < 0) { w.el.style.display = "none"; continue; }
           }
           const x = w.col % GRID, z = Math.floor(w.col / GRID), y = s.heights[w.col] - 1;
@@ -869,7 +895,7 @@ export function createHighwayClient(env) {
         const vx = (fx * jy + rx * jx) * 6, vz = (fz * jy + rz * jx) * 6;
         const nx = P.x + vx * dt; if (footH(nx, P.z) <= P.y + 0.05) P.x = nx;
         const nz = P.z + vz * dt; if (footH(P.x, nz) <= P.y + 0.05) P.z = nz;
-        P.x = Math.max(-70, Math.min(70, P.x)); P.z = Math.max(-70, Math.min(70, P.z));
+        const LIM = Math.max(70, GRID / 2 + 40); P.x = Math.max(-LIM, Math.min(LIM, P.x)); P.z = Math.max(-LIM, Math.min(LIM, P.z));
         if (jumpReq) { jumpReq = false; if (P.on) { P.vy = 8.6; P.on = false; P.jumps = 0; } else if (P.jumps < 2) { P.vy = 8.6; P.jumps++; snd(420, 0.06, 0.03); } }
         P.vy -= 26 * dt; P.y += P.vy * dt;
         const g = footH(P.x, P.z);
@@ -1338,16 +1364,16 @@ export function createHighwayClient(env) {
 
       // ---------- la boutique, c'est la cabane bleue de la map ----------
       {
-        const SX = -21, SZ = -8.5, shopBtn = ui.querySelector("#hwShop");
+        const SZ = -8.5, sx = () => -21 - (GRID - C.GRID0) / 2, shopBtn = ui.querySelector("#hwShop");
         shopBtn.textContent = "🏪 Boutique"; shopBtn.style.display = "none";
         const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64; const cx2 = cv.getContext("2d");
         cx2.fillStyle = "#1c5fb0"; cx2.fillRect(0, 0, 256, 64); cx2.strokeStyle = "#fff"; cx2.lineWidth = 4; cx2.strokeRect(3, 3, 250, 58);
         cx2.fillStyle = "#fff"; cx2.font = "800 34px sans-serif"; cx2.textAlign = "center"; cx2.fillText("🏪 BOUTIQUE", 128, 44);
         const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
-        const lab = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex })); lab.scale.set(3.4, 0.85, 1); lab.position.set(SX, 3.5, SZ); scene.add(lab);
-        const near = () => Math.hypot(P.x - SX, P.z - SZ) < 5.5;
+        const lab = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex })); lab.scale.set(3.4, 0.85, 1); lab.position.set(sx(), 3.5, SZ); scene.add(lab);
+        const near = () => Math.hypot(P.x - sx(), P.z - SZ) < 5.5;
         shopStep = () => {
-          const n = near(); shopBtn.style.display = n ? "" : "none";
+          lab.position.x = sx(); const n = near(); shopBtn.style.display = n ? "" : "none";
           if (!n && panelOpen) { panelOpen = false; panel.hidden = true; }
         };
         won(window, "keydown", e => { if (e.code === "KeyF" && near() && !e.repeat) shopBtn.click(); });
@@ -1369,7 +1395,7 @@ export function createHighwayClient(env) {
         act("🤖 +10 de chaque machine", () => { C.UNITS.forEach(u => { s.units[u.id] = (s.units[u.id] || 0) + 10; }); });
         act("⭐ +1 étoile", () => { s.stars++; });
         act("🏔️ Dégager le tracé", () => {
-          for (let z = C.CORR_Z0; z < C.CORR_Z0 + C.CORR_W; z++) for (let x = 0; x < GRID; x++) { const i = z * GRID + x; for (let y = s.heights[i] - 1; y >= 0; y--) removeVisual(x, z, y, 0, false); s.heights[i] = 0; }
+          for (let z = C.corrZ0(s.tier); z < C.corrZ0(s.tier) + C.CORR_W; z++) for (let x = 0; x < GRID; x++) { const i = z * GRID + x; for (let y = s.heights[i] - 1; y >= 0; y--) removeVisual(x, z, y, 0, false); s.heights[i] = 0; }
           afterChange();
         });
         act("🔄 Remettre la montagne", () => { if (coop) return env.toast("Indisponible en coop"); s.heights = C.newHeights(s.tier); completeShown = false; ui.querySelectorAll(".hwdone").forEach(d => d.remove()); build(); spawn(); });
@@ -1386,7 +1412,7 @@ export function createHighwayClient(env) {
 
       // ---------- mode coopératif : une montagne partagée (Firebase : highwayCoop/<code>) ----------
       // Chaque joueur garde son argent, ses outils et ses machines. Seuls les blocs dégagés et les positions sont partagés.
-      const CK = GRID * GRID, coopAv = new Map();
+      let CK = GRID * GRID; const coopAv = new Map();
       const coopInfo = () => coop ? `Salle ${coop.code} · ${1 + [...coopAv.values()].filter(a => a.ok).length} joueur(s) · chantier n°${s.tier + 1}` : "Pas de salle";
       function coopUI() {
         const box = document.createElement("div"); box.className = "hwr"; box.style.display = "block"; listEl.appendChild(box);
@@ -1504,7 +1530,7 @@ export function createHighwayClient(env) {
       function showDone() {
         save();
         const d = document.createElement("div"); d.className = "hwdone";
-        d.innerHTML = `<b>🛣️ Autoroute terminée !</b><span>Le chantier n°${s.tier + 1} est fini : la route traverse la montagne d'un bout à l'autre. Le suivant est une montagne plus grosse, plus dure et qui rapporte plus, avec un bonus permanent de +25 % sur tout.</span>`;
+        d.innerHTML = `<b>🛣️ Autoroute terminée !</b><span>Le chantier n°${s.tier + 1} est fini : la route traverse la montagne d'un bout à l'autre. Le suivant est une montagne deux fois plus grosse (jusqu'au chantier n°4), plus dure et qui rapporte plus, avec un bonus permanent de +25 % sur tout.</span>`;
         const b = document.createElement("button"); b.textContent = "🏗️ Nouveau chantier (+25 % permanent)";
         b.onclick = () => { facWipe(); s = C.rebirth(s); completeShown = false; build(); spawn(); save(); d.remove(); drawList(); };
         if (coop) { b.textContent = "🏗️ Chantier coop suivant (+25 % permanent)"; b.onclick = () => { env.set(env.R(`highwayCoop/${coop.code}/tier`), s.tier + 1).catch(() => { }); d.remove(); }; }

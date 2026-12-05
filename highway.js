@@ -47,7 +47,7 @@ body.gm #hwcv{border-radius:0}
 #hwHp.low .hwhb{animation:hwpulse .5s ease-in-out infinite alternate}
 @keyframes hwpulse{to{border-color:#ff5a4acc;box-shadow:0 0 12px #ff3b2e99,inset 0 2px 4px #000a}}
 .hwbar span{position:absolute;inset:0;z-index:2;text-align:center;font-weight:800;font-size:.9em;line-height:20px;text-shadow:0 1px 3px #000,0 0 6px #000a}
-.hwbtns{position:absolute;right:8px;top:6px;display:flex;gap:6px}
+.hwbtns{display:flex;gap:6px;flex-wrap:wrap;align-items:center;align-self:flex-start}
 .hwbtns button{min-width:42px;padding:6px 10px;font-size:1.05em;border-radius:12px;box-shadow:0 4px 14px #0005;backdrop-filter:blur(8px)}
 .hwpanel{position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(165deg,#1a2342f6,#0f1730f8);border-top:2px solid #8fc4e6;border-radius:20px 20px 0 0;box-shadow:0 -14px 40px #0007,inset 0 1px 0 #ffffff40;backdrop-filter:blur(12px);display:flex;flex-direction:column;pointer-events:auto;text-shadow:none;touch-action:pan-y}
 .hwpanel::before{content:"";align-self:center;width:44px;height:4px;margin-top:6px;border-radius:3px;background:#ffffff40;flex:none}
@@ -126,8 +126,7 @@ export function createHighwayClient(env) {
     const canvas = document.createElement("canvas"); canvas.id = "hwcv"; gw.insertBefore(canvas, gw.firstChild);
     const ui = document.createElement("div"); ui.id = "hwui"; gw.appendChild(ui);
     $("ghelp").textContent = "Vue à la première personne : joystick ou ZQSD / flèches pour te déplacer · glisse (ou souris : clic pour la verrouiller) pour regarder · ⛏️, E ou clic gauche : creuser · ⬆️ ou Espace : sauter (×3) · Dégage le couloir doré pour que l'autoroute traverse la montagne d'un bout à l'autre · approche la cabane bleue (bouton 🏪 ou touche F) : boutique · 🏗️ (ou touche B) : menu de construction";
-    ui.innerHTML = '<div class="hwhud"><div class="hwm">💰 <span id="hwMoney">0</span></div><div class="hwi" id="hwInfo"></div><div class="hwbar"><i id="hwFill"></i><span id="hwKm"></span></div></div>' +
-      '<div class="hwbtns"><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button><button class="alt mini" id="hwBuild" aria-label="Construction">🏗️</button></div>';
+    ui.innerHTML = '<div class="hwhud"><div class="hwm">💰 <span id="hwMoney">0</span></div><div class="hwbtns"><button class="alt mini" id="hwShop" aria-label="Boutique">🛒</button><button class="alt mini" id="hwBuild" aria-label="Construction">🏗️</button></div><div class="hwi" id="hwInfo"></div><div class="hwbar"><i id="hwFill"></i><span id="hwKm"></span></div></div>';
     ui.insertAdjacentHTML("beforeend", '<div class="hwdone" id="hwLoad"><b>🏗️ Chargement du chantier…</b></div>');
     try { env.played("highway", true); } catch { }
 
@@ -1456,7 +1455,7 @@ export function createHighwayClient(env) {
       }
       function coopTier(v) {
         if (v !== s.tier) {
-          if (v > s.tier && C.roadDone(s)) { s.stars++; s.done++; }
+          if (v > s.tier && C.roadDone(s)) { s.stars++; s.done++; s.money += C.startCoins(s.stars); env.toast("🎁 +" + C.fmt(C.startCoins(s.stars)) + " coins de départ"); }
           if (v !== s.tier) facWipe();   // chantier coop terminé : bonus pour tous
           s.tier = v; s.heights = C.newHeights(v); completeShown = false;
           ui.querySelectorAll(".hwdone").forEach(d => d.remove());
@@ -1532,7 +1531,7 @@ export function createHighwayClient(env) {
         const d = document.createElement("div"); d.className = "hwdone";
         d.innerHTML = `<b>🛣️ Autoroute terminée !</b><span>Le chantier n°${s.tier + 1} est fini : la route traverse la montagne d'un bout à l'autre. Le suivant est une montagne deux fois plus grosse (jusqu'au chantier n°4), plus dure et qui rapporte plus, avec un bonus permanent de +25 % sur tout.</span>`;
         const b = document.createElement("button"); b.textContent = "🏗️ Nouveau chantier (+25 % permanent)";
-        b.onclick = () => { facWipe(); s = C.rebirth(s); completeShown = false; build(); spawn(); save(); d.remove(); drawList(); };
+        b.onclick = () => { facWipe(); s = C.rebirth(s); completeShown = false; build(); spawn(); save(); d.remove(); drawList(); env.toast("🎁 +" + C.fmt(s.money) + " coins de départ"); };
         if (coop) { b.textContent = "🏗️ Chantier coop suivant (+25 % permanent)"; b.onclick = () => { env.set(env.R(`highwayCoop/${coop.code}/tier`), s.tier + 1).catch(() => { }); d.remove(); }; }
         d.appendChild(b); ui.appendChild(d);
       }

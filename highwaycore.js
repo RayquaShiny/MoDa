@@ -155,7 +155,8 @@ export const valueOf = (x, z, y, tier) => {
 };
 
 // ---------- sauvegarde ----------
-export const newSave = () => ({ v: 3, tier: 0, money: 0, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0, fac: [] });
+export const START_COINS = 100;      // pièces offertes au début de chaque chantier, × le bonus permanent
+export const newSave = () => ({ v: 3, tier: 0, money: START_COINS, total: 0, tool: 0, force: 0, sell: 0, units: {}, heights: newHeights(0), pool: 0, t: Date.now(), best: 0, stars: 0, done: 0, fac: [] });
 export const clean = s => {
   const d = newSave();
   if (!s || typeof s !== "object") return d;
@@ -254,9 +255,10 @@ export const offlineGain = (s, now = Date.now()) => {
   return { sec, money: s.money - m0, breaks };
 };
 // Autoroute terminée : nouveau chantier plus gros, bonus permanent
+export const startCoins = stars => Math.round(START_COINS * (1 + 0.25 * stars));   // = 100 × bonus permanent (125 au chantier 2, 150 au 3…)
 export const rebirth = s => {
   const stars = s.stars + 1, tier = s.tier + 1, best = 0, done = s.done + 1, total = s.total;
   const n = newSave();
-  Object.assign(n, { stars, tier, done, total, best, t: Date.now(), heights: newHeights(tier), fac: [] });
+  Object.assign(n, { stars, tier, done, total, best, money: startCoins(stars), t: Date.now(), heights: newHeights(tier), fac: [] });
   return n;
 };

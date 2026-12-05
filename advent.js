@@ -50,16 +50,16 @@ const dayName = d => new Date(openAt(d) + 7200000).toLocaleDateString("fr-FR", {
 // Texte d'un élément (avant récupération : « ≈ » car les pièces dépendent de ton niveau)
 export function itemText(it) {
   switch (it.k) {
-    case "snow": return "❄️ Neige sur l'accueil (réglable dans l'onglet 🏅 Badges)";
-    case "snowfx": return `✨ Style de neige : ${FX[it.s].n} (onglet 🏅 Badges)`;
+    case "snow": return "❄️ Neige sur l'accueil (réglable dans 🎨 Personnalisation)";
+    case "snowfx": return `✨ Style de neige : ${FX[it.s].n} (🎨 Personnalisation)`;
     case "coin": return `⛏️ Mine Simulator : environ ${it.n} améliorations d'outil en pièces`;
     case "tool": return `⛏️ Mine Simulator : +${it.n} niveaux d'outil`;
     case "bag": return `🎒 Mine Simulator : +${it.n} niveaux de sac`;
     case "fish": return `🐟 Fish : +${it.v} pièces`;
     case "egg": return `${C.EGGS[it.i].e} Mine Simulator : ${it.x > 1 ? it.x + " × " : ""}${C.EGGS[it.i].n} offert (éclos tout de suite)`;
     case "pet": return `${C.PETS[it.p].e} Mine Simulator : pet ${C.PETS[it.p].n} (+${Math.round(C.PETS[it.p].m * 100)}% de gains)`;
-    case "badge": return `${it.e} Badge à côté de ton pseudo (onglet 🏅 Badges)`;
-    case "color": return `🎨 Couleur de pseudo : ${it.n} (onglet 🏅 Badges)`;
+    case "badge": return `${it.e} Badge à côté de ton pseudo (🎨 Personnalisation)`;
+    case "color": return `🎨 Couleur de pseudo : ${it.n} (🎨 Personnalisation)`;
     case "mystery": return "🎲 Surprise tirée au sort : pièces, outils, sac, Fish ou œuf !";
   }
   return "";
@@ -92,10 +92,10 @@ export function createAdvent(env) {
       }
       case "pet": { const s = await readSim(); addPet(s, it.p); await update(path("sim"), { pets: s.pets }); return `${C.PETS[it.p].e} ${C.PETS[it.p].n} rejoint ta collection !`; }
       case "mystery": return "🎲 " + await give(MYSTERY[Math.floor(Math.random() * MYSTERY.length)]);
-      case "badge": return `${it.e} Badge débloqué : choisis-le dans l'onglet 🏅 Badges`;
-      case "color": return `🎨 Couleur « ${it.n} » débloquée : onglet 🏅 Badges`;
-      case "snow": return "❄️ Neige débloquée : règle-la dans l'onglet 🏅 Badges";
-      case "snowfx": return `✨ Style de neige « ${FX[it.s].n} » débloqué : onglet 🏅 Badges`;
+      case "badge": return `${it.e} Badge débloqué : choisis-le dans 🎨 Personnalisation`;
+      case "color": return `🎨 Couleur « ${it.n} » débloquée : 🎨 Personnalisation`;
+      case "snow": return "❄️ Neige débloquée : règle-la dans 🎨 Personnalisation";
+      case "snowfx": return `✨ Style de neige « ${FX[it.s].n} » débloqué : 🎨 Personnalisation`;
     }
     return "";
   }
@@ -177,7 +177,7 @@ export function createAdvent(env) {
     if (msg) { const m = h("div", msg); m.className = "hint good"; box.append(m); }
     return box;
   }
-  // ----- onglet 🏅 Badges : badge, couleur du pseudo, neige -----
+  // ----- 🎨 Personnalisation : badge, couleur du pseudo, neige -----
   async function setPref(key, val) { try { await update(path("advent"), { [key]: val || null }); } catch { toast("Impossible de changer ce réglage"); } }
   function tile(emoji, sub, cls, fn, label) {
     const b = h("button", null, fn); b.type = "button"; b.className = "bdg " + cls; b.setAttribute("aria-label", label);
@@ -198,12 +198,12 @@ export function createAdvent(env) {
     // Avant l'ouverture publique, seuls les owners et testeurs peuvent consulter les badges.
     if (now() < openAt(1) && !(m.owner || m.tester)) {
       const head = h("div"); head.className = "advhd";
-      const title = h("div", "🏅 L'onglet Badges ouvre bientôt !");
+      const title = h("div", "🎨 La personnalisation ouvre bientôt !");
       title.className = "advt";
       const countdown = h("div", fmtCd(openAt(1) - now()));
       countdown.className = "advcd";
       head.append(title, countdown);
-      const note = h("div", "Les owners et testeurs peuvent accéder aux badges avant l'ouverture.");
+      const note = h("div", "Les owners et testeurs peuvent accéder à la personnalisation avant l'ouverture.");
       note.className = "hint"; note.style.textAlign = "center"; note.style.marginTop = "10px";
       root.append(head, note);
       return;
@@ -234,7 +234,7 @@ export function createAdvent(env) {
     const snow = has(1) || tSnow, fx = curFx();
     const sh = h("h3", "❄️ Neige"); sh.className = "gh"; root.append(sh);
     if (!snow) {
-      const p = h("div", shown(1) ? "Récupère la case 1 dans l'onglet 🎄 Avent pour débloquer la neige." : "La neige arrive avec la case 1 du calendrier."); p.className = "hint"; root.append(p);
+      const p = h("div", shown(1) ? "Récupère la case 1 dans l'onglet 🎄 Avent pour débloquer la neige." : (now() >= openAt(25) ? "La neige était un cadeau du calendrier de l'avent, qui est terminé." : "La neige arrive avec la case 1 du calendrier.")); p.className = "hint"; root.append(p);
     } else {
       const row = h("div"); row.className = "setrow";
       const l = h("div"); l.append(h("b", "Neige sur l'accueil"));
@@ -268,7 +268,7 @@ export function createAdvent(env) {
     }
     const g = h("div"); g.className = "advg"; for (let d = 1; d <= 24; d++) g.append(door(d));
     root.append(g, detail());
-    const hn = h("div", "🏅 Badges, couleurs de pseudo et neige : onglet « Badges »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
+    const hn = h("div", "🎨 Badges, couleurs de pseudo et neige : onglet « Personnalisation »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
   }
   function loop() { clearInterval(tk); tk = setInterval(() => { dot(); if (panelOn) render(); if (panelB) renderBadges(); }, 1000); }
 
@@ -284,6 +284,7 @@ export function createAdvent(env) {
     close() { panelOn = false; },
     openBadges() { panelB = true; renderBadges(); },
     closeBadges() { panelB = false; },
-    refreshBadge: applyBadge
+    refreshBadge: applyBadge,
+    isOver: () => now() >= openAt(25)   // l'avent est fini le 25 décembre à minuit (Paris) : la personnalisation passe dans Settings
   };
 }

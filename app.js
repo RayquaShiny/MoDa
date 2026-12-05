@@ -11,7 +11,7 @@ import {startBlockDash,createBlockDashClient} from "./blockdash.js";
 import {createHighwayClient} from "./highway.js";
 import {createFishClient} from "./fishgrow.js";
 import {createVoice} from "./voice.js";
-import {createAdvent} from "./advent.js";
+import {createAdvent,REWARDS} from "./advent.js";
 
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
@@ -268,13 +268,22 @@ function watchSocial(){
     Object.entries(s.val()||{}).forEach(([f,d])=>{const r=h("div",d.name+" t'invite ");
       const j=h("button","Rejoindre",async()=>{await remove(R(`invites/${me.uid}/${f}`));joinLobby(d.code)});j.className="mini";r.append(j);b.append(r)})}));
   let un=[];presUn.push(()=>un.forEach(f=>f()));
-  presUn.push(onValue(R(`friends/${me.uid}`),async s=>{
+  // Décoration d'un ami : badge et couleur choisis dans l'onglet Badges (users/<uid>/advent {sel,col}), validés comme le fait advent.js
+  const advDeco=a=>{a=a||{};const it=REWARDS.filter(r=>a["d"+r.d]).flatMap(r=>r.items);
+    return{b:it.some(i=>i.k==="badge"&&i.e===a.sel)?a.sel:"",c:it.some(i=>i.k==="color"&&i.c===a.col)?a.col:""}};
+  presUn.push(onValue(R(`friends/${me.uid}`),s=>{
     un.forEach(f=>f());un=[];const box=$("friends");box.replaceChildren();
     for(const f of Object.keys(s.val()||{})){
-      const n=(await get(R(`users/${f}/name`))).val()||"?";
-      const row=h("div"),dot=h("span","●");dot.className="dot";
+      const row=h("div"),dot=h("span","●"),nm=h("span","?");dot.className="dot";
+      const st={name:"?",ow:false,te:false,adv:null};
+      const paint=()=>{const d=advDeco(st.adv);nm.textContent=(st.ow?"🛡️ ":st.te?"🔨 ":"")+st.name+(d.b?" "+d.b:"");nm.style.color=d.c||""};
       const inv=h("button","Inviter",async()=>{if(!code)return toast("Crée d'abord un lobby");await set(R(`invites/${f}/${me.uid}`),{code,name:me.name});toast("Invitation envoyée")});inv.className="mini";
-      row.append(dot,n+" ",inv);box.append(row);
+      row.append(dot,nm," ",inv);box.append(row);
+      const watch=(p,fn)=>un.push(onValue(R(p),x=>{fn(x);paint()},()=>{}));   // en direct : si l'ami change de badge / couleur, la liste suit
+      watch(`users/${f}/name`,x=>{st.name=x.val()||"?"});
+      watch(`users/${f}/advent`,x=>{st.adv=x.val()});
+      watch(`owners/${f}`,x=>{st.ow=x.exists()});
+      watch(`testers/${f}`,x=>{st.te=x.exists()&&!st.ow});
       un.push(onValue(R(`presence/${f}`),p=>dot.classList.toggle("on",!!p.val())));
     }}));
 }
@@ -1995,10 +2004,17 @@ const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
-function homeTab(x){const set=x===true,an=x==="ann",av=x==="adv",bd=x==="badge";$("tbGames").setAttribute("aria-selected",String(!set&&!an&&!av&&!bd));$("tbAnn").setAttribute("aria-selected",String(an));$("tbAdv").setAttribute("aria-selected",String(av));$("tbBadge").setAttribute("aria-selected",String(bd));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an||av||bd;$("hAnn").hidden=!an;$("hAdv").hidden=!av;$("hBadge").hidden=!bd;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}if(av)adv.open();else adv.close();if(bd)adv.openBadges();else adv.closeBadges();syncSide()}
+function homeTab(x){placePerso();if(adv.isOver()){if(x==="badge")x=true;else if(x==="adv")x=false}const set=x===true,an=x==="ann",av=x==="adv",bd=x==="badge";$("tbGames").setAttribute("aria-selected",String(!set&&!an&&!av&&!bd));$("tbAnn").setAttribute("aria-selected",String(an));$("tbAdv").setAttribute("aria-selected",String(av));$("tbBadge").setAttribute("aria-selected",String(bd));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an||av||bd;$("hAnn").hidden=!an;$("hAdv").hidden=!av;$("hBadge").hidden=!bd;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}if(av)adv.open();else adv.close();if(bd||(set&&adv.isOver()))adv.openBadges();else adv.closeBadges();syncSide()}
 $("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbAdv").onclick=()=>homeTab("adv");$("tbBadge").onclick=()=>homeTab("badge");$("tbSet").onclick=()=>homeTab(true);
+// Après l'avent (25 décembre, minuit Paris) : l'onglet 🎄 Avent disparaît, et « Personnalisation » aussi (son contenu passe dans Settings)
+let persoIn=false;
+function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=over;
+  $("tbBadge").hidden=over;$("tbAdv").hidden=over;$("setPersoH").hidden=!over;$("setPerso").hidden=!over;   // fin de l'avent : plus d'onglet 🎄 Avent ni 🎨 Personnalisation
+  (over?$("setPerso"):$("badgeSlot")).append($("badgeBox"));
+  if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
+placePerso();setInterval(placePerso,20000);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
-function showHome(){applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
+function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}
   $("sw").setAttribute("aria-checked",String(adm));applyNeon();if(cur==="home"||cur==="stats")showHome()};
 let stD={};

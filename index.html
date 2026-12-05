@@ -451,6 +451,12 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
 #badgeBox .bdg{width:100%;min-width:0;max-width:100%;overflow:hidden;padding:4px 2px;touch-action:manipulation}
 #badgeBox .bdg small{white-space:normal;overflow-wrap:anywhere;word-break:normal}
 @media(max-width:350px){#badgeBox .bdgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* MoDa v226 — onglet « Personnalisation » : plus large, et l'onglet disparaît (déplacé dans Settings) à la fin de l'avent */
+#home>.tabs{display:flex}
+#home>.tabs>.tab{flex:1 1 0}
+#home>.tabs>.tab[hidden]{display:none}
+#home>.tabs>#tbBadge{flex:2.1 1 0;overflow-wrap:normal;hyphens:auto;font-size:clamp(9px,2.3vw,12px)}
+#setPerso{min-width:0;max-width:100%}
 </style>
 <script>
 /* Thème de saison : hémisphère nord, saisons météorologiques (déc-fév hiver, mars-mai printemps, juin-août été, sept-nov automne) */
@@ -567,7 +573,7 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
  </section>
  <section id="home" hidden>
   <div id="snow" aria-hidden="true"></div>
-  <div class="tabs" role="tablist"><button type="button" class="tab" id="tbGames" role="tab" aria-selected="true">🎮 Jeux</button><button type="button" class="tab" id="tbAnn" role="tab" aria-selected="false">📢 Annonces<i id="annDot" hidden></i></button><button type="button" class="tab" id="tbAdv" role="tab" aria-selected="false">🎄 Avent<i id="advDot" hidden></i></button><button type="button" class="tab" id="tbBadge" role="tab" aria-selected="false">🏅 Badges</button><button type="button" class="tab" id="tbSet" role="tab" aria-selected="false">⚙️ Settings</button></div>
+  <div class="tabs" role="tablist"><button type="button" class="tab" id="tbGames" role="tab" aria-selected="true">🎮 Jeux</button><button type="button" class="tab" id="tbAnn" role="tab" aria-selected="false">📢 Annonces<i id="annDot" hidden></i></button><button type="button" class="tab" id="tbAdv" role="tab" aria-selected="false">🎄 Avent<i id="advDot" hidden></i></button><button type="button" class="tab" id="tbBadge" role="tab" aria-selected="false">🎨 Personnalisation</button><button type="button" class="tab" id="tbSet" role="tab" aria-selected="false">⚙️ Settings</button></div>
   <div id="hAnn" hidden><div class="panel"><h2>📢 Annonces</h2><p class="sub">Les infos importantes de l'équipe MoDa.</p>
    <div id="annNew" hidden>
     <div id="annTags" class="row" aria-label="Étiquette de l'annonce (optionnel)"></div>
@@ -578,9 +584,10 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
    </div>
    <div id="annList"></div></div></div>
   <div id="hAdv" hidden><div class="panel"><h2>🎄 Calendrier de l'avent</h2><p class="sub">Une case par jour du 1er au 24 décembre, à minuit. Les cases ratées restent récupérables.</p><div id="advBox"></div></div></div>
-  <div id="hBadge" hidden><div class="panel"><h2>🏅 Badges &amp; cadeaux</h2><p class="sub">Choisis le badge et la couleur de ton pseudo, et règle la neige. Tout se débloque avec le calendrier de l'avent.</p><div id="badgeBox"></div></div></div>
+  <div id="hBadge" hidden><div class="panel"><h2>🎨 Personnalisation</h2><p class="sub">Choisis le badge et la couleur de ton pseudo, et règle la neige. Tout se débloque avec le calendrier de l'avent.</p><div class="hint" id="persoMove" style="margin-bottom:10px">📌 Passe dans Settings le 25 décembre à 00:00</div><div id="badgeSlot"><div id="badgeBox"></div></div></div></div>
   <div id="hSet" hidden><div class="panel"><h2>Settings</h2>
    <div class="setrow"><div><b>🎙️ Micro (chat vocal)</b><div class="hint" id="micHint"></div></div><button type="button" class="tgl" id="micSw" role="switch" aria-checked="true" aria-label="Autoriser le micro dans les jeux"></button></div>
+   <h3 class="gh" id="setPersoH" hidden>🎨 Personnalisation</h3><div id="setPerso" hidden></div>
   </div></div>
   <div id="hGames">
   <div class="panel"><h2>Jouer avec tes potes</h2>

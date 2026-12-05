@@ -16,7 +16,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="229";
+const VER="230";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -655,13 +655,24 @@ const sb=(x,y,c,n,v=160)=>{if(LOW)n=Math.ceil(n/2);if(parts.length>150)return;fo
 const MC=["#e63946","#ff9f1c","#9d4edd"];
 function showVote(n){
   const on=n.br&&n.vt&&n.vt.length;vbox.style.display=on?"flex":"none";if(!on){vk="";return}
-  const key=n.wv+"|"+n.vt.join("|");
-  if(key!==vk){vk=key;mine=-1;vbox.replaceChildren(...n.vt.map((t,i)=>h("button",t,()=>vote(i))))}
-  [...vbox.children].forEach((bt,i)=>{bt.textContent=`${i+1}. ${n.vt[i]} (${n.vc[i]||0})`;bt.className=i===mine?"":"alt"});
+  const key=n.wv+"|"+n.vt.map(o=>o[0]).join("|");
+  if(key!==vk){vk=key;mine=-1;vbox.replaceChildren(...n.vt.map((o,i)=>{   // une carte par amélioration : nom, effet, niveau, votants
+    const b=document.createElement("button"),t1=document.createElement("b"),d=document.createElement("small"),lv=document.createElement("small"),vt=document.createElement("div");
+    b.style.cssText="flex:1 1 150px;max-width:240px;text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:4px;border-radius:14px;line-height:1.25";
+    d.style.opacity=".85";lv.style.color="#ffe66d";vt.style.cssText="min-height:14px;display:flex;gap:4px;align-items:center";
+    b.append(t1,d,lv,vt);b.onclick=()=>vote(i);return b}))}
+  const cols=Object.values(n.p).map(q=>q[6]);
+  [...vbox.children].forEach((bt,i)=>{const o=n.vt[i],[t1,d,lv,vt]=bt.children;
+    t1.textContent=`${i+1}. ${o[0]}`;d.textContent=o[1];lv.textContent=o[2]?`Tu l'as déjà ×${o[2]} → ×${o[2]+1}`:"Nouveau !";
+    vt.replaceChildren(...(n.vp||[]).map((v,k)=>v===i?k:-1).filter(k=>k>=0).map(k=>{const dot=document.createElement("span");dot.style.cssText=`display:inline-block;width:12px;height:12px;border-radius:50%;background:${cols[k]||"#fff"};border:1px solid #0008`;return dot}));
+    if(n.vc[i]){const c=document.createElement("small");c.textContent=`${n.vc[i]} vote${n.vc[i]>1?"s":""}`;vt.append(c)}
+    bt.className=i===mine?"":"alt"});
 }
+let svBan=null;   // annonce « Boost choisi » au début d'une vague
 function onSurv(n){
   const now=performance.now();if(st)tDt=Math.min(250,Math.max(60,tDt*.6+(now-tAt)*.4));
   pv=st;st=n;tAt=now;
+  if(pv&&pv.k==="surv"&&n.bo){const old=new Map(pv.bo||[]),nw=n.bo.find(([l,c])=>c>(old.get(l)||0));if(nw){svBan={t:now,txt:`Boost choisi : ${nw[0]}${nw[1]>1?" ×"+nw[1]:""}`};beep(660,.12,"triangle",.05,1100)}}
   if(pv){
     if(pv.wv!==n.wv)beep(440,.15,"triangle",.05,880);
     const live=new Set(n.m.map(m=>m[0]));let kd=0;
@@ -846,7 +857,13 @@ function drawSurv(now){
   const tx=[`🌊 Vague ${st.wv}`,`☠ ${st.kl}`,`👾 ${st.m.length}`],ws=tx.map(s=>x.measureText(s).width),bw=ws.reduce((a,b)=>a+b,0)+gap*(tx.length+1)-gap*.2;
   x.fillStyle="#0a0618b8";svRR(x,8,8,bw,bh,bh/2);x.fill();x.strokeStyle="#ffffff22";x.lineWidth=1;x.stroke();
   let cx=8+gap;tx.forEach((s,i)=>{x.fillStyle=i?"#cfd3ff":"#ffe66d";x.fillText(s,cx,8+bh*.5+fs*.35);cx+=ws[i]+gap});
+  // boosts pris depuis le début de la partie (toujours visibles)
+  if(st.bo&&st.bo.length){x.font=`700 ${12*hs}px system-ui,sans-serif`;let by=8+bh+6*hs;
+    st.bo.forEach(([l,c])=>{const s=c>1?`${l} ×${c}`:l,w=x.measureText(s).width+14*hs,hh=20*hs;
+      x.fillStyle="#0a0618b8";svRR(x,8,by,w,hh,hh/2);x.fill();x.fillStyle="#ffe66d";x.fillText(s,8+7*hs,by+hh*.5+4*hs);by+=hh+4*hs})}
   x.textAlign="center";
+  if(svBan&&now-svBan.t<3200){const a=Math.min(1,(3200-(now-svBan.t))/500);x.globalAlpha=a;x.font=`800 ${20*hs}px system-ui,sans-serif`;
+    const w=x.measureText(svBan.txt).width+32*hs;x.fillStyle="#7c6cffe6";svRR(x,400-w/2,70*hs,w,34*hs,17*hs);x.fill();x.fillStyle="#fff";x.fillText(svBan.txt,400,70*hs+23*hs);x.globalAlpha=1}
 }
 function frame(now){
   if(cur!=="game"){raf=0;return}
@@ -1307,13 +1324,14 @@ async function startSurv(){
   const P={},want={},seen={},up={fr:5,dm:1,sp:1,pr:0,mt:0};let opts=[],votes={},M=[],B=[],nid=1,wv=0,left=0,brk=40,tk=0,kills=0,msg="Préparez-vous !";
   ids.forEach((u,i)=>{P[u]={n:players[u].name,c:players[u].color,x:200+i*60,y:280,hp:5,k:0,inv:0,cd:0,a:1};want[u]=[0,0]});
   const un=onValue(R(`games/${c}/inputs`),s=>Object.entries(s.val()||{}).forEach(([u,v])=>{if(!P[u]||seen[u]===v)return;seen[u]=v;const sp=String(v).split(",");if(sp[0]==="v"){if(opts[+sp[1]])votes[u]=+sp[1];return}const[a,b]=sp.map(Number);if(a===a&&b===b)want[u]=[Math.max(-1,Math.min(1,a)),Math.max(-1,Math.min(1,b))]}));
-  const UPG=[["⚡ Cadence +",()=>up.fr=Math.max(2,up.fr-1)],["💥 Dégâts +",()=>up.dm++],["👟 Vitesse +",()=>up.sp+=.12],["🎯 Balles perforantes",()=>up.pr++],["🔱 Tir multiple",()=>up.mt=Math.min(4,up.mt+1)],["❤️ Soin d'équipe",()=>ids.forEach(u=>{P[u].hp=5;P[u].a=1})]];
-  const pub=(x={})=>set(R(`games/${c}/state`),JSON.stringify({k:"surv",W,H,wv,msg,kl:kills,sp:+up.sp.toFixed(2),br:brk>0?1:0,vt:brk>0&&opts.length?opts.map(o=>o[0]):0,vc:opts.map((_,i)=>Object.values(votes).filter(v=>v===i).length),
+  const tkn={};   // boosts pris pendant la partie : nom → nombre de fois
+  const UPG=[["⚡ Cadence +",()=>up.fr=Math.max(2,up.fr-1),"Tout le monde tire plus vite"],["💥 Dégâts +",()=>up.dm++,"Chaque balle fait 1 dégât de plus"],["👟 Vitesse +",()=>up.sp+=.12,"Toute l'équipe court plus vite"],["🎯 Balles perforantes",()=>up.pr++,"Chaque balle traverse 1 monstre de plus"],["🔱 Tir multiple",()=>up.mt=Math.min(4,up.mt+1),"+1 balle en éventail à chaque tir (max 4)"],["❤️ Soin d'équipe",()=>ids.forEach(u=>{P[u].hp=5;P[u].a=1}),"Tout le monde retrouve tous ses cœurs et revient"]];
+  const pub=(x={})=>set(R(`games/${c}/state`),JSON.stringify({k:"surv",W,H,wv,msg,kl:kills,sp:+up.sp.toFixed(2),br:brk>0?1:0,vt:brk>0&&opts.length?opts.map(o=>[o[0],o[2],tkn[o[0]]||0]):0,vc:opts.map((_,i)=>Object.values(votes).filter(v=>v===i).length),vp:ids.map(u=>votes[u]!=null?votes[u]:-1),bo:Object.entries(tkn),
     p:Object.fromEntries(ids.map(u=>{const q=P[u];return[u,[Math.round(q.x),Math.round(q.y),q.hp,q.k,q.a,q.n,q.c,q.inv>0?1:0]]})),
     m:M.map(m=>[m[0],Math.round(m[1]),Math.round(m[2]),m[3],m[4]]),b:B.map(b=>[Math.round(b[0]),Math.round(b[1]),b[2],b[3]]),...x}));
   const startWave=()=>{wv++;left=4+wv*3;msg="Vague "+wv;
     if(wv%5===0){M.push([nid++,W/2,-10,30+wv*6,2]);msg+=" · 👑 BOSS !"}   // un vrai boss toutes les 5 vagues : énormément de points de vie, il faut tout donner ensemble
-    if(opts.length){const cnt=opts.map((_,i)=>Object.values(votes).filter(v=>v===i).length),mx=Math.max(...cnt),top=cnt.map((n,i)=>n===mx?i:-1).filter(i=>i>=0),u=opts[top[Math.floor(Math.random()*top.length)]];u[1]();msg+=" · "+u[0];opts=[];votes={}}
+    if(opts.length){const cnt=opts.map((_,i)=>Object.values(votes).filter(v=>v===i).length),mx=Math.max(...cnt),top=cnt.map((n,i)=>n===mx?i:-1).filter(i=>i>=0),u=opts[top[Math.floor(Math.random()*top.length)]];u[1]();tkn[u[0]]=(tkn[u[0]]||0)+1;msg+=" · "+u[0];opts=[];votes={}}
     ids.forEach(u=>{const q=P[u];if(!q.a){q.a=1;q.hp=3}else q.hp=Math.min(5,q.hp+1);q.inv=20})}; // les morts reviennent à chaque vague
   const step=()=>{
     if(code!==c){un();return}
@@ -1328,10 +1346,10 @@ async function startSurv(){
       q.x=Math.max(14,Math.min(W-14,q.x+a*n*s));q.y=Math.max(14,Math.min(H-14,q.y+b*n*s));if(q.inv>0)q.inv--;
       if(--q.cd<=0&&M.length){let best=null,bd=360*360;M.forEach(m=>{const d=(m[1]-q.x)**2+(m[2]-q.y)**2;if(d<bd){bd=d;best=m}});
         if(best){const d=Math.sqrt(bd)||1,vx=(best[1]-q.x)/d*22,vy=(best[2]-q.y)/d*22;
-          for(let k=0;k<=up.mt;k++){const o=k?(k%2?1:-1)*Math.ceil(k/2)*.2:0,cs=Math.cos(o),sn=Math.sin(o);B.push([q.x,q.y,vx*cs-vy*sn,vx*sn+vy*cs,18,up.pr,u])}   // tir multiple : balles en éventail
+          for(let k=0;k<=up.mt;k++){const o=k?(k%2?1:-1)*Math.ceil(k/2)*.2:0,cs=Math.cos(o),sn=Math.sin(o);B.push([q.x,q.y,vx*cs-vy*sn,vx*sn+vy*cs,18,up.pr,u,[]])}   // tir multiple : balles en éventail
           q.cd=up.fr}}});
     B=B.filter(b=>{b[0]+=b[2];b[1]+=b[3];if(--b[4]<=0||b[0]<-20||b[0]>W+20||b[1]<-20||b[1]>H+20)return false;
-      for(const m of M){const r=RAD[m[4]]+4;if(m[3]>0&&(m[1]-b[0])**2+(m[2]-b[1])**2<r*r){m[3]-=up.dm;if(m[3]<=0){kills++;if(P[b[6]])P[b[6]].k++}if(b[5]--<=0)return false}}
+      for(const m of M){const r=RAD[m[4]]+4;if(m[3]>0&&!b[7].includes(m[0])&&(m[1]-b[0])**2+(m[2]-b[1])**2<r*r){b[7].push(m[0]);m[3]-=up.dm;if(m[3]<=0){kills++;if(P[b[6]])P[b[6]].k++}if(b[5]--<=0)return false}}
       return true});
     M=M.filter(m=>m[3]>0);
     M.forEach(m=>{let t=null,bd=1e12;alive.forEach(u=>{const d=(P[u].x-m[1])**2+(P[u].y-m[2])**2;if(P[u].a&&d<bd){bd=d;t=P[u]}});

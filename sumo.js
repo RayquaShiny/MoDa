@@ -3,11 +3,13 @@
    - L'arène rétrécit par paliers (avec un avertissement rouge) : tôt ou tard, on se touche.
    - Même fonctionnement que Tanks : l'hôte simule (30 pas/s) et publie l'état dans games/<code>/state (~16 fois/s) ;
      chaque joueur écrit sa direction dans games/<code>/inputs/<uid> sous la forme "ax,ay,compteurCharge".
+   - Objets sur l'arène (toutes les ~6 s, 2 max) : BOUCLIER (te sauve d'une chute, une fois), POIDS LOURD (6 s : très dur à pousser), ÉCLAIR (5 s : plus rapide).
    - Aucun nouveau chemin Firebase : les règles existantes suffisent. */
 
 const W = 800, H = 560, CX = 400, CY = 285, BR = 20;      // scène 800×560, centre de l'arène, rayon d'une bille
 const RMIN = 60, SHRINK = 22, FIRST = 9, EVERY = 6;       // rayon minimal, pas de rétrécissement, 1er palier (s), délai entre paliers (s)
 const ACC = 900, DAMP = 3.0;                              // accélération (px/s²) et frottement (1/s) : vitesse max ≈ 300 px/s
+const ITEM_EVERY = 6, ITEM_MAX = 2, HEAVY_M = 2.2, HEAVY_T = 6, BOOST_T = 5, BOOST_K = 1.6, PICK = BR + 14;   // objets : délai, nombre max, masse du poids lourd, durées, bonus de vitesse, rayon de ramassage
 const DASH_V = 300, DASH_CD = 1.6, DASH_T = .28, DASH_M = 1.7, REST = .95, DT = 1 / 30;
 
 // ---------------------------------------------------------------- Hôte
@@ -21,11 +23,11 @@ export async function startSumo(env) {
 
   const rad0 = 190 + ids.length * 8;                      // l'arène est plus grande avec plus de joueurs
   const P = {}, I = {}, seen = {};
-  let rad = rad0, tgt = rad0, t = 0, nextShrink = FIRST, evId = 0, evs = [], kf = [], pubN = 0;
+  let rad = rad0, tgt = rad0, t = 0, nextShrink = FIRST, evId = 0, evs = [], kf = [], pubN = 0, items = [], nextItem = 5;
   const off = Math.random() * 6.283;
   ids.forEach((u, i) => {                                 // départ en cercle : tout le monde à égalité
     const a = off + i / ids.length * 6.283, d = rad0 * .55;
-    P[u] = { n: players[u].name, c: players[u].color, x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, vx: 0, vy: 0, a: 1, cd: 0, dash: 0, hit: null, hitT: 0, k: 0 };
+    P[u] = { n: players[u].name, c: players[u].color, x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, vx: 0, vy: 0, a: 1, cd: 0, dash: 0, hit: null, hitT: 0, k: 0, sh: 0, hv: 0, bo: 0 };
     I[u] = { ax: 0, ay: 0, d: 0, want: 0 };
   });
   const alive = () => ids.filter(u => P[u].a);
@@ -39,7 +41,13 @@ export async function startSumo(env) {
   }));
 
   const fall = u => {
-    const q = P[u]; q.a = 0; ev(q.x, q.y, -2, ids.indexOf(u), Math.round(q.vx), Math.round(q.vy));
+    const q = P[u];
+    if (q.sh) {                                           // le bouclier absorbe la chute : on est rejeté vers le centre
+      q.sh = 0; const dx = CX - q.x, dy = CY - q.y, d = Math.hypot(dx, dy) || 1, ir = Math.max(RMIN * .5, rad - BR * 2);
+      q.x = CX - dx / d * ir; q.y = CY - dy / d * ir; q.vx = dx / d * 260; q.vy = dy / d * 260;
+      ev(q.x, q.y, -4, ids.indexOf(u)); return;
+    }
+    q.a = 0; ev(q.x, q.y, -2, ids.indexOf(u), Math.round(q.vx), Math.round(q.vy));
     const k = q.hit && q.hit !== u && t - q.hitT < 3.5 ? q.hit : null; // le dernier qui l'a touché (3,5 s) marque
     if (k) { P[k].k++; kf.push([`${P[k].n} ➜ ${q.n}`, pubN + 40]); } else kf.push([`${q.n} est tombé`, pubN + 40]);
   };
@@ -52,8 +60,10 @@ export async function startSumo(env) {
     let e = null, bd = 1e9;
     alive().forEach(o => { if (o === u) return; const d = Math.hypot(P[o].x - q.x, P[o].y - q.y); if (d < bd) { bd = d; e = o; } });
     const dx = CX - q.x, dy = CY - q.y, dc = Math.hypot(dx, dy) || 1;
-    let ax = 0, ay = 0;
+    let ax = 0, ay = 0, it = null, id2 = 230;
+    items.forEach(o => { const d = Math.hypot(o.x - q.x, o.y - q.y); if (d < id2) { id2 = d; it = o; } });
     if (dc > rad - 55) { ax = dx / dc; ay = dy / dc; }                // trop près du bord : retour au centre
+    else if (it && bd > 95) { const vx = it.x - q.x, vy = it.y - q.y, vm = Math.hypot(vx, vy) || 1; ax = vx / vm; ay = vy / vm; } // un objet tout près et pas d'adversaire collé : on le prend
     else if (e) {
       const E = P[e], od = Math.hypot(E.x - CX, E.y - CY) || 1;
       const gx = bd > 90 ? E.x + (CX - E.x) / od * BR * 2 : E.x, gy = bd > 90 ? E.y + (CY - E.y) / od * BR * 2 : E.y;
@@ -70,8 +80,20 @@ export async function startSumo(env) {
     if (t >= nextShrink && tgt > RMIN) { tgt = Math.max(RMIN, tgt - SHRINK); nextShrink += EVERY; }
     if (rad > tgt) rad = Math.max(tgt, rad - 24 * DT);
     const al = alive();
+    if (t >= nextItem) {                                  // nouvel objet sur l'arène
+      nextItem = t + ITEM_EVERY;
+      if (items.length < ITEM_MAX) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * Math.max(20, rad - 45); items.push({ x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, ty: Math.floor(Math.random() * 3) }); }
+    }
+    items = items.filter(o => Math.hypot(o.x - CX, o.y - CY) < rad - 14);   // l'arène rétrécit : les objets hors plateforme disparaissent
     al.forEach(u => {
       const q = P[u], i = I[u];
+      for (let k = items.length - 1; k >= 0; k--) {
+        const o = items[k]; if (Math.hypot(o.x - q.x, o.y - q.y) > PICK) continue;
+        if (o.ty === 0) q.sh = 1; else if (o.ty === 1) q.hv = HEAVY_T; else q.bo = BOOST_T;
+        ev(o.x, o.y, -3, ids.indexOf(u), o.ty); items.splice(k, 1);
+      }
+      if (q.hv > 0) q.hv = Math.max(0, q.hv - DT);
+      if (q.bo > 0) q.bo = Math.max(0, q.bo - DT);
       if (q.cd > 0) q.cd = Math.max(0, q.cd - DT);
       if (q.dash > 0) q.dash = Math.max(0, q.dash - DT);
       if (i.want > 0) {
@@ -83,14 +105,15 @@ export async function startSumo(env) {
           if (dx || dy) { q.vx += dx * DASH_V; q.vy += dy * DASH_V; q.cd = DASH_CD; q.dash = DASH_T; i.want = 0; ev(q.x, q.y, -1, ids.indexOf(u)); }
         }
       }
-      q.vx += i.ax * ACC * DT; q.vy += i.ay * ACC * DT;
+      const acc = ACC * (q.bo > 0 ? BOOST_K : 1);
+      q.vx += i.ax * acc * DT; q.vy += i.ay * acc * DT;
       const f = Math.exp(-DAMP * DT); q.vx *= f; q.vy *= f;
       q.x += q.vx * DT; q.y += q.vy * DT;
     });
     for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) {
       const A = P[al[i]], B = P[al[j]], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy), min = BR * 2;
       if (d >= min || d < .001) continue;
-      const nx = dx / d, ny = dy / d, ma = A.dash > 0 ? DASH_M : 1, mb = B.dash > 0 ? DASH_M : 1, tot = ma + mb, ov = min - d;
+      const nx = dx / d, ny = dy / d, ma = (A.dash > 0 ? DASH_M : 1) * (A.hv > 0 ? HEAVY_M : 1), mb = (B.dash > 0 ? DASH_M : 1) * (B.hv > 0 ? HEAVY_M : 1), tot = ma + mb, ov = min - d;
       A.x -= nx * ov * mb / tot; A.y -= ny * ov * mb / tot; B.x += nx * ov * ma / tot; B.y += ny * ov * ma / tot; // le plus léger recule le plus
       A.hit = al[j]; A.hitT = t; B.hit = al[i]; B.hitT = t;
       const rv = (B.vx - A.vx) * nx + (B.vy - A.vy) * ny;
@@ -108,7 +131,8 @@ export async function startSumo(env) {
     evs = evs.filter(o => o.u >= pubN); kf = kf.filter(e => e[1] > pubN);
     const o = {
       k: "sumo", t: +t.toFixed(1), r: +rad.toFixed(1), ns: tgt > RMIN ? +Math.max(0, nextShrink - t).toFixed(1) : -1,
-      p: ids.map(u => { const q = P[u]; return [+q.x.toFixed(1), +q.y.toFixed(1), q.a, Math.round(q.cd / DASH_CD * 100), q.dash > 0 ? 1 : 0, q.k]; }),
+      p: ids.map(u => { const q = P[u]; return [+q.x.toFixed(1), +q.y.toFixed(1), q.a, Math.round(q.cd / DASH_CD * 100), q.dash > 0 ? 1 : 0, q.k, q.sh, q.hv > 0 ? 1 : 0, q.bo > 0 ? 1 : 0]; }),
+      it: items.map(o => [Math.round(o.x), Math.round(o.y), o.ty]),
       ev: evs.map(o2 => o2.e), kf: kf.map(e => e[0]), ...x
     };
     if (x.cd || x.o || pubN % 10 === 1) o.pl = ids.map(u => [u, P[u].n, P[u].c]); // uid, pseudo, couleur : de temps en temps seulement
@@ -207,6 +231,11 @@ export function createSumoClient(env) {
       if ((e[4] === myIdx || e[5] === myIdx) && ty > 160 && typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(30);
     } else if (ty === -1) {
       spark(ex, ey, 10, col, 150); beep(280, .12, "sawtooth", .04, 720);
+    } else if (ty === -3) {                               // objet ramassé
+      spark(ex, ey, 12, ["#5ad1ff", "#c9c9d6", "#ffd23f"][e[4 + 1]] || "#fff", 140); beep(660, .12, "triangle", .05, 1100);
+    } else if (ty === -4) {                               // bouclier utilisé
+      spark(ex, ey, 16, "#5ad1ff", 200); beep(300, .25, "sine", .06, 120);
+      if (e[4] === myIdx && typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(60);
     } else if (ty === -2) {
       fl.push({ x: ex, y: ey, vx: e[5] || 0, vy: e[6] || 0, col, t: 0 });
       beep(420, .55, "triangle", .05, 70);
@@ -261,6 +290,23 @@ export function createSumoClient(env) {
       x.fillStyle = "#14102b"; x.beginPath(); x.arc(ex + dx * BR * .09, ey + dy * BR * .09, BR * .13, 0, 7); x.fill();
     });
   }
+  // objets : bouclier, poids lourd, éclair (dessinés, sans emoji)
+  function item(X, Y, ty, now) {
+    const bob = Math.sin(now / 260 + X) * 3, col = ["#5ad1ff", "#c9c9d6", "#ffd23f"][ty], Yb = Y + bob;
+    x.fillStyle = "rgba(0,0,0,.35)"; x.beginPath(); x.ellipse(X, Y + 14, 11, 4, 0, 0, 7); x.fill();
+    const gl = x.createRadialGradient(X, Yb, 2, X, Yb, 26); gl.addColorStop(0, col + "88"); gl.addColorStop(1, col + "00"); x.fillStyle = gl; x.fillRect(X - 26, Yb - 26, 52, 52);
+    x.fillStyle = "#14102b"; x.strokeStyle = col; x.lineWidth = 3; x.beginPath(); x.arc(X, Yb, 14, 0, 7); x.fill(); x.stroke();
+    x.fillStyle = col; x.beginPath();
+    if (ty === 0) { x.moveTo(X, Yb - 8); x.lineTo(X + 7, Yb - 5); x.lineTo(X + 6, Yb + 2); x.quadraticCurveTo(X + 4, Yb + 7, X, Yb + 9); x.quadraticCurveTo(X - 4, Yb + 7, X - 6, Yb + 2); x.lineTo(X - 7, Yb - 5); x.closePath(); }
+    else if (ty === 1) { x.moveTo(X - 7, Yb + 7); x.lineTo(X - 4, Yb - 3); x.lineTo(X + 4, Yb - 3); x.lineTo(X + 7, Yb + 7); x.closePath(); x.fill(); x.beginPath(); x.arc(X, Yb - 5, 3.2, 0, 7); }
+    else { x.moveTo(X + 2, Yb - 9); x.lineTo(X - 6, Yb + 1); x.lineTo(X - 1, Yb + 1); x.lineTo(X - 3, Yb + 9); x.lineTo(X + 6, Yb - 2); x.lineTo(X + 1, Yb - 2); x.closePath(); }
+    x.fill();
+  }
+  function status(q, px, py, now) {                         // anneaux autour d'une bille qui a un bonus actif
+    if (q[6]) { x.strokeStyle = "#5ad1ffcc"; x.lineWidth = 3; x.beginPath(); x.arc(px, py, BR + 4 + Math.sin(now / 120), 0, 7); x.stroke(); }
+    if (q[7]) { x.strokeStyle = "#c9c9d6dd"; x.lineWidth = 6; x.beginPath(); x.arc(px, py, BR + 9, 0, 7); x.stroke(); }
+    if (q[8] && parts.length < 160) parts.push({ x: px, y: py, vx: (Math.random() - .5) * 60, vy: (Math.random() - .5) * 60, l: .6, c: "#ffd23f", s: 4 });
+  }
   function setOv(t) {
     if (t === ovT) return; ovT = t; ov.textContent = t;
     ov.style.fontSize = t.length <= 6 ? "min(72px,14vw)" : "min(30px,6vw)";
@@ -294,6 +340,7 @@ export function createSumoClient(env) {
     const { a, b, f } = sm, last = snaps[snaps.length - 1].s, sa = a.s, sb = b.s;
     snaps.forEach(sn => { if (!sn.done && sn.at <= now - 110) { sn.done = true; (sn.s.ev || []).forEach(onEv); } });
     arena(sa.r + (sb.r - sa.r) * f, last.ns, now);
+    (last.it || []).forEach(o => item(o[0], o[1], o[2], now));
 
     // chutes : la bille rétrécit et tourne en tombant
     fl = fl.filter(q => (q.t += dt) < .9);
@@ -314,7 +361,7 @@ export function createSumoClient(env) {
       draw.sort((u, v) => u[2] - v[2]);
       draw.forEach(([i, px, py, qa]) => {
         const me = i === myIdx;
-        ball(px, py, pl[i][2], ang[i] || 0, qa[4], now);
+        ball(px, py, pl[i][2], ang[i] || 0, qa[4], now); status(qa, px, py, now);
         if (me) {                                           // anneau de recharge de la charge
           const cdv = last.p[i] ? last.p[i][3] / 100 : 0;
           x.lineWidth = 3; x.strokeStyle = cdv <= 0 ? "#3ee6c4" : "rgba(255,255,255,.4)";
@@ -344,7 +391,7 @@ export function createSumoClient(env) {
   return {
     enter(c) {
       active = true; snaps = []; pl = null; lastEv = 0; fl = []; parts = []; ang = []; dseq = 0; sentStr = ""; sentAt = 0; stick = null; keys.clear(); tPrev = 0; myIdx = -1; ovT = "\u0000";
-      $("ghelp").textContent = "ZQSD / WASD / flèches : bouger · Espace ou clic droit : charge 💨 · glisse sur mobile";
+      $("ghelp").textContent = "ZQSD / WASD / flèches : bouger · Espace ou clic droit : charge 💨 · ramasse les objets : bouclier (te sauve d'une chute), poids lourd, éclair · glisse sur mobile";
       const myUid = getMe().uid;
       set(R(`games/${c}/inputs/${myUid}`), "0,0,0").catch(() => { });   // point de départ du compteur de charges
       const un = onValue(R(`games/${c}/state`), snap => {

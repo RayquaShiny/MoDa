@@ -85,16 +85,17 @@ export function createSimClient(env) {
   // ---------- boutique ----------
   const mod = $("smod"); let holding = false, shopKey = "";
   mod.addEventListener("pointerdown", () => { holding = true; }); addEventListener("pointerup", () => { holding = false; }); addEventListener("pointercancel", () => { holding = false; });
-  const TABS = [["tools", "⚒️ Outils"], ["eggs", "🥚 Œufs"], ["zones", "🗺️ Zones"], ["pets", "🐾 Pets"], ["rebirth", "⭐ Renaissance"]];
+  const TABS = [["tools", "⚒️ Outils"], ["eggs", "🥚 Œufs"], ["zones", "🗺️ Zones"], ["pets", "🐾 Pets"], ["quests", "📜 Quêtes"], ["rebirth", "⭐ Renaissance"]];
   const card = (title, sub, label, can, fn) => {
     const d = h("div"); d.className = "scard";
     const t = h("div"); t.append(h("b", title), h("div", sub)); t.lastChild.className = "hint";
     const b = h("button", label, fn); b.disabled = !can; d.append(t, b); return d;
   };
+  const qk = () => { const q = C.questsFor(s); return q.mined + "," + q.sold + "," + q.hatched + "," + q.done.join(""); };
   function openShop(t) { if (t) tab = t; mod.hidden = false; renderShop(); }
   function closeShop() { mod.hidden = true; }
   function renderShop() {
-    if (mod.hidden) return; shopKey = tab + s.coins + "|" + s.pets.length; mod.replaceChildren();
+    if (mod.hidden) return; shopKey = tab + s.coins + "|" + s.pets.length + "|" + qk(); mod.replaceChildren();
     const top = h("div"); top.className = "stabs";
     TABS.forEach(([k, l]) => { const b = h("button", l, () => { tab = k; renderShop(); }); b.className = k === tab ? "" : "alt"; top.append(b); });
     const x0 = h("button", "✕", closeShop); x0.className = "alt"; top.append(x0); mod.append(top);
@@ -109,7 +110,7 @@ export function createSimClient(env) {
       EGGS.forEach((eg, i) => {
         const chances = eg.pets.map((p, k) => `${PETS[p].e} ${eg.w[k]}%`).join("  ");
         body.append(card(`${eg.e} ${eg.n}`, chances, `Éclore · ${fmt(eg.cost)} 💰`, s.coins >= eg.cost, () => {
-          const p = C.hatch(s, i); if (p >= 0) { lastHatch = `${PETS[p].e} ${PETS[p].n} (${PETS[p].r}) · +${Math.round(PETS[p].m * 100)}% de gains !`; beep(520, .2, "triangle", .05, 1040); float(px, py - 50, PETS[p].e, "#fff"); }
+          const p = C.hatch(s, i); if (p >= 0) { C.questAdd(s, "hatched"); lastHatch = `${PETS[p].e} ${PETS[p].n} (${PETS[p].r}) · +${Math.round(PETS[p].m * 100)}% de gains !`; beep(520, .2, "triangle", .05, 1040); float(px, py - 50, PETS[p].e, "#fff"); }
           afterBuy(p >= 0);
         }));
       });
@@ -130,7 +131,24 @@ export function createSimClient(env) {
         const less = h("button", "−", () => { if (C.unequipPet(s, p)) { touch(); save(true); beep(300, .06, "square", .03, 400); } renderShop(); hud(true); }); less.disabled = e === 0; less.className = "alt";
         const more = h("button", "Équiper", () => { if (C.equipPet(s, p)) { touch(); save(true); beep(700, .08, "square", .04, 1000); } else beep(160, .15, "sawtooth", .04); renderShop(); hud(true); });
         more.disabled = e >= n || eq.length >= C.SLOTS;
-        bt.append(less, more); d.append(t, bt); body.append(d);
+        bt.append(less, more);
+        if (p < C.FUSIBLE) {   // fusion : 3 identiques → 1 brillant (gains ×2)
+          const fu = h("button", `✨ Fusion ${Math.min(n, C.FUSE_N)}/${C.FUSE_N}`, () => {
+            const r = C.fusePet(s, p);
+            if (r >= 0) { lastHatch = `${PETS[r].e} ${PETS[r].n} (${PETS[r].r}) · +${Math.round(PETS[r].m * 100)}% de gains !`; beep(520, .2, "triangle", .05, 1040); float(px, py - 50, "✨" + PETS[r].e, "#fff"); touch(); save(true); toast("✨ Fusion réussie : " + PETS[r].n); } else beep(160, .15, "sawtooth", .04);
+            renderShop(); hud(true);
+          }); fu.disabled = !C.canFuse(s, p); fu.className = "alt"; bt.append(fu);
+        }
+        d.append(t, bt); body.append(d);
+      });
+    } else if (tab === "quests") {
+      const q = C.questsFor(s), g = C.questReward(s);
+      const hd = h("div", `Quêtes du jour · récompense ${fmt(g)} 💰 chacune · elles se renouvellent à minuit`); hd.className = "hint"; body.append(hd);
+      C.QUESTS.forEach((Q, i) => {
+        const v = Math.min(q[Q.k], Q.need), ok = v >= Q.need, got = !!q.done[i];
+        body.append(card(`${got ? "✅" : ok ? "🎁" : "📜"} ${Q.n}`, `${v}/${Q.need}`, got ? "✔ Réclamée" : ok ? `Réclamer · +${fmt(g)} 💰` : "En cours…", ok && !got, () => {
+          if (C.questClaim(s, i)) { beep(700, .1, "triangle", .05, 1100); float(px, py - 50, `+${fmt(g)} 💰`, "#ffd23f"); touch(); save(true); } renderShop(); hud(true);
+        }));
       });
     } else if (tab === "zones") {
       ZONES.forEach((z, i) => {
@@ -183,7 +201,7 @@ export function createSimClient(env) {
         if (hitT >= HIT) {
           hitT = 0; const z = ZONES[target.z]; target.hp -= C.power(s.tool); target.shake = .15; chips(target, 3); beep(260 + Math.random() * 60, .04, "square", .02);
           if (target.hp <= 0) {
-            target.back = now + RESPAWN; const n = Math.min(z.yld, cap - s.bn); s.bn += n; s.bv += n * z.val; touch(); chips(target, 14, true);
+            target.back = now + RESPAWN; const n = Math.min(z.yld, cap - s.bn); s.bn += n; s.bv += n * z.val; C.questAdd(s, "mined"); touch(); chips(target, 14, true);
             float(target.x, target.y - 20, `+${n} ${z.e}`, "#ffd23f"); beep(620, .07, "triangle", .04, 900);
             for (let i = 0; i < 6; i++) floats.length < 40 && floats.push({ x: target.x + (Math.random() - .5) * 40, y: target.y + (Math.random() - .5) * 20, t: "•", col: "#fff", l: .6 });
           }
@@ -195,10 +213,10 @@ export function createSimClient(env) {
     for (const k in PADS) {
       const p = PADS[k], near = (p.x - px) ** 2 + (p.y - py) ** 2 < 64 * 64;
       if (near && !padIn[k]) {
-        if (k === "sell") { const g = C.sell(s); if (g > 0) { float(p.x, p.y - 30, `+${fmt(g)} 💰`, "#ffd23f"); coinBurst(p.x, p.y); beep(780, .12, "sine", .06, 1560); touch(); save(true); } }
+        if (k === "sell") { const g = C.sell(s); if (g > 0) { C.questAdd(s, "sold"); float(p.x, p.y - 30, `+${fmt(g)} 💰`, "#ffd23f"); coinBurst(p.x, p.y); beep(780, .12, "sine", .06, 1560); touch(); save(true); } }
         else openShop(p.tab);
       }
-      if (near && k === "sell" && s.bn > 0) { const g = C.sell(s); float(p.x, p.y - 30, `+${fmt(g)} 💰`, "#ffd23f"); coinBurst(p.x, p.y); beep(780, .12, "sine", .06, 1560); touch(); }
+      if (near && k === "sell" && s.bn > 0) { const g = C.sell(s); C.questAdd(s, "sold"); float(p.x, p.y - 30, `+${fmt(g)} 💰`, "#ffd23f"); coinBurst(p.x, p.y); beep(780, .12, "sine", .06, 1560); touch(); }
       padIn[k] = near;
     }
     floats.forEach(f => { f.y -= 38 * dt; f.l -= dt * .9; }); for (let i = floats.length - 1; i >= 0; i--) if (floats[i].l <= 0) floats.splice(i, 1);
@@ -208,7 +226,7 @@ export function createSimClient(env) {
     // caméra : suit le joueur en douceur
     { const tx = Math.max(400, Math.min(WORLD.w - 400, px)), ty = Math.max(280, Math.min(WORLD.h - 280, py)); if (!camOK) { camX = tx; camY = ty; camOK = true; } else { const k = Math.min(1, dt * 7); camX += (tx - camX) * k; camY += (ty - camY) * k; } }
     if (now - sendT > SEND_EVERY) { sendT = now; send(now); }
-    if (now - hudT > 250) { hudT = now; hud(); if (!mod.hidden && !holding && shopKey !== tab + s.coins + "|" + s.pets.length) renderShop(); }
+    if (now - hudT > 250) { hudT = now; hud(); if (!mod.hidden && !holding && shopKey !== tab + s.coins + "|" + s.pets.length + "|" + qk()) renderShop(); }
     if (dirty && now - saveT > SAVE_EVERY) save();
   }
 

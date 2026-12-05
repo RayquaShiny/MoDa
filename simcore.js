@@ -18,6 +18,9 @@ export const PETS = [
   { e: "🧝", n: "Lutin", m: 1.2, r: "Spécial Noël" }, { e: "🦌", n: "Renne", m: 3, r: "Spécial Noël" }, { e: "🎅", n: "Père Noël", m: 12, r: "Spécial Noël" },
   { e: "🐧", n: "Pingouin", m: 2.2, r: "Spécial Noël" }, { e: "⛄", n: "Bonhomme de neige", m: 6, r: "Spécial Noël" }   // obtenus uniquement via le calendrier de l'avent (advent.js)
 ];
+// Pets brillants : 3 pets identiques (œufs) se fusionnent en 1 « brillant » (gains ×2). Indices 17 à 28 = brillants des pets 0 à 11.
+export const SHINY0 = 17, FUSIBLE = 12;
+for (let i = 0; i < FUSIBLE; i++) PETS.push({ e: PETS[i].e, n: PETS[i].n + " brillant", m: PETS[i].m * 2, r: "Brillant", sh: 1 });
 export const EGGS = [
   { n: "Œuf de ferme",   e: "🥚", cost: 300,   pets: [0, 1, 2, 3],    w: [60, 30, 9, 1] },
   { n: "Œuf des bois",   e: "🪺", cost: 4000,  pets: [4, 5, 6, 7],    w: [60, 30, 9, 1] },
@@ -50,9 +53,34 @@ export function unequipPet(s, p) {
   cur.splice(i, 1); s.eq = cur; return true;
 }
 export const autoEquip = s => { s.eq = null; };
+export const FUSE_N = 3;
+export const canFuse = (s, p) => p >= 0 && p < FUSIBLE && petCount(s, p) >= FUSE_N;
+export function fusePet(s, p) {   // renvoie l'indice du pet brillant obtenu, ou -1
+  if (!canFuse(s, p)) return -1;
+  const eqBefore = Array.isArray(s.eq) ? s.eq.slice() : null;
+  for (let k = 0; k < FUSE_N; k++) s.pets.splice(s.pets.indexOf(p), 1);
+  s.pets.push(SHINY0 + p);
+  if (eqBefore) { const left = petCount(s, p); let seen = 0; s.eq = eqBefore.filter(q => q !== p || ++seen <= left); }   // on retire de l'équipe les exemplaires qui n'existent plus
+  return SHINY0 + p;
+}
 export const mult = s => (1 + equipped(s).reduce((t, p) => t + PETS[p].m, 0)) * (1 + 0.6 * s.rb);
 
-export const fresh = () => ({ coins: 0, total: 0, tool: 0, bagL: 0, bn: 0, bv: 0, pets: [], zones: 1, rb: 0, eq: null });
+// Quêtes du jour (réinitialisées chaque jour, heure locale) : miner, vendre, éclore
+export const QUESTS = [
+  { k: "mined", n: "Mine des filons", need: 40 },
+  { k: "sold", n: "Fais des ventes", need: 5 },
+  { k: "hatched", n: "Éclos un œuf", need: 1 }
+];
+export const today = () => { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
+export const freshQuests = () => ({ d: today(), mined: 0, sold: 0, hatched: 0, done: [0, 0, 0] });
+export const questReward = s => Math.round(150 + 6 * toolCost(s.tool));   // grandit avec ta pioche
+export const questsFor = s => { if (!s.q || s.q.d !== today()) s.q = freshQuests(); return s.q; };
+export function questAdd(s, k, n = 1) { const q = questsFor(s); q[k] = Math.min(9999, q[k] + n); }
+export function questClaim(s, i) {   // true si la récompense est réclamée
+  const q = questsFor(s), Q = QUESTS[i]; if (!Q || q.done[i] || q[Q.k] < Q.need) return false;
+  const g = questReward(s); q.done[i] = 1; s.coins += g; s.total += g; return true;
+}
+export const fresh = () => ({ coins: 0, total: 0, tool: 0, bagL: 0, bn: 0, bv: 0, pets: [], zones: 1, rb: 0, eq: null, q: null });
 export const sanitize = o => { // données venant de Firebase : on ne fait confiance à rien
   const s = fresh(), n = (v, d = 0) => (Number.isFinite(+v) && +v >= 0 ? +v : d);
   if (!o || typeof o !== "object") return s;
@@ -61,6 +89,7 @@ export const sanitize = o => { // données venant de Firebase : on ne fait confi
   s.pets = (Array.isArray(o.pets) ? o.pets : Object.values(o.pets || {})).map(Number).filter(p => PETS[p]);
   if (o.eq && typeof o.eq === "object") s.eq = Object.values(o.eq).map(Number).filter(p => PETS[p]).slice(0, SLOTS);   // [] = « aucun équipé » (Firebase n'enregistre pas un tableau vide : voir save() dans sim.js)
   if (s.bn > capacity(s.bagL)) { s.bn = capacity(s.bagL); }
+  if (o.q && typeof o.q === "object" && o.q.d === today()) { const dn = Object.values(o.q.done || {}); s.q = { d: o.q.d, mined: Math.floor(n(o.q.mined)), sold: Math.floor(n(o.q.sold)), hatched: Math.floor(n(o.q.hatched)), done: [0, 1, 2].map(i => (+dn[i] ? 1 : 0)) }; }
   return s;
 };
 

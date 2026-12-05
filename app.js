@@ -16,7 +16,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="224";
+const VER="229";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -641,8 +641,9 @@ function onState(n){
   Object.entries(n.s).forEach(([u,s])=>{const o=pv&&pv.s[u];if(!o)return;
     if(o.a&&!s.a){burst(o.b[0][0],o.b[0][1],s.c,26);beep(180,.35,"sawtooth",.05,50);if(mine(u)&&navigator.vibrate)navigator.vibrate(80)}
     else if(s.p>o.p&&s.b[0]){burst(s.b[0][0],s.b[0][1],s.c,8);if(mine(u)){const g=s.p-o.p>1;beep(g?880:620,.07,"square",.04,g?1320:820)}}
-    if(s.sh>0&&!o.sh&&mine(u))beep(300,.25,"sine",.05,900)});
-  setScore(Object.values(n.s).sort((a,b)=>b.p-a.p).map(s=>[`${s.n} : ${s.p}${s.sh>0?" 🛡":""}${s.a?"":" ✖"}`,s.c]));
+    if(s.sh>0&&!o.sh&&mine(u))beep(300,.25,"sine",.05,900);
+    if(s.x2>0&&!o.x2&&mine(u))beep(520,.2,"triangle",.05,1040)});
+  setScore(Object.values(n.s).sort((a,b)=>b.p-a.p).map(s=>[`${s.n} : ${s.p}${s.sh>0?" 🛡":""}${s.x2>0?" ×2":""}${s.a?"":" ✖"}`,s.c]));
   setOv(n.cd?n.cd:n.o?(n.w?`${n.w} gagne !`:"Fin de partie"):"");
 }
 let mine=-1,vk="",shk=0;const aim={};
@@ -858,6 +859,7 @@ function frame(now){
   st.f.forEach(([a,b,t,l])=>{const cx=(a+.5)*k,cy=(b+.5)*k,pu=1+.12*Math.sin(now/180+a);
     if(t&&l<25&&Math.floor(now/140)%2)return;
     if(!t){x.fillStyle="#fff";x.beginPath();x.arc(cx,cy,k*.3*pu,0,7);x.fill()}
+    else if(t===3){x.fillStyle="#ff9f1c66";x.beginPath();x.arc(cx,cy,k*.7*pu,0,7);x.fill();x.fillStyle="#ff9f1c";x.beginPath();x.arc(cx,cy,k*.4*pu,0,7);x.fill();x.strokeStyle="#fff";x.lineWidth=2;x.stroke();x.fillStyle="#14102b";x.font=`800 ${k*.5*pu}px sans-serif`;x.fillText("×2",cx,cy+1)}  // pomme dorée : double score
     else{x.fillStyle=t===1?"#ffd23f55":"#3ee6c455";x.beginPath();x.arc(cx,cy,k*.7*pu,0,7);x.fill();x.font=`${k*.95*pu}px sans-serif`;x.fillText(t===1?"⭐":"🛡️",cx,cy)}});
   Object.entries(st.s).forEach(([u,s])=>{
     if(!s.b.length)return;
@@ -874,6 +876,7 @@ function frame(now){
     [-1,1].forEach(sd=>{const ex=(hx+dx*.22-dy*.22*sd)*k,ey=(hy+dy*.22+dx*.22*sd)*k;
       x.fillStyle="#fff";x.beginPath();x.arc(ex,ey,e,0,7);x.fill();x.fillStyle="#14102b";x.beginPath();x.arc(ex+dx*e*.35,ey+dy*e*.35,e*.5,0,7);x.fill()});
     if(s.sh>0){x.strokeStyle="#3ee6c4";x.lineWidth=3;x.beginPath();x.arc(hx*k,hy*k,k*.85,0,7);x.stroke()}
+    if(s.x2>0){x.strokeStyle="#ff9f1c";x.lineWidth=3;x.setLineDash([5,4]);x.beginPath();x.arc(hx*k,hy*k,k*1.05,0,7);x.stroke();x.setLineDash([])}
     x.restore()});
   const dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;
   parts=parts.filter(q=>(q.l-=dt*1.6)>0);
@@ -1007,11 +1010,11 @@ let fxF={},fxH={},floats=[],lastAim=0,mapC=null,lootC=[],mpos=null,brFire=0,ptrD
 function gameSetup(){
   mapC=null;wallsT=[];lootC=[];fxF={};fxH={};floats=[];ptrDown=spDown=brFire=0;brK=brA="";brT=0;mpos=null;aimLock=0;
   $("cv").style.cursor=isAim()?"crosshair":"";
-  $("ghelp").textContent=gk==="tk"?"ZQSD / flèches : bouger · souris : viser · clic ou espace : tirer. Sur mobile : joystick gauche pour bouger, joystick droit pour viser et tirer. Tes obus rebondissent sur les murs (2 rebonds max) et peuvent te toucher après un rebond ! 3 obus touchés = détruit. 4 obus maximum en même temps. Dernier tank en vie gagne."
-    :isAim()?"ZQSD / flèches : bouger · souris : viser · clic ou espace : tirer. Sur mobile : joystick gauche pour bouger, joystick droit pour viser (tu tires tant que ton doigt touche). Marche sur les objets pour les ramasser : la couleur du halo indique la rareté (vert < bleu < violet < doré), 💊 soigne et 🧪 donne du bouclier. Reste dans la zone !"
+  $("ghelp").textContent=gk==="tk"?"ZQSD / flèches : bouger · souris : viser · clic ou espace : tirer. Sur mobile : joystick gauche pour bouger, joystick droit pour viser et tirer. Tes obus rebondissent sur les murs (2 rebonds max) et peuvent te toucher après un rebond ! 3 obus touchés = détruit. 4 obus maximum en même temps. Ramasse les caisses : bouclier (bleu), tir rapide (jaune), réparation (verte). Dernier tank en vie gagne."
+    :isAim()?"ZQSD / flèches : bouger · souris : viser · clic ou espace : tirer. Sur mobile : joystick gauche pour bouger, joystick droit pour viser (tu tires tant que ton doigt touche). Marche sur les objets pour les ramasser : la couleur du halo indique la rareté (vert < bleu < violet < doré), 💊 soigne et 🧪 donne du bouclier. Reste dans la zone ! Un largage (colonne dorée) apparaît toutes les minutes : arme légendaire, soin et bouclier."
     :gk==="lab"?"Flèches ou ZQSD pour bouger. Ramassez toutes les 🗝️ (clés partagées), puis rejoignez-vous TOUS sur la sortie 🚪. Une plaque ● ouvre la porte de la même couleur tant que quelqu'un reste dessus : un copain passe de l'autre côté et active le levier pour la verrouiller ouverte. Évite les gardiens rouges : chaque contact coûte une vie à l'équipe ! Seul, la plaque ouvre la porte pour de bon."
-    :gk==="surv"?"Flèches ou ZQSD pour bouger, tu tires automatiquement. Sur mobile : glisse le pouce. Entre deux vagues, vote avec 1 / 2 / 3."
-    :"Flèches ou ZQSD / WASD. Sur mobile : glisse le doigt. ⭐ = +3 points, 🛡️ = traverse tout pendant 5 s.";
+    :gk==="surv"?"Flèches ou ZQSD pour bouger, tu tires automatiquement. Sur mobile : glisse le pouce. Entre deux vagues, vote avec 1 / 2 / 3 (tir multiple, soin d'équipe…). Un boss arrive toutes les 5 vagues !"
+    :"Flèches ou ZQSD / WASD. Sur mobile : glisse le doigt. ⭐ = +3 points, 🛡️ = traverse tout pendant 5 s, pomme dorée ×2 = tes pommes comptent double pendant un moment.";
   if(TOUCH){const t=$("tip");t.textContent=gk==="tk"?"Pouce gauche : rouler · pouce droit : viser et tirer (ça rebondit !)":isAim()?"Pouce gauche : bouger · pouce droit : viser et tirer":gk==="lab"?"Glisse ton pouce pour te déplacer · récupérez les 🗝️ puis rejoignez-vous tous sur la sortie":gk==="surv"?"Glisse ton pouce pour te déplacer (tir automatique)":"Glisse ton doigt pour tourner";
     t.hidden=false;clearTimeout(gameSetup.t);gameSetup.t=setTimeout(()=>{t.hidden=true},6000)}
 }
@@ -1095,6 +1098,7 @@ function onBr(n){
   if(me&&fxF[me.uid]===now)beep(320,.04,"square",.02,150);
   if(pv&&pv.k==="br"){
     if(n.zs&&!pv.zs){beep(250,.4,"triangle",.06,120);toast("⚠️ La zone rétrécit !")}
+    if((n.ad||[]).length>(pv.ad||[]).length){beep(520,.25,"triangle",.06,880);toast("📦 Largage ! Suis la colonne de lumière dorée")}
     Object.entries(n.p).forEach(([u,q])=>{const o=pv.p[u];if(!o)return;const mi=me&&u===me.uid;
       if(o[2]+o[3]-q[2]-q[3]>=3&&q[4]){fxH[u]=now;sb(q[0],q[1],"#ff4d6d",8,150);if(mi){shk=now+160;beep(160,.15,"sawtooth",.05,80);if(navigator.vibrate)navigator.vibrate(40)}}
       if(o[4]&&!q[4]){sb(q[0],q[1],q[6],30,260);beep(180,.4,"sawtooth",.05,50);if(mi&&navigator.vibrate)navigator.vibrate(120)}
@@ -1139,6 +1143,11 @@ function drawBr(now){
   let nearL=null,nd=110*110;
   if(mp)lootC.forEach(l=>{const d=(l[1]-mp[0])**2+(l[2]-mp[1])**2;if(d<nd){nd=d;nearL=l}});
   lootC.forEach(l=>{if(l[1]+60>-ox&&l[1]-60<800-ox&&l[2]+60>-oy&&l[2]-60<560-oy)drawLoot(x,l,now,l===nearL)});
+  (st.ad||[]).forEach(([ax,ay])=>{   // largage : colonne de lumière dorée visible de loin + anneau qui pulse au sol
+    if(ax+120<-ox||ax-120>800-ox||ay+500<-oy||ay-60>560-oy)return;
+    const gr=x.createLinearGradient(0,ay-420,0,ay);gr.addColorStop(0,"#ffd23f00");gr.addColorStop(1,"#ffd23f"+(Math.floor(70+30*Math.sin(now/240)).toString(16).padStart(2,"0")));
+    x.fillStyle=gr;x.fillRect(ax-14,ay-420,28,420);
+    const pr=(now/900)%1;x.strokeStyle="#ffd23f";x.globalAlpha=.8*(1-pr);x.lineWidth=3;x.beginPath();x.arc(ax,ay,20+pr*50,0,7);x.stroke();x.globalAlpha=1});
   // balles : traînée lumineuse de la couleur de l'arme
   x.lineCap="round";
   st.b.forEach(b=>{const uo=keys[b[4]],w=uo&&Q[uo]?Q[uo][8]:0,c=(WP[w]||WP[0])[8],bx=b[0]+b[2]*p,by=b[1]+b[3]*p,tx=bx-b[2]*.9,ty=by-b[3]*.9;
@@ -1246,13 +1255,13 @@ $("start").onclick=async()=>{
   await remove(R(`games/${c}`));
   await update(R(`lobbies/${c}`),{status:"playing"});
   const V={U:[0,-1],D:[0,1],L:[-1,0],R:[1,0]},q={},seen={},snakes={},food=[];
-  ids.forEach((u,i)=>{const y=3+i*3;q[u]=[];snakes[u]={n:players[u].name,c:players[u].color,a:true,p:0,g:0,sh:0,d:V.R,b:[[5,y],[4,y],[3,y]]}});
+  ids.forEach((u,i)=>{const y=3+i*3;q[u]=[];snakes[u]={n:players[u].name,c:players[u].color,a:true,p:0,g:0,sh:0,x2:0,d:V.R,b:[[5,y],[4,y],[3,y]]}});
   // file d'attente de virages (3 max par joueur) : un virage par tick, aucun n'est perdu
   const un=onValue(R(`games/${c}/inputs`),s=>Object.entries(s.val()||{}).forEach(([u,v])=>{if(q[u]&&seen[u]!==v&&V[v[0]]){seen[u]=v;if(q[u].length<3)q[u].push(v[0])}}));
   const free=()=>{const t=new Set();Object.values(snakes).forEach(s=>s.b.forEach(c=>t.add(c+"")));food.forEach(f=>t.add(f[0]+","+f[1]));
     for(;;){const p=[Math.floor(Math.random()*W),Math.floor(Math.random()*H)];if(!t.has(p+""))return p}};
   const pub=(x={})=>set(R(`games/${c}/state`),JSON.stringify({W,H,f:food,s:snakes,...x}));
-  for(let i=0;i<Math.max(3,ids.length+2);i++)food.push([...free(),0,0]); // [x,y,type(0 pomme,1 étoile,2 bouclier),durée]
+  for(let i=0;i<Math.max(3,ids.length+2);i++)food.push([...free(),0,0]); // [x,y,type(0 pomme,1 étoile,2 bouclier,3 pomme dorée « double score »),durée]
   for(let n=3;n>0;n--){await pub({cd:n});await new Promise(r=>setTimeout(r,1000))}
   let tk=0;const pace=mkPace();
   const step=()=>{
@@ -1265,16 +1274,16 @@ $("start").onclick=async()=>{
       if(wrap||s.sh>0){x=(x+W)%W;y=(y+H)%H}
       heads[u]=[x,y];hc[x+","+y]=(hc[x+","+y]||0)+1;s.b.forEach(c=>occ.add(c+""))});
     alive.forEach(u=>{const s=snakes[u],[x,y]=heads[u],k=x+","+y,ghost=s.sh>0;
-      if(ghost)s.sh--;
+      if(ghost)s.sh--;if(s.x2>0)s.x2--;
       if(!ghost&&(x<0||y<0||x>=W||y>=H||occ.has(k)||hc[k]>1)){s.a=false;s.b=[];return}
       s.b.unshift([x,y]);const fi=food.findIndex(f=>f[0]===x&&f[1]===y);
       if(fi>=0){const f=food.splice(fi,1)[0];
-        if(f[2]===2)s.sh=40;else{const n=f[2]===1?3:1;s.p+=n;s.g+=n}
+        if(f[2]===2)s.sh=40;else if(f[2]===3)s.x2=60;else{const n=(f[2]===1?3:1)*(s.x2>0?2:1);s.p+=n;s.g+=n}
         if(!f[2])food.push([...free(),0,0])}
       if(s.g>0)s.g--;else s.b.pop()});
     food.forEach(f=>{if(f[2])f[3]--});
     for(let i=food.length;i--;)if(food[i][2]&&food[i][3]<=0)food.splice(i,1);
-    if(bonus&&food.filter(f=>f[2]).length<2&&(tk===20||Math.random()<.04))food.push([...free(),Math.random()<.65?1:2,100]);
+    if(bonus&&food.filter(f=>f[2]).length<2&&(tk===20||Math.random()<.04))food.push([...free(),[1,1,2,3][Math.floor(Math.random()*4)],100]);
     const left=Object.keys(snakes).filter(u=>snakes[u].a);
     if(ids.length>1?left.length<=1:left.length===0){
       un();played("snake");pub({o:1,w:left[0]?snakes[left[0]].n:null});
@@ -1295,14 +1304,15 @@ $("start").onclick=async()=>{
 async function startSurv(){
   const pace=mkPace(),c=code,players=lobby.players,ids=Object.keys(players),W=800,H=560,SPD=[3.2,5,2],RAD=[12,9,20];
   await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
-  const P={},want={},seen={},up={fr:5,dm:1,sp:1,pr:0};let opts=[],votes={},M=[],B=[],nid=1,wv=0,left=0,brk=40,tk=0,kills=0,msg="Préparez-vous !";
+  const P={},want={},seen={},up={fr:5,dm:1,sp:1,pr:0,mt:0};let opts=[],votes={},M=[],B=[],nid=1,wv=0,left=0,brk=40,tk=0,kills=0,msg="Préparez-vous !";
   ids.forEach((u,i)=>{P[u]={n:players[u].name,c:players[u].color,x:200+i*60,y:280,hp:5,k:0,inv:0,cd:0,a:1};want[u]=[0,0]});
   const un=onValue(R(`games/${c}/inputs`),s=>Object.entries(s.val()||{}).forEach(([u,v])=>{if(!P[u]||seen[u]===v)return;seen[u]=v;const sp=String(v).split(",");if(sp[0]==="v"){if(opts[+sp[1]])votes[u]=+sp[1];return}const[a,b]=sp.map(Number);if(a===a&&b===b)want[u]=[Math.max(-1,Math.min(1,a)),Math.max(-1,Math.min(1,b))]}));
-  const UPG=[["⚡ Cadence +",()=>up.fr=Math.max(2,up.fr-1)],["💥 Dégâts +",()=>up.dm++],["👟 Vitesse +",()=>up.sp+=.12],["🎯 Balles perforantes",()=>up.pr++]];
+  const UPG=[["⚡ Cadence +",()=>up.fr=Math.max(2,up.fr-1)],["💥 Dégâts +",()=>up.dm++],["👟 Vitesse +",()=>up.sp+=.12],["🎯 Balles perforantes",()=>up.pr++],["🔱 Tir multiple",()=>up.mt=Math.min(4,up.mt+1)],["❤️ Soin d'équipe",()=>ids.forEach(u=>{P[u].hp=5;P[u].a=1})]];
   const pub=(x={})=>set(R(`games/${c}/state`),JSON.stringify({k:"surv",W,H,wv,msg,kl:kills,sp:+up.sp.toFixed(2),br:brk>0?1:0,vt:brk>0&&opts.length?opts.map(o=>o[0]):0,vc:opts.map((_,i)=>Object.values(votes).filter(v=>v===i).length),
     p:Object.fromEntries(ids.map(u=>{const q=P[u];return[u,[Math.round(q.x),Math.round(q.y),q.hp,q.k,q.a,q.n,q.c,q.inv>0?1:0]]})),
     m:M.map(m=>[m[0],Math.round(m[1]),Math.round(m[2]),m[3],m[4]]),b:B.map(b=>[Math.round(b[0]),Math.round(b[1]),b[2],b[3]]),...x}));
   const startWave=()=>{wv++;left=4+wv*3;msg="Vague "+wv;
+    if(wv%5===0){M.push([nid++,W/2,-10,30+wv*6,2]);msg+=" · 👑 BOSS !"}   // un vrai boss toutes les 5 vagues : énormément de points de vie, il faut tout donner ensemble
     if(opts.length){const cnt=opts.map((_,i)=>Object.values(votes).filter(v=>v===i).length),mx=Math.max(...cnt),top=cnt.map((n,i)=>n===mx?i:-1).filter(i=>i>=0),u=opts[top[Math.floor(Math.random()*top.length)]];u[1]();msg+=" · "+u[0];opts=[];votes={}}
     ids.forEach(u=>{const q=P[u];if(!q.a){q.a=1;q.hp=3}else q.hp=Math.min(5,q.hp+1);q.inv=20})}; // les morts reviennent à chaque vague
   const step=()=>{
@@ -1317,7 +1327,9 @@ async function startSurv(){
     alive.forEach(u=>{const q=P[u],[a,b]=want[u],n=a&&b?.707:1,s=9*up.sp;
       q.x=Math.max(14,Math.min(W-14,q.x+a*n*s));q.y=Math.max(14,Math.min(H-14,q.y+b*n*s));if(q.inv>0)q.inv--;
       if(--q.cd<=0&&M.length){let best=null,bd=360*360;M.forEach(m=>{const d=(m[1]-q.x)**2+(m[2]-q.y)**2;if(d<bd){bd=d;best=m}});
-        if(best){const d=Math.sqrt(bd)||1;B.push([q.x,q.y,(best[1]-q.x)/d*22,(best[2]-q.y)/d*22,18,up.pr,u]);q.cd=up.fr}}});
+        if(best){const d=Math.sqrt(bd)||1,vx=(best[1]-q.x)/d*22,vy=(best[2]-q.y)/d*22;
+          for(let k=0;k<=up.mt;k++){const o=k?(k%2?1:-1)*Math.ceil(k/2)*.2:0,cs=Math.cos(o),sn=Math.sin(o);B.push([q.x,q.y,vx*cs-vy*sn,vx*sn+vy*cs,18,up.pr,u])}   // tir multiple : balles en éventail
+          q.cd=up.fr}}});
     B=B.filter(b=>{b[0]+=b[2];b[1]+=b[3];if(--b[4]<=0||b[0]<-20||b[0]>W+20||b[1]<-20||b[1]>H+20)return false;
       for(const m of M){const r=RAD[m[4]]+4;if(m[3]>0&&(m[1]-b[0])**2+(m[2]-b[1])**2<r*r){m[3]-=up.dm;if(m[3]<=0){kills++;if(P[b[6]])P[b[6]].k++}if(b[5]--<=0)return false}}
       return true});
@@ -1739,7 +1751,7 @@ async function startBr(){
   if(ids.length<2)return toast("Il faut au moins 2 joueurs pour lancer un battle royale (ajoute un bot 🤖 dans le lobby)");
   const sd=Math.floor(Math.random()*1e9),map=genMap(sd);
   await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
-  const P={},want={},seen={};let B=[],Lt=[],kf=[],nid=1,tk=0,lv=1,sent=-99;
+  const P={},want={},seen={};let B=[],Lt=[],kf=[],nid=1,tk=0,lv=1,sent=-99,AD=[],nextAd=450;   // AD : largages (arme légendaire + soin + bouclier), un toutes les ~60 s, 3 en même temps au plus
   const free=rad=>{for(let i=0;i<200;i++){const x=40+Math.random()*(BW-80),y=40+Math.random()*(BH-80);if(!solidAt(map,x,y,rad))return[x,y]}return[BW/2,BH/2]};
   ids.forEach(u=>{ // départs éloignés les uns des autres
     let s=null;for(let i=0;i<60&&!s;i++){const q=free(20);if(Object.values(P).every(o=>(o.x-q[0])**2+(o.y-q[1])**2>380*380))s=q}
@@ -1760,7 +1772,7 @@ async function startBr(){
   const pub=(x={})=>{
     const o={k:"br",sd,p:Object.fromEntries(ids.map(u=>{const q=P[u];return[u,[Math.round(q.x),Math.round(q.y),Math.round(q.hp),Math.round(q.sh),q.a,q.n,q.c,+q.ang.toFixed(2),q.w,q.k,q.inv>0?1:0]]})),
       b:B.map(b=>[Math.round(b[0]),Math.round(b[1]),Math.round(b[2]),Math.round(b[3]),ids.indexOf(b[6]),tk-b[7]]),
-      z:[Math.round(zx),Math.round(zy),Math.round(zr)],nz:[Math.round(nx),Math.round(ny),Math.round(nr)],zs:shr?1:0,zt:Math.max(0,Math.ceil(zt/10)),al:alive().length,kf:kf.map(e=>e[0]),...x};
+      z:[Math.round(zx),Math.round(zy),Math.round(zr)],nz:[Math.round(nx),Math.round(ny),Math.round(nr)],zs:shr?1:0,zt:Math.max(0,Math.ceil(zt/10)),ad:AD.map(d=>[Math.round(d.x),Math.round(d.y)]),al:alive().length,kf:kf.map(e=>e[0]),...x};
     if(lv!==sent||tk%20===0){o.l=Lt.map(l=>[l[0],Math.round(l[1]),Math.round(l[2]),l[3]]);sent=lv} // le butin n'est renvoyé que s'il change
     return set(R(`games/${c}/state`),JSON.stringify(o));
   };
@@ -1816,6 +1828,14 @@ async function startBr(){
         if(zt<=0){shr=false;ph++;if(ph<ZP.length){zt=ZP[ph][0];target()}}}
     }
     const zd=ZP[Math.min(ph,ZP.length-1)][3];
+    AD=AD.filter(d=>Lt.some(l=>l[0]===d.id));   // un largage disparaît quand son arme est ramassée
+    if(tk>=nextAd){nextAd=tk+600;
+      if(AD.length<3){let ax=0,ay=0,ok=false;
+        for(let i=0;i<80&&!ok;i++){const an=Math.random()*6.28,r=Math.random()*Math.max(60,zr*.7);ax=zx+Math.cos(an)*r;ay=zy+Math.sin(an)*r;
+          ok=ax>70&&ax<BW-70&&ay>70&&ay<BH-70&&![[0,0],[30,0],[-30,0],[0,30],[0,-30]].some(([ox,oy])=>solidAt(map,ax+ox,ay+oy,16))}
+        if(!ok){const q=free(30);ax=q[0];ay=q[1]}
+        const i1=nid++,i2=nid++,i3=nid++;Lt.push([i1,ax-18,ay,4],[i2,ax+18,ay,6],[i3,ax,ay+20,5]);lv++;AD.push({id:i1,x:ax,y:ay});
+        kf.push(["📦 Largage : arme légendaire au sol !",tk+60])}}
     alive().filter(isBot).forEach(brBot);
     // joueurs : déplacement (avec glissement le long des murs), tir, ramassage, tempête
     alive().forEach(u=>{const q=P[u],[a,b]=want[u],n=a&&b?.707:1,s=11;
@@ -2081,10 +2101,10 @@ async function startTk(){
     if(near(a,b,w,hh,60)||near(a2,b,w,hh,60))continue;
     if(sp.some(([x,y])=>y>b-50&&y<b+hh+50&&((x>a-50&&x<a+w+50)||(x>a2-50&&x<a2+w+50))))continue;
     W.push([a,b,w,hh],[a2,b,w,hh]);n++}
-  const P={},want={},seen={};let B=[],kf=[],tk=0;
+  const P={},want={},seen={};let B=[],kf=[],tk=0,K=[],nextK=60; // K : caisses de bonus [x,y,type] (0 bouclier, 1 tir rapide, 2 réparation)
   ids.forEach((u,i)=>{let f=1,x,y;const an=off+i/ids.length*6.28;
     do{x=400+Math.cos(an)*330*f;y=280+Math.sin(an)*220*f;f-=.05}while(tkHit(W,x,y,22)&&f>0);
-    P[u]={n:players[u].name,c:players[u].color,x,y,hp:100,a:1,ang:0,ba:0,fire:0,cd:0,k:0,inv:20};want[u]=[0,0]});
+    P[u]={n:players[u].name,c:players[u].color,x,y,hp:100,a:1,ang:0,ba:0,fire:0,cd:0,k:0,inv:20,rf:0};want[u]=[0,0]});
   const alive=()=>ids.filter(u=>P[u].a);
   const kill=(v,k,why)=>{const q=P[v];if(!q.a)return;q.a=0;
     if(k&&k!==v&&P[k]){P[k].k++;kf.push([`${P[k].n} ✖ ${q.n}`,tk+50])}else kf.push([`${q.n} ${why||"s'est détruit"}`,tk+50])};
@@ -2098,7 +2118,8 @@ async function startTk(){
       for(const o of ids){const p=P[o];if(!p.a||(o===u&&nb===0))continue;if((p.x-x)**2+(p.y-y)**2<16*16)return o===u?-1:1}}
     return 0};
   const pub=(x={})=>{
-    const o={k:"tk",p:Object.fromEntries(ids.map(u=>{const q=P[u];return[u,[Math.round(q.x),Math.round(q.y),Math.round(q.hp),q.a,+q.ang.toFixed(2),+q.ba.toFixed(2),q.k,q.inv>0?1:0]]})),
+    const o={k:"tk",p:Object.fromEntries(ids.map(u=>{const q=P[u];return[u,[Math.round(q.x),Math.round(q.y),Math.round(q.hp),q.a,+q.ang.toFixed(2),+q.ba.toFixed(2),q.k,q.inv>0?1:0,q.rf>0?1:0]]})),
+      it:K.map(c=>[c[0],c[1],c[2]]),
       b:B.map(b=>[Math.round(b[0]),Math.round(b[1]),Math.round(b[2]),Math.round(b[3]),ids.indexOf(b[5])]),al:alive().length,kf:kf.map(e=>e[0]),...x};
     if(tk%20===0){o.w=W;o.pl=ids.map(u=>[P[u].n,P[u].c])} // murs, pseudos et couleurs : seulement toutes les 2 s
     return set(R(`games/${c}/state`),JSON.stringify(o));
@@ -2122,23 +2143,29 @@ async function startTk(){
     if(m.sk>=3||--m.t<=0){m.d=-m.d;m.sk=0;m.t=12+Math.floor(Math.random()*18)}
     const f=d>240?1:d<130?-1:0;
     const a=Math.cos(ta)*f-Math.sin(ta)*m.d*.8,b=Math.sin(ta)*f+Math.cos(ta)*m.d*.8;
-    want[u]=botMv(botSteer(m,q.x,q.y,Math.atan2(b,a),(x,y)=>tkHit(W,x,y,17),99));
+    let cb=null,cd2=230*230;K.forEach(c2=>{const d2=(c2[0]-q.x)**2+(c2[1]-q.y)**2;if(d2<cd2){cd2=d2;cb=c2}});   // une caisse proche et pas d'ennemi collé : on la prend
+    want[u]=botMv(botSteer(m,q.x,q.y,cb&&d>150?Math.atan2(cb[1]-q.y,cb[0]-q.x):Math.atan2(b,a),(x,y)=>tkHit(W,x,y,17),99));
     q.fire=Math.abs(da)<.25&&d<520&&Math.random()<.8&&shot(u)===1?1:0; // ne tire que si l'obus touche un adversaire sans revenir sur soi
   };
   const step=()=>{
     if(code!==c){un();return}
     tk++;const cp=(lobby&&lobby.players)||{};
     ids.forEach(u=>{if(P[u].a&&!cp[u]&&!isBot(u))kill(u,null,"a quitté la partie")});
+    if(tk>=nextK){nextK=tk+90;   // une caisse toutes les ~9 s, 2 au maximum, jamais dans un mur
+      if(K.length<2)for(let t2=0;t2<40;t2++){const cx=Math.round(60+Math.random()*680),cy=Math.round(60+Math.random()*440);if(!tkHit(W,cx,cy,24)&&!K.some(o=>Math.hypot(o[0]-cx,o[1]-cy)<120)){K.push([cx,cy,Math.floor(Math.random()*3)]);break}}}
     alive().filter(isBot).forEach(tkBot);
     alive().forEach(u=>{const q=P[u],[a,b]=want[u],n=a&&b?.707:1,s=9;
+      for(let k2=K.length-1;k2>=0;k2--){const c2=K[k2];if((c2[0]-q.x)**2+(c2[1]-q.y)**2>26*26)continue;
+        if(c2[2]===0)q.inv=Math.max(q.inv,80);else if(c2[2]===1)q.rf=120;else q.hp=Math.min(100,q.hp+34);K.splice(k2,1)}
+      if(q.rf>0)q.rf--;
       const tx=q.x+a*n*s,ty=q.y+b*n*s;
       if(!tkHit(W,tx,q.y,14))q.x=Math.max(14,Math.min(TW-14,tx));
       if(!tkHit(W,q.x,ty,14))q.y=Math.max(14,Math.min(TH-14,ty));
       if(a||b)q.ba=Math.atan2(b,a);
       if(q.inv>0)q.inv--;if(q.cd>0)q.cd--;
-      if(q.fire&&q.cd<=0&&B.filter(s2=>s2[5]===u).length<4){
+      if(q.fire&&q.cd<=0&&B.filter(s2=>s2[5]===u).length<(q.rf>0?6:4)){
         let sx=q.x+Math.cos(q.ang)*20,sy=q.y+Math.sin(q.ang)*20;if(tkHit(W,sx,sy,2)){sx=q.x;sy=q.y}
-        B.push([sx,sy,Math.cos(q.ang)*15,Math.sin(q.ang)*15,0,u,tk]);q.cd=7}});
+        B.push([sx,sy,Math.cos(q.ang)*15,Math.sin(q.ang)*15,0,u,tk]);q.cd=q.rf>0?3:7}});
     // obus : 4 petits pas par tick, rebond sur murs et bords
     B=B.filter(b=>{
       if(tk-b[6]>70)return false;
@@ -2197,15 +2224,17 @@ function tkWalls(W){
 function onTk(n){
   const now=performance.now();if(st)tDt=Math.min(250,Math.max(60,tDt*.6+(now-tAt)*.4));
   if(n.pl)tkPl=n.pl;
-  Object.keys(n.p).forEach((u,i)=>{const q=n.p[u],l=tkPl[i]||["?","#888"];n.p[u]=[q[0],q[1],q[2],q[3],l[0],l[1],q[4],q[5],q[6],q[7]]});
+  Object.keys(n.p).forEach((u,i)=>{const q=n.p[u],l=tkPl[i]||["?","#888"];n.p[u]=[q[0],q[1],q[2],q[3],l[0],l[1],q[4],q[5],q[6],q[7],q[8]]});
   pv=st;st=n;tAt=now;if(n.w)wallsT=n.w;
   const keys=Object.keys(n.p);
   if(!pv||pv.k!=="tk")fxR=[];
+  const mq0=me&&n.p[me.uid];
   if(pv&&pv.k==="tk"){
     let fired=0,bounced=0;
     n.b.forEach(b=>{const o=pv.b.find(s=>s[4]===b[4]&&(s[0]-b[0])**2+(s[1]-b[1])**2<28*28);
       if(!o){const u=keys[b[4]];if(u){fxF[u]=now;fired=1}}
       else if(Math.sign(o[2])!==Math.sign(b[2])||Math.sign(o[3])!==Math.sign(b[3])){sb(b[0],b[1],"#ffe08a",7,140);bounced=1}});
+    if(pv.it&&n.it&&n.it.length<pv.it.length&&mq0&&Math.min(...pv.it.map(c=>Math.hypot(c[0]-mq0[0],c[1]-mq0[1])))<50)beep(660,.12,"triangle",.05,1100);   // caisse ramassée près de moi
     if(fired)beep(250,.06,"square",.03,110);if(bounced)beep(520,.03,"triangle",.02,300);
     Object.entries(n.p).forEach(([u,q])=>{const o=pv.p[u];if(!o)return;const mi=me&&u===me.uid;
       if(q[2]<o[2]&&q[3]){fxH[u]=now;sb(q[0],q[1],"#ffb347",10,170);if(mi){shk=now+180;beep(150,.15,"sawtooth",.05,80);if(navigator.vibrate)navigator.vibrate(40)}}
@@ -2262,6 +2291,15 @@ function drawTk(now){
   x.save();x.textBaseline="alphabetic";x.textAlign="center";
   if(now<shk)x.translate((Math.random()-.5)*8,(Math.random()-.5)*8);
   x.drawImage(tkBg(),0,0);x.drawImage(tkWalls(wallsT),0,0);
+  // caisses de bonus : bouclier (bleu), tir rapide (jaune), réparation (vert)
+  (st.it||[]).forEach(([cx,cy,ty])=>{const col=["#35d0ff","#ffd23f","#3ee66a"][ty]||"#fff",bob=Math.sin(now/260+cx)*2;
+    x.fillStyle="#0005";x.beginPath();x.ellipse(cx,cy+13,13,5,0,0,7);x.fill();
+    const gl=x.createRadialGradient(cx,cy,2,cx,cy,30);gl.addColorStop(0,col+"88");gl.addColorStop(1,col+"00");x.fillStyle=gl;x.fillRect(cx-30,cy-30,60,60);
+    x.fillStyle="#1a1d2e";x.strokeStyle=col;x.lineWidth=3;rr(x,cx-12,cy-12+bob,24,24,5);x.fill();x.stroke();x.fillStyle=col;x.beginPath();
+    if(ty===0){x.moveTo(cx,cy-8+bob);x.lineTo(cx+7,cy-5+bob);x.lineTo(cx+6,cy+2+bob);x.quadraticCurveTo(cx+3,cy+8+bob,cx,cy+9+bob);x.quadraticCurveTo(cx-3,cy+8+bob,cx-6,cy+2+bob);x.lineTo(cx-7,cy-5+bob);x.closePath()}
+    else if(ty===1){x.moveTo(cx+2,cy-9+bob);x.lineTo(cx-6,cy+1+bob);x.lineTo(cx-1,cy+1+bob);x.lineTo(cx-3,cy+9+bob);x.lineTo(cx+6,cy-2+bob);x.lineTo(cx+1,cy-2+bob);x.closePath()}
+    else{x.rect(cx-2.5,cy-8+bob,5,16);x.rect(cx-8,cy-2.5+bob,16,5)}
+    x.fill()});
   // épaves : carcasse noircie, flammes (et fumée sur les appareils puissants)
   keys.forEach(u=>{const q=Q[u];if(q[3])return;const px=q[0],py=q[1];
     x.save();x.translate(px,py);x.rotate(q[7]);x.drawImage(tkWk,-30,-30);x.restore();
@@ -2284,6 +2322,7 @@ function drawTk(now){
     x.drawImage(sp.b,-14,-14);
     if(now-(fxF[u]||0)<80){x.fillStyle="#ffd23f";x.beginPath();x.arc(30-rc,0,9,0,7);x.fill();x.fillStyle="#fff";x.beginPath();x.arc(29-rc,0,4.5,0,7);x.fill()}
     x.restore();x.globalAlpha=1;
+    if(q[10]){x.strokeStyle="#ffd23f";x.lineWidth=2;x.globalAlpha=.7;x.setLineDash([4,4]);x.beginPath();x.arc(px,py,27,0,7);x.stroke();x.setLineDash([]);x.globalAlpha=1}   // tir rapide actif
     if(q[9]){x.strokeStyle="#35d0ff";x.fillStyle="#35d0ff22";x.lineWidth=2;x.globalAlpha=.6+.3*Math.sin(now/90);x.beginPath();x.arc(px,py,23,0,7);x.fill();x.stroke();x.globalAlpha=1}
     x.fillStyle="#000b";x.fillRect(px-17,py-31,34,7);
     x.fillStyle=q[2]>66?"#3ee66a":q[2]>33?"#ffd23f":"#ff4d6d";x.fillRect(px-16,py-30,Math.max(2,32*Math.max(0,q[2])/100),5);

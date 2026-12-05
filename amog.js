@@ -94,12 +94,14 @@ export async function startAmog(env) {
   await update(RF(`lobbies/${c}`), { status: "playing" });
 
   const nImp = op.ai >= 1 ? Math.max(1, Math.min(op.ai | 0, Math.floor((ids.length - 1) / 2))) : ids.length >= 8 ? 2 : 1, imps = new Set(ids.slice().sort(() => Math.random() - .5).slice(0, nImp));
+  const crewIds = ids.filter(u => !imps.has(u)), det = ids.length >= 5 && crewIds.length ? crewIds[Math.floor(Math.random() * crewIds.length)] : null;   // DÉTECTIVE (à partir de 5 joueurs) : équipier qui reçoit un indice quand un corps est signalé
+  let dclue = null;
   const P = {}, I = {}, seen = {}, bs = {};
   const gb = u => bs[u] || (bs[u] = { p: [], w: 0, k: 0, sus: {}, fl: 0 });   // mémoire d'un bot : sus = suspicion par joueur (≥ 10 : a vu le crime)
   let sab = null, sbcd = 20, dcd = 15, dcl = [], t = 0, ph = "c", mid = 0, mt = 0, rt = 0, mcaller = -1, mrep = 0, near = new Set(), bodies = [], evs = [], kf = [], pubN = 0, evId = 0, over = null, rs = null;
   ids.forEach((u, i) => {
     const a = i / ids.length * 6.283, s = ST.map((_, k) => k).filter(k => !PRE.has(k)).sort(() => Math.random() - .5).slice(0, NT);
-    P[u] = { n: players[u].name, c: players[u].color, x: TB[0] + Math.cos(a) * 58, y: TB[1] + Math.sin(a) * 58, a: 1, f: 1, imp: imps.has(u) ? 1 : 0, kcd: KCD0, ch: 0, chS: -1, asg: s.reduce((m, k) => m | 1 << k | (ST[k][3] >= 0 ? 1 << ST[k][3] : 0), 0), dn: 0, em: 0, gone: 0, iv: -1, cm: 0, rh: -1 };
+    P[u] = { n: players[u].name, c: players[u].color, x: TB[0] + Math.cos(a) * 58, y: TB[1] + Math.sin(a) * 58, a: 1, f: 1, imp: imps.has(u) ? 1 : 0, det: u === det ? 1 : 0, kcd: KCD0, ch: 0, chS: -1, asg: s.reduce((m, k) => m | 1 << k | (ST[k][3] >= 0 ? 1 << ST[k][3] : 0), 0), dn: 0, em: 0, gone: 0, iv: -1, cm: 0, rh: -1 };
     I[u] = { ax: 0, ay: 0, uc: 0, kc: 0, wu: 0, wk: 0, v: null, vc: 0, sc: 0, wv: 0, ws: 0, sty: 0, td: 0, tc: 0 };
   });
   const ev = (px, py, ty, ...r) => evs.push({ e: [Math.round(px), Math.round(py), ty, ++evId, ...r], u: pubN + 4 });
@@ -135,6 +137,11 @@ export async function startAmog(env) {
     sab = null; dcl = []; DMH = 0; dcd = Math.max(dcd, 6); ids.forEach(o => { P[o].iv = -1; P[o].cm = 0; P[o].rh = -1; });          // une réunion annule le sabotage et ferme les conduits / caméras
     ph = "m"; mid++; mt = MT; mcaller = ids.indexOf(u); mrep = bd ? 1 : 0; bodies = [];
     ids.forEach(o => { if (isBot(o) && !P[o].imp) near.forEach(k => { if (k !== o) { const sp = gb(o).sus; sp[k] = (sp[k] || 0) + (k === u ? 1 : 3); } }); });
+    dclue = null;                                                         // détective vivant + corps signalé : indice « le coupable est A ou B »
+    if (bd && det && P[det].a && !P[det].gone && P[bd.k]) {
+      const pool = ids.filter(o => o !== bd.k && o !== det && P[o].a && !P[o].gone), other = pool.length ? rnd(pool) : null;
+      if (other) { dclue = [ids.indexOf(bd.k), ids.indexOf(other)]; if (Math.random() < .5) dclue.reverse(); if (isBot(det)) { const sp = gb(det).sus; sp[bd.k] = (sp[bd.k] || 0) + 8; } }
+    }
     ev(P[u].x, P[u].y, 3, mcaller, mrep);
     const al = ids.filter(o => P[o].a && !P[o].gone); let n = 0;
     ids.forEach(o => {
@@ -319,9 +326,9 @@ export async function startAmog(env) {
       k: "amog", t: +t.toFixed(1), ph,
       p: ids.map(u => { const q = P[u]; return [Math.round(q.x), Math.round(q.y), q.a, q.f, Math.ceil(q.kcd), (q.chS >= 0 ? Math.max(1, Math.min(isBot(u) ? 100 : 90, Math.round(q.ch / (TTS[q.chS] || TT) * 100))) : 0), q.iv >= 0 ? 1 : 0]; }),
       bd: bodies.map(b => [Math.round(b.x), Math.round(b.y), b.i]), ts: ids.map(u => [P[u].asg, P[u].dn]), tp: [dn, tot],
-      ro: ids.map(u => P[u].imp ? 1 : 0).join(""), ev: evs.map(o2 => o2.e), kf: kf.map(e => e[0]), cm: ids.map((u, i) => P[u].cm ? i : -1).filter(i => i >= 0), sb: sab ? [SABI[sab.t], Math.ceil(sab.r), sab.f] : 0, sc: Math.ceil(sbcd), dr: dmask(), dc: Math.ceil(dcd), ...x
+      ro: ids.map(u => P[u].imp ? 1 : P[u].det ? 2 : 0).join(""), ev: evs.map(o2 => o2.e), kf: kf.map(e => e[0]), cm: ids.map((u, i) => P[u].cm ? i : -1).filter(i => i >= 0), sb: sab ? [SABI[sab.t], Math.ceil(sab.r), sab.f] : 0, sc: Math.ceil(sbcd), dr: dmask(), dc: Math.ceil(dcd), ...x
     };
-    if (ph === "m") o.mt = { r: Math.ceil(mt), id: mid, c: mcaller, b: mrep, v: ids.map(u => I[u].v != null ? 1 : 0) };
+    if (ph === "m") { o.mt = { r: Math.ceil(mt), id: mid, c: mcaller, b: mrep, v: ids.map(u => I[u].v != null ? 1 : 0) }; if (dclue) o.mt.dt = dclue; }
     if (ph === "r") o.rs = rs;
     if (x.cd || x.o || pubN % 10 === 1) o.pl = ids.map(u => [u, P[u].n, P[u].c]);
     return set(RF(`games/${c}/state`), JSON.stringify(o));
@@ -1136,6 +1143,10 @@ export function createAmogClient(env) {
       x.globalAlpha = 1;
       if (!res && mine && q[2]) rects.push({ x: rx, y: ry, w: 330, h: 48, t: i });
     });
+    if (!res && m.dt && ls.ro[myIdx] === "2" && mine && pl[m.dt[0]] && pl[m.dt[1]]) {   // indice du détective (visible par lui seul)
+      x.fillStyle = "rgba(70,110,230,.25)"; rr(x, 150, 478, 500, 40, 12); x.fill(); x.lineWidth = 2; x.strokeStyle = "#6fa0ff"; x.stroke();
+      txt(`🕵️ Indice : le coupable est ${pl[m.dt[0]][1]} ou ${pl[m.dt[1]][1]}`, CX, 498, "700 16px 'DM Sans',sans-serif", "#cfe0ff");
+    }
     const sk = vote === `${mid}_99`;
     x.fillStyle = sk ? "#4a3f95" : "#241f52"; rr(x, 270, 420, 260, 46, 14); x.fill(); x.lineWidth = sk ? 3 : 1.5; x.strokeStyle = sk ? "#ffd23f" : "#4b4590"; x.stroke();
     txt(res ? `⏭ Passer : ${rsl.vc[rsl.vc.length - 1]}` : "⏭ Passer (ne pas voter)", CX, 443, "700 16px 'DM Sans',sans-serif", "#fff");
@@ -1257,11 +1268,11 @@ export function createAmogClient(env) {
     if (cam && ls.ph === "p") txt("📹 CAMÉRAS : bouge pour quitter", CX, 516, "700 15px 'DM Sans',sans-serif", "#3ee6c4");
     if (ghost) txt("👻 Tu es un fantôme : traverse les murs et finis tes tâches !", CX, 20, "700 15px 'DM Sans',sans-serif", "#b9b2ff");
     if (ls.ph === "p" && ls.t < 5 && myIdx >= 0) {                          // annonce du rôle au début (fondu)
-      const al = Math.max(0, Math.min(1, ls.t / .5, (5 - ls.t) / .7)), nI = ls.ro.split("").filter(c2 => c2 === "1").length, c0 = imp ? "224,36,63" : "46,200,170";
+      const al = Math.max(0, Math.min(1, ls.t / .5, (5 - ls.t) / .7)), nI = ls.ro.split("").filter(c2 => c2 === "1").length, isDet = ls.ro[myIdx] === "2", c0 = imp ? "224,36,63" : isDet ? "90,140,255" : "46,200,170";
       const mates = ls.ro.split("").map((c2, i) => c2 === "1" && i !== myIdx && pl[i] ? pl[i][1] : null).filter(Boolean).join(", ");
       x.save(); x.globalAlpha = al; const bg2 = x.createLinearGradient(0, 0, W, 0); bg2.addColorStop(0, `rgba(${c0},0)`); bg2.addColorStop(.5, `rgba(${c0},.4)`); bg2.addColorStop(1, `rgba(${c0},0)`); x.fillStyle = bg2; x.fillRect(0, 70, W, 90);
-      txt(imp ? "🔪 Tu es IMPOSTEUR" : "🧑‍🚀 Tu es ÉQUIPIER", CX, 98 + (1 - al) * 12, "800 32px 'Bricolage Grotesque',sans-serif", imp ? "#ff3b5c" : "#3ee6c4");
-      txt(imp ? "Élimine en silence. Ne te fais pas voter !" + (mates ? ` Complice : ${mates}` : "") : `${nI} imposteur${nI > 1 ? "s" : ""} parmi vous : fais tes tâches et démasque-le${nI > 1 ? "s" : ""}.`, CX, 134, "600 15px 'DM Sans',sans-serif", "#fff");
+      txt(imp ? "🔪 Tu es IMPOSTEUR" : isDet ? "🕵️ Tu es DÉTECTIVE" : "🧑‍🚀 Tu es ÉQUIPIER", CX, 98 + (1 - al) * 12, "800 32px 'Bricolage Grotesque',sans-serif", imp ? "#ff3b5c" : isDet ? "#6fa0ff" : "#3ee6c4");
+      txt(imp ? "Élimine en silence. Ne te fais pas voter !" + (mates ? ` Complice : ${mates}` : "") : (isDet ? "Quand un corps est signalé, tu reçois un indice sur le coupable. " : "") + `${nI} imposteur${nI > 1 ? "s" : ""} parmi vous : fais tes tâches et démasque-le${nI > 1 ? "s" : ""}.`, CX, 134, "600 15px 'DM Sans',sans-serif", "#fff");
       x.restore();
     }
     if (ls.ph === "p") minimap(tk, mp, ghost, imp, now, camX, camY, vw, vh, pos);
@@ -1294,7 +1305,7 @@ export function createAmogClient(env) {
   return {
     enter(c) {
       active = true; sabMenu = false; cdm = 0; snaps = []; pl = null; lastEv = 0; parts = []; bigMap = false; flash = null; floats = []; lastPh = ""; mStart = rStart = mMax = 0; lastTick = -1; useSeq = killSeq = ventSeq = sabSeq = sabTy = doneSeq = cancelSeq = 0; mg = null; mgDis = false; vote = ""; sentStr = ""; sentAt = 0; stick = null; keys.clear(); tPrev = 0; myIdx = -1; ovT = "\u0000"; mid = 0; rects = []; ls = null; camOn = false; zm = 1;
-      $("ghelp").textContent = "ZQSD / flèches : bouger · E ou Espace : utiliser / signaler · K ou Maj : tuer · V : conduit · G ou 🛠️ : menu de sabotage (1 lumières · 2 réacteur · 3 O2 · 4 comms · portes) · M : grande carte · tâches = mini-jeux (Échap pour quitter) · fantôme : traverse les murs et finit ses tâches · glisse sur mobile";
+      $("ghelp").textContent = "ZQSD / flèches : bouger · E ou Espace : utiliser / signaler · K ou Maj : tuer · V : conduit · à 5 joueurs et plus, un équipier est DÉTECTIVE (indice quand un corps est signalé) · G ou 🛠️ : menu de sabotage (1 lumières · 2 réacteur · 3 O2 · 4 comms · portes) · M : grande carte · tâches = mini-jeux (Échap pour quitter) · fantôme : traverse les murs et finit ses tâches · glisse sur mobile";
       const myUid = getMe().uid;
       set(RF(`games/${c}/inputs/${myUid}`), "0,0,0,0,").catch(() => { });
       const un = onValue(RF(`games/${c}/state`), snap => {

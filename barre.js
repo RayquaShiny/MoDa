@@ -3,6 +3,8 @@
    - La barre accélère avec le temps et joue des feintes : freinage trompeur puis coup de fouet, demi-tour,
      arrêt net, zigzag, rétractation puis jaillissement.
    - Capacités spéciales : turbo x2 pour tous, barre fantôme, mirage (fausse barre), double barre, commandes inversées.
+   - Capacité « Trois branches » : la barre a 3 bras à 120° (Normale et Difficile).
+   - Bonus à ramasser sur le plateau (toutes les ~9 s, 2 max) : SAUT LONG (8 s : saut ×1,8), RECHARGE ÉCLAIR (8 s : recharge du saut ÷3, saut prêt tout de suite), BOUCLIER (encaisse un coup de barre).
    - Chaque joueur peut SAUTER 🦘 (Espace, bouton, clic droit) : on passe au-dessus de la barre (0,5 s, recharge 1,8 s).
    - Même fonctionnement que Sumo Arena : l'hôte simule (30 pas/s) et publie games/<code>/state ; chacun écrit
      « ax,ay,compteurSaut » dans games/<code>/inputs/<uid>. Aucun nouveau chemin Firebase. */
@@ -34,11 +36,13 @@ const TN = ["🔵 Bleus", "🟠 Oranges"];   // noms des équipes (mode équipes
 const ALL = [0, 1, 2, 3, 4, 5, 6];
 const DIFFS = [
   { n: "Facile",    s0: .85, sg: .012, smax: 1.8, acc: 6,  delay: 2.2, ramp: 5,   gap0: 3,  gapMin: 1.4, gapVar: 1.8, abFirst: 16, abMin: 11,  abVar: 6, abSolo: [6, 3],     abs: [1, 2],             moves: [0, 1, 3],                                   jt: .6,  jcd: 1.2, solo: 4, hw: 7,  shrink: 0,    minRad: 1,  soloMul: 1.1,  bot: .8 },
-  { n: "Normale",   s0: 1.2,  sg: .025, smax: 2.6, acc: 9,  delay: 1.2, ramp: 3,   gap0: 2,  gapMin: .5,  gapVar: 1.1, abFirst: 8,  abMin: 6,   abVar: 4, abSolo: [4, 2],     abs: [0, 1, 2, 3, 4],    moves: ALL,                                         jt: .5,  jcd: 1.8, solo: 5, hw: 8,  shrink: 0,    minRad: 1,  soloMul: 1.35, bot: .8 },
-  { n: "Difficile", s0: 1.7,  sg: .05,  smax: 3.0, acc: 20, delay: .8,  ramp: 1.8, gap0: 1,  gapMin: .15, gapVar: .45, abFirst: 4,  abMin: 2.5, abVar: 2, abSolo: [2.5, 1.5], abs: [0, 1, 2, 3, 4, 3], moves: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 7, 10], jt: .4,  jcd: 2.0, solo: 8, hw: 11, shrink: .012, minRad: .6, soloMul: 1.4,  bot: .55 }
+  { n: "Normale",   s0: 1.2,  sg: .025, smax: 2.6, acc: 9,  delay: 1.2, ramp: 3,   gap0: 2,  gapMin: .5,  gapVar: 1.1, abFirst: 8,  abMin: 6,   abVar: 4, abSolo: [4, 2],     abs: [0, 1, 2, 3, 4, 5],    moves: ALL,                                         jt: .5,  jcd: 1.8, solo: 5, hw: 8,  shrink: 0,    minRad: 1,  soloMul: 1.35, bot: .8 },
+  { n: "Difficile", s0: 1.7,  sg: .05,  smax: 3.0, acc: 20, delay: .8,  ramp: 1.8, gap0: 1,  gapMin: .15, gapVar: .45, abFirst: 4,  abMin: 2.5, abVar: 2, abSolo: [2.5, 1.5], abs: [0, 1, 2, 3, 4, 3, 5], moves: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 7, 10], jt: .4,  jcd: 2.0, solo: 8, hw: 11, shrink: .012, minRad: .6, soloMul: 1.4,  bot: .55 }
 ];
 // Capacités spéciales (une à la fois, annoncées en haut de l'écran) : [nom, durée en s]
-const ABS = [["⚡ TURBO x2 : tout le monde !", 4], ["👻 Barre fantôme", 3], ["🪞 Mirage : laquelle est la vraie ?", 4], ["🌀 Double barre", 4], ["🔀 Commandes inversées", 3.5]];
+const ABS = [["⚡ TURBO x2 : tout le monde !", 4], ["👻 Barre fantôme", 3], ["🪞 Mirage : laquelle est la vraie ?", 4], ["🌀 Double barre", 4], ["🔀 Commandes inversées", 3.5], ["🔱 Trois branches !", 4]];
+const BON = ["Saut long", "Recharge éclair", "Bouclier"], BONC = ["#3ee6c4", "#ffd23f", "#5ad1ff"];   // bonus à ramasser
+const BON_EVERY = 9, BON_MAX = 2, LJ_T = 8, LJ_K = 1.8, FR_T = 8, FR_K = 1 / 3, PICK = BR + 12;
 
 // ---------------------------------------------------------------- Hôte
 export async function startBarre(env) {
@@ -54,12 +58,12 @@ export async function startBarre(env) {
   const rad0 = 170 + ids.length * 10, P = {}, I = {}, seen = {}, JT = dif.jt, JCD = dif.jcd, hw = dif.hw;
   let rad = rad0;
   let t = 0, ang = 0, om = 0, tOm = 0, dir = Math.random() < .5 ? 1 : -1, len = 1, tLen = 1;
-  let ab = -1, abT = 0, abNext = dif.abFirst, lastAb = -1, q = [], curT = 0, gap = dif.delay + dif.gap0, solo = -1, res, evId = 0, evs = [], kf = [], pubN = 0;
+  let ab = -1, abT = 0, abNext = dif.abFirst, lastAb = -1, q = [], curT = 0, gap = dif.delay + dif.gap0, solo = -1, res, bons = [], nextBon = 7, evId = 0, evs = [], kf = [], pubN = 0;
   const off = Math.random() * PI2;
   ang = off + (2 * Math.floor(Math.random() * ids.length) + 1) * Math.PI / ids.length;   // la barre démarre pile ENTRE deux joueurs (jamais sur l'un d'eux)
   ids.forEach((u, i) => {                                   // départ en cercle, à mi-rayon
     const a = off + i / ids.length * PI2, d = rad * .6;
-    P[u] = { n: players[u].name, c: players[u].color, x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, vx: 0, vy: 0, a: 1, cd: 0, j: 0 };
+    P[u] = { n: players[u].name, c: players[u].color, x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, vx: 0, vy: 0, a: 1, cd: 0, j: 0, lj: 0, fr: 0, sh: 0, inv: 0 };
     I[u] = { ax: 0, ay: 0, d: 0, want: 0 };
   });
   const TEAM = {};                                           // équipes tirées au hasard, à effectifs égaux
@@ -78,7 +82,10 @@ export async function startBarre(env) {
   }));
 
   const die = u => {
-    const p = P[u]; p.a = 0; ev(p.x, p.y, -2, ids.indexOf(u));
+    const p = P[u];
+    if (p.inv > 0) return;                                  // juste après un bouclier : intouchable un instant
+    if (p.sh) { p.sh = 0; p.inv = 1; ev(p.x, p.y, -5, ids.indexOf(u)); return; }   // le bouclier encaisse le coup
+    p.a = 0; ev(p.x, p.y, -2, ids.indexOf(u));
     kf.push([`${p.n} ${TAUNTS[Math.floor(Math.random() * TAUNTS.length)]}`, pubN + 40]);
   };
 
@@ -89,8 +96,10 @@ export async function startBarre(env) {
     if (b.k-- > 0) return; b.k = 2 + Math.floor(Math.random() * 3);
     const dx = p.x - CX, dy = p.y - CY, pr = Math.hypot(dx, dy), d = wrap(Math.atan2(dy, dx) - ang), L = (rad - 4) * len;
     if (p.cd <= 0 && pr < L + BR && Math.abs(d) < .55 && om * d > 0 && Math.abs(d) / (Math.abs(om) || 1) < .4 && Math.random() < dif.bot) i.want = .25;
-    const ta = ang + Math.PI + om * .35, tr = rad * b.r;
-    const vx = CX + Math.cos(ta) * tr - p.x, vy = CY + Math.sin(ta) * tr - p.y, m = Math.hypot(vx, vy) || 1;
+    let ta = ang + Math.PI + om * .35, tr = rad * b.r, gx = CX + Math.cos(ta) * tr, gy = CY + Math.sin(ta) * tr, bb = null, bdd = 240;
+    bons.forEach(o => { const dd = Math.hypot(o.x - p.x, o.y - p.y); if (dd < bdd) { bdd = dd; bb = o; } });
+    if (bb && Math.abs(d) > 1.2) { gx = bb.x; gy = bb.y; }  // la barre est loin : on va chercher un bonus
+    const vx = gx - p.x, vy = gy - p.y, m = Math.hypot(vx, vy) || 1;
     i.ax = vx / m + (Math.random() - .5) * .3; i.ay = vy / m + (Math.random() - .5) * .3;
   };
 
@@ -113,11 +122,24 @@ export async function startBarre(env) {
     if (dif.shrink) rad = Math.max(rad0 * dif.minRad, rad0 * (1 - dif.shrink * Math.max(0, t - 6)));   // difficile : le plateau rétrécit
     // --- joueurs
     const al = alive();
+    if (t >= nextBon) {                                     // nouveau bonus sur le plateau
+      nextBon = t + BON_EVERY;
+      if (bons.length < BON_MAX && t > dif.delay + 1) { const a = Math.random() * PI2, d = Math.sqrt(Math.random()) * Math.max(20, (rad - BR) * .8); bons.push({ x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, ty: Math.floor(Math.random() * 3) }); }
+    }
+    bons = bons.filter(o => Math.hypot(o.x - CX, o.y - CY) < rad - 10);
     al.forEach(u => {
       const p = P[u], i = I[u];
+      for (let k = bons.length - 1; k >= 0; k--) {
+        const o = bons[k]; if (Math.hypot(o.x - p.x, o.y - p.y) > PICK) continue;
+        if (o.ty === 0) p.lj = LJ_T; else if (o.ty === 1) { p.fr = FR_T; p.cd = 0; } else p.sh = 1;
+        ev(o.x, o.y, -4, ids.indexOf(u), o.ty); bons.splice(k, 1);
+      }
+      if (p.lj > 0) p.lj = Math.max(0, p.lj - DT);
+      if (p.fr > 0) p.fr = Math.max(0, p.fr - DT);
+      if (p.inv > 0) p.inv = Math.max(0, p.inv - DT);
       if (p.cd > 0) p.cd = Math.max(0, p.cd - DT);
       if (p.j > 0) p.j = Math.max(0, p.j - DT);
-      if (i.want > 0) { i.want -= DT; if (p.cd <= 0) { p.j = JT; p.cd = JCD; i.want = 0; ev(p.x, p.y, -1, ids.indexOf(u)); } }
+      if (i.want > 0) { i.want -= DT; if (p.cd <= 0) { p.j = JT * (p.lj > 0 ? LJ_K : 1); p.cd = JCD * (p.fr > 0 ? FR_K : 1); i.want = 0; ev(p.x, p.y, -1, ids.indexOf(u)); } }
       p.vx += i.ax * sg * ACC * dtp; p.vy += i.ay * sg * ACC * dtp;
       const f = Math.exp(-DAMP * dtp); p.vx *= f; p.vy *= f;
       p.x += p.vx * dtp; p.y += p.vy * dtp;
@@ -131,7 +153,7 @@ export async function startBarre(env) {
     }
     // --- touché ? (4 sous-pas : la pointe va vite, elle ne doit pas « traverser »)
     const L = (rad - 4) * len;
-    if (t > dif.delay + .5) for (let k = 1; k <= 6; k++) for (const arm of ab === 3 ? [0, Math.PI] : [0]) {   // double barre : 2 bras mortels
+    if (t > dif.delay + .5) for (let k = 1; k <= 6; k++) for (const arm of ab === 3 ? [0, Math.PI] : ab === 5 ? [0, PI2 / 3, 2 * PI2 / 3] : [0]) {   // double barre : 2 bras · trois branches : 3 bras mortels
       const aa = a0 + (ang - a0) * k / 6 + arm, ux = Math.cos(aa), uy = Math.sin(aa);
       alive().forEach(u => {
         const p = P[u]; if (p.j > 0) return;                    // en l'air : intouchable
@@ -159,7 +181,8 @@ export async function startBarre(env) {
     evs = evs.filter(o => o.u >= pubN); kf = kf.filter(e => e[1] > pubN);
     const o = {
       k: "barre", T: teamOn ? 1 : 0, t: +t.toFixed(1), ab, at: ab >= 0 ? +abT.toFixed(1) : 0, a: +ang.toFixed(3), l: +len.toFixed(2), r: +rad.toFixed(1), w: hw, jd: JT, s: solo >= 0 ? +Math.max(0, solo).toFixed(1) : -1,
-      p: ids.map(u => { const p = P[u]; return [+p.x.toFixed(1), +p.y.toFixed(1), p.a, Math.round(p.cd / JCD * 100), p.j > 0 ? 1 : 0]; }),
+      p: ids.map(u => { const p = P[u]; return [+p.x.toFixed(1), +p.y.toFixed(1), p.a, Math.round(p.cd / (JCD * (p.fr > 0 ? FR_K : 1)) * 100), p.j > 0 ? 1 : 0, (p.lj > 0 ? 1 : 0) | (p.fr > 0 ? 2 : 0) | (p.sh ? 4 : 0)]; }),
+      bn: bons.map(o => [Math.round(o.x), Math.round(o.y), o.ty]),
       ev: evs.map(o2 => o2.e), kf: kf.map(e => e[0]), ...x
     };
     if (x.cd || x.o || pubN % 10 === 1) o.pl = ids.map(u => [u, P[u].n, P[u].c, teamOf(u)]);
@@ -200,7 +223,7 @@ export async function startBarre(env) {
 // ---------------------------------------------------------------- Client (tous les joueurs, hôte compris)
 const KEYS = { ArrowUp: "U", w: "U", z: "U", ArrowDown: "D", s: "D", ArrowLeft: "L", a: "L", q: "L", ArrowRight: "R", d: "R" };
 const AB = ABS.map(a => a[0]);
-const ACR = ["255,210,63", "170,215,255", "255,100,220", "255,59,92", "160,90,255"], AC = ["#ffd23f", "#aad7ff", "#ff64dc", "#ff3b5c", "#a05aff"];   // couleur de chaque capacité
+const ACR = ["255,210,63", "170,215,255", "255,100,220", "255,59,92", "160,90,255", "255,140,40"], AC = ["#ffd23f", "#aad7ff", "#ff64dc", "#ff3b5c", "#a05aff", "#ff8c28"];   // couleur de chaque capacité
 const rgba = (h, a) => `rgba(${[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) || 0)},${a})`;
 const TEAMC = ["#4da3ff", "#ff9f43"], TEAMN = TN;   // couleurs d'équipe
 const sh = (h, k) => { const m = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) || 0).map(v => Math.round(k > 0 ? v * (1 - k) : v + (255 - v) * -k)); return `rgb(${m})`; };
@@ -277,6 +300,8 @@ export function createBarreClient(env) {
     const [ex, ey, ty, id] = e; if (id <= lastEv) return; lastEv = id;
     const col = pl && pl[e[4]] ? pl[e[4]][2] : "#fff";
     if (ty === -1) { if (e[4] === myIdx) shk = Math.max(shk, 11); rings.push({ x: ex, y: ey, col, t: 0, s: .6 }); spark(ex, ey, 8, col, 110); beep(380, .15, "sine", .05, 760); }
+    else if (ty === -4) { rings.push({ x: ex, y: ey, col: BONC[e[5]] || "#fff", t: 0, s: .9 }); spark(ex, ey, 12, BONC[e[5]] || "#fff", 130); beep(660, .12, "triangle", .05, 1100); }
+    else if (ty === -5) { rings.push({ x: ex, y: ey, col: "#5ad1ff", t: 0, s: 1.2 }); spark(ex, ey, 16, "#5ad1ff", 190); beep(300, .25, "sine", .06, 120); if (e[4] === myIdx) shk = Math.max(shk, 8); }
     else if (ty === -3) { rings.push({ x: ex, y: ey, col: "#ff3b5c", t: 0, s: 5 }); spark(ex, ey, 18, "#ff3b5c", 200); beep(160, .35, "square", .06, 900); }
     else if (ty === -2) {
       rings.push({ x: ex, y: ey, col, t: 0, s: 2 }); spark(ex, ey, 22, col, 240); beep(180, .4, "sawtooth", .06, 50);
@@ -482,6 +507,7 @@ export function createBarreClient(env) {
       };
       if (A === 2) addBar(Math.PI - barA, barL, .78, -tr);
       if (A === 3) addBar(barA + Math.PI, barL, 1, tr);
+      if (A === 5) { addBar(barA + PI2 / 3, barL, 1, tr); addBar(barA + 2 * PI2 / 3, barL, 1, tr); }
       addBar(barA, barL, A === 1 ? .1 : 1, tr);
       shad.push(() => { const q = P(CX, CY); x.fillStyle = "rgba(0,0,0,.34)"; x.beginPath(); x.ellipse(q[0] + 11, q[1] + 5, 30 * q[2], 30 * q[2] * K, 0, 0, 7); x.fill(); });
       list.push({ d: 26, al: 1, fn: () => head(eye + camA) });
@@ -491,7 +517,7 @@ export function createBarreClient(env) {
         const wx = qb && qb[2] ? qa[0] + (qb[0] - qa[0]) * f : qa[0], wy = qb && qb[2] ? qa[1] + (qb[1] - qa[1]) * f : qa[1];
         if (qb && Math.hypot(qb[0] - qa[0], qb[1] - qa[1]) > .6) ang[i] = Math.atan2(qb[1] - qa[1], qb[0] - qa[0]);
         if (qa[4] && !jt[i]) jt[i] = now; if (!qa[4] && jt[i]) { jt[i] = 0; rings.push({ x: wx, y: wy, col: pl[i][2], t: 0, s: .7 }); if (i === myIdx) shk = Math.max(shk, 6); }
-        const u = jt[i] ? Math.min(1, (now - jt[i]) / ((last.jd || .5) * 1000)) : 0, h = JH * Math.sin(Math.PI * u), st = jt[i] ? 1 + .13 * Math.abs(Math.cos(Math.PI * u)) : 1;
+        const u = jt[i] ? Math.min(1, (now - jt[i]) / ((last.jd || .5) * (qa[5] & 1 ? LJ_K : 1) * 1000)) : 0, h = JH * Math.sin(Math.PI * u), st = jt[i] ? 1 + .13 * Math.abs(Math.cos(Math.PI * u)) : 1;
         const col = pl[i][2], me = i === myIdx, spt = spec && i === ci, tcol = last.T && pl[i][3] >= 0 ? TEAMC[pl[i][3]] : null, [px, gy, sc] = P(wx, wy), sk = Math.max(.45, 1 - h / 100);
         shad.push(() => {
           x.save(); x.globalCompositeOperation = "lighter"; x.translate(px, gy); x.scale(1, K);                                  // halo coloré au sol
@@ -515,6 +541,21 @@ export function createBarreClient(env) {
         });
       });
 
+      (last.bn || []).forEach(o => {                          // bonus posés sur le plateau
+        const col = BONC[o[2]] || "#fff", bob = 10 + Math.sin(now / 240 + o[0]) * 3;
+        shad.push(() => { const q = P(o[0], o[1]); x.fillStyle = "rgba(0,0,0,.35)"; x.beginPath(); x.ellipse(q[0], q[1], 10 * q[2], 10 * q[2] * K, 0, 0, 7); x.fill(); });
+        list.push({ d: Vy(o[0], o[1]) + .4, al: 1, fn: () => {
+          const q = P(o[0], o[1], bob), r = 13 * q[2], X = q[0], Y = q[1];
+          x.save(); x.globalCompositeOperation = "lighter"; const gl = x.createRadialGradient(X, Y, 2, X, Y, r * 2.2); gl.addColorStop(0, col + "99"); gl.addColorStop(1, col + "00"); x.fillStyle = gl; x.fillRect(X - r * 2.2, Y - r * 2.2, r * 4.4, r * 4.4); x.restore();
+          x.fillStyle = "#14102b"; x.strokeStyle = col; x.lineWidth = 3; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); x.stroke();
+          x.fillStyle = col; x.beginPath();
+          if (o[2] === 0) { x.moveTo(X - r * .6, Y + r * .35); x.quadraticCurveTo(X, Y - r * .9, X + r * .6, Y + r * .35); x.lineTo(X + r * .4, Y + r * .35); x.quadraticCurveTo(X, Y - r * .4, X - r * .4, Y + r * .35); x.closePath(); }
+          else if (o[2] === 1) { x.moveTo(X + r * .15, Y - r * .65); x.lineTo(X - r * .45, Y + r * .1); x.lineTo(X - r * .05, Y + r * .1); x.lineTo(X - r * .2, Y + r * .65); x.lineTo(X + r * .45, Y - r * .1); x.lineTo(X + r * .05, Y - r * .1); x.closePath(); }
+          else { x.moveTo(X, Y - r * .6); x.lineTo(X + r * .5, Y - r * .35); x.lineTo(X + r * .42, Y + r * .15); x.quadraticCurveTo(X + r * .25, Y + r * .5, X, Y + r * .65); x.quadraticCurveTo(X - r * .25, Y + r * .5, X - r * .42, Y + r * .15); x.lineTo(X - r * .5, Y - r * .35); x.closePath(); }
+          x.fill();
+        } });
+      });
+      sa.p.forEach((qa, i) => { if (!qa[2] || !pl[i] || !(qa[5] & 4)) return; const wx = qa[0], wy = qa[1]; shad.push(() => { const q = P(wx, wy); x.lineWidth = 3; x.strokeStyle = "#5ad1ffcc"; x.beginPath(); x.ellipse(q[0], q[1] - 12 * q[2], (BR + 6) * q[2], (BR + 6) * q[2], 0, 0, 7); x.stroke(); }); });   // bouclier actif
       shad.forEach(fn => fn());
       list.sort((u, v) => u.d - v.d).forEach(it => { x.globalAlpha = it.al; it.fn(); x.globalAlpha = 1; });
       top.forEach(it => it.fn());
@@ -557,7 +598,7 @@ export function createBarreClient(env) {
   return {
     enter(c) {
       active = true; snaps = []; pl = null; lastEv = 0; fl = []; parts = []; ang = []; jt = []; jseq = 0; sentStr = ""; sentAt = 0; stick = null; keys.clear(); tPrev = 0; myIdx = -1; ovT = "\u0000"; rings = []; hit = 0; shk = 0; specIdx = -1; camA = 0; camInit = false; cc = 1; cs = 0;
-      $("ghelp").textContent = "ZQSD / WASD / flèches : bouger · Espace ou clic droit : sauter 🦘 par-dessus la barre · glisse sur mobile";
+      $("ghelp").textContent = "ZQSD / WASD / flèches : bouger · Espace ou clic droit : sauter 🦘 par-dessus la barre · ramasse les bonus (saut long, recharge éclair, bouclier) · glisse sur mobile";
       const myUid = getMe().uid;
       set(R(`games/${c}/inputs/${myUid}`), "0,0,0").catch(() => { });
       const un = onValue(R(`games/${c}/state`), snap => {

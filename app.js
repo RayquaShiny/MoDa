@@ -7,7 +7,7 @@ import {startSumo,createSumoClient} from "./sumo.js";
 import {startBarre,createBarreClient} from "./barre.js";
 import {startAmog,createAmogClient} from "./amog.js";
 import {createStaClient} from "./sta.js";
-import {startBlockDash,createBlockDashClient} from "./blockdash.js";
+import {startBlockDash,createBlockDashClient,soloActive,soloSave} from "./blockdash.js";
 import {createHighwayClient} from "./highway.js";
 import {createFishClient} from "./fishgrow.js";
 import {createVoice} from "./voice.js";
@@ -16,7 +16,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="230";
+const VER="231";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -369,7 +369,7 @@ function renderLobby(){
   const op=lobby.opts||{};$("oSp").textContent="⚡ Vitesse : "+["lente","normale","rapide"][op.sp??1];
   $("oWr").textContent=op.wr?"🌀 Murs : traversables":"🧱 Murs : mortels";$("oBo").textContent=op.bo===0?"🎁 Bonus : non":"🎁 Bonus : oui";
   ["oSp","oWr","oBo"].forEach(i=>$(i).disabled=!host);
-  const nb=botCount(lobby),need=lobby.game==="amog"?4:lobby.game==="br"||lobby.game==="tk"||lobby.game==="sumo"||lobby.game==="barre"||lobby.game==="blockdash"?2:1,cnt=Object.keys(pl).length+nb,all=Object.values(pl).every(p=>p.ready); // le battle royale ne se lance jamais seul
+  const nb=botCount(lobby),need=lobby.game==="amog"?4:lobby.game==="br"||lobby.game==="tk"||lobby.game==="sumo"||lobby.game==="barre"?2:1,cnt=Object.keys(pl).length+nb,all=Object.values(pl).every(p=>p.ready); // le battle royale ne se lance jamais seul
   $("botrow").style.display=botGame(lobby)?"":"none";$("oBt").textContent="🤖 Bots : "+nb;$("oBt").disabled=!host;
   $("dfrow").style.display=lobby.game==="barre"?"":"none";$("oDf").textContent="🎚️ Difficulté : "+["😊 facile","😐 normale","💀 difficile"][op.df===0||op.df===2?op.df:1];$("oDf").disabled=!host; // La barre malicieuse : choisie par l'hôte
   $("amrow").style.display=lobby.game==="amog"?"":"none";
@@ -504,6 +504,7 @@ async function stashResume(){   // sauvegarde (attend Firebase, 3 s max), puis n
       if(cl&&cl.save)await within(cl.save());
       else{unState&&unState();unState=null;await new Promise(r=>setTimeout(r,1500))}   // sortie normale du jeu = sa sauvegarde habituelle
     }
+    if(g==="blockdash")soloSave();   // Block Dash solo : le temps survécu est noté (la partie reprend après le rechargement)
     if(g==="highway"&&hw&&hw.save)await within(hw.save());   // Highway Builder : sauvegarde du chantier
     if(g==="fish"&&fg&&fg.save)await within(fg.save());   // Feed & Grow Fish : taille + kills notés sur le compte
     if(host)await within(onDisconnect(R(`lobbies/${c}`)).cancel(),2000);   // l'hôte qui recharge ne doit pas fermer le lobby
@@ -516,7 +517,7 @@ async function tryUpdate(){
   if(typing)return;
   let resume=false;
   if(cur==="game"){
-    if(!code||!lobby||!OPEN_GAMES.includes(lobby.game)){if(!updToast){updToast=true;toast("🔄 Mise à jour : elle s'installera à la fin de la manche")}return}
+    if(!code||!lobby||!(OPEN_GAMES.includes(lobby.game)||(lobby.game==="blockdash"&&soloActive()))){if(!updToast){updToast=true;toast("🔄 Mise à jour : elle s'installera à la fin de la manche")}return}
     resume=true;
   }else if(cur==="lobby"){if(!code||!lobby)return;resume=true}
   updBusy=true;
@@ -530,6 +531,19 @@ async function resumeAfterUpdate(){   // appelée une fois connecté : si on a r
   toast("✅ Mise à jour installée : retour dans ta partie…");
   if(r.g==="sta")return joinSta(r.c).catch(err);
   if(r.g==="fish"){fishAuto=true;return joinFish(r.c).catch(err).finally(()=>{fishAuto=false})}
+  if(r.g==="blockdash"){   // partie solo : on remet le lobby en attente, on y entre, puis on relance la partie (elle reprend au temps noté)
+    try{
+      const l=(await get(R(`lobbies/${r.c}`))).val();
+      if(!l||l.game!=="blockdash"||l.host!==me.uid)return toast("La partie n'existe plus");
+      onDisconnect(R(`lobbies/${r.c}`)).remove();
+      await update(R(`lobbies/${r.c}`),{status:"lobby"});
+      const mp=l.players&&l.players[me.uid];
+      if(mp)await update(R(`lobbies/${r.c}/players/${me.uid}`),{ready:true});else await set(R(`lobbies/${r.c}/players/${me.uid}`),{name:me.name,color:firstColor(l.players),ready:true,...ownTag()});
+      enter(r.c);
+      setTimeout(()=>{if(code===r.c&&lobby&&lobby.game==="blockdash"){gStart=Date.now();startBlockDash(simEnv())}},700);
+    }catch(e){err(e)}
+    return;
+  }
   try{
     const l=(await get(R(`lobbies/${r.c}`))).val();
     if(!l||l.game!==r.g)return toast("La partie n'existe plus");
@@ -1029,7 +1043,7 @@ function gameSetup(){
   $("cv").style.cursor=isAim()?"crosshair":"";
   $("ghelp").textContent=gk==="tk"?"ZQSD / flèches : bouger · souris : viser · clic ou espace : tirer. Sur mobile : joystick gauche pour bouger, joystick droit pour viser et tirer. Tes obus rebondissent sur les murs (2 rebonds max) et peuvent te toucher après un rebond ! 3 obus touchés = détruit. 4 obus maximum en même temps. Ramasse les caisses : bouclier (bleu), tir rapide (jaune), réparation (verte). Dernier tank en vie gagne."
     :isAim()?"ZQSD / flèches : bouger · souris : viser · clic ou espace : tirer. Sur mobile : joystick gauche pour bouger, joystick droit pour viser (tu tires tant que ton doigt touche). Marche sur les objets pour les ramasser : la couleur du halo indique la rareté (vert < bleu < violet < doré), 💊 soigne et 🧪 donne du bouclier. Reste dans la zone ! Un largage (colonne dorée) apparaît toutes les minutes : arme légendaire, soin et bouclier."
-    :gk==="lab"?"Flèches ou ZQSD pour bouger. Ramassez toutes les 🗝️ (clés partagées), puis rejoignez-vous TOUS sur la sortie 🚪. Une plaque ● ouvre la porte de la même couleur tant que quelqu'un reste dessus : un copain passe de l'autre côté et active le levier pour la verrouiller ouverte. Évite les gardiens rouges : chaque contact coûte une vie à l'équipe ! Seul, la plaque ouvre la porte pour de bon."
+    :gk==="lab"?"Flèches ou ZQSD pour bouger. Ramassez toutes les 🗝️ (clés partagées), puis rejoignez-vous TOUS sur la sortie 🚪. Une plaque ● ouvre la porte de la même couleur tant que quelqu'un reste dessus : un copain passe de l'autre côté et active le levier pour la verrouiller ouverte. Évite les gardiens rouges : chaque contact coûte une vie à l'équipe ! Seul, la plaque ouvre la porte pour de bon. Ramasse les bonus : ❤️ = +1 vie pour l'équipe, ❄️ = les gardiens sont figés 6 s."
     :gk==="surv"?"Flèches ou ZQSD pour bouger, tu tires automatiquement. Sur mobile : glisse le pouce. Entre deux vagues, vote avec 1 / 2 / 3 (tir multiple, soin d'équipe…). Un boss arrive toutes les 5 vagues !"
     :"Flèches ou ZQSD / WASD. Sur mobile : glisse le doigt. ⭐ = +3 points, 🛡️ = traverse tout pendant 5 s, pomme dorée ×2 = tes pommes comptent double pendant un moment.";
   if(TOUCH){const t=$("tip");t.textContent=gk==="tk"?"Pouce gauche : rouler · pouce droit : viser et tirer (ça rebondit !)":isAim()?"Pouce gauche : bouger · pouce droit : viser et tirer":gk==="lab"?"Glisse ton pouce pour te déplacer · récupérez les 🗝️ puis rejoignez-vous tous sur la sortie":gk==="surv"?"Glisse ton pouce pour te déplacer (tir automatique)":"Glisse ton doigt pour tourner";
@@ -1578,6 +1592,7 @@ function onLab(n){
     if(pv.lv!==n.lv)beep(440,.2,"triangle",.05,880);
     else{
       if(n.ky.length<pv.ky.length){pv.ky.filter(i=>!n.ky.includes(i)).forEach(i=>{const[a,b]=m.keys[i];sb((a+.5)*LT,(b+.5)*LT,"#ffd23f",14,200)});beep(880,.1,"triangle",.05,1320)}
+      if((n.bn||[]).length<(pv.bn||[]).length){const gone=(pv.bn||[]).find(b=>!(n.bn||[]).some(c=>c[0]===b[0]&&c[1]===b[1]));if(gone){sb((gone[0]+.5)*LT,(gone[1]+.5)*LT,gone[2]?"#7fdcff":"#ff6b8a",16,200);beep(gone[2]?520:740,.14,"triangle",.05,gone[2]?1040:1180)}}
       if(n.go&~pv.go)beep(300,.18,"square",.04,620);
       if(pv.go&~n.go)beep(520,.15,"square",.03,260);
       if(n.lf<pv.lf){shk=now+250;beep(150,.25,"sawtooth",.05,60);
@@ -1630,9 +1645,18 @@ function drawLab(now){
     x.globalAlpha=.85;x.drawImage(glow("#ffd23f",40),kx-32,ky-32,64,64);x.globalAlpha=1;
     labKeyIcon(x,kx,ky,1.15);
     const sa=now/300+i*2;x.fillStyle="#fff";x.globalAlpha=.5+.5*Math.sin(now/160+i);x.fillRect(kx+Math.cos(sa)*13-1,ky+Math.sin(sa)*10-1,2,2);x.globalAlpha=1});
+  // bonus : cœur (+1 vie d'équipe) et gel (fige les gardiens 6 s)
+  (st.bn||[]).forEach(([a,b,ty],i)=>{const bx=(a+.5)*LT,by=(b+.5)*LT+Math.sin(now/240+i*2)*3,col=ty?"#7fdcff":"#ff6b8a";
+    x.fillStyle="#0006";x.beginPath();x.ellipse(bx,(b+.5)*LT+11,7,2.5,0,0,7);x.fill();
+    x.globalAlpha=.85;x.drawImage(glow(col,40),bx-30,by-30,60,60);x.globalAlpha=1;
+    x.fillStyle=col;x.strokeStyle="#fff";x.lineWidth=1.5;x.beginPath();
+    if(!ty){x.moveTo(bx,by+7);x.bezierCurveTo(bx-12,by-1,bx-8,by-10,bx,by-4);x.bezierCurveTo(bx+8,by-10,bx+12,by-1,bx,by+7)}
+    else{for(let k=0;k<6;k++){const an=k*Math.PI/3;x.moveTo(bx,by);x.lineTo(bx+Math.cos(an)*9,by+Math.sin(an)*9);x.moveTo(bx+Math.cos(an)*5,by+Math.sin(an)*5);x.lineTo(bx+Math.cos(an+.6)*8,by+Math.sin(an+.6)*8)}x.lineWidth=2;x.strokeStyle=col;x.stroke();x.strokeStyle="#fff";x.lineWidth=1}
+    if(!ty){x.fill();x.stroke()}});
   // gardiens
   st.g.forEach((q,i)=>{const r=ip(o&&o.g[i],q);let t=null,bd=1e12;P.forEach(e=>{const d=(e.x-r[0])**2+(e.y-r[1])**2;if(d<bd){bd=d;t=e}});
-    labGuard(x,r[0],r[1],q,i,now,t?Math.atan2(t.y-r[1],t.x-r[0]):0)});
+    labGuard(x,r[0],r[1],q,i,now,t?Math.atan2(t.y-r[1],t.x-r[0]):0);
+    if(q[3]){x.globalAlpha=.55;x.fillStyle="#9fe6ff";x.beginPath();x.arc(r[0],r[1],15,0,7);x.fill();x.strokeStyle="#e8fbff";x.lineWidth=2;x.stroke();x.globalAlpha=1}});   // gardien gelé
   // joueurs (les plus bas sont dessinés en dernier : ils passent devant)
   P.slice().sort((a,b)=>a.y-b.y).forEach(e=>{const{u,q,x:px,y:py}=e,old=lab.pos[u];let a=lab.ang[u]||0,mvn=false;
     if(old){const d=Math.hypot(px-old[0],py-old[1]);if(d>.4&&d<60){a=lab.ang[u]=Math.atan2(py-old[1],px-old[0]);mvn=true}}
@@ -1673,21 +1697,28 @@ async function startLab(){
   const un=onValue(R(`games/${c}/inputs`),s=>Object.entries(s.val()||{}).forEach(([u,v])=>{if(!P[u]||!m||seen[u]===v)return;seen[u]=v;
     const a=String(v).split(","),x=+a[1],y=+a[2],ep=+a[3];
     if(a[0]==="p"&&x===x&&y===y&&ep===cr[u])tgt[u]={x:Math.max(11,Math.min(m.TW*LT-11,x)),y:Math.max(11,Math.min(m.TH*LT-11,y))}}));
-  let lv=0,sd=0,m=null,keys=[],kk=0,pm=0,pp=0,go=0,gr=[],G=[],cp=[0,0],lives=N+3,brk=0,clr=0,msg="",act=ids.slice(),lastT=performance.now();
+  let lv=0,sd=0,m=null,keys=[],kk=0,pm=0,pp=0,go=0,gr=[],G=[],cp=[0,0],lives=N+3,brk=0,clr=0,msg="",act=ids.slice(),lastT=performance.now(),bn=[];   // bn : bonus au sol [colonne,ligne,type] (0 cœur = +1 vie d'équipe, 1 gel = gardiens figés 6 s)
   const ctr=(tx,ty)=>[(tx+.5)*LT,(ty+.5)*LT],near=(u,x,y,d)=>(P[u].x-x)**2+(P[u].y-y)**2<d*d;
   // les joueurs se répartissent autour du point de départ / de réapparition (au lieu de s'empiler)
   const spot=u=>{const i=ids.indexOf(u),a=i*6.2832/N;return N>1?[cp[0]+Math.cos(a)*8,cp[1]+Math.sin(a)*8]:cp};
   const place=u=>{const s=spot(u);P[u].x=s[0];P[u].y=s[1];tgt[u]=null;cr[u]++}; // cr++ : le joueur est recalé sur cette position
   const home=(g,i)=>{const[sx,sy]=m.gs[i];g.x=(sx+.5)*LT;g.y=(sy+.5)*LT;g.tx=sx;g.ty=sy;g.dx=g.dy=0;g.st=0};
+  const placeBonus=()=>{   // 2 bonus par niveau (1 cœur + 1 gel), jusqu'à 4 plus loin : sur des cases libres, loin du départ, des clés, de la sortie et des plaques
+    const bad=new Set(),TW=m.TW,out=[],want=Math.min(4,2+Math.floor(lv/3));
+    m.keys.forEach(([a,b])=>bad.add(b*TW+a));bad.add(m.ex[1]*TW+m.ex[0]);bad.add(m.sp[1]*TW+m.sp[0]);m.gates.forEach(g=>{bad.add(g.y*TW+g.x);bad.add(g.py*TW+g.px);bad.add(g.ly*TW+g.lx)});
+    for(let n=0;n<500&&out.length<want;n++){const tx=Math.floor(Math.random()*TW),ty=Math.floor(Math.random()*m.TH);
+      if(m.T[ty*TW+tx]!==0||bad.has(ty*TW+tx)||Math.hypot(tx-m.sp[0],ty-m.sp[1])<5||out.some(o=>Math.hypot(o[0]-tx,o[1]-ty)<4))continue;
+      out.push([tx,ty,out.length%2])}
+    return out};
   const newLevel=()=>{
     lv++;sd=Math.floor(Math.random()*2147483647);m=genLab(sd,N,lv);keys=m.keys.map((_,i)=>i);kk=0;pm=pp=go=0;gr=m.gates.map(()=>0);
-    cp=ctr(...m.sp);G=m.gs.map(()=>({x:0,y:0,tx:0,ty:0,dx:0,dy:0,st:0}));G.forEach(home);
+    cp=ctr(...m.sp);G=m.gs.map(()=>({x:0,y:0,tx:0,ty:0,dx:0,dy:0,st:0,fz:0}));G.forEach(home);bn=placeBonus();
     ids.forEach(u=>{place(u);P[u].inv=15;P[u].ex=0});
     if(lv>1)lives=Math.min(N+5,lives+1);
     msg=`Niveau ${lv}`;brk=20;
   };
   const pub=(x={})=>set(R(`games/${c}/state`),JSON.stringify({k:"lab",n:N,lv,sd,kk,lf:lives,go,pp,pm,ky:keys,fz:brk>0?1:0,msg,
-    g:G.map(g=>[Math.round(g.x),Math.round(g.y),g.st>0?1:0]),
+    g:G.map(g=>[Math.round(g.x),Math.round(g.y),g.st>0||g.fz>0?1:0,g.fz>0?1:0]),bn,
     p:Object.fromEntries(act.map(u=>{const q=P[u];return[u,[Math.round(q.x),Math.round(q.y),q.inv>0?1:0,q.n,q.c,q.ex,cr[u]]]})),...x}));
   const step=()=>{
     if(code!==c){un();return}
@@ -1713,9 +1744,12 @@ async function startLab(){
         q.x+=dx;q.y+=dy});
       // clés (partagées par toute l'équipe)
       keys=keys.filter(ki=>{const[kx,ky]=ctr(...m.keys[ki]);if(act.some(u=>near(u,kx,ky,24))){kk++;return false}return true});
+      // bonus : cœur = +1 vie pour l'équipe ; gel = tous les gardiens figés (et inoffensifs) pendant 6 s
+      bn=bn.filter(([bx,by,ty])=>{const[cx,cy]=ctr(bx,by);if(!act.some(u=>near(u,cx,cy,22)))return true;
+        if(ty===0)lives=Math.min(N+5,lives+1);else G.forEach(g=>g.fz=60);return false});
       // gardiens : vitesse régulière (le reste du pas est reporté après un virage), tournent aux intersections, ne traversent JAMAIS une porte fermée
       const gsp=(42+Math.min(lv,8)*2.5)*dt,closed=(tx,ty)=>{const gi=m.gm.get(ty*m.TW+tx);return gi!=null&&!((go>>gi)&1)};
-      G.forEach(g=>{if(g.st>0){g.st--;return}let rem=gsp;
+      G.forEach(g=>{if(g.fz>0){g.fz--;return}if(g.st>0){g.st--;return}let rem=gsp;
         for(let it=0;it<6&&rem>0;it++){
           // la porte devant vient de se fermer : demi-tour (sauf si le gardien est déjà dedans : elle reste alors ouverte)
           if((g.dx||g.dy)&&closed(g.tx,g.ty)&&Math.hypot(g.x-(g.tx+.5)*LT,g.y-(g.ty+.5)*LT)>=18){g.tx-=g.dx;g.ty-=g.dy;g.dx=-g.dx;g.dy=-g.dy}
@@ -1730,7 +1764,7 @@ async function startLab(){
       // un gardien touche un ou plusieurs joueurs (contact net : rayon 19 px) : UNE vie de l'équipe en moins (même si le groupe est touché
       // ensemble), on reste sur place, 4 s d'invincibilité pour s'éloigner, et le(s) gardien(s) touché(s) sont étourdis 2,5 s
       let hit=0;
-      act.forEach(u=>{const q=P[u];if(q.inv>0)return;const hg=G.filter(g=>(g.x-q.x)**2+(g.y-q.y)**2<19*19);if(hg.length){hit=1;q.inv=40;hg.forEach(g=>g.st=25)}});
+      act.forEach(u=>{const q=P[u];if(q.inv>0)return;const hg=G.filter(g=>!(g.fz>0)&&(g.x-q.x)**2+(g.y-q.y)**2<19*19);if(hg.length){hit=1;q.inv=40;hg.forEach(g=>g.st=25)}});
       if(hit)lives--;
       // sortie : toutes les clés + tout le monde dessus
       const[exx,eyy]=ctr(...m.ex),all=kk>=m.keys.length;

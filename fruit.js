@@ -189,12 +189,19 @@ export function createFruitClient(env) {
   const touch = () => { dirty = true; };
 
   // ---------- fruits posés au sol ----------
+  // Un fruit ramassé réapparaît toujours ailleurs : au moins MIN_MOVE px de son ancienne place (sinon, le plus loin possible parmi les places valides)
+  const MIN_MOVE = 260;
   function spawnItem(it) {
-    for (let t = 0; t < 300; t++) {
+    const had = it.x !== 0 || it.y !== 0;   // false au tout premier placement
+    let best = null, bestD = -1;
+    for (let t = 0; t < 400; t++) {
       const p = randIn(it.zone, Math.random); if (!okSpot(p.x, p.y, 34)) continue;
       if (items.some(o => o !== it && !o.back && (o.x - p.x) ** 2 + (o.y - p.y) ** 2 < 90 * 90)) continue;
-      it.x = p.x; it.y = p.y; break;
+      const d = had ? Math.hypot(p.x - it.x, p.y - it.y) : 1e9;
+      if (d >= MIN_MOVE) { best = p; break; }
+      if (d > bestD) { bestD = d; best = p; }
     }
+    if (best) { it.x = best.x; it.y = best.y; }
     it.id = pickW(it.zone.fruit.w, Math.random()); it.back = 0;
   }
 

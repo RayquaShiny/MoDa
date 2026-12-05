@@ -104,6 +104,10 @@ const parseP = s => { const a = String(s).split(","); return { x: +a[0] || 0, y:
 // ajoute une entrée EN HAUT de la liste, avec un numéro « v » plus grand que le précédent, la date du jour et les nouveautés en clair.
 // Les joueurs qui n'ont pas vu cette version voient la fenêtre à l'entrée dans le jeu.
 const NEWS = [
+  { v: 10, d: "5 déc. 2026", t: [
+    "🏠 Tu peux maintenant revendre ta maison : entre chez toi, ouvre le coffre et choisis « VENDRE CETTE MAISON » (tu récupères 75 % du prix + l'argent du coffre), puis tu peux en acheter une autre",
+    "Pense à reprendre les armes et le gilet du coffre avant de vendre"
+  ] },
   { v: 9, d: "28 nov. 2026", t: [
     "Si ton compte se connecte sur un autre appareil, l'ancienne session se ferme toute seule : fini les bugs de serveur quand deux PC jouent avec le même compte",
     "Sur PC aussi, le jeu passe maintenant en plein écran"
@@ -1019,11 +1023,23 @@ export function createStaClient(env) {
   function houseDo(k) {
     const H = HOUSES[k];
     if (owns(k)) { enterInn("house", k); return; }
-    if (me.hou) { toast("Tu as déjà une maison : une seule par joueur !"); return; }
+    if (me.hou) { toast("Tu as déjà une maison : une seule par joueur ! Vends-la depuis son coffre pour en acheter une autre"); return; }
     if (me.cash < H.p) { toast(`Il te faut $${H.p} pour acheter ${H.n}`); return; }
     me.cash -= H.p; me.hou |= 1 << k; if (me.hsp < 0) me.hsp = k;
     floats.push({ x: me.x, y: me.y - 22, t: tNow, s: `🏠 ${H.n} ACHETÉE −$${H.p}`, c: "#7ae582" }); beep(660, .12, "triangle", .06); setTimeout(() => beep(880, .12, "triangle", .06), 130); persist(true);
     setTimeout(() => { if (active && me.wl === 0 && !inn && me.dead <= 0 && nearHouse() === k) enterInn("house", k); }, 450);
+  }
+  // Revendre sa maison (depuis le menu du coffre) : on récupère SELL_RATE du prix + tout l'argent du coffre, puis on peut en acheter une autre.
+  // Le coffre doit être vidé de ses armes / gilet avant (sinon ils seraient perdus). Deux appuis à moins de 5 s : le premier demande confirmation.
+  const SELL_RATE = 0.75; let sellArm = null;
+  function sellHouse() {
+    const k = inn.hk, H = HOUSES[k], b = me.hb[k], price = Math.round(H.p * SELL_RATE);
+    if (b.a.some(q => q > 0) || b.v > 0) { toast("Vide d'abord les armes et le gilet du coffre (REPRENDRE ARMES + GILET)"); return; }
+    if (!sellArm || sellArm.k !== k || tNow > sellArm.t) { sellArm = { k, t: tNow + 5000 }; toast(`Rappuie pour VENDRE ${H.n} : +$${price}` + (b.c >= 1 ? ` (+ $${Math.floor(b.c)} du coffre)` : "")); beep(440, .08, "square", .05); return; }
+    sellArm = null;
+    const gain = price + Math.floor(b.c);
+    me.cash += gain; me.hou &= ~(1 << k); me.hb[k] = newBox(); if (me.hsp === k) me.hsp = -1;
+    leaveInn(); floats.push({ x: me.x, y: me.y - 22, t: tNow, s: `🏠 ${H.n} VENDUE +$${gain}`, c: "#ffd23f" }); beep(880, .12, "triangle", .06); setTimeout(() => beep(1100, .12, "triangle", .06), 130); persist(true);
   }
   function spawnAtHouse(k) { spawnAt([HZ[k].x, HZ[k].y]); toast(`🏠 Tu te réveilles chez toi (${HOUSES[k].n})`); }
   const fixWpn = () => { if (me.wpn > 0 && !(me.ammo[me.wpn] > 0)) { me.wpn = 0; cycleWpn(); } };
@@ -1057,7 +1073,8 @@ export function createStaClient(env) {
       { l: "RETIRER TOUT L'ARGENT", r: `$${inC}`, ok: inC >= 1, f: () => chestMoney(-1, Infinity) },
       { l: "RANGER ARMES + GILET", r: gw(me.ammo.slice(1), me.arm), ok: mine, f: () => chestGear(1) },
       { l: "REPRENDRE ARMES + GILET", r: gw(b.a, b.v), ok: held, f: () => chestGear(-1) },
-      { l: "POINT DE RÉAPPARITION ICI", r: me.hsp === inn.hk ? "✔ ICI" : "DÉFINIR", ok: me.hsp !== inn.hk, f: () => { me.hsp = inn.hk; persist(true); toast("🛏️ Point de réapparition défini"); } }
+      { l: "POINT DE RÉAPPARITION ICI", r: me.hsp === inn.hk ? "✔ ICI" : "DÉFINIR", ok: me.hsp !== inn.hk, f: () => { me.hsp = inn.hk; persist(true); toast("🛏️ Point de réapparition défini"); } },
+      { l: "VENDRE CETTE MAISON", r: `+$${Math.round(HOUSES[inn.hk].p * SELL_RATE)}`, ok: true, f: sellHouse }
     ].map((it, k) => ({ ...it, l: `${k + 1} · ${it.l}` }));
   }
   function jailRows() {
@@ -2545,7 +2562,7 @@ function frame(now) {
   { const ga = gAct(); if (ga || (me.g && me.vid !== HELI && inGarage())) txt(ga === "buy" ? `E : ACHETER LE GARAGE ($${GPRICE})` : ga === "store" ? "E : RANGER LA VOITURE" : !me.vid ? (isOwner() ? "E : ENTRER AU GARAGE · G : FANTÔME 👻" : "E : ENTRER AU GARAGE") : ga === "take" ? (me.g && isOwner() ? "E : SORTIR TA VOITURE · G : FANTÔME 👻" : "E : SORTIR TA VOITURE") : ga === "ghost" ? "E : SORTIR LA VOITURE FANTÔME 👻" : ga === "ghostPut" ? "E : RANGER LE FANTÔME" : me.vid ? "GARAGE PLEIN" : "GARAGE VIDE", W / 2, H - 60, 15, ga === "buy" && me.cash < GPRICE ? "#ff9f43" : "#ffe14d"); }
   if (me.dead <= 0 && !shop) {
     let h = "", hc = "#ffe14d"; const sa = shopAt(), nh = nearHouse();
-    if (nh >= 0) { h = owns(nh) ? `E : ENTRER CHEZ TOI (${HOUSES[nh].n})` : me.hou ? "TU AS DÉJÀ UNE MAISON : UNE SEULE PAR JOUEUR" : `E : ACHETER ${HOUSES[nh].n} ($${HOUSES[nh].p})`; if (!owns(nh) && (me.hou || me.cash < HOUSES[nh].p)) hc = "#ff9f43"; }
+    if (nh >= 0) { h = owns(nh) ? `E : ENTRER CHEZ TOI (${HOUSES[nh].n})` : me.hou ? "UNE SEULE MAISON : VENDS LA TIENNE (COFFRE) POUR EN CHANGER" : `E : ACHETER ${HOUSES[nh].n} ($${HOUSES[nh].p})`; if (!owns(nh) && (me.hou || me.cash < HOUSES[nh].p)) hc = "#ff9f43"; }
     else if (sa) { if (me.vid) h = `DESCENDS (E) POUR ${sa === "heal" ? "TE SOIGNER" : sa === "jail" ? "OUVRIR LA PRISON" : "ACHETER DES ARMES"}`; else if (sa === "heal") { const p = healPrice(); h = me.hp >= 99 ? "TU ES EN PLEINE FORME" : `E : TE SOIGNER ($${p})`; if (me.hp < 99 && p > me.cash) hc = "#ff9f43"; } else if (sa === "jail") h = "E : PRISON (FAIRE ÉVADER UN AMI)"; else h = "E : ENTRER DANS L'ARMURERIE"; }
     else { const g = nearGiver(); if (g) h = mis ? `${g.n} : TU AS DÉJÀ UNE MISSION` : `E : PARLER À ${g.n} (${g.l})`; else if (nearBM()) h = "E : PARLER AU CHAUFFEUR 🚚"; else if (nearMech()) h = pw === 2 ? `🧨 LIVRE LA POUDRE À L’ARMURERIE : ${Math.max(0, Math.ceil(pwT))}s` : "E : PARLER AU MÉCANO (QUÊTE RPG 🧩)"; else if (nearPilot()) h = me.hu ? "E : PARLER AU PILOTE" : mis && mis.k === "heli" ? (mis.st === 1 ? "E : RENDRE LES PIÈCES AU PILOTE" : "E : PARLER AU PILOTE") : mis ? "LE PILOTE : TU AS DÉJÀ UNE MISSION" : "E : PARLER AU PILOTE (QUÊTE SPÉCIALE 🚁)"; }
     if (h) txt(h, W / 2, H - 60, 15, hc);

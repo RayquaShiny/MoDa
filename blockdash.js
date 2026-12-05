@@ -75,10 +75,18 @@ const PAT=[
  ()=>obby(6,.5)
 ];
 
+/* ───────────────────────────── SOLO : jusqu'à la mort ─────────────────────────────
+   Seul dans le lobby, la partie dure jusqu'à ta chute (pas de limite de 240 s) et ton record de temps est gardé sur cet appareil.
+   La partie n'est sauvegardée QUE si une mise à jour arrive pendant que tu joues : le temps survécu est noté, puis la partie reprend à ce temps (nouvelles vagues) après le rechargement. */
+const SOLO_KEY="moda.bdsolo",BEST_KEY="moda.bdbest";
+let soloRun=null;
+export const soloActive=()=>!!soloRun&&soloRun.on;
+export function soloSave(){if(!soloActive())return false;try{localStorage.setItem(SOLO_KEY,JSON.stringify({c:soloRun.c,u:soloRun.u,t:+soloRun.t.toFixed(2),at:Date.now()}));return true}catch{return false}}
+
 /* ───────────────────────────── HÔTE : simulation ───────────────────────────── */
 export async function startBlockDash(env){
  const {R:ref,set,update,remove,onValue,getCode,getLobby,getMe,bots,played}=env,c=getCode(),lob=getLobby()||{},players=bots?bots(lob):lob.players||{},ids=Object.keys(players);
- if(ids.length<2)return env.toast("Block Dash se joue à au moins 2 joueurs.");
+ if(ids.length<1)return env.toast("Block Dash : il faut au moins 1 joueur.");
  await remove(ref(`games/${c}`));await update(ref(`lobbies/${c}`),{status:"playing"});
  const P={},I={},seen={},walls=[];
  ids.forEach((u,i)=>{
@@ -86,7 +94,12 @@ export async function startBlockDash(env){
   I[u]={mx:0,mz:0,j:0,s:0,jn:0,sn:0,bot:String(u).startsWith("bot_"),sk:.55+Math.random()*.4,hx:(ids.length>1?-5+10*i/(ids.length-1):0)+(Math.random()-.5)*2,hz:-5+Math.random()*4,wt:0,nt:0,tw:0,tk:0,done:0,rp:0};
  });
  const elim=[];let t=0,speed=3.8,trav=0,nd=0,sg=0,sgn=0,lv=1,lastP=-1,rid=0,pubN=0,ended=false,wave=0,first=true;GS=0;
- const cz=Math.random()<.1;if(cz){lv=8;GS=LV[7].gs}   // MODE RARE (1 chance sur 10) : la partie démarre directement au palier 8, CHAOS
+ const solo=ids.length===1;let resumed=false;
+ if(solo){soloRun={c,u:getMe().uid,t:0,on:true};
+  try{const r=JSON.parse(localStorage.getItem(SOLO_KEY)||"null");localStorage.removeItem(SOLO_KEY);if(r&&r.c===c&&r.u===getMe().uid&&Date.now()-r.at<900000&&r.t>0){t=r.t;resumed=true}}catch{}}   // mise à jour installée pendant une partie solo : on reprend au temps noté
+ else soloRun=null;
+ const cz=Math.random()<.1;if(cz){lv=8;GS=LV[7].gs}
+ if(resumed)env.toast("🔄 Partie solo reprise à "+Math.round(t)+" s");   // MODE RARE (1 chance sur 10) : la partie démarre directement au palier 8, CHAOS
  const spawn=(base=0)=>{
    const pl=LV[lv-1].pool;let k=0;if(!first){do{k=pl[ri(0,pl.length-1)]}while(k===lastP&&pl.length>1)}
    lastP=k;const pat=PAT[k](),dm=Math.max(...pat.map(p=>p.dz)),off=first?SPAWNZ-7:0;
@@ -143,7 +156,7 @@ export async function startBlockDash(env){
  function step0(){nd=8.2+spawn()}
  let last=performance.now(),acc=0,raf=0;
  const step=()=>{
-  t+=DT;if(sg>0)sg-=DT;
+  t+=DT;if(sg>0)sg-=DT;if(solo)soloRun.t=t;
   let nl=1;while(nl<8&&t>=LVT[nl])nl++;if(cz)nl=8;if(nl!==lv){lv=nl;GS=LV[nl-1].gs}   // changement de palier
   const L=LV[lv-1],bs=cz?Math.min(8,5.4+t*.04):Math.min(8,3.8+t*.045),en=sg>0?Math.min(1,(4-sg)*2,sg*2):0;speed=bs*(1+Math.min(.3,.12+.03*lv)*Math.max(0,en));   // montée en vitesse + « accélérations » ponctuelles
   trav+=speed*DT;                                                                                          // les vagues sont espacées en DISTANCE (écart constant même quand ça accélère)
@@ -194,17 +207,19 @@ export async function startBlockDash(env){
     ko(p,o);ko(o,p);
    }}
   const alive=ids.filter(u=>P[u].a);
-  if(alive.length<=1||t>240){
-   ended=true;
+  if(solo?!alive.length:(alive.length<=1||t>240)){
+   ended=true;if(solo)soloRun.on=false;
+   let soloMsg="";if(solo){let best=0;try{best=+localStorage.getItem(BEST_KEY)||0}catch{}const rec=t>best;if(rec)try{localStorage.setItem(BEST_KEY,String(+t.toFixed(1)))}catch{}
+    soloMsg=`💀 Tu as tenu ${Math.round(t)} s (palier ${lv})`+(rec?" · 🏅 NOUVEAU RECORD !":best?` · Record : ${Math.round(best)} s`:"")}
    const srt=ids.slice().sort((a,b)=>P[b].td-P[a].td),win=alive[0]||(srt.length>1&&P[srt[0]].td-P[srt[1]].td>.05?srt[0]:null);
    const rk=[...alive,...ids.filter(u=>!P[u].a).sort((a,b)=>P[b].td-P[a].td)];
-   pub({o:1,rk,msg:win?`🏆 ${P[win].n} remporte Block Dash !`:"Égalité, tout le monde est tombé !"});
+   pub({o:1,rk,msg:solo?soloMsg:win?`🏆 ${P[win].n} remporte Block Dash !`:"Égalité, tout le monde est tombé !"});
    setTimeout(async()=>{if(getCode()!==c)return;const cp=(getLobby()||{}).players||{},up={status:"lobby"};ids.filter(u=>cp[u]).forEach(u=>up[`players/${u}/ready`]=u===getMe().uid);try{await update(ref(`lobbies/${c}`),up);if(played)played("blockdash")}catch{}},6500);
    return;
   }
   if(++pubN%2===0)pub();
  };
- const loop=now=>{if(getCode()!==c||ended){inputUn();return}acc+=Math.min(.08,(now-last)/1000);last=now;while(acc>=DT){step();acc-=DT}if(!ended)raf=requestAnimationFrame(loop)};
+ const loop=now=>{if(getCode()!==c||ended){if(solo)soloRun.on=false;inputUn();return}acc+=Math.min(.08,(now-last)/1000);last=now;while(acc>=DT){step();acc-=DT}if(!ended)raf=requestAnimationFrame(loop)};
  raf=requestAnimationFrame(loop);
 }
 
@@ -402,7 +417,7 @@ export function createBlockDashClient(env){
  }
  return {enter(c){
   active=true;code=c;me=getMe().uid;jump=0;dive=0;last="";lastSend=0;state=null;joy=null;parts.length=0;rend.clear();rowsPrev=new Map();keys.clear();btn.clear();cam.x=0;shk=0;lvSeen=0;lvT=0;
-  help.textContent="Déplace-toi : ZQSD / flèches (ou glisse) · Espace : saut (2× = double saut) · Maj / X : plongeon (brise les blocs fissurés et fait voler les rivaux)";
+  help.textContent="Déplace-toi : ZQSD / flèches (ou glisse) · Espace : saut (2× = double saut) · Maj / X : plongeon (brise les blocs fissurés et fait voler les rivaux) · lance la partie seul pour jouer en SOLO jusqu'à la mort (ton record est gardé)";
   Promise.resolve(set(ref(`games/${c}/inputs/${me}`),"0.0,0.0,0,0")).catch(()=>{});
   un=onValue(ref(`games/${c}/state`),s=>{const v=s.val();if(!v)return;try{const q=JSON.parse(v);if(q.k!=="blockdash")return;
    const nr=new Map();q.walls.forEach(w=>{nr.set(w[0],w[2].slice());const pv=rowsPrev.get(w[0]);if(pv)for(let k=0;k<N;k++)if(pv[k]>=10&&!w[2][k]){burst(colX(k)+(w[3]||0),(pv[k]%10)/2,w[1],["#ffb347","#6f5c8f","#ffffff"],14,3.5);const m=rend.get(me);if(m&&Math.hypot(m.x-colX(k)-(w[3]||0),m.z-w[1])<4)shk=Math.max(shk,.45)}});

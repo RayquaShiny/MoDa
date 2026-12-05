@@ -32,6 +32,7 @@ const FISHES=[   // sp = vitesse, bi = force de morsure, hp = vie (× le poisson
  {id:"barr",st:["Alevin argenté", "Petite flèche", "Jeune barracuda", "Barracuda", "Barracuda rapide", "Grand barracuda", "Faucheur des mers", "Barracuda géant"],name:"Barracuda",price:400,sp:1.22,bi:1.15,hp:.95,sh:"sbarr",pat:0,iy:8,c:[140,158,176],bl:[236,242,248],fn:[96,110,128],bd:[255,255,255],desc:"Long, argenté et ultra rapide. RUÉE (touche F) : 3 s de vitesse fulgurante et des morsures plus fortes."},
  {id:"pira",st:["Alevin dentu", "Petit piranha", "Piranha", "Piranha affamé", "Piranha rouge", "Grand piranha", "Piranha cannibale", "Roi des dents"],name:"Piranha",price:600,sp:1.08,bi:1.55,hp:.85,sh:"spira",pat:3,iy:15,c:[112,132,142],bl:[232,72,58],fn:[210,70,56],bd:[220,230,236],desc:"Fragile mais redoutable. FRÉNÉSIE (touche F) : 6 s où il mord beaucoup plus vite et plus fort."},
  {id:"moon",st:["Alevin lunaire", "Petite lune", "Poisson-lune", "Lune d'argent", "Grande lune", "Lune géante", "Lune colossale", "Titan lunaire"],name:"Poisson-lune",price:850,sp:.84,bi:.85,hp:1.9,sh:"smoon",pat:0,iy:20,c:[138,156,172],bl:[226,234,242],fn:[110,128,148],bd:[255,255,255],desc:"Un géant tranquille : énorme réserve de vie, mais lent. BOUCLIER (touche F) : 5 s où il ne subit presque plus de dégâts."},
+ {id:"snip",st:["Alevin affûté","Petit espadon","Espadon","Espadon rapide","Grand espadon","Lame des mers","Épée du large","Roi des espadons"],name:"Espadon",price:2000,sp:1.9,bi:2.2,hp:3,sh:"sbarr",pat:0,iy:8,prec:1,c:[34,66,128],bl:[214,228,255],fn:[255,206,64],bd:[255,255,255],desc:"Toutes les stats au maximum + MORSURE DE PRÉCISION : même énorme, il touche tout ce qui est devant lui (large cône, longue portée). Fini les proies qui s'échappent !"},
  {id:"dare",secret:true,st:["Chaton","Petite minette","Minette","Chatte agile","Grande chatte","Chatte-requin","Panthère des mers","Reine Dare-dare"],name:"Dare-dare",price:1000,sp:1.9,bi:2.2,hp:3,sh:"sdare",pat:5,iy:14,c:[20,18,24],bl:[246,246,248],fn:[22,20,26],bd:[255,255,255],desc:"La chatte de la grotte secrète : toutes les stats au maximum + ÉCLAIR (touche F) : 5 s de vitesse folle."}];
 const SPI=i=>FISHES[i>=0&&i<FISHES.length?i:0];
 const stN=(fi,i)=>{const f=SPI(fi);return(f.st&&f.st[i])||STG[i][1]};   // chaque espèce a ses propres noms d'étapes (mêmes seuils de masse pour tous)
@@ -712,8 +713,12 @@ export function createFishClient(env){
   for(const e of E){if(e.a&&e.hp<e.mh&&t-e.ht>4)e.hp=Math.min(e.mh,e.hp+(e.hu?6:10)*dt);   // la vie remonte toute seule hors combat
    if(e.hu&&e.a){const sg=stg(e.m);if(e.sg>=0&&sg>e.sg)e.hp=e.mh;e.sg=sg}}   // monter de stade rend toute la vie
   for(const e of E){if(!e.a||e.bt<=0){e.hs=null;continue}const Lm=len(e.m),cp=Math.cos(e.pitch),mx=e.x+Math.sin(e.yaw)*cp*Lm*.5,my=e.y+Math.sin(e.pitch)*Lm*.5,mz=e.z+Math.cos(e.yaw)*cp*Lm*.5;
+   const pz=e.hu&&SPI(e.fi).prec,fx=Math.sin(e.yaw)*cp,fy=Math.sin(e.pitch),fz=Math.cos(e.yaw)*cp;   // pz : Espadon = morsure de précision
    for(const o of E){if(o===e||!o.a||o.inv>0||(e.hs&&e.hs.has(o.id)))continue;
-    if(Math.hypot(dwr(o.x-mx),o.y-my,dwr(o.z-mz))<len(o.m)*.5+1){(e.hs||(e.hs=new Set())).add(o.id);   // une morsure blesse une seule fois : plus gros = plus de dégâts
+    let hit;
+    if(pz){const dx=dwr(o.x-e.x),dy=o.y-e.y,dz=dwr(o.z-e.z),d=Math.hypot(dx,dy,dz)||1e-6;hit=d<Lm*1.4+len(o.m)*.5+3&&(dx*fx+dy*fy+dz*fz)/d>.72}   // cône d'environ 44° devant lui, portée proportionnelle à sa taille : impossible de rater une proie bien en face
+    else hit=Math.hypot(dwr(o.x-mx),o.y-my,dwr(o.z-mz))<len(o.m)*.5+1;
+    if(hit){(e.hs||(e.hs=new Set())).add(o.id);   // une morsure blesse une seule fois : plus gros = plus de dégâts
      const ed=edible(e.m,o.m);if(o.pr&&ed){eat(e,o);continue}const ak=abk(e),ok=abk(o);let dm=clamp(26*e.m/o.m,ed?30:4,60)*(e.hu?SPI(e.fi).bi:1);if(ak==="pira")dm*=1.25;else if(ak==="barr")dm*=1.4;if(ok==="moon")dm*=.2;else if(ok==="puff")dm*=.6;dm=Math.max(1,Math.round(dm));o.hp-=dm;DG.push([Date.now().toString(36)+(++dgn),e.id,o.id,dm,t]);o.ht=t;o.inv=Math.max(o.inv,.25);
      if(ak==="lion"){o.po=4;o.pby=e.id}   // venin : 4 s de dégâts continus après chaque morsure
      if(o.hp<=0){eat(e,o);continue}

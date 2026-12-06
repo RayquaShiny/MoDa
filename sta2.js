@@ -563,10 +563,10 @@ export function createSta2Client(env) {
       (() => {
         const ls = (u) => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = u; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
         (THREE.GLTFLoader ? Promise.resolve() : ls("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js")).then(() => {
-          new THREE.GLTFLoader().load("https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/models/gltf/Soldier.glb", (gl) => {
+          new THREE.GLTFLoader().load("https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/models/gltf/Xbot.glb", (gl) => {
             if (stop) return;
             const m = gl.scene; m.scale.setScalar(1.25); m.rotation.y = Math.PI;   // le modèle regarde à l’envers : on le retourne
-            m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material) o.material.roughness = 0.7; } });
+            m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material) { o.material = o.material.clone(); const jn = /joint/i.test(o.material.name); o.material.color.set(jn ? 0x15171d : 0xf4731c); o.material.map = null; o.material.roughness = jn ? 0.5 : 0.38; o.material.metalness = jn ? 0.6 : 0.15; o.material.needsUpdate = true; } } });
             pl.body.forEach(b => b.visible = false);
             pl.g.add(m);
             const mixer = new THREE.AnimationMixer(m), acts = {};

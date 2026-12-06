@@ -360,7 +360,7 @@ export function createSta2Client(env) {
       const smat = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r === undefined ? 0.8 : r, metalness: 0 });
       // opt : { shirt, pants, skin, hair, shoes, cap (couleur ou null), hairStyle: "short"|"long"|"bald", beard, shades, belt }
       const makeChar = (o) => {
-        const g = new THREE.Group(), root = new THREE.Group(); g.add(root); root.scale.setScalar(0.92);
+        const g = new THREE.Group(), root = new THREE.Group(); g.add(root); root.scale.setScalar(0.92 * (o.s || 1));
         const sM = smat(o.shirt), pM = smat(o.pants), kM = smat(o.skin, 0.6), hrM = smat(o.hair, 0.9), shM = smat(o.shoes || 0x1d1f24, 0.5), dk = smat(0x14161a, 0.4);
         const add = (geo, m, x, y, z, parent) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; (parent || root).add(mesh); return mesh; };
         const cyl = (rt, rb, h, seg) => new THREE.CylinderGeometry(rt, rb, h, seg || 12);
@@ -379,7 +379,7 @@ export function createSta2Client(env) {
         // bras : pivot à l'épaule, manche + avant-bras + main
         const arm = (x) => { const p = new THREE.Group(); p.position.set(x, 1.6, 0); root.add(p);
           add(sph(0.12), sM, 0, 0, 0, p); add(cyl(0.1, 0.085, 0.4), sM, 0, -0.22, 0, p);
-          add(cyl(0.075, 0.065, 0.34), kM, 0, -0.56, 0, p); add(sph(0.08), kM, 0, -0.76, 0, p); return p; };
+          add(cyl(0.075, 0.065, 0.34), o.long ? sM : kM, 0, -0.56, 0, p); add(sph(0.08), kM, 0, -0.76, 0, p); return p; };
         const armL = arm(-0.45), armR = arm(0.45);
         // tête
         const head = new THREE.Group(); head.position.set(0, 1.97, 0); root.add(head);
@@ -392,6 +392,8 @@ export function createSta2Client(env) {
         if (o.hairStyle !== "bald") {
           const hair = add(sph(0.265, 18, 12, 0, Math.PI * 0.56), hrM, 0, 0.015, -0.01, head); hair.scale.set(0.97, 1.08, 1.03);
           if (o.hairStyle === "long") { add(cyl(0.22, 0.2, 0.34, 14), hrM, 0, -0.1, -0.1, head).scale.z = 0.7; }
+          if (o.hairStyle === "bun") add(sph(0.12), hrM, 0, 0.3, -0.12, head);
+          if (o.hairStyle === "afro") add(sph(0.36, 14, 10), hrM, 0, 0.1, -0.02, head);
         }
         if (o.beard) { const b = add(sph(0.2, 14, 8, Math.PI * 0.5, Math.PI * 0.42), hrM, 0, -0.04, 0.05, head); b.scale.set(1.03, 0.9, 1.02); }
         if (o.shades) { add(new THREE.BoxGeometry(0.4, 0.07, 0.05), dk, 0, 0.04, 0.225, head); }
@@ -399,9 +401,13 @@ export function createSta2Client(env) {
           const dome = add(sph(0.275, 18, 10, 0, Math.PI * 0.5), cm, 0, 0.06, -0.01, head); dome.scale.set(0.97, 0.95, 1.03);
           const brim = add(new THREE.CylinderGeometry(0.22, 0.22, 0.025, 16, 1, false, -Math.PI / 2, Math.PI), cm, 0, 0.065, 0.1, head); brim.scale.set(1.25, 1, 1.15); }
         scene.add(g);
+        if (o.skirt) add(cyl(0.3, 0.42, 0.5, 16), smat(o.skirt, 0.8), 0, 0.72, 0).scale.z = 0.7;
+        if (o.coat) add(cyl(0.37, 0.46, 0.9, 16), smat(o.coat, 0.85), 0, 0.78, 0).scale.z = 0.66;
+        if (o.bag) add(new THREE.BoxGeometry(0.5, 0.6, 0.22), smat(o.bag, 0.8), 0, 1.3, -0.32);
+        if (o.tie) add(new THREE.BoxGeometry(0.07, 0.4, 0.03), smat(o.tie, 0.6), 0, 1.35, 0.2);
         return { g, legL, legR, armL, armR, head, torso, part: (geo, m, x, y, z) => add(geo, m, x, y, z) };
       };
-      const pl = makeChar({ shirt: 0xf07825, pants: 0x26374e, skin: 0xf0bd98, hair: 0x3a2a1c, cap: 0xffc928, hairStyle: "short", belt: 0x1a1d22 }), player = pl.g;
+      const pl = makeChar({ shirt: 0xf07825, pants: 0x26374e, skin: 0xf0bd98, hair: 0x3a2a1c, cap: 0xffc928, hairStyle: "short", belt: 0x1a1d22, bag: 0x3a3f4a, long: true }), player = pl.g;
       const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), smat(0xb98a4e), 0, 1.25, 0.5); pack.visible = false;   // le colis porté
       const MARCO = { x: 5, z: 5 };
       const mc = makeChar({ shirt: 0x2e7d6b, pants: 0x3a3a46, skin: 0xc68642, hair: 0x1c1512, hairStyle: "short", beard: true, shades: true, belt: 0x6b4a2b, shoes: 0x3a2a1c }); mc.g.position.set(MARCO.x, 0.15, MARCO.z);
@@ -505,7 +511,7 @@ export function createSta2Client(env) {
       const makeCar = (col) => {
         const g = new THREE.Group();
         const body = smat(col, 0.3); body.metalness = 0.35;
-        const glass = new THREE.MeshStandardMaterial({ color: 0x1b2a3a, roughness: 0.12, metalness: 0.5 });
+        const glass = new THREE.MeshStandardMaterial({ color: 0x1b2a3a, roughness: 0.12, metalness: 0.5, transparent: true, opacity: 0.4 });
         const dk = smat(0x15171b, 0.6), tire = smat(0x111214, 0.95), rim = smat(0xc9ced6, 0.3);
         const hl = new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xffe9a0, emissiveIntensity: 0.9 });
         const tl = new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xaa0000, emissiveIntensity: 0.9 });
@@ -576,7 +582,7 @@ export function createSta2Client(env) {
         const cx0 = c.x, cz0 = c.z; clampIsland(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
         if (hit) c.v *= Math.max(0, 1 - dt * 6);
       };
-      const enterCar = (c) => { if (c.pol) { c.ai = false; addW(0, 2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
+      const enterCar = (c) => { if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(0, 2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
       const exitCar = () => {
         const c = drv, sx = Math.sin(c.h), sz = Math.cos(c.h), rx2 = -sz, rz2 = sx;
         const tries = [[rx2, rz2], [-rx2, -rz2], [-sx, -sz], [sx, sz]];
@@ -668,7 +674,7 @@ export function createSta2Client(env) {
       const placeCop = (x, z, patrol, rifle) => {
         let k = cops.find(o => !o.on && !o.patrol);
         if (!k) { if (cops.length >= 11) return null;
-          const c = makeChar({ shirt: 0x2a4a9a, pants: 0x16203a, skin: [0xf0bd98, 0xc68642, 0x8d5524][cops.length % 3], hair: 0x22160f, cap: 0x16203a, shades: true, belt: 0x000000, hairStyle: "short" });
+          const c = makeChar({ shirt: 0x2a4a9a, pants: 0x16203a, skin: [0xf0bd98, 0xc68642, 0x8d5524][cops.length % 3], hair: 0x22160f, cap: 0x16203a, shades: true, belt: 0x000000, hairStyle: "short", long: true, tie: 0x0a0a0a, s: 1.02 });
           k = { c, gp: holdGun(c, 1), gr: holdGun(c, 4), id: cops.length * 1.7, ph: 0, ry: 0 }; cops.push(k); }
         Object.assign(k, { on: true, dead: false, hp: rifle ? 90 : 60, x, z, fall: 0, look: 0, los: false, sh: 1, patrol: !!patrol, rifle: !!rifle, hx: x, hz: z, nt: [x, z] });
         k.gp.visible = !rifle; k.gr.visible = !!rifle; k.c.g.visible = true; k.c.g.rotation.x = 0; k.c.g.position.set(x, 0.15, z); return k;
@@ -730,20 +736,20 @@ export function createSta2Client(env) {
         return best;
       };
       const hitCop = (k, dmg) => {
-        if (k.dead) return; k.hp -= dmg; addW(0, 2);
+        if (k.dead) return; if (k.ped) { k.hp -= dmg; k.flee = 6; if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 5; story.money += 12; hud(); } witness(); return; } k.hp -= dmg; addW(0, 2);
         if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 4; addW(1, 3); story.money += 20; hud(); if (own[1]) ammo[1] = Math.min(ammo[1] + 6, WP[1].am * 3); }
       };
       const fire = () => {
         const w = WP[cur]; if (deadT > 0 || dlg) return;
         cam.getWorldDirection(vD); P.ry = Math.atan2(vD.x, vD.z); aimT = 1.4;
-        if (w.mel) { cool = w.rt; let bk = null, bd = 2.6; for (const k of cops) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); } return; }
+        if (w.mel) { cool = w.rt; let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); } return; }
         if (ammo[cur] <= 0) { cool = 0.35; note("Plus de munitions !"); return; }
-        ammo[cur]--; cool = w.rt;
+        ammo[cur]--; cool = w.rt; alarmT = 4;
         const mx = P.x + Math.sin(P.ry) * 0.75, my = 1.45, mz = P.z + Math.cos(P.ry) * 0.75, o = cam.position;
         for (let n = 0; n < (w.pel || 1); n++) {
           v3.set(vD.x + (Math.random() - 0.5) * w.sp * 2, vD.y + (Math.random() - 0.5) * w.sp * 2, vD.z + (Math.random() - 0.5) * w.sp * 2).normalize();
           let t = rayBoxes(o, v3, w.rg + camD), tgt = null; if (v3.y < 0) t = Math.min(t, -o.y / v3.y);
-          for (const k of cops) {
+          for (const k of cops.concat(peds)) {
             if (!k.on || k.dead) continue; const cx = k.x - o.x, cy = 1.1 - o.y, cz = k.z - o.z, tt = cx * v3.x + cy * v3.y + cz * v3.z; if (tt < 1 || tt > t) continue;
             const px = cx - v3.x * tt, py = cy - v3.y * tt, pz = cz - v3.z * tt; if (px * px + py * py + pz * pz < 0.7) { t = tt; tgt = k; }
           }
@@ -810,6 +816,79 @@ export function createSta2Client(env) {
         k.ry += ang(k.ry, face) * Math.min(1, dt * 10); g.position.set(k.x, 0.15, k.z); g.rotation.y = k.ry;
       };
 
+      // ================= passants et circulation =================
+      let alarmT = 0;
+      const pick = a => a[(Math.random() * a.length) | 0];
+      const pedOpts = () => { const f = Math.random() < 0.5; return {
+        shirt: pick([0xd64545, 0x3f7fd6, 0x58b368, 0xe8c547, 0xf2f2f2, 0x8e5bd0, 0x2d2d33, 0xe88a3c]), pants: pick([0x26374e, 0x3a3a46, 0x5a4632, 0x1d1f24, 0x6b7f9a]),
+        skin: pick([0xf0bd98, 0xe0a47c, 0xc68642, 0x8d5524, 0x5c3a21]), hair: pick([0x22160f, 0x3a2a1c, 0x7a5a2a, 0xc9a14a, 0x111111, 0xb0b0b0]),
+        hairStyle: f ? pick(["long", "bun", "short"]) : pick(["short", "short", "bald", "afro"]), skirt: f && Math.random() < 0.4 ? pick([0x7a2e4a, 0x2e4a7a, 0x222222]) : 0,
+        coat: Math.random() < 0.2 ? pick([0x3a3f4a, 0x6b4a2b, 0x7a1f1f]) : 0, bag: Math.random() < 0.3 ? pick([0x2e4a7a, 0x7a2e2e, 0x222222]) : 0,
+        cap: Math.random() < 0.2 ? pick([0xc0392b, 0x2e86c1, 0x222222]) : null, beard: !f && Math.random() < 0.2, shades: Math.random() < 0.15, long: Math.random() < 0.5, s: 0.9 + Math.random() * 0.2 }; };
+      const witness = () => { for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 45 && clear(k.x, k.z, P.x, P.z)) { addW(0, 1); return true; } return false; };
+      // passants : ils marchent en boucle sur les trottoirs autour d'un bloc, et s'enfuient si ça tire ou si une voiture fonce
+      const peds = [], PH = 8.7, PL = PH * 2, cI = v => Math.max(0, Math.min(3, Math.round(v / PITCH + 1.5)));
+      const perim = u => { u = ((u % (4 * PL)) + 4 * PL) % (4 * PL); const s = (u / PL) | 0, t = u - s * PL - PH; return s === 0 ? [t, -PH] : s === 1 ? [PH, t] : s === 2 ? [-t, PH] : [-PH, -t]; };
+      const snapPed = (k) => { k.bx = cc(cI(k.x)); k.bz = cc(cI(k.z)); let bu = 0, bd = 1e9; for (let u = 0; u < 4 * PL; u += 1.5) { const p = perim(u), d = Math.hypot(k.bx + p[0] - k.x, k.bz + p[1] - k.z); if (d < bd) { bd = d; bu = u; } } k.u = bu; };
+      const mkPed = (ch) => { const k = { c: ch || makeChar(pedOpts()), ped: true, on: true, dead: false, hp: 30, x: 0, z: 0, ry: Math.random() * 6, ph: 0, flee: 0, fall: 0, rm: 0, dir: Math.random() < 0.5 ? 1 : -1, spd: 1.2 + Math.random() * 0.8 }; peds.push(k); return k; };
+      const spawnPed = (k) => {
+        for (let n = 0; n < 12; n++) { k.bx = cc((Math.random() * 4) | 0); k.bz = cc((Math.random() * 4) | 0); k.u = Math.random() * 4 * PL; const p = perim(k.u); k.x = k.bx + p[0]; k.z = k.bz + p[1]; if (Math.hypot(k.x - P.x, k.z - P.z) > 25) break; }
+        k.dead = false; k.hp = 30; k.flee = 0; k.c.g.rotation.x = 0; k.c.g.visible = true; k.c.g.position.set(k.x, 0.15, k.z);
+      };
+      for (let n = 0; n < 12; n++) spawnPed(mkPed());
+      const pedUpdate = (k, dt) => {
+        const g = k.c.g;
+        if (k.dead) { k.fall = Math.min(1, k.fall + dt * 3); g.rotation.x = -k.fall * 1.5; if ((k.rm -= dt) <= 0) spawnPed(k); return; }
+        const dx = P.x - k.x, dz = P.z - k.z, d = Math.hypot(dx, dz) || 1;
+        if (drv && Math.abs(drv.v) > 5 && Math.hypot(k.x - drv.x, k.z - drv.z) < 2.1) { hitCop(k, 200); return; }
+        if (k.flee <= 0 && ((alarmT > 0 && d < 35) || (drv && Math.abs(drv.v) > 6 && d < 7))) k.flee = 4 + Math.random() * 2;
+        let sp, face;
+        if (k.flee > 0) { sp = 5; k.x -= dx / d * sp * dt; k.z -= dz / d * sp * dt; face = Math.atan2(-dx, -dz); if ((k.flee -= dt) <= 0) snapPed(k); }
+        else { const t = perim(k.u + k.dir * 1.2), mx = k.bx + t[0] - k.x, mz = k.bz + t[1] - k.z, md = Math.hypot(mx, mz) || 1; sp = k.spd; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; if (md < 2) k.u += k.dir * sp * dt; face = Math.atan2(mx, mz); }
+        const [ox, oz] = circleVsBoxes(k.x, k.z, 0.35); k.x += ox; k.z += oz; clampIsland(k, 0.6);
+        k.ph += sp * dt * 1.6; const sw = Math.sin(k.ph) * Math.min(1, sp / 4) * 0.8, c = k.c;
+        c.legL.rotation.x = sw; c.legR.rotation.x = -sw; c.armL.rotation.x = -sw; c.armR.rotation.x = sw;
+        k.ry += ang(k.ry, face) * Math.min(1, dt * 8); g.position.set(k.x, 0.15, k.z); g.rotation.y = k.ry;
+      };
+      // circulation : des voitures avec un conducteur au volant roulent à droite sur la grille des rues
+      const NBR = [[1, 0], [-1, 0], [0, 1], [0, -1]], TCOL = [0xc0392b, 0x2f6fd6, 0xeeeeee, 0xf1c40f, 0x22262c, 0x2e9e5b, 0x8e44ad, 0xe67e22, 0x7f8c8d];
+      const nextNode = (A, B) => { const o = NBR.map(d => [B[0] + d[0], B[1] + d[1]]).filter(n => n[0] >= 0 && n[1] >= 0 && n[0] < 5 && n[1] < 5 && !(n[0] === A[0] && n[1] === A[1])); return o.length ? pick(o) : A; };
+      const mkTraffic = () => {
+        const m = makeCar(pick(TCOL)), dr = makeChar(pedOpts()); m.g.add(dr.g);
+        dr.g.scale.setScalar(0.5); dr.g.position.set(-0.42, 0.42, -0.05); dr.g.rotation.set(0, 0, 0); dr.legL.rotation.x = dr.legR.rotation.x = -1.4; dr.armL.rotation.x = dr.armR.rotation.x = -1;
+        const o = { x: 0, z: 0, h: 0, v: 0, steer: 0, m, civ: true, drvr: dr, stk: 0, rev: 0, a: [0, 0], b: [1, 0] };
+        for (let n = 0; n < 25; n++) {
+          const A = [(Math.random() * 5) | 0, (Math.random() * 5) | 0], B = nextNode([-9, -9], A), ax = RL[A[0]], az = RL[A[1]];
+          let dx = RL[B[0]] - ax, dz = RL[B[1]] - az; const L = Math.hypot(dx, dz), t = 0.2 + Math.random() * 0.5; dx /= L; dz /= L;
+          o.a = A; o.b = B; o.x = ax + dx * L * t - dz * 2.2; o.z = az + dz * L * t + dx * 2.2; o.h = Math.atan2(dx, dz);
+          if (Math.hypot(o.x - P.x, o.z - P.z) > 20 && cars.every(c => Math.hypot(c.x - o.x, c.z - o.z) > 10)) break;
+        }
+        cars.push(o); syncCar(o, 0); return o;
+      };
+      const trafficCar = (c, dt) => {
+        const A = c.a, B = c.b, ax = RL[A[0]], az = RL[A[1]]; let dx = RL[B[0]] - ax, dz = RL[B[1]] - az; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        const along = (c.x - ax) * dx + (c.z - az) * dz;
+        if (along > L - 3.5) { c.a = B; c.b = nextNode(A, B); return; }
+        const tx = ax + dx * (along + 7) - dz * 2.2, tz = az + dz * (along + 7) + dx * 2.2, err = ang(c.h, Math.atan2(tx - c.x, tz - c.z)), f1 = Math.sin(c.h), f2 = Math.cos(c.h);
+        let jx = clamp1(-err * 2.5, -1, 1), jy = c.v < (Math.abs(err) > 0.5 ? 4 : 8) ? 0.7 : 0, blk = false;
+        const chk = (ox, oz) => { const ex = ox - c.x, ez = oz - c.z, ah = ex * f1 + ez * f2, lt = Math.abs(ex * f2 - ez * f1); if (ah > 0 && ah < 9 && lt < 2.2) blk = true; };
+        for (const o of cars) if (o !== c && o.x < 800) chk(o.x, o.z);
+        if (!drv) chk(P.x, P.z); for (const k of peds) if (!k.dead) chk(k.x, k.z);
+        c.bt = Math.max(0, (c.bt || 0) + (blk ? dt : -dt)); if (c.bt > 4) { c.ign = 3; c.bt = 0; } if (c.ign > 0) { c.ign -= dt; blk = false; }
+        if (blk) jy = c.v > 1 ? -0.8 : 0;
+        if (Math.abs(c.v) < 1 && jy > 0) c.stk += dt; else c.stk = Math.max(0, c.stk - dt);
+        if (c.stk > 1.5) { c.rev = 1; c.stk = 0; } if (c.rev > 0) { c.rev -= dt; jy = -0.8; jx = -jx; }
+        driveCar(c, jx, jy, dt);
+      };
+      // voler une voiture : 1er appui sur E = sortir le conducteur (il s'enfuit), 2e appui = monter et conduire
+      const ejectDriver = (c) => {
+        const dr = c.drvr; c.civ = false; c.ai = false; c.v = 0; c.drvr = null; near = null;
+        if (dr) { scene.add(dr.g); dr.g.scale.setScalar(1); dr.g.rotation.set(0, c.h, 0); dr.g.position.set(c.x - Math.cos(c.h) * 2.1, 0.15, c.z + Math.sin(c.h) * 2.1); dr.legL.rotation.x = dr.legR.rotation.x = dr.armL.rotation.x = dr.armR.rotation.x = 0;
+          const k = mkPed(dr); k.x = dr.g.position.x; k.z = dr.g.position.z; k.flee = 6; }
+        note("Conducteur éjecté ! Remonte avec E"); witness();
+      };
+      for (let n = 0; n < 7; n++) mkTraffic();
+
       // --- radar ---
       const radar = () => {
         const S = 140, sc = S / 2 / 46, cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -852,6 +931,8 @@ export function createSta2Client(env) {
           if (calmT > 3) { for (const k of cops) if (k.on && !k.patrol && Math.hypot(k.x - P.x, k.z - P.z) > 30) { k.on = false; k.c.g.visible = false; } for (const c of pcars) if (c.on && c !== drv && Math.hypot(c.x - P.x, c.z - P.z) > 30) park(c); }
         }
         for (const k of cops) if (k.on) copUpdate(k, dt);
+        alarmT -= dt; for (const k of peds) pedUpdate(k, dt);
+        for (const c of cars) if (c.civ) { trafficCar(c, dt); syncCar(c, dt); }
         const fl = Math.sin(tm * 16) > 0;
         for (const c of pcars) if (c.on) {
           c.rm.color.setHex(fl ? 0xff2a2a : 0x2a0505); c.bm.color.setHex(fl ? 0x050a2a : 0x2a6bff);
@@ -941,7 +1022,7 @@ export function createSta2Client(env) {
         if (!drv && tg && story.step === 2) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
         if (cand !== near) {
           near = cand;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + (near === "marco" ? "Parler" : near === "car" ? "Conduire" : near === "exit" ? "Sortir" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + (near === "marco" ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

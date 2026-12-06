@@ -582,7 +582,7 @@ export function createSta2Client(env) {
         const cx0 = c.x, cz0 = c.z; clampIsland(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
         if (hit) c.v *= Math.max(0, 1 - dt * 6);
       };
-      const enterCar = (c) => { if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(0, 2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
+      const enterCar = (c) => { if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
       const exitCar = () => {
         const c = drv, sx = Math.sin(c.h), sz = Math.cos(c.h), rx2 = -sz, rz2 = sx;
         const tries = [[rx2, rz2], [-rx2, -rz2], [-sx, -sz], [sx, sz]];
@@ -611,13 +611,13 @@ export function createSta2Client(env) {
 
       // ================= armes, police et niveau de recherche =================
       const WP = [
-        { n: "Poings", ic: "👊", dmg: 25, rt: 0.42, mel: 1 },
-        { n: "Pistolet", ic: "🔫", dmg: 24, rt: 0.3, sp: 0.012, rg: 80, am: 36 },
-        { n: "Pistolet-mitrailleur", ic: "🔫", dmg: 11, rt: 0.085, sp: 0.045, rg: 60, am: 90, auto: 1 },
-        { n: "Fusil à pompe", ic: "💥", dmg: 13, rt: 0.85, sp: 0.09, pel: 7, rg: 32, am: 16 },
-        { n: "Fusil d'assaut", ic: "🎯", dmg: 19, rt: 0.12, sp: 0.022, rg: 110, am: 60, auto: 1 }];
+        { n: "Poings", ic: "👊", dmg: 25, rt: 0.42, mel: 1, ht: 0.02 },
+        { n: "Pistolet", ic: "🔫", dmg: 24, rt: 0.3, sp: 0.012, rg: 80, am: 36, ht: 0.05 },
+        { n: "Pistolet-mitrailleur", ic: "🔫", dmg: 11, rt: 0.085, sp: 0.045, rg: 60, am: 90, auto: 1, ht: 0.03 },
+        { n: "Fusil à pompe", ic: "💥", dmg: 13, rt: 0.85, sp: 0.09, pel: 7, rg: 32, am: 16, ht: 0.15 },
+        { n: "Fusil d'assaut", ic: "🎯", dmg: 19, rt: 0.12, sp: 0.022, rg: 110, am: 60, auto: 1, ht: 0.06 }];
       const own = [true, false, false, false, false], ammo = [0, 0, 0, 0, 0];
-      let hp = 100, wanted = 0, cur = 0, cool = 0, lost = 0, deadT = 0, deadKind = "", bust = 0, calmT = 0, spawnT = 2, aimT = 0, fireDown = false, fireEdge = false, hurtT = 0, noteT = 0, nearCop = false;
+      let hp = 100, heat = 0, wanted = 0, cur = 0, cool = 0, lost = 0, deadT = 0, deadKind = "", bust = 0, calmT = 0, spawnT = 2, aimT = 0, fireDown = false, fireEdge = false, hurtT = 0, noteT = 0, nearCop = false;
       const vD = new THREE.Vector3(), v3 = new THREE.Vector3();
       ui.insertAdjacentHTML("afterbegin", '<div id="s2vig"></div><div id="s2dmg"></div>');
       ui.insertAdjacentHTML("beforeend", '<div id="s2xh"></div><div class="s2note" id="s2note"></div><canvas id="s2rad" width="140" height="140"></canvas>' +
@@ -679,7 +679,7 @@ export function createSta2Client(env) {
         Object.assign(k, { on: true, dead: false, hp: rifle ? 90 : 60, x, z, fall: 0, look: 0, los: false, sh: 1, patrol: !!patrol, rifle: !!rifle, hx: x, hz: z, nt: [x, z] });
         k.gp.visible = !rifle; k.gr.visible = !!rifle; k.c.g.visible = true; k.c.g.rotation.x = 0; k.c.g.position.set(x, 0.15, z); return k;
       };
-      [[-3.5, -26], [26, 2.5], [-26, -2.5]].forEach(p => { const k = placeCop(p[0], p[1], true); if (k) k.ry = Math.random() * 6; });
+      
 
       // --- voitures de police (pool) ---
       const pcars = [];
@@ -705,7 +705,7 @@ export function createSta2Client(env) {
       };
 
       // --- état du joueur : recherche, dégâts, mort, arrestation ---
-      const addW = (n, fl) => { wanted = Math.min(5, Math.max(wanted + n, fl || 0)); lost = 0; calmT = 0; };
+      const addW = (x) => { heat = Math.min(5, heat + x); lost = 0; calmT = 0; };   // comme STA I : chaque délit ajoute de la « chaleur », les étoiles = chaleur arrondie
       const die = (kind) => {
         if (deadT > 0) return; deadT = 3.4; deadKind = kind; fireDown = false;
         banner(kind === "bust" ? "🚔 BUSTED" : "💀 WASTED", kind === "bust" ? "Armes confisquées · −20 % d'argent" : "−10 % d'argent"); if (drv) exitCar();
@@ -717,7 +717,7 @@ export function createSta2Client(env) {
       };
       const respawn = () => {
         const b = deadKind === "bust", sp = b ? [14, -3.4] : [-42, 25.5];
-        P.x = sp[0]; P.z = sp[1]; P.vx = P.vz = 0; P.ry = 0; hp = 100; wanted = 0; lost = 0; bust = 0;
+        P.x = sp[0]; P.z = sp[1]; P.vx = P.vz = 0; P.ry = 0; hp = 100; wanted = 0; heat = 0; lost = 0; bust = 0;
         if (b) { for (let i = 1; i < 5; i++) { own[i] = false; ammo[i] = 0; } selW(0); }
         story.money = Math.round(story.money * (b ? 0.8 : 0.9)); saveStory(); hud(); calm(true); player.rotation.x = 0; clampIsland();
       };
@@ -736,13 +736,13 @@ export function createSta2Client(env) {
         return best;
       };
       const hitCop = (k, dmg) => {
-        if (k.dead) return; if (k.ped) { k.hp -= dmg; k.flee = 6; if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 5; story.money += 12; hud(); } witness(); return; } k.hp -= dmg; addW(0, 2);
-        if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 4; addW(1, 3); story.money += 20; hud(); if (own[1]) ammo[1] = Math.min(ammo[1] + 6, WP[1].am * 3); }
+        if (k.dead) return; if (k.ped) { k.hp -= dmg; k.flee = 6; if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 5; story.money += 12; hud(); addW(0.5); } return; } k.hp -= dmg; addW(0.1);
+        if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 4; addW(0.8); story.money += 20; hud(); if (own[1]) ammo[1] = Math.min(ammo[1] + 6, WP[1].am * 3); }
       };
       const fire = () => {
         const w = WP[cur]; if (deadT > 0 || dlg) return;
         cam.getWorldDirection(vD); P.ry = Math.atan2(vD.x, vD.z); aimT = 1.4;
-        if (w.mel) { cool = w.rt; let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); } return; }
+        if (w.mel) { cool = w.rt; addW(0.02); let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); } return; }
         if (ammo[cur] <= 0) { cool = 0.35; note("Plus de munitions !"); return; }
         ammo[cur]--; cool = w.rt; alarmT = 4;
         const mx = P.x + Math.sin(P.ry) * 0.75, my = 1.45, mz = P.z + Math.cos(P.ry) * 0.75, o = cam.position;
@@ -757,7 +757,7 @@ export function createSta2Client(env) {
           tracer(mx, my, mz, ex, ey, ez); puff(ex, ey, ez, 0.5, 0.18, tgt ? 0xff5030 : 0xffe0a0); if (tgt) hitCop(tgt, w.dmg);
         }
         puff(mx, my, mz, 1.1, 0.06);
-        for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 45 && clear(k.x, k.z, P.x, P.z)) { addW(0, 1); break; }   // un policier a vu le coup de feu
+        addW(w.ht);   // chaque tir fait monter la chaleur (comme STA I) : sans délit, la police ne bouge pas
       };
       const setFire = (v) => { if (v && !fireDown) fireEdge = true; fireDown = v; };
       on(window, "keydown", e => {
@@ -767,8 +767,6 @@ export function createSta2Client(env) {
         else if (/^Digit[1-5]$/.test(e.code)) selW(+e.code.slice(5) - 1);
       });
       on(window, "keyup", e => { if (e.code === "Space") setFire(false); });
-      on(canvas, "pointerdown", e => { if (e.button === 2) setFire(true); });
-      on(canvas, "pointerup", e => { if (e.button === 2) setFire(false); });
       on(canvas, "wheel", e => { if (!drv) cyc(e.deltaY > 0 ? 1 : -1); }, { passive: true });
       on(fireB, "pointerdown", e => { e.preventDefault(); setFire(true); }); on(fireB, "pointerup", () => setFire(false)); on(fireB, "pointercancel", () => setFire(false)); on(fireB, "pointerleave", () => setFire(false));
       on(q("s2swp"), "click", () => cyc(1));
@@ -825,7 +823,6 @@ export function createSta2Client(env) {
         hairStyle: f ? pick(["long", "bun", "short"]) : pick(["short", "short", "bald", "afro"]), skirt: f && Math.random() < 0.4 ? pick([0x7a2e4a, 0x2e4a7a, 0x222222]) : 0,
         coat: Math.random() < 0.2 ? pick([0x3a3f4a, 0x6b4a2b, 0x7a1f1f]) : 0, bag: Math.random() < 0.3 ? pick([0x2e4a7a, 0x7a2e2e, 0x222222]) : 0,
         cap: Math.random() < 0.2 ? pick([0xc0392b, 0x2e86c1, 0x222222]) : null, beard: !f && Math.random() < 0.2, shades: Math.random() < 0.15, long: Math.random() < 0.5, s: 0.9 + Math.random() * 0.2 }; };
-      const witness = () => { for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 45 && clear(k.x, k.z, P.x, P.z)) { addW(0, 1); return true; } return false; };
       // passants : ils marchent en boucle sur les trottoirs autour d'un bloc, et s'enfuient si ça tire ou si une voiture fonce
       const peds = [], PH = 8.7, PL = PH * 2, cI = v => Math.max(0, Math.min(3, Math.round(v / PITCH + 1.5)));
       const perim = u => { u = ((u % (4 * PL)) + 4 * PL) % (4 * PL); const s = (u / PL) | 0, t = u - s * PL - PH; return s === 0 ? [t, -PH] : s === 1 ? [PH, t] : s === 2 ? [-t, PH] : [-PH, -t]; };
@@ -885,7 +882,7 @@ export function createSta2Client(env) {
         const dr = c.drvr; c.civ = false; c.ai = false; c.v = 0; c.drvr = null; near = null;
         if (dr) { scene.add(dr.g); dr.g.scale.setScalar(1); dr.g.rotation.set(0, c.h, 0); dr.g.position.set(c.x - Math.cos(c.h) * 2.1, 0.15, c.z + Math.sin(c.h) * 2.1); dr.legL.rotation.x = dr.legR.rotation.x = dr.armL.rotation.x = dr.armR.rotation.x = 0;
           const k = mkPed(dr); k.x = dr.g.position.x; k.z = dr.g.position.z; k.flee = 6; }
-        note("Conducteur éjecté ! Remonte avec E"); witness();
+        note("Conducteur éjecté ! Remonte avec E"); addW(0.8);
       };
       for (let n = 0; n < 7; n++) mkTraffic();
 
@@ -910,6 +907,8 @@ export function createSta2Client(env) {
       let rdT = 0, noteOk = true; setTimeout(() => { if (!stop && !own[1]) note("Cherche les armes : pastilles dorées 🔫"); }, 4500);
       const fight = (dt) => {
         cool -= dt; aimT -= dt; hurtT -= dt; if (noteT > 0 && (noteT -= dt) <= 0) noteEl.style.opacity = 0;
+        let cl = false; for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 25) cl = true; for (const c of pcars) if (c.on && c.ai && Math.hypot(c.x - P.x, c.z - P.z) < 25) cl = true;
+        heat = Math.max(0, heat - dt * (cl ? 0.02 : 0.09)); wanted = Math.ceil(heat - 1e-6);
         const w = WP[cur]; if (!fireDown) fireEdge = false;
         if (fireDown && cool <= 0 && !drv && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
         if (deadT > 0) { deadT -= dt; if (deadT <= 0) respawn(); }
@@ -920,12 +919,11 @@ export function createSta2Client(env) {
         if (wanted > 0 && deadT <= 0) {
           spawnT -= dt;
           if (spawnT <= 0) { spawnT = 2.5; const nf = cops.filter(k => k.on && !k.dead).length, nc = pcars.filter(c => c.on).length;
-            if (nf < [0, 2, 3, 5, 6, 8][wanted]) { const s = spawnPt(); placeCop(s[0], s[1], false, wanted >= 4 && Math.random() < 0.5); }
-            else if (nc < [0, 0, 1, 2, 2, 3][wanted]) { const s = spawnPt(), c = pcars.find(o => !o.on) || (pcars.length < 3 ? mkPolice() : null); if (c) { Object.assign(c, { on: true, ai: true, drop: false, x: s[0], z: s[1], h: Math.atan2(P.x - s[0], P.z - s[1]), v: 0, steer: 0, stk: 0, rev: 0, nl: 0 }); c.m.g.visible = true; syncCar(c, 0); } } }
+            if (nc < [0, 1, 2, 2, 3, 3][wanted]) { const s = spawnPt(), c = pcars.find(o => !o.on) || (pcars.length < 3 ? mkPolice() : null); if (c) { Object.assign(c, { on: true, ai: true, drop: false, x: s[0], z: s[1], h: Math.atan2(P.x - s[0], P.z - s[1]), v: 0, steer: 0, stk: 0, rev: 0, nl: 0 }); c.m.g.visible = true; syncCar(c, 0); } } }
           let seen = false;
           for (const k of cops) if (k.on && !k.dead && k.los && Math.hypot(k.x - P.x, k.z - P.z) < 50) { seen = true; break; }
           if (!seen) for (const c of pcars) if (c.on && Math.hypot(c.x - P.x, c.z - P.z) < 25) { seen = true; break; }
-          if (seen) lost = 0; else { lost += dt; if (lost > 9) { wanted--; lost = 0; if (wanted === 0) calmT = 0; } }
+          lost = seen ? 0 : 1;
         } else {
           calmT += dt;
           if (calmT > 3) { for (const k of cops) if (k.on && !k.patrol && Math.hypot(k.x - P.x, k.z - P.z) > 30) { k.on = false; k.c.g.visible = false; } for (const c of pcars) if (c.on && c !== drv && Math.hypot(c.x - P.x, c.z - P.z) > 30) park(c); }
@@ -939,7 +937,7 @@ export function createSta2Client(env) {
           if (c.ai && c !== drv) {
             if (wanted > 0 && deadT <= 0) aiCar(c, dt); else driveCar(c, 0, 0, dt); syncCar(c, dt);
             const dd = Math.hypot(c.x - P.x, c.z - P.z);
-            if (wanted > 0 && !c.drop && dd < 16) { c.drop = true; for (const s of [-1, 1]) placeCop(c.x + Math.cos(c.h) * 2.4 * s, c.z - Math.sin(c.h) * 2.4 * s, false, wanted >= 4); }
+            if (wanted >= 2 && !c.drop && dd < 16) { c.drop = true; for (const s of [-1, 1]) placeCop(c.x + Math.cos(c.h) * 2.4 * s, c.z - Math.sin(c.h) * 2.4 * s, false, wanted >= 4); }
             if (!drv && dd < 2.4 && Math.abs(c.v) > 4) hurt(Math.abs(c.v) * 4 * dt);
             if (drv && dd < 3.4 && Math.abs(c.v) + Math.abs(drv.v) > 8) hurt(dt * (Math.abs(c.v) + Math.abs(drv.v)) * 0.6);
           }

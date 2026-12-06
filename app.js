@@ -16,7 +16,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="232";
+const VER="233";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -985,8 +985,8 @@ document.addEventListener("gesturestart",e=>e.preventDefault()); document.addEve
 // Plein écran de jeu sur téléphone (tous les jeux) : pas de zoom au double-tap, pas de défilement ni de rebond de la page, pas de décalage vers le bas
 {const inGm=()=>document.body.classList.contains("gm");let lte=0;
  const canScroll=el=>{for(;el&&el!==document.body&&el.nodeType===1;el=el.parentElement){const o=getComputedStyle(el).overflowY;if((o==="auto"||o==="scroll")&&el.scrollHeight>el.clientHeight+1)return true}return false};
- document.addEventListener("touchend",e=>{if(!inGm())return;const n=Date.now();if(n-lte<350&&!(e.target.closest&&e.target.closest("input,textarea,select")))e.preventDefault();lte=n},{passive:false});
- document.addEventListener("touchmove",e=>{if(inGm()&&!canScroll(e.target))e.preventDefault()},{passive:false});
+ // (ancien écouteur touchend retiré : il annulait le clic de tout 2e appui rapproché → boutons à cliquer 2 fois / spam bloqué ; #game a déjà touch-action:none, donc pas de zoom au double-tap)
+ document.addEventListener("touchmove",e=>{if(!inGm())return;const t=e.target;if(t&&t.tagName==="CANVAS"){e.preventDefault();return}if(!canScroll(t))e.preventDefault()},{passive:false});
  document.addEventListener("dblclick",e=>{if(inGm())e.preventDefault()},{passive:false});
  const top=()=>{if(inGm()&&(window.scrollX||window.scrollY))window.scrollTo(0,0)};
  addEventListener("scroll",top,{passive:true});if(window.visualViewport){visualViewport.addEventListener("scroll",top);visualViewport.addEventListener("resize",top)}addEventListener("orientationchange",()=>setTimeout(top,350))}

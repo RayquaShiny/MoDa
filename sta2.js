@@ -48,6 +48,7 @@ body.gm #s2box{border-radius:0}
 .s2arr i{display:block;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:20px solid #ffd24a;filter:drop-shadow(0 0 4px #ffb700aa)}
 .s2mon{position:absolute;right:10px;top:42px;padding:3px 10px;border-radius:10px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(11px,2vw,14px);pointer-events:none}
 .s2rst{position:absolute;right:10px;top:74px;width:30px;height:30px;padding:0;border-radius:50%;background:#10192db0;border:1px solid #ffffff44;color:#fff;font-size:16px;line-height:1;cursor:pointer;pointer-events:auto}
+.s2spd{position:absolute;right:48px;top:76px;padding:3px 10px;border-radius:10px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(11px,2vw,14px);font-variant-numeric:tabular-nums;display:none;pointer-events:none}
 .s2act{position:absolute;right:16px;bottom:34px;display:none;padding:12px 20px;border-radius:999px;border:0;background:#ffd24a;color:#1b1b1b;font-weight:800;font-size:clamp(13px,2.4vw,17px);box-shadow:0 6px 20px #0006;pointer-events:auto;cursor:pointer}
 .s2dlg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:min(94%,660px);padding:12px 18px 14px;border-radius:16px;background:#0a1424ee;border:1px solid #ffffff55;display:none;pointer-events:auto;cursor:pointer;box-shadow:0 10px 30px #0008}
 .s2dlg b{display:block;color:#ffd978;font-size:clamp(12px,2.2vw,16px);margin-bottom:2px}
@@ -86,7 +87,7 @@ export function createSta2Client(env) {
       box.remove();
     };
     $("ghelp").textContent = owner
-      ? "STA II · histoire (aperçu owner) : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir"
+      ? "STA II · histoire (aperçu owner) : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire"
       : "STA II arrive bientôt : le compte à rebours indique le début des vacances de Noël";
     if (owner) startGame(); else startCountdown();
 
@@ -136,7 +137,7 @@ export function createSta2Client(env) {
         '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
         '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
-        '<button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>';
+        '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>';
       const q = id => ui.querySelector("#" + id);
       const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
 
@@ -195,12 +196,12 @@ export function createSta2Client(env) {
       const foam = new THREE.Mesh(new THREE.ShapeGeometry(rrect(ISL + 8.6, 27)), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false }));
       foam.rotation.x = -Math.PI / 2; foam.position.y = -0.5; scene.add(foam);
       // limite de déplacement : rectangle arrondi (on reste sur l'île)
-      const clampIsland = () => {
-        const R = 22, L = ISL - 0.6;
-        P.x = Math.max(-L, Math.min(L, P.x)); P.z = Math.max(-L, Math.min(L, P.z));
-        const cx = Math.max(-(L - R), Math.min(L - R, P.x)), cz = Math.max(-(L - R), Math.min(L - R, P.z));
-        const dx = P.x - cx, dz = P.z - cz, d = Math.hypot(dx, dz);
-        if (d > R) { P.x = cx + dx / d * R; P.z = cz + dz / d * R; }
+      const clampIsland = (o, mg) => {
+        o = o || P; const R = 22, L = ISL - (mg || 0.6);
+        o.x = Math.max(-L, Math.min(L, o.x)); o.z = Math.max(-L, Math.min(L, o.z));
+        const cx = Math.max(-(L - R), Math.min(L - R, o.x)), cz = Math.max(-(L - R), Math.min(L - R, o.z));
+        const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz);
+        if (d > R) { o.x = cx + dx / d * R; o.z = cz + dz / d * R; }
       };
       // palmiers et rochers sur la plage
       { const palm = (x, z) => {
@@ -398,12 +399,13 @@ export function createSta2Client(env) {
             () => { story.money += 500; go(4); banner("🏁 Chapitre 1 terminé", "+500 $"); });
           else say([["Marco", "Reviens me voir plus tard, je prépare la suite…"]]);
         },
+        car() { if (nearCar >= 0) enterCar(cars[nearCar]); },
         wh() { say([["", "Tu entres dans l'entrepôt et attrapes le colis posé sur l'établi. Il est plus lourd que prévu…"], ["", "Direction la Tour Mercier !"]], () => go(2)); },
         tw() { say([["Réceptionniste", "Un colis pour la Tour Mercier ? Donnez, je préviens monsieur Mercier tout de suite."], ["", "Tu poses le colis sur le comptoir. Retourne voir Marco pour ta récompense."]], () => go(3)); }
       };
       const tgt = () => story.step === 1 ? POS.wh : story.step === 2 ? POS.tw : story.step === 4 ? null : POS.marco;
       let near = null; const actB = q("s2act");
-      const doAct = () => { if (dlg) return next(); if (near) ACT[near](); };
+      const doAct = () => { if (dlg) return next(); if (drv) return exitCar(); if (near) ACT[near](); };
       on(actB, "click", e => { e.preventDefault(); doAct(); });
       on(dEl, "click", () => next());
       on(q("s2rst"), "click", () => { if (window.confirm("Recommencer l'histoire depuis le début ?")) { dlg = null; dEl.style.display = "none"; ui.classList.remove("dlgOn"); story = { step: 0, money: 0 }; saveStory(); hud(); banner("CHAPITRE 1", "Livraison urgente"); } });
@@ -442,8 +444,97 @@ export function createSta2Client(env) {
       on(joyEl, "pointermove", e => { if (e.pointerId === joyId) joyMove(e); });
       on(joyEl, "pointerup", joyEnd); on(joyEl, "pointercancel", joyEnd);
 
-      // ---------- collisions (cercle contre rectangles) ----------
       const RAD = 0.42;
+      // ================= voitures conduisibles =================
+      const CAR_R = 1.0, CAR_OFF = 1.15, MAXV = 24, REV = 7;
+      const makeCar = (col) => {
+        const g = new THREE.Group();
+        const body = smat(col, 0.3); body.metalness = 0.35;
+        const glass = new THREE.MeshStandardMaterial({ color: 0x1b2a3a, roughness: 0.12, metalness: 0.5 });
+        const dk = smat(0x15171b, 0.6), tire = smat(0x111214, 0.95), rim = smat(0xc9ced6, 0.3);
+        const hl = new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xffe9a0, emissiveIntensity: 0.9 });
+        const tl = new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xaa0000, emissiveIntensity: 0.9 });
+        const add = (geo, m, x, y, z, parent) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (parent || g).add(o); return o; };
+        const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+        add(bx(1.9, 0.55, 4.3), body, 0, 0.62, 0);
+        add(bx(1.7, 0.18, 1.3), body, 0, 0.95, 1.3);                  // capot
+        add(bx(1.62, 0.5, 2.2), glass, 0, 1.17, -0.25);               // habitacle vitré
+        add(bx(1.68, 0.08, 1.9), body, 0, 1.46, -0.3);                // toit
+        add(bx(1.95, 0.22, 0.2), dk, 0, 0.42, 2.15); add(bx(1.95, 0.22, 0.2), dk, 0, 0.42, -2.15);   // pare-chocs
+        for (const sx of [-1, 1]) { add(bx(0.42, 0.16, 0.06), hl, sx * 0.62, 0.72, 2.16); add(bx(0.42, 0.14, 0.06), tl, sx * 0.62, 0.74, -2.16); }
+        const wheel = (x, z) => {
+          const p = new THREE.Group(); p.position.set(x, 0.38, z); g.add(p);
+          const spin = new THREE.Group(); p.add(spin);
+          const t = add(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 16), tire, 0, 0, 0, spin); t.rotation.z = Math.PI / 2;
+          const r = add(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10), rim, 0, 0, 0, spin); r.rotation.z = Math.PI / 2;
+          add(bx(0.3, 0.07, 0.34), dk, 0, 0, 0, spin);
+          return { p, spin };
+        };
+        const w = { fl: wheel(-0.95, 1.35), fr: wheel(0.95, 1.35), rl: wheel(-0.95, -1.35), rr: wheel(0.95, -1.35) };
+        scene.add(g);
+        return { g, w };
+      };
+      const carSpecs = [[-26, -42, 0, 0xc0392b], [2, -14, Math.PI, 0x2f6fd6], [30, 14, 0, 0xeeeeee], [-2, 42, Math.PI, 0xf1c40f],
+        [-42, 26, Math.PI / 2, 0x22262c], [14, 2, -Math.PI / 2, 0x2e9e5b], [-14, -30, Math.PI / 2, 0x8e44ad], [55.5, -14, 0, 0xe67e22]];
+      const cars = carSpecs.map(([x, z, h, col]) => { const c = makeCar(col); const o = { x, z, h, v: 0, steer: 0, m: c }; c.g.position.set(x, 0, z); c.g.rotation.y = h; return o; });
+      let drv = null, nearCar = -1;
+      const syncCar = (c, dt) => {
+        c.m.g.position.set(c.x, 0, c.z); c.m.g.rotation.y = c.h;
+        const sa = -c.steer * 0.5; c.m.w.fl.p.rotation.y = sa; c.m.w.fr.p.rotation.y = sa;
+        const sp = c.v * dt / 0.38; for (const k in c.m.w) c.m.w[k].spin.rotation.x += sp;
+      };
+      const clamp1 = (v, a, b) => Math.max(a, Math.min(b, v));
+      const circleVsBoxes = (px, pz, r) => {
+        let ox = 0, oz = 0;
+        for (const b of boxes) {
+          const x = px + ox, z = pz + oz, cx = clamp1(x, b.x0, b.x1), cz = clamp1(z, b.z0, b.z1), dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
+          if (d2 >= r * r) continue;
+          if (d2 > 1e-8) { const d = Math.sqrt(d2); ox += dx / d * (r - d); oz += dz / d * (r - d); }
+          else { const l = x - b.x0, rr = b.x1 - x, t = z - b.z0, bt = b.z1 - z, mn = Math.min(l, rr, t, bt); if (mn === l) ox -= l + r; else if (mn === rr) ox += rr + r; else if (mn === t) oz -= t + r; else oz += bt + r; }
+        }
+        return [ox, oz];
+      };
+      const driveCar = (c, jx, jy, dt) => {
+        let a = 0;
+        if (jy > 0.1) a = c.v < 0 ? 30 : 15 * jy * (1 - Math.max(0, c.v) / MAXV);
+        else if (jy < -0.1) a = c.v > 0.5 ? -30 : (c.v > -REV ? 9 * jy : 0);
+        c.v += a * dt;
+        c.v -= c.v * (Math.abs(jy) > 0.1 ? 0.12 : 1.1) * dt;
+        if (Math.abs(jy) <= 0.1) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 3 * dt);
+        c.steer += (jx - c.steer) * Math.min(1, dt * 7);
+        const lim = 0.62 / (1 + Math.abs(c.v) / 9);
+        c.h -= (c.v / 2.7) * Math.tan(c.steer * lim) * dt;
+        c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt;
+        let hit = false;
+        for (let it = 0; it < 3; it++) for (const s of [CAR_OFF, -CAR_OFF]) {
+          const px = c.x + Math.sin(c.h) * s, pz = c.z + Math.cos(c.h) * s;
+          let [ox, oz] = circleVsBoxes(px, pz, CAR_R);
+          for (const o of cars) {
+            if (o === c) continue;
+            for (const s2 of [CAR_OFF, -CAR_OFF]) {
+              const qx = o.x + Math.sin(o.h) * s2, qz = o.z + Math.cos(o.h) * s2, dx = px + ox - qx, dz = pz + oz - qz, d = Math.hypot(dx, dz);
+              if (d < CAR_R * 2 && d > 1e-6) { ox += dx / d * (CAR_R * 2 - d); oz += dz / d * (CAR_R * 2 - d); }
+            }
+          }
+          if (ox || oz) { c.x += ox; c.z += oz; hit = true; }
+        }
+        const cx0 = c.x, cz0 = c.z; clampIsland(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
+        if (hit) c.v *= Math.max(0, 1 - dt * 6);
+      };
+      const enterCar = (c) => { drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
+      const exitCar = () => {
+        const c = drv, sx = Math.sin(c.h), sz = Math.cos(c.h), rx2 = -sz, rz2 = sx;
+        const tries = [[rx2, rz2], [-rx2, -rz2], [-sx, -sz], [sx, sz]];
+        let best = null;
+        for (const [ux, uz] of tries) {
+          const px = c.x + ux * 2.2, pz = c.z + uz * 2.2, [ox, oz] = circleVsBoxes(px, pz, RAD);
+          if (Math.abs(ox) + Math.abs(oz) < 1e-6 && Math.abs(px) < ISL - 1 && Math.abs(pz) < ISL - 1) { best = [px, pz]; break; }
+        }
+        if (!best) best = [c.x + rx2 * 2.2, c.z + rz2 * 2.2];
+        P.x = best[0]; P.z = best[1]; P.ry = c.h; P.vx = P.vz = 0; c.v = 0; c.steer = 0; drv = null; near = null; player.visible = true;
+        clampIsland(); resolve(); clampIsland();
+      };
+      // ---------- collisions (cercle contre rectangles) ----------
       const resolve = () => {
         for (let it = 0; it < 2; it++) for (const b of boxes) {
           const cx = Math.max(b.x0, Math.min(b.x1, P.x)), cz = Math.max(b.z0, Math.min(b.z1, P.z)), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz;
@@ -451,12 +542,16 @@ export function createSta2Client(env) {
           if (d2 > 1e-8) { const d = Math.sqrt(d2); P.x += dx / d * (RAD - d); P.z += dz / d * (RAD - d); }
           else { const l = P.x - b.x0, r = b.x1 - P.x, t = P.z - b.z0, bt = b.z1 - P.z, m = Math.min(l, r, t, bt); if (m === l) P.x = b.x0 - RAD; else if (m === r) P.x = b.x1 + RAD; else if (m === t) P.z = b.z0 - RAD; else P.z = b.z1 + RAD; }
         }
+        for (const c of cars) for (const s of [CAR_OFF, -CAR_OFF]) {
+          const dx = P.x - (c.x + Math.sin(c.h) * s), dz = P.z - (c.z + Math.cos(c.h) * s), d = Math.hypot(dx, dz), R = CAR_R + RAD;
+          if (d < R && d > 1e-6) { P.x += dx / d * (R - d); P.z += dz / d * (R - d); }
+        }
       };
 
       // ---------- boucle ----------
       let last = performance.now(), W = 0, H = 0, tm = 0;
       const SPEED = 6.5, ang = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-      const arr = q("s2arr"), qd = q("s2qd");
+      const arr = q("s2arr"), qd = q("s2qd"), spd = q("s2spd"), tip = ui.querySelector(".s2tip");
       function frame(now) {
         if (stop) return;
         raf = requestAnimationFrame(frame);
@@ -470,7 +565,14 @@ export function createSta2Client(env) {
         let jy = joy.y + ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0);
         const m = Math.hypot(jx, jy); if (m > 1) { jx /= m; jy /= m; }
         if (m < 0.12 || dlg) { jx = jy = 0; }
+        if (drv) {
+          driveCar(drv, jx, jy, dt); syncCar(drv, dt);
+          P.x = drv.x; P.z = drv.z; P.vx = P.vz = 0;
+          if (lookId < 0 && drv.v > 1.5) yaw += ang(yaw, drv.h + Math.PI) * Math.min(1, dt * 2.2 * Math.min(1, drv.v / 10));   // la caméra se replace derrière
+          const kmh = Math.round(Math.abs(drv.v) * 3.6) + " km/h"; setT(spd, kmh);
+        }
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+        if (!drv) {
         const tx = (fx * jy + rx * jx) * SPEED, tz = (fz * jy + rz * jx) * SPEED, k = Math.min(1, dt * 12);
         P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
         P.x += P.vx * dt; P.z += P.vz * dt;
@@ -484,6 +586,8 @@ export function createSta2Client(env) {
         pl.legL.rotation.x = sw; pl.legR.rotation.x = -sw; pl.armL.rotation.x = -sw; pl.armR.rotation.x = sw;
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         player.position.set(P.x, 0.15 + Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED), P.z); player.rotation.y = P.ry;
+        }
+        for (const c of cars) if (c !== drv && c.m.g.position.x !== c.x) syncCar(c, dt);
 
         // Marco se tourne vers le joueur quand il est proche, et respire doucement
         const mdx = P.x - MARCO.x, mdz = P.z - MARCO.z;
@@ -500,12 +604,16 @@ export function createSta2Client(env) {
           setT(qd, Math.round(Math.hypot(ddx, ddz)) + " m");
         } else arr.style.display = "none";
         let cand = null, cd = 3.4;
-        { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }
-        if (tg && story.step === 1) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
-        if (tg && story.step === 2) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
+        if (drv) cand = "exit";
+        else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd) { cand = "car"; cd = dd; nearCar = i; } }
+        if (drv) { spd.style.display = "block"; setT(tip, "ZQSD / flèches : conduire · E : sortir"); }
+        else { spd.style.display = "none"; setT(tip, "ZQSD / flèches : bouger · glisse : caméra · E : interagir"); }
+        if (!drv) { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }
+        if (!drv && tg && story.step === 1) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
+        if (!drv && tg && story.step === 2) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
         if (cand !== near) {
           near = cand;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + (near === "marco" ? "Parler" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + (near === "marco" ? "Parler" : near === "car" ? "Conduire" : near === "exit" ? "Sortir" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
@@ -516,18 +624,18 @@ export function createSta2Client(env) {
           for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - m && qx < b.x1 + m && qz > b.z0 - m && qz < b.z1 + m) return true;
           return false;
         };
-        let sh = 0.55;
+        let sh = drv ? 0 : 0.55;
         while (sh > 0.05 && solid(P.x + rx * sh, 1.55, P.z + rz * sh, 0.2)) sh -= 0.1;
         if (sh < 0.05) sh = 0;
-        const ox = P.x + rx * sh, oy = 1.6, oz = P.z + rz * sh;
-        let want = DIST;
-        for (let t = 0.3; t <= DIST; t += 0.2) {
+        const ox = P.x + rx * sh, oy = drv ? 2.1 : 1.6, oz = P.z + rz * sh, DD = drv ? 7.5 : DIST;
+        let want = DD;
+        for (let t = 0.3; t <= DD; t += 0.2) {
           if (solid(ox + dx * t, oy + dy * t, oz + dz * t, 0.3)) { want = Math.max(0.5, t - 0.35); break; }
         }
         if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * 3);
         cam.position.set(ox + dx * camD, Math.max(0.35, oy + dy * camD), oz + dz * camD);
-        cam.lookAt(ox, 1.6, oz);
-        player.visible = camD > 1.0;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
+        cam.lookAt(ox, drv ? 1.3 : 1.6, oz);
+        player.visible = !drv && camD > 1.0;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         renderer.render(scene, cam);
       }

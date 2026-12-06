@@ -470,7 +470,111 @@ export function createSta2Client(env) {
         if (o.tie) add(new THREE.BoxGeometry(0.07, 0.4, 0.03), smat(o.tie, 0.6), 0, 1.35, 0.2);
         return { g, legL, legR, armL, armR, head, torso, part: (geo, m, x, y, z) => add(geo, m, x, y, z) };
       };
-      const pl = makeChar({ shirt: 0xf07825, pants: 0x26374e, skin: 0xf0bd98, hair: 0x3a2a1c, cap: 0xffc928, hairStyle: "short", belt: 0x1a1d22, bag: 0x3a3f4a, long: true }), player = pl.g;
+      // ================= le héros : modèle détaillé (blouson, jean, baskets, casquette, sac à dos, visage expressif) avec contour « cartoon » =================
+      let hero_nb = false;
+      const makeHero = () => {
+        const g = new THREE.Group(), root = new THREE.Group(); g.add(root); root.scale.setScalar(0.96);
+        const S = (c, r, m) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m || 0 });
+        const jk = S(0xf4731c, 0.5), cream = S(0xfdf3dc, 0.6), tee = S(0x1b1e27, 0.8), jean = S(0x2c4064, 0.85), cuff = S(0x5878a8, 0.85),
+          skin = S(0xf3c6a4, 0.5), skinD = S(0xe3a98a, 0.55), blush = S(0xf29a8e, 0.6), hairM = S(0x3a2414, 0.45), hairH = S(0x70492a, 0.4), cap = S(0xffc928, 0.55), capB = S(0xe3a600, 0.6),
+          dk = S(0x101218, 0.5), gold = S(0xffd24a, 0.25, 0.85), white = S(0xffffff, 0.3), shoe = S(0xeeeef4, 0.45), shoeA = S(0xf4731c, 0.45), sole = S(0xf6f2e8, 0.8),
+          pack = S(0x2d323d, 0.7), packA = S(0xf4731c, 0.55), iris = S(0x2f8f5b, 0.25), eyeW = S(0xffffff, 0.15);
+        const OUT = new THREE.MeshBasicMaterial({ color: 0x0b0d14, side: THREE.BackSide });
+        const body = [];
+        const add = (geo, m, x, y, z, parent, ol) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (parent || root).add(o); if (!hero_nb) body.push(o);
+          if (ol !== false) { const l = new THREE.Mesh(geo, OUT); l.scale.setScalar(1.06); o.add(l); } return o; };
+        const cyl = (a, b, h, s) => new THREE.CylinderGeometry(a, b, h, s || 20);
+        const sph = (r, ws, hs, p0, p1) => new THREE.SphereGeometry(r, ws || 22, hs || 16, 0, Math.PI * 2, p0 || 0, p1 || Math.PI);
+        const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+        // ---- jambes : jean avec revers, baskets blanches et orange ----
+        const leg = (x) => { const p = new THREE.Group(); p.position.set(x, 0.9, 0); root.add(p);
+          add(sph(0.145), jean, 0, -0.02, 0, p); add(cyl(0.14, 0.11, 0.78, 20), jean, 0, -0.42, 0, p);
+          add(cyl(0.118, 0.122, 0.1, 20), cuff, 0, -0.76, 0, p);
+          add(sph(0.13), shoe, 0, -0.85, 0.075, p).scale.set(1, 0.72, 1.85);
+          add(sph(0.1), shoeA, 0, -0.865, 0.2, p).scale.set(1.05, 0.6, 0.95);
+          add(bx(0.25, 0.06, 0.5), sole, 0, -0.92, 0.075, p);
+          for (let k = 0; k < 3; k++) add(bx(0.13, 0.014, 0.025), white, 0, -0.775 - k * 0.012, 0.07 + k * 0.05, p, false);   // lacets
+          add(bx(0.012, 0.07, 0.2), white, x < 0 ? -0.128 : 0.128, -0.86, 0.06, p, false);   // bande latérale
+          return p; };
+        const legL = leg(-0.15), legR = leg(0.15);
+        // ---- buste : t-shirt sombre, blouson orange zippé, col et bord-côtes crème ----
+        add(cyl(0.3, 0.3, 0.26, 22), jean, 0, 0.82, 0).scale.z = 0.68;
+        const torso = add(cyl(0.375, 0.315, 0.76, 28), jk, 0, 1.27, 0); torso.scale.z = 0.66;
+        add(sph(0.375, 28, 12, 0, Math.PI / 2), jk, 0, 1.65, 0).scale.set(1, 0.4, 0.66);
+        add(cyl(0.325, 0.325, 0.1, 28), cream, 0, 0.9, 0).scale.z = 0.67;
+        add(cyl(0.3, 0.3, 0.06, 24), dk, 0, 0.97, 0).scale.z = 0.67;
+        add(bx(0.09, 0.07, 0.03), gold, 0, 0.97, 0.205, null, false);
+        add(bx(0.2, 0.2, 0.025), tee, 0, 1.55, 0.232, null, false);
+        add(bx(0.025, 0.55, 0.02), gold, 0.07, 1.22, 0.236, null, false);
+        add(bx(0.024, 0.08, 0.02), gold, 0.07, 1.5, 0.238, null, false);
+        add(bx(0.62, 0.035, 0.02), cream, 0, 1.34, 0.226, null, false); add(bx(0.56, 0.035, 0.02), cream, 0, 1.28, 0.229, null, false);
+        { const bd = add(cyl(0.05, 0.05, 0.012, 16), gold, -0.17, 1.46, 0.236, null, false); bd.rotation.x = Math.PI / 2; }
+        { const col = add(new THREE.TorusGeometry(0.19, 0.06, 12, 28), cream, 0, 1.72, 0); col.rotation.x = Math.PI / 2; col.scale.set(1, 0.85, 1); }
+        add(cyl(0.08, 0.1, 0.18, 14), skin, 0, 1.77, 0);
+        // ---- bras : manches orange, poignets crème, mains, montre dorée ----
+        const arm = (x) => { const p = new THREE.Group(); p.position.set(x, 1.6, 0); root.add(p);
+          add(sph(0.14), jk, 0, 0, 0, p); add(cyl(0.115, 0.095, 0.42, 18), jk, 0, -0.23, 0, p); add(sph(0.095), jk, 0, -0.43, 0, p);
+          add(cyl(0.095, 0.08, 0.3, 18), jk, 0, -0.55, 0, p); add(cyl(0.083, 0.083, 0.075, 18), cream, 0, -0.7, 0, p);
+          add(sph(0.083), skin, 0, -0.78, 0, p); add(sph(0.034, 10, 8), skin, x < 0 ? 0.06 : -0.06, -0.76, 0.045, p, false);
+          if (x < 0) { const w = add(new THREE.TorusGeometry(0.082, 0.014, 8, 18), gold, 0, -0.65, 0, p, false); w.rotation.x = Math.PI / 2; add(cyl(0.03, 0.03, 0.012, 12), dk, -0.075, -0.65, 0, p, false).rotation.z = Math.PI / 2; }
+          return p; };
+        const armL = arm(-0.48), armR = arm(0.48);
+        // ---- sac à dos + bretelles ----
+        add(sph(0.3, 22, 16), pack, 0, 1.3, -0.33).scale.set(1, 1.15, 0.58);
+        add(sph(0.17, 18, 12), packA, 0, 1.12, -0.46).scale.set(1, 0.8, 0.5);
+        add(bx(0.1, 0.03, 0.04), gold, 0, 1.48, -0.48, null, false);
+        for (const sx of [-1, 1]) { const st = add(bx(0.075, 0.62, 0.035), dk, sx * 0.2, 1.38, 0.236, null, false); st.rotation.z = sx * -0.06; }
+        // ---- tête ----
+        const head = new THREE.Group(); head.position.set(0, 1.99, 0); root.add(head);
+        add(sph(0.26, 30, 22), skin, 0, 0, 0, head).scale.set(0.94, 1.06, 1.0);
+        add(sph(0.2, 22, 14), skin, 0, -0.085, 0.02, head).scale.set(1, 0.8, 0.95);
+        for (const sx of [-1, 1]) {
+          add(sph(0.052, 10, 8), blush, sx * 0.145, -0.05, 0.195, head, false).scale.set(1, 0.7, 0.4);
+          add(sph(0.062, 18, 14), eyeW, sx * 0.095, 0.035, 0.205, head, false).scale.set(1, 1.2, 0.5);
+          add(sph(0.04, 14, 10), iris, sx * 0.095, 0.035, 0.231, head, false).scale.set(1, 1.1, 0.5);
+          add(sph(0.021, 10, 8), dk, sx * 0.095, 0.035, 0.241, head, false);
+          add(sph(0.013, 8, 6), white, sx * 0.095 + 0.014, 0.05, 0.249, head, false);
+          const lid = add(bx(0.115, 0.016, 0.03), dk, sx * 0.095, 0.093, 0.222, head, false); lid.rotation.z = sx * -0.12;
+          const br = add(bx(0.115, 0.024, 0.03), hairM, sx * 0.1, 0.135, 0.22, head, false); br.rotation.z = sx * -0.14;
+          add(sph(0.056, 10, 8), skin, sx * 0.248, -0.005, 0.0, head).scale.set(0.5, 1, 0.8);
+          add(sph(0.026, 8, 6), skinD, sx * 0.253, -0.005, 0.01, head, false);
+        }
+        add(sph(0.043, 12, 10), skin, 0, -0.025, 0.252, head, false).scale.set(0.9, 1, 1.05);
+        { const m = add(new THREE.TorusGeometry(0.055, 0.0095, 6, 18, Math.PI), dk, 0, -0.065, 0.236, head, false); m.rotation.z = Math.PI; }
+        add(bx(0.055, 0.012, 0.012), S(0xc9605a, 0.5), 0, -0.118, 0.238, head, false);
+        // cheveux : nuque, côtés, mèches sous la casquette
+        add(sph(0.272, 24, 16, 0, Math.PI * 0.62), hairM, 0, 0.02, -0.025, head).scale.set(0.97, 1.06, 1.04);
+        add(cyl(0.255, 0.225, 0.24, 22), hairM, 0, -0.03, -0.075, head).scale.z = 0.8;
+        for (const sx of [-1, 1]) { add(bx(0.045, 0.15, 0.06), hairM, sx * 0.238, 0.0, 0.06, head, false); add(bx(0.03, 0.12, 0.04), hairH, sx * 0.246, 0.01, 0.07, head, false); }
+        for (let k = -2; k <= 2; k++) { const t = add(sph(0.055, 10, 8), k % 2 ? hairH : hairM, k * 0.075, 0.115 - Math.abs(k) * 0.012, 0.215 - Math.abs(k) * 0.025, head, false); t.scale.set(1, 0.7, 0.7); }
+        for (let k = 0; k < 3; k++) { const t = add(new THREE.ConeGeometry(0.05, 0.22, 7), k === 1 ? hairH : hairM, (k - 1) * 0.1, 0.1 - Math.abs(k - 1) * 0.04, -0.3, head, false); t.rotation.x = -1.9; }
+        // casquette jaune : dôme, bandeau, visière, bouton, écusson
+        { const dome = add(sph(0.288, 30, 16, 0, Math.PI * 0.5), cap, 0, 0.075, -0.005, head); dome.scale.set(0.98, 0.96, 1.04);
+          add(cyl(0.285, 0.288, 0.045, 30), capB, 0, 0.065, -0.005, head, false).scale.set(0.98, 1, 1.04);
+          const br = add(new THREE.CylinderGeometry(0.235, 0.235, 0.028, 26, 1, false, -Math.PI / 2, Math.PI), capB, 0, 0.065, 0.1, head); br.scale.set(1.22, 1, 1.2); br.rotation.x = 0.1;
+          add(sph(0.034, 10, 8), capB, 0, 0.365, -0.005, head, false);
+          const lg = add(cyl(0.05, 0.05, 0.012, 18), white, 0, 0.2, 0.268, head, false); lg.rotation.x = Math.PI / 2 - 0.4; }
+        scene.add(g);
+        return { g, legL, legR, armL, armR, head, torso, part: (geo, m, x, y, z) => { hero_nb = true; const r = add(geo, m, x, y, z, null, false); hero_nb = false; return r; }, body };
+      };
+      const pl = makeHero(), player = pl.g;
+      // vrai modèle 3D humain animé (Soldier, exemples Three.js) chargé depuis internet ; si ça échoue, on garde le personnage dessiné ci-dessus
+      const GLB = { mixer: null, acts: null, w: null };
+      (() => {
+        const ls = (u) => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = u; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+        (THREE.GLTFLoader ? Promise.resolve() : ls("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js")).then(() => {
+          new THREE.GLTFLoader().load("https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/models/gltf/Soldier.glb", (gl) => {
+            if (stop) return;
+            const m = gl.scene; m.scale.setScalar(1.25);
+            m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material) o.material.roughness = 0.7; } });
+            pl.body.forEach(b => b.visible = false);
+            pl.g.add(m);
+            const mixer = new THREE.AnimationMixer(m), acts = {};
+            gl.animations.forEach(a => { const n = a.name.toLowerCase(); if (n === "idle" || n === "walk" || n === "run") { acts[n] = mixer.clipAction(a); acts[n].play(); acts[n].setEffectiveWeight(n === "idle" ? 1 : 0); } });
+            if (acts.idle) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = { idle: 1, walk: 0, run: 0 }; }
+          });
+        }).catch(() => {});
+      })();
       const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), smat(0xb98a4e), 0, 1.25, 0.5); pack.visible = false;   // le colis porté
       const MARCO = { x: 5, z: 5 };
       const mc = makeChar({ shirt: 0x2e7d6b, pants: 0x3a3a46, skin: 0xc68642, hair: 0x1c1512, hairStyle: "short", beard: true, shades: true, belt: 0x6b4a2b, shoes: 0x3a2a1c }); mc.g.position.set(MARCO.x, 0.15, MARCO.z);
@@ -1060,6 +1164,14 @@ export function createSta2Client(env) {
         P.ph += sp * dt * 1.6;
         const sw = Math.sin(P.ph) * Math.min(1, sp / SPEED) * 0.9;
         pl.legL.rotation.x = sw; pl.legR.rotation.x = -sw; pl.armL.rotation.x = -sw; pl.armR.rotation.x = sw;
+        if (GLB.mixer) {
+          const f = Math.min(1, sp / SPEED), tg = { idle: sp < 0.3 ? 1 : 0, walk: sp >= 0.3 && f < 0.72 ? 1 : 0, run: f >= 0.72 ? 1 : 0 }, kk = Math.min(1, dt * 9);
+          for (const n in GLB.w) { GLB.w[n] += (tg[n] - GLB.w[n]) * kk; if (GLB.acts[n]) GLB.acts[n].setEffectiveWeight(GLB.w[n]); }
+          if (GLB.acts.walk) GLB.acts.walk.timeScale = Math.max(0.5, sp / 3.2);
+          if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
+          GLB.mixer.update(dt);
+          pl.armL.rotation.x = 0;
+        }
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         if (cur > 0) { const a = aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
         player.position.set(P.x, 0.15 + Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED), P.z); player.rotation.y = P.ry;

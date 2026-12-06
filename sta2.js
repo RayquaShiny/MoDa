@@ -166,13 +166,57 @@ export function createSta2Client(env) {
       const PITCH = 28, BLK = 20, NB = 4, HALF = NB * PITCH / 2, TILE = 8;
       const cc = i => (i - (NB - 1) / 2) * PITCH;
       const boxes = [];   // collisions : { x0, x1, z0, z1, h }
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), mat(0x3b3f45));
-      ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-
-      const mkTex = (draw) => {
+      const mkTexEarly = (draw) => {
         const c = document.createElement("canvas"); c.width = c.height = 256; draw(c.getContext("2d"));
         const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
       };
+      const mkTex = mkTexEarly;
+      // ---- l'île : asphalte au centre, plage de sable autour, falaise de roche, mer tout autour ----
+      const ISL = HALF + 9;   // demi-côté jouable (la plage)
+      const rrect = (h, r) => { const s = new THREE.Shape(); s.moveTo(-h + r, -h); s.lineTo(h - r, -h); s.quadraticCurveTo(h, -h, h, -h + r); s.lineTo(h, h - r); s.quadraticCurveTo(h, h, h - r, h); s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h); return s; };
+      const slabOf = (h, r, depth, top, topMat, sideMat2) => {
+        const g = new THREE.ExtrudeGeometry(rrect(h, r), { depth, bevelEnabled: false, curveSegments: 10 });
+        const m = new THREE.Mesh(g, [topMat, sideMat2]); m.rotation.x = -Math.PI / 2; m.position.y = top - depth; m.receiveShadow = true; scene.add(m); return m;
+      };
+      // fond marin (sable sombre) + sable + asphalte
+      slabOf(ISL + 7, 26, 3, -0.5, mat(0xc9b78a), mat(0x6f6a62));
+      slabOf(ISL + 4, 22, 3, -0.06, mat(0xe3d3a1), mat(0xb7a574));
+      slabOf(HALF + 3, 12, 3, 0, mat(0x3b3f45), mat(0x2a2d32));
+      // la mer : grand plan bleu, texture de vagues qui défile doucement
+      const waterTex = mkTexEarly(g => {
+        g.fillStyle = "#2a78b8"; g.fillRect(0, 0, 256, 256);
+        for (let n = 0; n < 70; n++) { g.strokeStyle = n % 3 ? "#4b9ad4" : "#7bb8e6"; g.globalAlpha = 0.35; g.lineWidth = 2; const x = Math.random() * 256, y = Math.random() * 256; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 14, y - 6, x + 28, y); g.stroke(); }
+        g.globalAlpha = 1;
+      });
+      waterTex.repeat.set(70, 70);
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ map: waterTex, color: 0xcfe6ff }));
+      water.rotation.x = -Math.PI / 2; water.position.y = -0.55; water.receiveShadow = true; scene.add(water);
+      // écume autour de la plage
+      const foam = new THREE.Mesh(new THREE.ShapeGeometry(rrect(ISL + 8.6, 27)), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false }));
+      foam.rotation.x = -Math.PI / 2; foam.position.y = -0.5; scene.add(foam);
+      // limite de déplacement : rectangle arrondi (on reste sur l'île)
+      const clampIsland = () => {
+        const R = 22, L = ISL - 0.6;
+        P.x = Math.max(-L, Math.min(L, P.x)); P.z = Math.max(-L, Math.min(L, P.z));
+        const cx = Math.max(-(L - R), Math.min(L - R, P.x)), cz = Math.max(-(L - R), Math.min(L - R, P.z));
+        const dx = P.x - cx, dz = P.z - cz, d = Math.hypot(dx, dz);
+        if (d > R) { P.x = cx + dx / d * R; P.z = cz + dz / d * R; }
+      };
+      // palmiers et rochers sur la plage
+      { const palm = (x, z) => {
+          const g = new THREE.Group(); g.position.set(x, 0, z);
+          const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 4.6, 7), mat(0x8a6a43)); tr.position.y = 2.3; tr.rotation.z = (rnd() - 0.5) * 0.25; tr.castShadow = true; g.add(tr);
+          for (let n = 0; n < 7; n++) { const lf = new THREE.Mesh(new THREE.ConeGeometry(0.55, 3.2, 4), mat(n % 2 ? 0x2f8f3c : 0x3fa84a)); const a = n / 7 * Math.PI * 2; lf.position.set(Math.cos(a) * 1.3, 4.6, Math.sin(a) * 1.3); lf.rotation.set(Math.sin(a) * 1.25, 0, -Math.cos(a) * 1.25); lf.castShadow = true; g.add(lf); }
+          scene.add(g); boxes.push({ x0: x - 0.4, x1: x + 0.4, z0: z - 0.4, z1: z + 0.4, h: 5 });
+        };
+        const rock = (x, z, s) => { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), mat(0x7b7d82)); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2 }); };
+        for (let n = 0; n < 26; n++) {   // le long des 4 côtés de la plage
+          const side = n % 4, t = (rnd() - 0.5) * (HALF * 2 - 8), off = HALF + 4.2 + rnd() * 3;
+          const x = side < 2 ? t : (side === 2 ? off : -off), z = side < 2 ? (side === 0 ? off : -off) : t;
+          if (n % 3 === 0) rock(x, z, 0.7 + rnd() * 0.9); else palm(x, z);
+        }
+      }
+
       const baseTex = {}, sideMats = {};
       const sideMat = (col, w, h) => {   // une tuile = 8 × 8 m = 2 × 2 fenêtres ; répétée selon la taille de la façade
         const k = col + "|" + w + "|" + h; if (sideMats[k]) return sideMats[k];
@@ -257,23 +301,54 @@ export function createSta2Client(env) {
         const s = label("TOUR MERCIER", "#9ad0ff", 9); s.position.set(x + 0.4, 7, z); scene.add(s); }
 
       // ================= personnages (boîtes simples, membres articulés) =================
-      const makeChar = (shirt, pants, skinC, hatC) => {
-        const g = new THREE.Group(), sM = mat(shirt), pM = mat(pants), kM = mat(skinC), hM = mat(hatC), dk = mat(0x1a1d22);
-        const part = (geo, m, x, y, z, parent) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (parent || g).add(o); return o; };
-        const limb = (w, h, d, m, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); g.add(p); part(new THREE.BoxGeometry(w, h, d), m, 0, -h / 2, 0, p); return p; };
-        const legL = limb(0.24, 0.62, 0.26, pM, -0.15, 0.68, 0), legR = limb(0.24, 0.62, 0.26, pM, 0.15, 0.68, 0);
-        part(new THREE.BoxGeometry(0.62, 0.66, 0.36), sM, 0, 1.0, 0);
-        part(new THREE.BoxGeometry(0.64, 0.12, 0.38), hM, 0, 0.86, 0);
-        const armL = limb(0.2, 0.6, 0.22, sM, -0.42, 1.3, 0), armR = limb(0.2, 0.6, 0.22, sM, 0.42, 1.3, 0);
-        part(new THREE.BoxGeometry(0.44, 0.44, 0.44), kM, 0, 1.58, 0);
-        part(new THREE.BoxGeometry(0.5, 0.16, 0.5), hM, 0, 1.84, 0);
-        part(new THREE.BoxGeometry(0.08, 0.08, 0.04), dk, -0.1, 1.6, 0.23); part(new THREE.BoxGeometry(0.08, 0.08, 0.04), dk, 0.1, 1.6, 0.23);
-        scene.add(g); return { g, legL, legR, armL, armR, part };
+      const smat = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r === undefined ? 0.8 : r, metalness: 0 });
+      // opt : { shirt, pants, skin, hair, shoes, cap (couleur ou null), hairStyle: "short"|"long"|"bald", beard, shades, belt }
+      const makeChar = (o) => {
+        const g = new THREE.Group(), root = new THREE.Group(); g.add(root); root.scale.setScalar(0.92);
+        const sM = smat(o.shirt), pM = smat(o.pants), kM = smat(o.skin, 0.6), hrM = smat(o.hair, 0.9), shM = smat(o.shoes || 0x1d1f24, 0.5), dk = smat(0x14161a, 0.4);
+        const add = (geo, m, x, y, z, parent) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; (parent || root).add(mesh); return mesh; };
+        const cyl = (rt, rb, h, seg) => new THREE.CylinderGeometry(rt, rb, h, seg || 12);
+        const sph = (r, ws, hs, a, b) => new THREE.SphereGeometry(r, ws || 14, hs || 10, 0, Math.PI * 2, a || 0, b || Math.PI);
+        // jambes : cuisse/mollet en un cylindre fuselé + chaussure ; pivot à la hanche
+        const leg = (x) => { const p = new THREE.Group(); p.position.set(x, 0.9, 0); root.add(p);
+          add(cyl(0.125, 0.1, 0.78), pM, 0, -0.42, 0, p); add(sph(0.125), pM, 0, -0.03, 0, p);
+          const sh = add(new THREE.BoxGeometry(0.2, 0.12, 0.34), shM, 0, -0.84, 0.05, p); sh.geometry.translate(0, 0, 0.0);
+          add(new THREE.BoxGeometry(0.2, 0.05, 0.36), smat(0xeeeeee, 0.9), 0, -0.9, 0.05, p); return p; };
+        const legL = leg(-0.15), legR = leg(0.15);
+        // buste : cylindre aplati (large d'épaules, plus étroit à la taille) + ceinture
+        const torso = add(cyl(0.36, 0.28, 0.74, 16), sM, 0, 1.27, 0); torso.scale.z = 0.62;
+        add(sph(0.36, 16, 8, 0, Math.PI / 2), sM, 0, 1.64, 0).scale.set(1, 0.35, 0.62);   // épaules arrondies
+        const belt = add(cyl(0.29, 0.29, 0.07, 16), o.belt ? smat(o.belt, 0.5) : dk, 0, 0.93, 0); belt.scale.z = 0.62;
+        add(cyl(0.07, 0.09, 0.14, 8), kM, 0, 1.72, 0);   // cou
+        // bras : pivot à l'épaule, manche + avant-bras + main
+        const arm = (x) => { const p = new THREE.Group(); p.position.set(x, 1.6, 0); root.add(p);
+          add(sph(0.12), sM, 0, 0, 0, p); add(cyl(0.1, 0.085, 0.4), sM, 0, -0.22, 0, p);
+          add(cyl(0.075, 0.065, 0.34), kM, 0, -0.56, 0, p); add(sph(0.08), kM, 0, -0.76, 0, p); return p; };
+        const armL = arm(-0.45), armR = arm(0.45);
+        // tête
+        const head = new THREE.Group(); head.position.set(0, 1.97, 0); root.add(head);
+        const skull = add(sph(0.25, 18, 14), kM, 0, 0, 0, head); skull.scale.set(0.95, 1.08, 1);
+        add(sph(0.045, 8, 6), kM, 0, -0.02, 0.255, head).scale.set(1, 1, 1.1);                                   // nez
+        for (const sx of [-1, 1]) { add(sph(0.045, 10, 8), smat(0xffffff, 0.3), sx * 0.09, 0.04, 0.215, head).scale.z = 0.5;
+          add(sph(0.024, 8, 6), dk, sx * 0.09, 0.04, 0.238, head); add(new THREE.BoxGeometry(0.1, 0.018, 0.02), hrM, sx * 0.09, 0.11, 0.225, head); }   // yeux + sourcils
+        add(new THREE.BoxGeometry(0.1, 0.018, 0.02), smat(0x8a3b3b, 0.6), 0, -0.1, 0.235, head);                  // bouche
+        for (const sx of [-1, 1]) add(sph(0.05, 8, 6), kM, sx * 0.245, 0, 0, head);                                // oreilles
+        if (o.hairStyle !== "bald") {
+          const hair = add(sph(0.265, 18, 12, 0, Math.PI * 0.56), hrM, 0, 0.015, -0.01, head); hair.scale.set(0.97, 1.08, 1.03);
+          if (o.hairStyle === "long") { add(cyl(0.22, 0.2, 0.34, 14), hrM, 0, -0.1, -0.1, head).scale.z = 0.7; }
+        }
+        if (o.beard) { const b = add(sph(0.2, 14, 8, Math.PI * 0.5, Math.PI * 0.42), hrM, 0, -0.04, 0.05, head); b.scale.set(1.03, 0.9, 1.02); }
+        if (o.shades) { add(new THREE.BoxGeometry(0.4, 0.07, 0.05), dk, 0, 0.04, 0.225, head); }
+        if (o.cap) { const cm = smat(o.cap, 0.7);
+          const dome = add(sph(0.275, 18, 10, 0, Math.PI * 0.5), cm, 0, 0.06, -0.01, head); dome.scale.set(0.97, 0.95, 1.03);
+          const brim = add(new THREE.CylinderGeometry(0.22, 0.22, 0.025, 16, 1, false, -Math.PI / 2, Math.PI), cm, 0, 0.065, 0.1, head); brim.scale.set(1.25, 1, 1.15); }
+        scene.add(g);
+        return { g, legL, legR, armL, armR, head, torso, part: (geo, m, x, y, z) => add(geo, m, x, y, z) };
       };
-      const pl = makeChar(0xf07825, 0x26374e, 0xf0bd98, 0xffc928), player = pl.g;
-      const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), mat(0xb98a4e), 0, 1.0, 0.52); pack.visible = false;   // le colis porté
+      const pl = makeChar({ shirt: 0xf07825, pants: 0x26374e, skin: 0xf0bd98, hair: 0x3a2a1c, cap: 0xffc928, hairStyle: "short", belt: 0x1a1d22 }), player = pl.g;
+      const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), smat(0xb98a4e), 0, 1.25, 0.5); pack.visible = false;   // le colis porté
       const MARCO = { x: 5, z: 5 };
-      const mc = makeChar(0x2e7d6b, 0x3a3a46, 0xc68642, 0x222222); mc.g.position.set(MARCO.x, 0.15, MARCO.z);
+      const mc = makeChar({ shirt: 0x2e7d6b, pants: 0x3a3a46, skin: 0xc68642, hair: 0x1c1512, hairStyle: "short", beard: true, shades: true, belt: 0x6b4a2b, shoes: 0x3a2a1c }); mc.g.position.set(MARCO.x, 0.15, MARCO.z);
       const ml = label("MARCO", "#ffffff", 2.6); ml.position.set(MARCO.x, 2.6, MARCO.z); scene.add(ml);
       const P = { x: 1, z: 1, ry: Math.PI / 4, vx: 0, vz: 0, ph: 0 };
 
@@ -335,7 +410,7 @@ export function createSta2Client(env) {
       hud(); if (story.step === 0) setTimeout(() => { if (!stop) banner("CHAPITRE 1", "Livraison urgente"); }, 600);
 
       // ---------- commandes ----------
-      let yaw = Math.PI / 4 + Math.PI, pitch = 0.3; const DIST = 4.6;
+      let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
       on(window, "keydown", e => {
@@ -344,14 +419,14 @@ export function createSta2Client(env) {
         else if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { e.preventDefault(); doAct(); }
       });
       on(window, "keyup", e => { keys[e.code] = false; });
-      on(window, "blur", () => { for (const k in keys) keys[k] = false; });
+      on(window, "blur", () => { for (const k in keys) keys[k] = false; lookId = -1; joyId = -1; joy.x = joy.y = 0; });
 
       let lookId = -1, lx = 0, ly = 0;
       on(canvas, "contextmenu", e => e.preventDefault());
       on(canvas, "pointerdown", e => { e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { } if (lookId < 0) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; } });
       on(canvas, "pointermove", e => { if (e.pointerId !== lookId) return; yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(0.05, Math.min(1.1, pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
       const lookEnd = e => { if (e.pointerId === lookId) lookId = -1; };
-      on(canvas, "pointerup", lookEnd); on(canvas, "pointercancel", lookEnd);
+      on(canvas, "pointerup", lookEnd); on(canvas, "pointercancel", lookEnd); on(canvas, "lostpointercapture", lookEnd);
       on(canvas, "wheel", e => e.preventDefault(), { passive: false });
 
       const joyEl = ui.querySelector("#s2joy"), knob = ui.querySelector("#s2knob");
@@ -387,6 +462,7 @@ export function createSta2Client(env) {
         raf = requestAnimationFrame(frame);
         if (window.MoDaPerfFrame && !window.MoDaPerfFrame("sta2", now)) return;
         const dt = Math.min(0.1, (now - last) / 1000); last = now; tm += dt;
+        waterTex.offset.set(tm * 0.004, tm * 0.0025);
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (w && h && (w !== W || h !== H)) { W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 
@@ -397,9 +473,10 @@ export function createSta2Client(env) {
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         const tx = (fx * jy + rx * jx) * SPEED, tz = (fz * jy + rz * jx) * SPEED, k = Math.min(1, dt * 12);
         P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
-        P.x = Math.max(-HALF + 0.6, Math.min(HALF - 0.6, P.x + P.vx * dt));
-        P.z = Math.max(-HALF + 0.6, Math.min(HALF - 0.6, P.z + P.vz * dt));
+        P.x += P.vx * dt; P.z += P.vz * dt;
+        clampIsland();
         resolve();
+        clampIsland();
         const sp = Math.hypot(P.vx, P.vz);
         if (sp > 0.3) P.ry += ang(P.ry, Math.atan2(P.vx, P.vz)) * Math.min(1, dt * 12);
         P.ph += sp * dt * 1.6;
@@ -431,22 +508,29 @@ export function createSta2Client(env) {
           if (near) { setT(actB, (coarse ? "" : "E · ") + (near === "marco" ? "Parler" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
-        // caméra à la 3e personne : par-dessus l'épaule, raccourcie quand un immeuble gêne
+        // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
+        // instantanément contre un obstacle (jamais de traversée) et se rallonge en douceur
         const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
-        const ox = P.x + rx * 0.55, oy = 1.55, oz = P.z + rz * 0.55;
-        let dist = DIST;
-        for (let t = 0.8; t <= DIST; t += 0.35) {
-          const qx = ox + dx * t, qy = oy + dy * t, qz = oz + dz * t; let hit = qy < 0.35;
-          if (!hit) for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - 0.35 && qx < b.x1 + 0.35 && qz > b.z0 - 0.35 && qz < b.z1 + 0.35) { hit = true; break; }
-          if (hit) { dist = Math.max(1.0, t - 0.5); break; }
+        const solid = (qx, qy, qz, m) => {
+          if (qy < 0.3) return true;
+          for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - m && qx < b.x1 + m && qz > b.z0 - m && qz < b.z1 + m) return true;
+          return false;
+        };
+        let sh = 0.55;
+        while (sh > 0.05 && solid(P.x + rx * sh, 1.55, P.z + rz * sh, 0.2)) sh -= 0.1;
+        if (sh < 0.05) sh = 0;
+        const ox = P.x + rx * sh, oy = 1.6, oz = P.z + rz * sh;
+        let want = DIST;
+        for (let t = 0.3; t <= DIST; t += 0.2) {
+          if (solid(ox + dx * t, oy + dy * t, oz + dz * t, 0.3)) { want = Math.max(0.5, t - 0.35); break; }
         }
-        const ck = Math.min(1, dt * 14);
-        cam.position.x += (ox + dx * dist - cam.position.x) * ck; cam.position.y += (oy + dy * dist - cam.position.y) * ck; cam.position.z += (oz + dz * dist - cam.position.z) * ck;
-        cam.lookAt(ox, 1.5, oz);
+        if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * 3);
+        cam.position.set(ox + dx * camD, Math.max(0.35, oy + dy * camD), oz + dz * camD);
+        cam.lookAt(ox, 1.6, oz);
+        player.visible = camD > 1.0;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         renderer.render(scene, cam);
       }
-      cam.position.set(P.x + Math.sin(yaw) * DIST, 1.55 + Math.sin(pitch) * DIST, P.z + Math.cos(yaw) * DIST);
       raf = requestAnimationFrame(frame);
     }
     return () => { if (cleanup) { cleanup(); cleanup = null; } };

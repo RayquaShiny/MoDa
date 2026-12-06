@@ -1,7 +1,7 @@
 /* MoDa : STA II (en préparation).
    - Serveurs persistants STAII1, STAII2… (24 joueurs max chacun), comme STA I : on arrive directement dans le serveur, l'hôte = le plus ancien joueur (voir joinSta2 dans app.js).
    - Tout le monde : compte à rebours jusqu'au début des vacances de Noël (samedi 19 décembre 2026, après les cours).
-   - Owners : le vrai jeu (pour l'instant une plaque grise + un personnage à déplacer en 3D, vue à la troisième personne).
+   - Owners : le vrai jeu (ville en 3D, vue à la troisième personne, mode histoire : chapitre 1 « Livraison urgente »).
    Dessiné avec Three.js (chargé à la demande depuis cdnjs, mis en cache par sw.js, comme Highway Builder). */
 
 const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
@@ -40,6 +40,26 @@ body.gm #s2box{border-radius:0}
 .s2f{font-size:clamp(11px,2.1vw,16px);opacity:.8}
 .s2snow{position:absolute;top:-10px;width:var(--w);height:var(--w);border-radius:50%;background:#fff;opacity:.75;left:var(--x);animation:s2fall var(--d) linear var(--l) infinite;pointer-events:none}
 @keyframes s2fall{to{transform:translate(var(--dx),calc(var(--bh,600px) + 20px))}}
+.s2q{position:absolute;left:10px;top:44px;max-width:min(62%,340px);padding:7px 12px;border-radius:12px;background:#10192de0;border:1px solid #ffffff44;display:flex;flex-direction:column;gap:1px;font-size:clamp(11px,2vw,14px);text-shadow:0 1px 3px #000a;pointer-events:none}
+.s2q b{font-size:clamp(12px,2.2vw,16px);color:#ffd978}
+.s2q em{font-style:normal;opacity:.8}
+.s2q em:empty{display:none}
+.s2arr{position:absolute;left:50%;top:10px;width:46px;height:46px;margin-left:-23px;border-radius:50%;background:#10192db8;border:1px solid #ffffff44;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.s2arr i{display:block;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:20px solid #ffd24a;filter:drop-shadow(0 0 4px #ffb700aa)}
+.s2mon{position:absolute;right:10px;top:42px;padding:3px 10px;border-radius:10px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(11px,2vw,14px);pointer-events:none}
+.s2rst{position:absolute;right:10px;top:74px;width:30px;height:30px;padding:0;border-radius:50%;background:#10192db0;border:1px solid #ffffff44;color:#fff;font-size:16px;line-height:1;cursor:pointer;pointer-events:auto}
+.s2act{position:absolute;right:16px;bottom:34px;display:none;padding:12px 20px;border-radius:999px;border:0;background:#ffd24a;color:#1b1b1b;font-weight:800;font-size:clamp(13px,2.4vw,17px);box-shadow:0 6px 20px #0006;pointer-events:auto;cursor:pointer}
+.s2dlg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:min(94%,660px);padding:12px 18px 14px;border-radius:16px;background:#0a1424ee;border:1px solid #ffffff55;display:none;pointer-events:auto;cursor:pointer;box-shadow:0 10px 30px #0008}
+.s2dlg b{display:block;color:#ffd978;font-size:clamp(12px,2.2vw,16px);margin-bottom:2px}
+.s2dlg p{margin:0;font-size:clamp(13px,2.4vw,18px);line-height:1.35}
+.s2dlg p.nar{font-style:italic;opacity:.92}
+.s2dlg small{position:absolute;right:12px;bottom:6px;opacity:.7}
+#s2ui.dlgOn .s2tip,#s2ui.dlgOn #s2joy,#s2ui.dlgOn .s2act,#s2ui.dlgOn .s2arr{display:none!important}
+.s2ban{position:absolute;left:0;right:0;top:26%;text-align:center;opacity:0;pointer-events:none;display:flex;flex-direction:column;gap:4px;text-shadow:0 3px 12px #000c}
+.s2ban b{font-size:clamp(14px,3vw,24px);letter-spacing:.2em;color:#ffd978}
+.s2ban span{font-size:clamp(24px,6vw,52px);font-weight:800}
+.s2ban.on{animation:s2ban 3.6s ease forwards}
+@keyframes s2ban{0%{opacity:0;transform:translateY(10px)}12%,78%{opacity:1;transform:none}100%{opacity:0}}
 `;
 
 export function createSta2Client(env) {
@@ -54,6 +74,7 @@ export function createSta2Client(env) {
     const box = document.createElement("div"); box.id = "s2box"; gw.insertBefore(box, gw.firstChild);
     let stop = false, raf = 0, timer = 0, rendererRef = null;
     const offList = [];
+    const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); offList.push(() => t.removeEventListener(ev, fn, o)); };
     // étiquette du serveur (« Serveur STAII1 · 3 joueurs »), mise à jour régulièrement
     const srv = document.createElement("div"); srv.className = "s2srv";
     const srvTick = () => { const l = env.getLobby && env.getLobby(), n = l && l.players ? Object.keys(l.players).length : 1; const t = "Serveur " + (env.getCode() || "") + " · " + n + (n > 1 ? " joueurs" : " joueur"); if (srv.textContent !== t) srv.textContent = t; };
@@ -65,7 +86,7 @@ export function createSta2Client(env) {
       box.remove();
     };
     $("ghelp").textContent = owner
-      ? "Aperçu owner de STA II : joystick ou ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra"
+      ? "STA II · histoire (aperçu owner) : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir"
       : "STA II arrive bientôt : le compte à rebours indique le début des vacances de Noël";
     if (owner) startGame(); else startCountdown();
 
@@ -108,7 +129,16 @@ export function createSta2Client(env) {
       box.innerHTML = ""; box.appendChild(srv); srv.classList.remove("cd");
       const canvas = document.createElement("canvas"); canvas.id = "s2cv"; box.appendChild(canvas);
       const ui = document.createElement("div"); ui.id = "s2ui"; box.appendChild(ui);
-      ui.innerHTML = '<div class="s2tag">🛠️ STA II · aperçu owner</div><div class="s2tip">ZQSD / flèches : bouger · glisse pour tourner la caméra</div><div id="s2joy"><div id="s2knob"></div></div>';
+      ui.innerHTML = '<div class="s2tag">🛠️ STA II · histoire (aperçu owner)</div>' +
+        '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><em id="s2qd"></em></div>' +
+        '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
+        '<button class="s2rst" id="s2rst" title="Recommencer l\'histoire">↺</button>' +
+        '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
+        '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div>' +
+        '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
+        '<button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>';
+      const q = id => ui.querySelector("#" + id);
+      const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
 
       const small = Math.min(window.innerWidth, window.innerHeight) < 600;
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small, powerPreference: "high-performance" });
@@ -118,57 +148,214 @@ export function createSta2Client(env) {
       const scene = new THREE.Scene();
       const SKY = 0x9fc4e8;
       scene.background = new THREE.Color(SKY);
-      scene.fog = new THREE.Fog(SKY, 40, 110);
-      const cam = new THREE.PerspectiveCamera(60, 800 / 560, 0.1, 200);
+      scene.fog = new THREE.Fog(SKY, 45, 150);
+      const cam = new THREE.PerspectiveCamera(62, 800 / 560, 0.1, 260);
 
-      scene.add(new THREE.HemisphereLight(0xe6f1ff, 0x6b7280, 0.9));
+      scene.add(new THREE.HemisphereLight(0xe6f1ff, 0x6b7280, 0.95));
       const sun = new THREE.DirectionalLight(0xffffff, 0.85); sun.position.set(-14, 26, 12); sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
-      Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 5, far: 80 });
+      sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+      Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 5, far: 90 });
       sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0008;
       scene.add(sun, sun.target);
 
-      // la plaque grise (40 × 40) + un quadrillage léger pour sentir le déplacement
-      const HALF = 20;
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(HALF * 2, 0.6, HALF * 2), new THREE.MeshLambertMaterial({ color: 0x8a8f96 }));
-      plate.position.y = -0.3; plate.receiveShadow = true; scene.add(plate);
-      const grid = new THREE.GridHelper(HALF * 2, 20, 0x6d7279, 0x777c83); grid.position.y = 0.01; scene.add(grid);
-
-      // personnage (boîtes simples, membres articulés)
       const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
-      const orange = mat(0xf07825), navy = mat(0x26374e), skin = mat(0xf0bd98), yellow = mat(0xffc928), dark = mat(0x1a1d22);
-      const player = new THREE.Group();
-      const part = (g, m, x, y, z, parent) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; (parent || player).add(o); return o; };
-      const limb = (w, h, d, m, x, y, z) => { const piv = new THREE.Group(); piv.position.set(x, y, z); player.add(piv); part(new THREE.BoxGeometry(w, h, d), m, 0, -h / 2, 0, piv); return piv; };
-      const legL = limb(0.24, 0.62, 0.26, navy, -0.15, 0.68, 0), legR = limb(0.24, 0.62, 0.26, navy, 0.15, 0.68, 0);
-      part(new THREE.BoxGeometry(0.62, 0.66, 0.36), orange, 0, 1.0, 0);
-      part(new THREE.BoxGeometry(0.64, 0.12, 0.38), yellow, 0, 0.86, 0);
-      const armL = limb(0.2, 0.6, 0.22, orange, -0.42, 1.3, 0), armR = limb(0.2, 0.6, 0.22, orange, 0.42, 1.3, 0);
-      part(new THREE.BoxGeometry(0.44, 0.44, 0.44), skin, 0, 1.58, 0);
-      part(new THREE.BoxGeometry(0.5, 0.16, 0.5), yellow, 0, 1.84, 0);
-      part(new THREE.BoxGeometry(0.08, 0.08, 0.04), dark, -0.1, 1.6, 0.23); part(new THREE.BoxGeometry(0.08, 0.08, 0.04), dark, 0.1, 1.6, 0.23);
-      scene.add(player);
-      const P = { x: 0, z: 0, ry: 0, vx: 0, vz: 0, ph: 0 };
+      let seed = 20261219;
+      const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+
+      // ================= la ville : 4 × 4 blocs, rues de 8 m, immeubles solides =================
+      const PITCH = 28, BLK = 20, NB = 4, HALF = NB * PITCH / 2, TILE = 8;
+      const cc = i => (i - (NB - 1) / 2) * PITCH;
+      const boxes = [];   // collisions : { x0, x1, z0, z1, h }
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), mat(0x3b3f45));
+      ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+      const mkTex = (draw) => {
+        const c = document.createElement("canvas"); c.width = c.height = 256; draw(c.getContext("2d"));
+        const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+      };
+      const baseTex = {}, sideMats = {};
+      const sideMat = (col, w, h) => {   // une tuile = 8 × 8 m = 2 × 2 fenêtres ; répétée selon la taille de la façade
+        const k = col + "|" + w + "|" + h; if (sideMats[k]) return sideMats[k];
+        if (!baseTex[col]) baseTex[col] = mkTex(g => {
+          g.fillStyle = col; g.fillRect(0, 0, 256, 256);
+          for (let cy = 0; cy < 2; cy++) for (let cx = 0; cx < 2; cx++) {
+            const x = cx * 128 + 22, y = cy * 128 + 26, lit = rnd() < 0.35;
+            g.fillStyle = "#1c2230"; g.fillRect(x - 4, y - 4, 88, 80);
+            g.fillStyle = lit ? "#ffe6a0" : "#35516f"; g.fillRect(x, y, 80, 72);
+            g.fillStyle = "#ffffff26"; g.fillRect(x, y, 80, 14);
+            g.fillStyle = "#00000030"; g.fillRect(0, cy * 128 + 120, 256, 8);
+          }
+        });
+        const t = baseTex[col].clone(); t.needsUpdate = true; t.repeat.set(w / TILE, h / TILE);
+        return (sideMats[k] = new THREE.MeshLambertMaterial({ map: t }));
+      };
+      const roofMat = mat(0x6d7178), slabMat = mat(0x9a9da3), parkMat = mat(0x4f8f4b);
+      const building = (x, z, w, d, h, side) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, roofMat, roofMat, side, side]);
+        m.position.set(x, h / 2 + 0.15, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+        boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: h + 0.15 });
+        if (rnd() < 0.7) {   // petit local technique sur le toit
+          const r = new THREE.Mesh(new THREE.BoxGeometry(3, 1.4, 3), mat(0x888d94));
+          r.position.set(x + (rnd() - 0.5) * (w - 5), h + 0.85, z + (rnd() - 0.5) * (d - 5)); r.castShadow = true; scene.add(r);
+        }
+        return m;
+      };
+      const PAL = ["#c9b99a", "#a9b4c2", "#c98f7a", "#8fa98f", "#b7a2c4", "#d6c27a"];
+      const hsh = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return (h ^ (h >>> 16)) >>> 0; };
+      const trunkMat = mat(0x6b4a2b), leafA = mat(0x3f8a3f), leafB = mat(0x4aa04a);
+      const WH = { i: 3, j: 0 }, TW = { i: 0, j: 3 };
+      for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
+        const x = cc(i), z = cc(j), park = (i === 1 && j === 1) || (i === 3 && j === 2);
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(BLK, 0.3, BLK), park ? parkMat : slabMat);
+        slab.receiveShadow = true; scene.add(slab);
+        slab.position.set(x, 0, z);
+        if (park) {
+          for (let n = 0; n < 11; n++) {
+            const tx = x + (rnd() - 0.5) * 15, tz = z + (rnd() - 0.5) * 15;
+            const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.32, 2.2, 6), trunkMat); tr.position.set(tx, 1.25, tz); tr.castShadow = true; scene.add(tr);
+            const lf = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.6, 7), n % 2 ? leafA : leafB); lf.position.set(tx, 3.9, tz); lf.castShadow = true; scene.add(lf);
+            boxes.push({ x0: tx - 0.35, x1: tx + 0.35, z0: tz - 0.35, z1: tz + 0.35, h: 3 });
+          }
+        } else if (i === WH.i && j === WH.j) {   // l'entrepôt (colis)
+          const t = mkTex(g => { g.fillStyle = "#c77f2a"; g.fillRect(0, 0, 256, 256); for (let a = 0; a < 256; a += 16) { g.fillStyle = (a / 16) % 2 ? "#b3701f" : "#d89040"; g.fillRect(a, 0, 16, 256); } g.fillStyle = "#00000040"; g.fillRect(0, 0, 256, 6); });
+          t.repeat.set(16 / TILE, 1);
+          building(x, z, 16, 16, 8, new THREE.MeshLambertMaterial({ map: t }));
+        } else if (i === TW.i && j === TW.j) {   // la Tour Mercier (livraison)
+          building(x, z, 16, 16, 40, sideMat("#8fa6bf", 16, 40));
+          const an = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 7, 5), mat(0xcc3333)); an.position.set(x, 44, z); scene.add(an);
+        } else {
+          const hh = TILE * (1 + hsh(i, j) % 4);   // 8, 16, 24 ou 32 m
+          building(x, z, 16, 16, hh, sideMat(PAL[hsh(j, i + 7) % PAL.length], 16, hh));
+        }
+      }
+      // marquage au sol : pointillés jaunes au milieu des rues (un seul InstancedMesh)
+      const roadsC = [-PITCH, 0, PITCH], dashes = [];
+      for (const r of roadsC) for (let t = -HALF + 2; t < HALF - 1; t += 4) { if (roadsC.some(o => Math.abs(t - o) < 6)) continue; dashes.push([r, t, 0], [t, r, 1]); }
+      const dgeo = new THREE.PlaneGeometry(0.35, 2); dgeo.rotateX(-Math.PI / 2);
+      const dm = new THREE.InstancedMesh(dgeo, new THREE.MeshBasicMaterial({ color: 0xe9d36a }), dashes.length);
+      const dummy = new THREE.Object3D();
+      dashes.forEach((d, n) => { dummy.position.set(d[0], 0.03, d[1]); dummy.rotation.set(0, d[2] ? Math.PI / 2 : 0, 0); dummy.updateMatrix(); dm.setMatrixAt(n, dummy.matrix); });
+      dm.instanceMatrix.needsUpdate = true; dm.frustumCulled = false; scene.add(dm);
+
+      // panneaux (sprites dessinés en canvas) + portes des deux bâtiments de la quête
+      const label = (text, col, sw) => {
+        const c = document.createElement("canvas"); c.width = 512; c.height = 128; const g = c.getContext("2d");
+        g.font = "800 56px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        const tw = Math.min(496, g.measureText(text).width + 56);
+        g.fillStyle = "#0c1424d8"; g.fillRect(256 - tw / 2, 14, tw, 100); g.strokeStyle = col; g.lineWidth = 4; g.strokeRect(256 - tw / 2, 14, tw, 100);
+        g.fillStyle = col; g.fillText(text, 256, 66);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+        sp.scale.set(sw, sw / 4, 1); return sp;
+      };
+      const prop = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; scene.add(o); return o; };
+      const glow = c => new THREE.MeshLambertMaterial({ color: c, emissive: 0x332a10 });
+      { const x = cc(WH.i), z = cc(WH.j) + 8.1;
+        prop(new THREE.BoxGeometry(6, 5, 0.3), mat(0x23262c), x, 2.65, z); prop(new THREE.BoxGeometry(6.8, 0.4, 0.4), glow(0xffc928), x, 5.3, z);
+        const s = label("ENTREPÔT", "#ffc928", 8); s.position.set(x, 6.9, z + 0.4); scene.add(s); }
+      { const x = cc(TW.i) + 8.1, z = cc(TW.j);
+        prop(new THREE.BoxGeometry(0.3, 5, 4.4), new THREE.MeshLambertMaterial({ color: 0x20344d, emissive: 0x16324f }), x, 2.65, z); prop(new THREE.BoxGeometry(0.4, 0.4, 5.2), glow(0xffc928), x, 5.3, z);
+        const s = label("TOUR MERCIER", "#9ad0ff", 9); s.position.set(x + 0.4, 7, z); scene.add(s); }
+
+      // ================= personnages (boîtes simples, membres articulés) =================
+      const makeChar = (shirt, pants, skinC, hatC) => {
+        const g = new THREE.Group(), sM = mat(shirt), pM = mat(pants), kM = mat(skinC), hM = mat(hatC), dk = mat(0x1a1d22);
+        const part = (geo, m, x, y, z, parent) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (parent || g).add(o); return o; };
+        const limb = (w, h, d, m, x, y, z) => { const p = new THREE.Group(); p.position.set(x, y, z); g.add(p); part(new THREE.BoxGeometry(w, h, d), m, 0, -h / 2, 0, p); return p; };
+        const legL = limb(0.24, 0.62, 0.26, pM, -0.15, 0.68, 0), legR = limb(0.24, 0.62, 0.26, pM, 0.15, 0.68, 0);
+        part(new THREE.BoxGeometry(0.62, 0.66, 0.36), sM, 0, 1.0, 0);
+        part(new THREE.BoxGeometry(0.64, 0.12, 0.38), hM, 0, 0.86, 0);
+        const armL = limb(0.2, 0.6, 0.22, sM, -0.42, 1.3, 0), armR = limb(0.2, 0.6, 0.22, sM, 0.42, 1.3, 0);
+        part(new THREE.BoxGeometry(0.44, 0.44, 0.44), kM, 0, 1.58, 0);
+        part(new THREE.BoxGeometry(0.5, 0.16, 0.5), hM, 0, 1.84, 0);
+        part(new THREE.BoxGeometry(0.08, 0.08, 0.04), dk, -0.1, 1.6, 0.23); part(new THREE.BoxGeometry(0.08, 0.08, 0.04), dk, 0.1, 1.6, 0.23);
+        scene.add(g); return { g, legL, legR, armL, armR, part };
+      };
+      const pl = makeChar(0xf07825, 0x26374e, 0xf0bd98, 0xffc928), player = pl.g;
+      const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), mat(0xb98a4e), 0, 1.0, 0.52); pack.visible = false;   // le colis porté
+      const MARCO = { x: 5, z: 5 };
+      const mc = makeChar(0x2e7d6b, 0x3a3a46, 0xc68642, 0x222222); mc.g.position.set(MARCO.x, 0.15, MARCO.z);
+      const ml = label("MARCO", "#ffffff", 2.6); ml.position.set(MARCO.x, 2.6, MARCO.z); scene.add(ml);
+      const P = { x: 1, z: 1, ry: Math.PI / 4, vx: 0, vz: 0, ph: 0 };
+
+      // marqueur d'objectif : faisceau + anneau au sol
+      const mk = new THREE.Group();
+      const beamM = new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 18, 20, 1, true), beamM); beam.position.y = 9; mk.add(beam);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.7, 32), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.2; mk.add(ring); scene.add(mk);
+
+      // ================= mode histoire : chapitre 1, une seule quête =================
+      const POS = { marco: { x: MARCO.x, z: MARCO.z }, wh: { x: cc(WH.i), z: cc(WH.j) + 10.4 }, tw: { x: cc(TW.i) + 10.4, z: cc(TW.j) } };
+      const SKEY = "moda.sta2.story." + ((me && me.uid) || "x");
+      let story = { step: 0, money: 0 };
+      try { const v = JSON.parse(localStorage.getItem(SKEY) || "null"); if (v && typeof v.step === "number") story = { step: Math.max(0, Math.min(4, v.step | 0)), money: +v.money || 0 }; } catch { }
+      const saveStory = () => { try { localStorage.setItem(SKEY, JSON.stringify(story)); } catch { } };
+      const QO = ["Parle à Marco", "Récupère le colis à l'entrepôt", "Livre le colis à la Tour Mercier", "Retourne voir Marco", "Quête terminée ✔"];
+      const setT = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+      const hud = () => {
+        setT(q("s2qt"), "📦 Livraison urgente"); setT(q("s2qo"), QO[story.step]);
+        setT(q("s2qd"), story.step === 4 ? "La suite arrive bientôt…" : "");
+        setT(q("s2mon"), "💵 " + story.money + " $"); pack.visible = story.step === 2;
+      };
+      const ban = q("s2ban");
+      const banner = (a, b) => { ban.firstChild.textContent = a; ban.lastChild.textContent = b; ban.classList.remove("on"); void ban.offsetWidth; ban.classList.add("on"); };
+      let dlg = null; const dEl = q("s2dlg"), dN = dEl.querySelector("b"), dP = dEl.querySelector("p"), dS = dEl.querySelector("small");
+      const showLine = () => { const l = dlg.lines[dlg.i]; dN.style.display = l[0] ? "" : "none"; setT(dN, l[0]); setT(dP, l[1]); dP.className = l[0] ? "" : "nar"; setT(dS, dlg.i < dlg.lines.length - 1 ? "▶" : "✔"); };
+      const say = (lines, done) => { dlg = { lines, i: 0, done }; showLine(); dEl.style.display = "block"; ui.classList.add("dlgOn"); };
+      const next = () => {
+        if (!dlg) return;
+        if (++dlg.i < dlg.lines.length) return showLine();
+        const d = dlg.done; dlg = null; dEl.style.display = "none"; ui.classList.remove("dlgOn"); if (d) d();
+      };
+      const go = s => { story.step = s; saveStory(); hud(); };
+      const ACT = {
+        marco() {
+          const s = story.step;
+          if (s === 0) say([["Marco", "Eh, toi ! Tu tombes bien. J'ai un petit service à te demander."],
+            ["Marco", "Un colis m'attend à l'entrepôt, tout au bout de la ville. Je ne peux pas aller le chercher moi-même : on me surveille."],
+            ["Marco", "Apporte-le ensuite à la Tour Mercier. Pas de questions, pas de détour."],
+            ["Marco", "Je te donne 500 $ à ton retour. Allez, file ! Suis la flèche pour trouver ton chemin."]], () => go(1));
+          else if (s === 1) say([["Marco", "Le colis t'attend à l'entrepôt. Suis la flèche et ne traîne pas !"]]);
+          else if (s === 2) say([["Marco", "Tu l'as ? Parfait. Maintenant, direction la Tour Mercier, vite !"]]);
+          else if (s === 3) say([["Marco", "Alors, tout s'est bien passé ? Je savais que je pouvais compter sur toi."],
+            ["Marco", "Voilà tes 500 $. Tu les as bien mérités."],
+            ["Marco", "Garde l'oreille ouverte : j'aurai d'autres affaires pour toi très bientôt."]],
+            () => { story.money += 500; go(4); banner("🏁 Chapitre 1 terminé", "+500 $"); });
+          else say([["Marco", "Reviens me voir plus tard, je prépare la suite…"]]);
+        },
+        wh() { say([["", "Tu entres dans l'entrepôt et attrapes le colis posé sur l'établi. Il est plus lourd que prévu…"], ["", "Direction la Tour Mercier !"]], () => go(2)); },
+        tw() { say([["Réceptionniste", "Un colis pour la Tour Mercier ? Donnez, je préviens monsieur Mercier tout de suite."], ["", "Tu poses le colis sur le comptoir. Retourne voir Marco pour ta récompense."]], () => go(3)); }
+      };
+      const tgt = () => story.step === 1 ? POS.wh : story.step === 2 ? POS.tw : story.step === 4 ? null : POS.marco;
+      let near = null; const actB = q("s2act");
+      const doAct = () => { if (dlg) return next(); if (near) ACT[near](); };
+      on(actB, "click", e => { e.preventDefault(); doAct(); });
+      on(dEl, "click", () => next());
+      on(q("s2rst"), "click", () => { if (window.confirm("Recommencer l'histoire depuis le début ?")) { dlg = null; dEl.style.display = "none"; ui.classList.remove("dlgOn"); story = { step: 0, money: 0 }; saveStory(); hud(); banner("CHAPITRE 1", "Livraison urgente"); } });
+      hud(); if (story.step === 0) setTimeout(() => { if (!stop) banner("CHAPITRE 1", "Livraison urgente"); }, 600);
 
       // ---------- commandes ----------
-      let yaw = 0, pitch = 0.5; const DIST = 8.5;
+      let yaw = Math.PI / 4 + Math.PI, pitch = 0.3; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); offList.push(() => t.removeEventListener(ev, fn, o)); };
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
-      on(window, "keydown", e => { if (typing(e)) return; if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code)) { keys[e.code] = true; e.preventDefault(); } });
+      on(window, "keydown", e => {
+        if (typing(e)) return;
+        if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code)) { keys[e.code] = true; e.preventDefault(); }
+        else if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { e.preventDefault(); doAct(); }
+      });
       on(window, "keyup", e => { keys[e.code] = false; });
       on(window, "blur", () => { for (const k in keys) keys[k] = false; });
 
       let lookId = -1, lx = 0, ly = 0;
       on(canvas, "contextmenu", e => e.preventDefault());
       on(canvas, "pointerdown", e => { e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { } if (lookId < 0) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; } });
-      on(canvas, "pointermove", e => { if (e.pointerId !== lookId) return; yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(0.15, Math.min(1.25, pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
+      on(canvas, "pointermove", e => { if (e.pointerId !== lookId) return; yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(0.05, Math.min(1.1, pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
       const lookEnd = e => { if (e.pointerId === lookId) lookId = -1; };
       on(canvas, "pointerup", lookEnd); on(canvas, "pointercancel", lookEnd);
       on(canvas, "wheel", e => e.preventDefault(), { passive: false });
 
       const joyEl = ui.querySelector("#s2joy"), knob = ui.querySelector("#s2knob");
-      if (window.matchMedia && matchMedia("(pointer:coarse)").matches) joyEl.style.display = "block";
+      if (coarse) joyEl.style.display = "block";
       let joyId = -1;
       const joyMove = e => {
         const r = joyEl.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R); const l = Math.hypot(dx, dy);
@@ -180,42 +367,86 @@ export function createSta2Client(env) {
       on(joyEl, "pointermove", e => { if (e.pointerId === joyId) joyMove(e); });
       on(joyEl, "pointerup", joyEnd); on(joyEl, "pointercancel", joyEnd);
 
+      // ---------- collisions (cercle contre rectangles) ----------
+      const RAD = 0.42;
+      const resolve = () => {
+        for (let it = 0; it < 2; it++) for (const b of boxes) {
+          const cx = Math.max(b.x0, Math.min(b.x1, P.x)), cz = Math.max(b.z0, Math.min(b.z1, P.z)), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz;
+          if (d2 >= RAD * RAD) continue;
+          if (d2 > 1e-8) { const d = Math.sqrt(d2); P.x += dx / d * (RAD - d); P.z += dz / d * (RAD - d); }
+          else { const l = P.x - b.x0, r = b.x1 - P.x, t = P.z - b.z0, bt = b.z1 - P.z, m = Math.min(l, r, t, bt); if (m === l) P.x = b.x0 - RAD; else if (m === r) P.x = b.x1 + RAD; else if (m === t) P.z = b.z0 - RAD; else P.z = b.z1 + RAD; }
+        }
+      };
+
       // ---------- boucle ----------
-      let last = performance.now(), W = 0, H = 0;
+      let last = performance.now(), W = 0, H = 0, tm = 0;
       const SPEED = 6.5, ang = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+      const arr = q("s2arr"), qd = q("s2qd");
       function frame(now) {
         if (stop) return;
         raf = requestAnimationFrame(frame);
         if (window.MoDaPerfFrame && !window.MoDaPerfFrame("sta2", now)) return;
-        const dt = Math.min(0.1, (now - last) / 1000); last = now;
+        const dt = Math.min(0.1, (now - last) / 1000); last = now; tm += dt;
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (w && h && (w !== W || h !== H)) { W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 
         let jx = joy.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
         let jy = joy.y + ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0);
         const m = Math.hypot(jx, jy); if (m > 1) { jx /= m; jy /= m; }
-        if (m < 0.12) { jx = jy = 0; }
+        if (m < 0.12 || dlg) { jx = jy = 0; }
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         const tx = (fx * jy + rx * jx) * SPEED, tz = (fz * jy + rz * jx) * SPEED, k = Math.min(1, dt * 12);
         P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
-        P.x = Math.max(-HALF + 0.4, Math.min(HALF - 0.4, P.x + P.vx * dt));
-        P.z = Math.max(-HALF + 0.4, Math.min(HALF - 0.4, P.z + P.vz * dt));
+        P.x = Math.max(-HALF + 0.6, Math.min(HALF - 0.6, P.x + P.vx * dt));
+        P.z = Math.max(-HALF + 0.6, Math.min(HALF - 0.6, P.z + P.vz * dt));
+        resolve();
         const sp = Math.hypot(P.vx, P.vz);
         if (sp > 0.3) P.ry += ang(P.ry, Math.atan2(P.vx, P.vz)) * Math.min(1, dt * 12);
         P.ph += sp * dt * 1.6;
         const sw = Math.sin(P.ph) * Math.min(1, sp / SPEED) * 0.9;
-        legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = -sw; armR.rotation.x = sw;
-        player.position.set(P.x, Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED), P.z); player.rotation.y = P.ry;
+        pl.legL.rotation.x = sw; pl.legR.rotation.x = -sw; pl.armL.rotation.x = -sw; pl.armR.rotation.x = sw;
+        if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
+        player.position.set(P.x, 0.15 + Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED), P.z); player.rotation.y = P.ry;
 
-        const cp = Math.cos(pitch);
-        const gx = P.x + Math.sin(yaw) * cp * DIST, gy = 1.4 + Math.sin(pitch) * DIST, gz = P.z + Math.cos(yaw) * cp * DIST;
-        const ck = Math.min(1, dt * 10);
-        cam.position.x += (gx - cam.position.x) * ck; cam.position.y += (gy - cam.position.y) * ck; cam.position.z += (gz - cam.position.z) * ck;
-        cam.lookAt(P.x, 1.2, P.z);
+        // Marco se tourne vers le joueur quand il est proche, et respire doucement
+        const mdx = P.x - MARCO.x, mdz = P.z - MARCO.z;
+        if (Math.hypot(mdx, mdz) < 10) mc.g.rotation.y += ang(mc.g.rotation.y, Math.atan2(mdx, mdz)) * Math.min(1, dt * 6);
+        mc.g.position.y = 0.15 + Math.sin(tm * 2) * 0.015;
+
+        // objectif : marqueur, flèche, distance, bouton d'interaction
+        const tg = tgt();
+        mk.visible = !!tg;
+        if (tg) {
+          mk.position.set(tg.x, 0.15, tg.z); ring.scale.setScalar(1 + 0.12 * Math.sin(tm * 4)); beamM.opacity = 0.2 + 0.07 * Math.sin(tm * 3);
+          const ddx = tg.x - P.x, ddz = tg.z - P.z, rel = Math.atan2(ddx, ddz) - Math.atan2(fx, fz);
+          arr.style.transform = "rotate(" + (-rel * 180 / Math.PI).toFixed(1) + "deg)"; arr.style.display = "";
+          setT(qd, Math.round(Math.hypot(ddx, ddz)) + " m");
+        } else arr.style.display = "none";
+        let cand = null, cd = 3.4;
+        { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }
+        if (tg && story.step === 1) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
+        if (tg && story.step === 2) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
+        if (cand !== near) {
+          near = cand;
+          if (near) { setT(actB, (coarse ? "" : "E · ") + (near === "marco" ? "Parler" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
+        }
+
+        // caméra à la 3e personne : par-dessus l'épaule, raccourcie quand un immeuble gêne
+        const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
+        const ox = P.x + rx * 0.55, oy = 1.55, oz = P.z + rz * 0.55;
+        let dist = DIST;
+        for (let t = 0.8; t <= DIST; t += 0.35) {
+          const qx = ox + dx * t, qy = oy + dy * t, qz = oz + dz * t; let hit = qy < 0.35;
+          if (!hit) for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - 0.35 && qx < b.x1 + 0.35 && qz > b.z0 - 0.35 && qz < b.z1 + 0.35) { hit = true; break; }
+          if (hit) { dist = Math.max(1.0, t - 0.5); break; }
+        }
+        const ck = Math.min(1, dt * 14);
+        cam.position.x += (ox + dx * dist - cam.position.x) * ck; cam.position.y += (oy + dy * dist - cam.position.y) * ck; cam.position.z += (oz + dz * dist - cam.position.z) * ck;
+        cam.lookAt(ox, 1.5, oz);
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         renderer.render(scene, cam);
       }
-      cam.position.set(0, 1.4 + Math.sin(pitch) * DIST, Math.cos(pitch) * DIST);
+      cam.position.set(P.x + Math.sin(yaw) * DIST, 1.55 + Math.sin(pitch) * DIST, P.z + Math.cos(yaw) * DIST);
       raf = requestAnimationFrame(frame);
     }
     return () => { if (cleanup) { cleanup(); cleanup = null; } };

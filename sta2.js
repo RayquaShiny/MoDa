@@ -565,7 +565,7 @@ export function createSta2Client(env) {
         (THREE.GLTFLoader ? Promise.resolve() : ls("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js")).then(() => {
           new THREE.GLTFLoader().load("https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/models/gltf/Soldier.glb", (gl) => {
             if (stop) return;
-            const m = gl.scene; m.scale.setScalar(1.25);
+            const m = gl.scene; m.scale.setScalar(1.25); m.rotation.y = Math.PI;   // le modèle regarde à l’envers : on le retourne
             m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material) o.material.roughness = 0.7; } });
             pl.body.forEach(b => b.visible = false);
             pl.g.add(m);

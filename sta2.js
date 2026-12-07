@@ -559,9 +559,11 @@ export function createSta2Client(env) {
       };
       const pl = makeHero(), player = pl.g;
       // Personnages humains GLB : modèles texturés et animés, partagés entre les PNJ.
-      // Les modèles sont hébergés par vinish.dev (CC BY 4.0) ; le personnage procédural reste le secours hors-ligne.
+      // Modèles GLB hébergés directement dans le dépôt MoDa (licence CC BY 4.0).
+      // Les chemins relatifs évitent les erreurs réseau du serveur externe.
+      // Le personnage procédural reste le secours si un fichier ne peut pas être chargé.
       const GLB = { mixer: null, acts: null, w: null };
-      const MODEL_BASE = "https://models.vinish.dev/people/";
+      const MODEL_BASE = "./";
       const CHARACTER_MODELS = {
         "casual-man": MODEL_BASE + "casual-man.glb",
         "casual-woman": MODEL_BASE + "casual-woman.glb",

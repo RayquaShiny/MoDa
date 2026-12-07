@@ -667,9 +667,13 @@ export function createSta2Client(env) {
             const timer = setTimeout(() => { modelDiagErrors.push(key + ": délai dépassé après 20 s"); finish(); }, 20000);
             loader.load(url, gl => { clearTimeout(timer); modelCache[key] = gl; finish(); }, undefined, err => {
               clearTimeout(timer);
-              const detail = err && (err.message || err.type) || "erreur réseau/CORS inconnue";
+              const xhr = err && err.target;
+              const status = xhr && typeof xhr.status === "number" ? xhr.status : null;
+              const type = err && err.type ? err.type : "événement d'erreur sans type";
+              const responseURL = xhr && xhr.responseURL ? xhr.responseURL : url;
+              const detail = "type=" + type + (status !== null ? " / HTTP=" + status : "") + " / enLigne=" + navigator.onLine + " / URL=" + responseURL;
               modelDiagErrors.push(key + ": " + detail);
-              console.error("[STA II] Modèle 3D impossible à charger:", key, url, err);
+              console.error("[STA II] Modèle 3D impossible à charger:", key, url, { event: err, status, responseURL, online: navigator.onLine });
               finish();
             });
           })));

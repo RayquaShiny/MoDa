@@ -26,7 +26,7 @@ body.gm #s2box{border-radius:0}
 .s2tag{position:absolute;left:10px;top:8px;padding:4px 12px;border-radius:12px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(12px,2.2vw,16px);text-shadow:0 1px 3px #000a}
 .s2srv{position:absolute;right:10px;top:8px;padding:4px 12px;border-radius:12px;background:#10192de0;border:1px solid #ffffff44;font-weight:700;font-size:clamp(10px,1.9vw,14px);text-shadow:0 1px 3px #000a;pointer-events:none;z-index:2}
 .s2srv.cd{top:auto;bottom:8px}
-.s2tip{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:2px 12px;border-radius:10px;background:#0a1424b0;border:1px solid #ffffff2a;font-size:clamp(10px,1.8vw,13px);white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+.s2credit{position:absolute;right:8px;bottom:3px;font-size:9px;line-height:1.2;opacity:.7;text-shadow:0 1px 3px #000;pointer-events:none}\n.s2tip{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:2px 12px;border-radius:10px;background:#0a1424b0;border:1px solid #ffffff2a;font-size:clamp(10px,1.8vw,13px);white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
 #s2joy{position:absolute;left:18px;bottom:26px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,#ffffff1a 0,#0006 72%);border:2px solid #ffffff77;box-shadow:0 6px 20px #0005,inset 0 0 18px #0006;pointer-events:auto;touch-action:none;display:none}
 #s2knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9d6e6);box-shadow:0 4px 12px #0007;transform:translate(-50%,-50%);pointer-events:none}
 .s2load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;font-weight:800;font-size:clamp(16px,3vw,24px);background:#0b1634}
@@ -156,7 +156,7 @@ export function createSta2Client(env) {
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
         '<button class="s2rst" id="s2rst" title="Recommencer l\'histoire">↺</button>' +
         '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
-        '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer</div>' +
+        '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>';
       const q = id => ui.querySelector("#" + id);
@@ -558,26 +558,79 @@ export function createSta2Client(env) {
         return { g, legL, legR, armL, armR, head, torso, part: (geo, m, x, y, z) => { hero_nb = true; const r = add(geo, m, x, y, z, null, false); hero_nb = false; return r; }, body };
       };
       const pl = makeHero(), player = pl.g;
-      // vrai modèle 3D humain animé (Soldier, exemples Three.js) chargé depuis internet ; si ça échoue, on garde le personnage dessiné ci-dessus
+      // Personnages humains GLB : modèles texturés et animés, partagés entre les PNJ.
+      // Les modèles sont hébergés par vinish.dev (CC BY 4.0) ; le personnage procédural reste le secours hors-ligne.
       const GLB = { mixer: null, acts: null, w: null };
-      (() => {
-        const ls = (u) => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = u; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
-        (THREE.GLTFLoader ? Promise.resolve() : ls("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js")).then(() => {
-          new THREE.GLTFLoader().load("https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/models/gltf/Xbot.glb", (gl) => {
-            if (stop) return;
-            const m = gl.scene; m.scale.setScalar(1.25); m.rotation.y = Math.PI;   // le modèle regarde à l’envers : on le retourne
-            m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material) { o.material = o.material.clone(); const jn = /joint/i.test(o.material.name); o.material.color.set(jn ? 0x15171d : 0xf4731c); o.material.map = null; o.material.roughness = jn ? 0.5 : 0.38; o.material.metalness = jn ? 0.6 : 0.15; o.material.needsUpdate = true; } } });
-            pl.body.forEach(b => b.visible = false);
-            pl.g.add(m);
-            const mixer = new THREE.AnimationMixer(m), acts = {};
-            gl.animations.forEach(a => { const n = a.name.toLowerCase(); if (n === "idle" || n === "walk" || n === "run") { acts[n] = mixer.clipAction(a); acts[n].play(); acts[n].setEffectiveWeight(n === "idle" ? 1 : 0); } });
-            if (acts.idle) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = { idle: 1, walk: 0, run: 0 }; }
-          });
-        }).catch(() => {});
+      const MODEL_BASE = "https://models.vinish.dev/people/";
+      const CHARACTER_MODELS = {
+        "casual-man": MODEL_BASE + "casual-man.glb",
+        "casual-woman": MODEL_BASE + "casual-woman.glb",
+        "business-man": MODEL_BASE + "business-man.glb",
+        "business-woman": MODEL_BASE + "business-woman.glb",
+        "construction-worker": MODEL_BASE + "construction-worker.glb",
+        "doctor": MODEL_BASE + "doctor.glb",
+        "runner-woman": MODEL_BASE + "runner-woman.glb"
+      };
+      const modelCache = Object.create(null), modelTargets = [], modelActors = [];
+      const loadScript = u => new Promise((ok, ko) => {
+        const tag = document.createElement("script"); tag.src = u; tag.onload = ok; tag.onerror = ko; document.head.appendChild(tag);
+      });
+      const attachCharacterModel = target => {
+        const gl = modelCache[target.key], g = target.g;
+        if (!gl || !g || g.userData.s2ModelLoaded || stop) return;
+        let model;
+        try { model = THREE.SkeletonUtils.clone(gl.scene); } catch { return; }
+        model.scale.setScalar(target.scale || 1);
+        model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+        g.children.forEach(child => { child.visible = false; });
+        g.add(model);
+        const mixer = new THREE.AnimationMixer(model), acts = {};
+        gl.animations.forEach(clip => {
+          const n = clip.name.toLowerCase();
+          if (n === "idle" || n === "walk" || n === "run") {
+            acts[n] = mixer.clipAction(clip); acts[n].play(); acts[n].setEffectiveWeight(n === "idle" ? 1 : 0);
+          }
+        });
+        if (!acts.idle) { g.remove(model); g.children.forEach(child => { child.visible = true; }); return; }
+        const actor = { mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0 };
+        g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor;
+        if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; }
+        else modelActors.push(actor);
+      };
+      const registerCharacter = (g, key, scale) => {
+        const target = { g, key, scale: scale || 1 }; modelTargets.push(target);
+        if (modelCache[key]) attachCharacterModel(target);
+      };
+      const updateCharacterModels = dt => {
+        for (const actor of modelActors) {
+          const sp = actor.speed || 0, f = Math.min(1, sp / 5.2);
+          const target = { idle: sp < 0.25 ? 1 : 0, walk: sp >= 0.25 && f < 0.72 ? 1 : 0, run: f >= 0.72 ? 1 : 0 };
+          const k = Math.min(1, dt * 8);
+          for (const n in actor.w) {
+            actor.w[n] += (target[n] - actor.w[n]) * k;
+            if (actor.acts[n]) actor.acts[n].setEffectiveWeight(actor.w[n]);
+          }
+          if (actor.acts.walk) actor.acts.walk.timeScale = Math.max(0.5, sp / 1.4);
+          if (actor.acts.run) actor.acts.run.timeScale = Math.max(0.6, sp / 3.2);
+          actor.mixer.update(dt);
+        }
+      };
+      const characterModelsReady = (async () => {
+        try {
+          if (!THREE.GLTFLoader) await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js");
+          if (!THREE.SkeletonUtils) await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js");
+          const loader = new THREE.GLTFLoader();
+          await Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
+            loader.load(url, gl => { modelCache[key] = gl; resolve(); }, undefined, () => resolve());
+          })));
+          if (stop) return;
+          modelTargets.forEach(attachCharacterModel);
+        } catch { /* les personnages procéduraux restent visibles si le CDN est inaccessible */ }
       })();
+      registerCharacter(player, "casual-man", 1);
       const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), smat(0xb98a4e), 0, 1.25, 0.5); pack.visible = false;   // le colis porté
       const MARCO = { x: 5, z: 5 };
-      const mc = makeChar({ shirt: 0x2e7d6b, pants: 0x3a3a46, skin: 0xc68642, hair: 0x1c1512, hairStyle: "short", beard: true, shades: true, belt: 0x6b4a2b, shoes: 0x3a2a1c }); mc.g.position.set(MARCO.x, 0.15, MARCO.z);
+      const mc = makeChar({ shirt: 0x2e7d6b, pants: 0x3a3a46, skin: 0xc68642, hair: 0x1c1512, hairStyle: "short", beard: true, shades: true, belt: 0x6b4a2b, shoes: 0x3a2a1c }); registerCharacter(mc.g, "business-man", 1); mc.g.position.set(MARCO.x, 0.15, MARCO.z);
       const ml = label("MARCO", "#ffffff", 2.6); ml.position.set(MARCO.x, 2.6, MARCO.z); scene.add(ml);
       const P = { x: 1, z: 1, ry: Math.PI / 4, vx: 0, vz: 0, ph: 0 };
 
@@ -1001,7 +1054,7 @@ export function createSta2Client(env) {
       const peds = [], PH = 8.7, PL = PH * 2, cI = v => Math.max(0, Math.min(3, Math.round(v / PITCH + 1.5)));
       const perim = u => { u = ((u % (4 * PL)) + 4 * PL) % (4 * PL); const s = (u / PL) | 0, t = u - s * PL - PH; return s === 0 ? [t, -PH] : s === 1 ? [PH, t] : s === 2 ? [-t, PH] : [-PH, -t]; };
       const snapPed = (k) => { k.bx = cc(cI(k.x)); k.bz = cc(cI(k.z)); let bu = 0, bd = 1e9; for (let u = 0; u < 4 * PL; u += 1.5) { const p = perim(u), d = Math.hypot(k.bx + p[0] - k.x, k.bz + p[1] - k.z); if (d < bd) { bd = d; bu = u; } } k.u = bu; };
-      const mkPed = (ch) => { const k = { c: ch || makeChar(pedOpts()), ped: true, on: true, dead: false, hp: 30, x: 0, z: 0, ry: Math.random() * 6, ph: 0, flee: 0, fall: 0, rm: 0, dir: Math.random() < 0.5 ? 1 : -1, spd: 1.2 + Math.random() * 0.8 }; peds.push(k); return k; };
+      const mkPed = (ch) => { const c = ch || makeChar(pedOpts()); const k = { c, ped: true, on: true, dead: false, hp: 30, x: 0, z: 0, ry: Math.random() * 6, ph: 0, flee: 0, fall: 0, rm: 0, dir: Math.random() < 0.5 ? 1 : -1, spd: 1.2 + Math.random() * 0.8 }; peds.push(k); registerCharacter(c.g, pick(["casual-man", "casual-woman", "business-man", "business-woman", "runner-woman", "doctor", "construction-worker"]), 1); return k; };
       const spawnPed = (k) => {
         for (let n = 0; n < 12; n++) { k.bx = cc((Math.random() * 4) | 0); k.bz = cc((Math.random() * 4) | 0); k.u = Math.random() * 4 * PL; const p = perim(k.u); k.x = k.bx + p[0]; k.z = k.bz + p[1]; if (Math.hypot(k.x - P.x, k.z - P.z) > 25) break; }
         k.dead = false; k.hp = 30; k.flee = 0; k.c.g.rotation.x = 0; k.c.g.visible = true; k.c.g.position.set(k.x, 0.15, k.z);
@@ -1017,7 +1070,7 @@ export function createSta2Client(env) {
         if (k.flee > 0) { sp = 5; k.x -= dx / d * sp * dt; k.z -= dz / d * sp * dt; face = Math.atan2(-dx, -dz); if ((k.flee -= dt) <= 0) snapPed(k); }
         else { const t = perim(k.u + k.dir * 1.2), mx = k.bx + t[0] - k.x, mz = k.bz + t[1] - k.z, md = Math.hypot(mx, mz) || 1; sp = k.spd; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; if (md < 2) k.u += k.dir * sp * dt; face = Math.atan2(mx, mz); }
         const [ox, oz] = circleVsBoxes(k.x, k.z, 0.35); k.x += ox; k.z += oz; clampIsland(k, 0.6);
-        k.ph += sp * dt * 1.6; const sw = Math.sin(k.ph) * Math.min(1, sp / 4) * 0.8, c = k.c;
+        k.ph += sp * dt * 1.6; const sw = Math.sin(k.ph) * Math.min(1, sp / 4) * 0.8, c = k.c; if (g.userData.s2Actor) g.userData.s2Actor.speed = sp;
         c.legL.rotation.x = sw; c.legR.rotation.x = -sw; c.armL.rotation.x = -sw; c.armR.rotation.x = sw;
         k.ry += ang(k.ry, face) * Math.min(1, dt * 8); g.position.set(k.x, 0.15, k.z); g.rotation.y = k.ry;
       };
@@ -1025,7 +1078,7 @@ export function createSta2Client(env) {
       const NBR = [[1, 0], [-1, 0], [0, 1], [0, -1]], TCOL = [0xc0392b, 0x2f6fd6, 0xeeeeee, 0xf1c40f, 0x22262c, 0x2e9e5b, 0x8e44ad, 0xe67e22, 0x7f8c8d];
       const nextNode = (A, B) => { const o = NBR.map(d => [B[0] + d[0], B[1] + d[1]]).filter(n => n[0] >= 0 && n[1] >= 0 && n[0] < 5 && n[1] < 5 && !(n[0] === A[0] && n[1] === A[1])); return o.length ? pick(o) : A; };
       const mkTraffic = () => {
-        const m = makeCar(pick(TCOL)), dr = makeChar(pedOpts()); m.g.add(dr.g);
+        const m = makeCar(pick(TCOL)), dr = makeChar(pedOpts()); registerCharacter(dr.g, pick(["casual-man", "casual-woman", "business-man", "business-woman", "runner-woman"]), 1); m.g.add(dr.g);
         dr.g.scale.setScalar(0.5); dr.g.position.set(-0.42, 0.42, -0.05); dr.g.rotation.set(0, 0, 0); dr.legL.rotation.x = dr.legR.rotation.x = -1.4; dr.armL.rotation.x = dr.armR.rotation.x = -1;
         const o = { x: 0, z: 0, h: 0, v: 0, steer: 0, m, civ: true, drvr: dr, stk: 0, rev: 0, a: [0, 0], b: [1, 0] };
         for (let n = 0; n < 25; n++) {

@@ -654,7 +654,7 @@ export function createSta2Client(env) {
         if (!actor || !actor.aimBones) return;
         actor.aimWeight += ((target ? 1 : 0) - actor.aimWeight) * Math.min(1, dt * 12);
         const w = actor.aimWeight;
-        if (actor.aimBones.right) actor.aimBones.right.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.95 * w, 0)));
+        if (actor.aimBones.right) actor.aimBones.right.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.95 * w, 0, 0)));
         if (actor.aimBones.forearm) actor.aimBones.forearm.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.45 * w, 0, 0)));
         if (actor.aimBones.left && support) actor.aimBones.left.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.45 * w, 0)));
       };

@@ -4,7 +4,7 @@
    - Owners : le vrai jeu (ville en 3D, vue à la troisième personne, mode histoire : chapitre 1 « Livraison urgente »).
    Dessiné avec Three.js (chargé à la demande depuis cdnjs, mis en cache par sw.js, comme Highway Builder). */
 
-const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r126/three.min.js";
 let thP = null;
 const loadThree = () => window.THREE ? Promise.resolve(window.THREE) : thP || (thP = new Promise((ok, ko) => {
   const s = document.createElement("script");
@@ -569,7 +569,7 @@ export function createSta2Client(env) {
         "business-woman": MODEL_BASE + "business-woman.glb",
         "construction-worker": MODEL_BASE + "construction-worker.glb",
         "doctor": MODEL_BASE + "doctor.glb",
-        "runner-woman": MODEL_BASE + "runner-woman.glb"
+        "runner-woman": MODEL_BASE + "runner.glb"
       };
       const modelCache = Object.create(null), modelTargets = [], modelActors = [];
       const loadScript = u => new Promise((ok, ko) => {
@@ -618,15 +618,16 @@ export function createSta2Client(env) {
       };
       const characterModelsReady = (async () => {
         try {
-          if (!THREE.GLTFLoader) await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js");
-          if (!THREE.SkeletonUtils) await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js");
+          if (!THREE.GLTFLoader) await loadScript("https://cdn.jsdelivr.net/npm/three@0.126.1/examples/js/loaders/GLTFLoader.js");
+          if (!THREE.SkeletonUtils) await loadScript("https://cdn.jsdelivr.net/npm/three@0.126.1/examples/js/utils/SkeletonUtils.js");
+          if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils indisponible");
           const loader = new THREE.GLTFLoader();
           await Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
-            loader.load(url, gl => { modelCache[key] = gl; resolve(); }, undefined, () => resolve());
+            loader.load(url, gl => { modelCache[key] = gl; resolve(); }, undefined, err => { console.warn("[STA II] Modèle 3D impossible à charger:", key, url, err); resolve(); });
           })));
           if (stop) return;
           modelTargets.forEach(attachCharacterModel);
-        } catch { /* les personnages procéduraux restent visibles si le CDN est inaccessible */ }
+        } catch (err) { console.error("[STA II] Chargement des personnages 3D échoué :", err); /* secours procédural conservé */ }
       })();
       registerCharacter(player, "casual-man", 1);
       const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), smat(0xb98a4e), 0, 1.25, 0.5); pack.visible = false;   // le colis porté

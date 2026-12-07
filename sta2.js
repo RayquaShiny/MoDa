@@ -745,9 +745,34 @@ export function createSta2Client(env) {
                     }
                     const groundColt = coltPickupTemplate.clone(true);
                     groundColt.name = "STA2_Colt_Ground_Pickup";
-                    groundColt.scale.setScalar(1.05);
-                    groundColt.rotation.set(Math.PI / 2, 0, 0);
-                    groundColt.position.z = -0.6;
+                    // Normalise la taille à partir des dimensions réelles du GLB :
+                    // les unités du modèle peuvent être beaucoup plus petites que celles du jeu.
+                    groundColt.updateMatrixWorld(true);
+                    const coltBox = new THREE.Box3().setFromObject(groundColt);
+                    const coltSize = new THREE.Vector3();
+                    coltBox.getSize(coltSize);
+                    const maxDim = Math.max(coltSize.x, coltSize.y, coltSize.z);
+                    if (Number.isFinite(maxDim) && maxDim > 0.0001) {
+                      groundColt.scale.setScalar(2.2 / maxDim);
+                      groundColt.updateMatrixWorld(true);
+                      const centeredBox = new THREE.Box3().setFromObject(groundColt);
+                      const center = new THREE.Vector3();
+                      centeredBox.getCenter(center);
+                      groundColt.position.sub(center);
+                    } else {
+                      groundColt.scale.setScalar(2.6);
+                    }
+                    groundColt.rotation.set(-Math.PI / 2, 0, 0);
+                    groundColt.position.y += 0.12;
+                    groundColt.traverse(o => {
+                      if (o.isMesh) {
+                        o.visible = true;
+                        if (o.material) {
+                          const mats = Array.isArray(o.material) ? o.material : [o.material];
+                          mats.forEach(m => { m.visible = true; m.needsUpdate = true; });
+                        }
+                      }
+                    });
                     pick.it.add(groundColt);
                   }
                 }

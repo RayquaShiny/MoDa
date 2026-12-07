@@ -811,7 +811,7 @@ export function createSta2Client(env) {
         });
         model.scale.setScalar(2.27);
         model.position.y = 0.698;
-        group.children.forEach(child => { child.visible = false; });
+        group.children.forEach(child => { child.visible = !!child.userData.sta2Wheel; });
         group.add(model);
         group.userData.glbCar = true;
       };
@@ -838,7 +838,7 @@ export function createSta2Client(env) {
         add(bx(2.0, 0.06, 4.4), smat(0x0a0a0c, 0.9), 0, 0.28, 0).receiveShadow = true;   // dessous sombre : plus d'ancrage au sol
         for (const sx of [-1, 1]) { add(bx(0.42, 0.16, 0.06), hl, sx * 0.62, 0.72, 2.16); add(bx(0.42, 0.14, 0.06), tl, sx * 0.62, 0.74, -2.16); }
         const wheel = (x, z) => {
-          const p = new THREE.Group(); p.position.set(x, 0.38, z); g.add(p);
+          const p = new THREE.Group(); p.userData.sta2Wheel = true; p.position.set(x, 0.38, z); g.add(p);
           const spin = new THREE.Group(); p.add(spin);
           const t = add(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 16), tire, 0, 0, 0, spin); t.rotation.z = Math.PI / 2;
           const r = add(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10), rim, 0, 0, 0, spin); r.rotation.z = Math.PI / 2;

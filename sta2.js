@@ -1230,6 +1230,7 @@ export function createSta2Client(env) {
         player.position.set(P.x, 0.15 + Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED), P.z); player.rotation.y = P.ry;
         }
         fight(dt);
+        updateCharacterModels(dt);
         for (const c of cars) if (c !== drv && c.m.g.position.x !== c.x) syncCar(c, dt);
 
         // Marco se tourne vers le joueur quand il est proche, et respire doucement

@@ -636,11 +636,25 @@ export function createSta2Client(env) {
           model.traverse(o => { if (!found && o.isBone && names.some(n => o.name.toLowerCase() === n.toLowerCase())) found = o; });
           return found;
         };
-        const aimBones = {
-          right: findBone(["mixamorigRightArm", "RightArm", "right_arm", "upperarm.R", "upper_arm.R"]),
-          forearm: findBone(["mixamorigRightForeArm", "RightForeArm", "right_forearm", "lowerarm.R", "forearm.R"]),
-          left: findBone(["mixamorigLeftArm", "LeftArm", "left_arm", "upperarm.L", "upper_arm.L"])
+        const findAimBone = (exact, pattern) => {
+          const direct = findBone(exact);
+          if (direct) return direct;
+          let found = null;
+          model.traverse(o => {
+            if (!found && o.isBone && pattern.test(o.name.replace(/[. -]/g, "_"))) found = o;
+          });
+          return found;
         };
+        // Le rig Casual Man utilise UpperArm_R / LowerArm_R / UpperArm_L.
+        const aimBones = {
+          right: findAimBone(["mixamorigRightArm", "RightArm", "right_arm", "upperarm.R", "upper_arm.R", "UpperArm_R"], /^(upperarm|arm)_?r$/i),
+          forearm: findAimBone(["mixamorigRightForeArm", "RightForeArm", "right_forearm", "lowerarm.R", "forearm.R", "LowerArm_R"], /^(lowerarm|forearm)_?r$/i),
+          left: findAimBone(["mixamorigLeftArm", "LeftArm", "left_arm", "upperarm.L", "upper_arm.L", "UpperArm_L"], /^(upperarm|arm)_?l$/i)
+        };
+        if (g === player && !aimBones.right) {
+          modelDiagErrors.push("Bras du joueur : os UpperArm_R introuvable dans le rig.");
+          console.warn("[STA II] Os du bras droit introuvable. Os disponibles :", (() => { const a=[]; model.traverse(o=>{if(o.isBone)a.push(o.name);}); return a; })());
+        }
         const actor = { mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }

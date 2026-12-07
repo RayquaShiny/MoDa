@@ -736,7 +736,7 @@ export function createSta2Client(env) {
                 const colt = gltf.scene;
                 colt.name = "STA2_Player_Colt";
                 colt.scale.setScalar(0.55);
-                colt.position.set(0, -0.10, 0.02);
+                colt.position.set(0, -0.13, 0.02);
                 colt.rotation.set(Math.PI / 2, 0, 0);
                 hand.add(colt);
                 playerColt = colt;

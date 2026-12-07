@@ -732,6 +732,7 @@ export function createSta2Client(env) {
                 let hand = player.getObjectByName("mixamorigRightHand") || player.getObjectByName("RightHand") || player.getObjectByName("rightHand") || player.getObjectByName("hand.R") || player.getObjectByName("Hand_R");
                 if (!hand) player.traverse(o => { if (!hand && o.isBone && /right.?hand|hand.?r/i.test(o.name)) hand = o; });
                 if (!hand) throw new Error("Os de la main droite introuvable");
+                coltPickupTemplate = gltf.scene.clone(true);
                 const colt = gltf.scene;
                 colt.name = "STA2_Player_Colt";
                 colt.scale.setScalar(0.55);
@@ -1058,6 +1059,7 @@ export function createSta2Client(env) {
       const holdGun = (ch, t) => { const g = gunMesh(t); g.userData.sta2Weapon = true; g.position.set(0, -0.86, 0.02); g.rotation.x = Math.PI / 2; ch.armR.add(g); return g; };
       const myGuns = [null, 1, 2, 3, 4].map(t => t ? holdGun(pl, t) : null);
       let playerColt = null;
+      let coltPickupTemplate = null;
       const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i && !(j === 1 && playerColt); }); if (playerColt) playerColt.visible = i === 1; };
       const cyc = (d) => { let i = cur; for (let n = 0; n < 5; n++) { i = (i + d + 5) % 5; if (own[i]) return selW(i); } };
       selW(0);
@@ -1198,6 +1200,7 @@ export function createSta2Client(env) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 28), new THREE.MeshBasicMaterial({ color: t === 5 ? 0x5bff8a : 0xffd24a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.2; g.add(ring);
         const it = new THREE.Group(); it.position.y = 1.1; g.add(it);
         if (t === 5) { const wm = smat(0xffffff, 0.5), rm = smat(0xd62828, 0.5), bb = (w, h, d, m) => { const e = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); it.add(e); }; bb(0.7, 0.5, 0.7, wm); bb(0.5, 0.14, 0.72, rm); bb(0.14, 0.5, 0.72, rm); }
+        else if (t === 1 && coltPickupTemplate) { const gm = coltPickupTemplate.clone(true); gm.name = "STA2_Colt_Ground_Pickup"; gm.scale.setScalar(1.05); gm.rotation.set(Math.PI / 2, 0, 0); gm.position.z = -0.6; it.add(gm); }
         else { const gm = gunMesh(t); gm.scale.setScalar(2.6); gm.position.z = -0.6; it.add(gm); }
         picks.push({ x, z, t, g, it, ten: 0 });
       };

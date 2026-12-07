@@ -706,6 +706,38 @@ export function createSta2Client(env) {
           })));
           if (stop) return;
           modelTargets.forEach(attachCharacterModel);
+          // Remplace uniquement le premier pistolet du joueur par le GLB ajouté à la racine du dépôt.
+          // Les autres armes et les armes des PNJ restent inchangées.
+          await new Promise(resolve => {
+            let settled = false;
+            const finish = () => { if (!settled) { settled = true; resolve(); } };
+            const timeout = setTimeout(finish, 20000);
+            loader.load("./lowpoly_rigged_colt_1911%202.glb", gltf => {
+              clearTimeout(timeout);
+              try {
+                let hand = player.getObjectByName("mixamorigRightHand") || player.getObjectByName("RightHand") || player.getObjectByName("rightHand") || player.getObjectByName("hand.R") || player.getObjectByName("Hand_R");
+                if (!hand) player.traverse(o => { if (!hand && o.isBone && /right.?hand|hand.?r/i.test(o.name)) hand = o; });
+                if (!hand) throw new Error("Os de la main droite introuvable");
+                const colt = gltf.scene;
+                colt.name = "STA2_Player_Colt";
+                colt.scale.setScalar(0.55);
+                colt.position.set(0, -0.10, 0.02);
+                colt.rotation.set(Math.PI / 2, 0, 0);
+                hand.add(colt);
+                playerColt = colt;
+                if (myGuns[1]) { myGuns[1].visible = false; }
+                playerColt.visible = cur === 1;
+                console.info("[STA II] Colt GLB chargé et attaché à la main droite du joueur.");
+              } catch (e) {
+                console.warn("[STA II] Colt GLB chargé mais non attaché ; pistolet de secours conservé.", e);
+              }
+              finish();
+            }, undefined, err => {
+              clearTimeout(timeout);
+              console.warn("[STA II] Colt GLB indisponible ; pistolet de secours conservé.", err);
+              finish();
+            });
+          });
           const loaded = Object.keys(modelCache).length, total = Object.keys(CHARACTER_MODELS).length;
           const errors = modelDiagErrors.slice(0, 4).join("\n");
           modelDiag("Modèles téléchargés : " + loaded + "/" + total + "\nPersonnages remplacés : " + modelDiagAttached + "/" + modelTargets.length + (errors ? "\nDétails :\n" + errors : (loaded === total ? "\nAucune erreur de chargement détectée." : "\nCertains modèles n'ont pas répondu.")));
@@ -1011,7 +1043,8 @@ export function createSta2Client(env) {
       };
       const holdGun = (ch, t) => { const g = gunMesh(t); g.userData.sta2Weapon = true; g.position.set(0, -0.86, 0.02); g.rotation.x = Math.PI / 2; ch.armR.add(g); return g; };
       const myGuns = [null, 1, 2, 3, 4].map(t => t ? holdGun(pl, t) : null);
-      const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i; }); };
+      let playerColt = null;
+      const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i && !(j === 1 && playerColt); }); if (playerColt) playerColt.visible = i === 1; };
       const cyc = (d) => { let i = cur; for (let n = 0; n < 5; n++) { i = (i + d + 5) % 5; if (own[i]) return selW(i); } };
       selW(0);
 

@@ -737,8 +737,12 @@ export function createSta2Client(env) {
                 if (typeof picks !== "undefined") {
                   for (const pick of picks) {
                     if (pick.t !== 1 || !pick.it) continue;
-                    const old = pick.it.getObjectByName("STA2_Colt_Ground_Pickup");
-                    if (old) pick.it.remove(old);
+                    // Le modèle de secours n'a pas forcément de nom : vider entièrement
+                    // le groupe du pickup garantit qu'il ne reste jamais visible sous le GLB.
+                    while (pick.it.children.length) {
+                      const old = pick.it.children[0];
+                      pick.it.remove(old);
+                    }
                     const groundColt = coltPickupTemplate.clone(true);
                     groundColt.name = "STA2_Colt_Ground_Pickup";
                     groundColt.scale.setScalar(1.05);

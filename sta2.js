@@ -569,11 +569,20 @@ export function createSta2Client(env) {
         "business-woman": MODEL_BASE + "business-woman.glb",
         "construction-worker": MODEL_BASE + "construction-worker.glb",
         "doctor": MODEL_BASE + "doctor.glb",
-        "runner-woman": MODEL_BASE + "runner.glb"
+        "runner-woman": MODEL_BASE + "runner-woman.glb"
       };
       const modelCache = Object.create(null), modelTargets = [], modelActors = [];
-      const loadScript = u => new Promise((ok, ko) => {
-        const tag = document.createElement("script"); tag.src = u; tag.onload = ok; tag.onerror = ko; document.head.appendChild(tag);
+      const loadScript = urls => new Promise((ok, ko) => {
+        const list = Array.isArray(urls) ? urls : [urls];
+        const attempt = i => {
+          if (i >= list.length) { ko(new Error("Scripts Three.js r128 introuvables")); return; }
+          const tag = document.createElement("script");
+          tag.src = list[i]; tag.crossOrigin = "anonymous";
+          tag.onload = ok;
+          tag.onerror = () => { tag.remove(); attempt(i + 1); };
+          document.head.appendChild(tag);
+        };
+        attempt(0);
       });
       const attachCharacterModel = target => {
         const gl = modelCache[target.key], g = target.g;
@@ -618,15 +627,23 @@ export function createSta2Client(env) {
       };
       const characterModelsReady = (async () => {
         try {
-          if (!THREE.GLTFLoader) await loadScript("https://cdn.jsdelivr.net/npm/three@0.126.1/examples/js/loaders/GLTFLoader.js");
-          if (!THREE.SkeletonUtils) await loadScript("https://cdn.jsdelivr.net/npm/three@0.126.1/examples/js/utils/SkeletonUtils.js");
-          if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils indisponible");
+          // Le moteur STA II utilise Three.js r128 : les addons doivent être de la même version.
+          if (!THREE.GLTFLoader) await loadScript([
+            "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js",
+            "https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js"
+          ]);
+          if (!THREE.SkeletonUtils) await loadScript([
+            "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js",
+            "https://unpkg.com/three@0.128.0/examples/js/utils/SkeletonUtils.js"
+          ]);
+          if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r128 indisponible");
           const loader = new THREE.GLTFLoader();
           await Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
-            loader.load(url, gl => { modelCache[key] = gl; resolve(); }, undefined, err => { console.warn("[STA II] Modèle 3D impossible à charger:", key, url, err); resolve(); });
+            loader.load(url, gl => { modelCache[key] = gl; resolve(); }, undefined, err => { console.error("[STA II] Modèle 3D impossible à charger:", key, url, err); resolve(); });
           })));
           if (stop) return;
           modelTargets.forEach(attachCharacterModel);
+          console.info("[STA II] Modèles 3D chargés :", Object.keys(modelCache).length + "/" + Object.keys(CHARACTER_MODELS).length);
         } catch (err) { console.error("[STA II] Chargement des personnages 3D échoué :", err); /* secours procédural conservé */ }
       })();
       registerCharacter(player, "casual-man", 1);

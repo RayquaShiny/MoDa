@@ -627,7 +627,7 @@ export function createSta2Client(env) {
         if (hand) {
           const weapons = [];
           g.traverse(o => { if (o.userData && o.userData.sta2Weapon) weapons.push(o); });
-          for (const weapon of weapons) { weapon.parent.remove(weapon); hand.add(weapon); weapon.position.set(0, 0, 0); weapon.rotation.set(Math.PI / 2, 0, 0); }
+          for (const weapon of weapons) { weapon.parent.remove(weapon); hand.add(weapon); weapon.position.set(0, -0.10, 0.02); weapon.rotation.set(Math.PI / 2, 0, 0); }
         }
         g.add(model);
         const actor = { mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0 };
@@ -959,17 +959,37 @@ export function createSta2Client(env) {
       const note = (t) => { noteEl.textContent = t; noteEl.style.opacity = 1; noteT = 2.4; };
       if (coarse) { fireB.style.display = "block"; q("s2swp").style.display = "block"; }
 
-      // --- armes dessinées (boîtes), tenues dans la main droite ---
+      // --- gadgets fictifs de science-fiction, tenus dans la main droite ---
       const gunMesh = (t) => {
-        const g = new THREE.Group(), dk = smat(0x1a1c20, 0.4), mt = smat(0x59606b, 0.3), wd = smat(0x6b4a2b, 0.7);
-        const b = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || dk); o.position.set(x, y, z); o.castShadow = true; g.add(o); };
-        if (t === 1) { b(0.06, 0.09, 0.26, 0, 0, 0.13, mt); b(0.05, 0.13, 0.06, 0, -0.1, 0.04); }
-        else if (t === 2) { b(0.07, 0.1, 0.34, 0, 0, 0.17); b(0.04, 0.18, 0.05, 0, -0.13, 0.12, mt); b(0.03, 0.03, 0.14, 0, 0.01, 0.4, mt); }
-        else if (t === 3) { b(0.06, 0.08, 0.5, 0, 0, 0.25, mt); b(0.08, 0.07, 0.16, 0, -0.05, 0.32, wd); b(0.04, 0.04, 0.36, 0, 0.03, 0.6, mt); b(0.06, 0.1, 0.22, 0, -0.02, -0.1, wd); }
-        else { b(0.07, 0.11, 0.5, 0, 0, 0.25); b(0.03, 0.03, 0.3, 0, 0.02, 0.65, mt); b(0.05, 0.2, 0.08, 0, -0.14, 0.2, mt); b(0.06, 0.12, 0.26, 0, -0.01, -0.12, wd); b(0.04, 0.05, 0.14, 0, 0.09, 0.25, mt); }
+        const g = new THREE.Group();
+        const shell = smat(t === 1 ? 0x26364b : t === 2 ? 0x35413d : t === 3 ? 0x34304b : 0x3e3540, 0.38);
+        const dark = smat(0x171d28, 0.32), metal = smat(0x8b9aaa, 0.28);
+        const accentColor = [0x000000, 0x42d9ff, 0x7dff9b, 0xb48cff, 0xffb45c][t] || 0x42d9ff;
+        const accent = new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.15 });
+        const b = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || shell); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+        const orb = (r, x, y, z, m) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+        // Corps compact, poignée stylisée et noyau lumineux : chaque modèle a sa silhouette.
+        if (t === 1) {
+          b(0.16, 0.14, 0.34, 0, 0, 0.12); b(0.10, 0.18, 0.12, 0, -0.14, 0.02, dark);
+          b(0.11, 0.05, 0.16, 0, 0.10, 0.12, metal); orb(0.055, 0, 0.015, 0.31, accent);
+          b(0.19, 0.035, 0.08, 0, -0.005, -0.02, accent);
+        } else if (t === 2) {
+          b(0.19, 0.17, 0.42, 0, 0, 0.16); b(0.12, 0.20, 0.14, 0, -0.16, 0.02, dark);
+          b(0.25, 0.06, 0.17, 0, 0.12, 0.10, metal); b(0.10, 0.10, 0.12, 0, 0.015, 0.42, dark);
+          orb(0.07, 0, 0.02, 0.36, accent); b(0.24, 0.035, 0.10, 0, -0.015, -0.08, accent);
+        } else if (t === 3) {
+          b(0.17, 0.16, 0.58, 0, 0, 0.23); b(0.12, 0.19, 0.16, 0, -0.15, 0.03, dark);
+          b(0.11, 0.08, 0.34, 0, 0.12, 0.28, metal); b(0.25, 0.045, 0.18, 0, -0.005, 0.18, accent);
+          orb(0.065, 0, 0.01, 0.57, accent); b(0.08, 0.07, 0.16, 0, 0.02, -0.13, dark);
+        } else {
+          b(0.25, 0.20, 0.48, 0, 0, 0.18); b(0.14, 0.22, 0.17, 0, -0.17, 0.00, dark);
+          b(0.34, 0.09, 0.23, 0, 0.12, 0.15, metal); b(0.16, 0.10, 0.18, 0, 0.01, 0.48, dark);
+          orb(0.095, 0, 0.02, 0.42, accent); b(0.30, 0.045, 0.12, 0, -0.015, -0.09, accent);
+          for (const s of [-1, 1]) { b(0.055, 0.13, 0.23, s * 0.17, 0.015, 0.16, accent); }
+        }
         return g;
       };
-      const holdGun = (ch, t) => { const g = gunMesh(t); g.userData.sta2Weapon = true; g.position.set(0, -0.78, 0.02); g.rotation.x = Math.PI / 2; ch.armR.add(g); return g; };
+      const holdGun = (ch, t) => { const g = gunMesh(t); g.userData.sta2Weapon = true; g.position.set(0, -0.86, 0.02); g.rotation.x = Math.PI / 2; ch.armR.add(g); return g; };
       const myGuns = [null, 1, 2, 3, 4].map(t => t ? holdGun(pl, t) : null);
       const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i; }); };
       const cyc = (d) => { let i = cur; for (let n = 0; n < 5; n++) { i = (i + d + 5) % 5; if (own[i]) return selW(i); } };

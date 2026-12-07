@@ -151,12 +151,17 @@ export function createSta2Client(env) {
       box.innerHTML = ""; box.appendChild(srv); srv.classList.remove("cd");
       const canvas = document.createElement("canvas"); canvas.id = "s2cv"; box.appendChild(canvas);
       const ui = document.createElement("div"); ui.id = "s2ui"; box.appendChild(ui);
+      let modelsReady = false;
+      const loadingGate = document.createElement("div");
+      loadingGate.className = "s2load";
+      loadingGate.textContent = "Chargement des personnages 3D…\nVeuillez patienter avant d’entrer dans STA II.";
+      box.appendChild(loadingGate);
       ui.innerHTML = '<div class="s2tag">🛠️ STA II · histoire (aperçu owner)</div>' +
         '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><em id="s2qd"></em></div>' +
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
         '<button class="s2rst" id="s2rst" title="Recommencer l\'histoire">↺</button>' +
         '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
-        '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
+        '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>';
       const q = id => ui.querySelector("#" + id);
@@ -574,15 +579,8 @@ export function createSta2Client(env) {
         "runner-woman": MODEL_BASE + "runner-woman.glb"
       };
       const modelCache = Object.create(null), modelTargets = [], modelActors = [];
-      const modelDiag = (() => {
-        const el = document.createElement("div");
-        el.id = "s2-model-diagnostic";
-        el.setAttribute("role", "status");
-        el.style.cssText = "position:fixed;z-index:99999;left:8px;bottom:8px;max-width:min(92vw,420px);padding:9px 11px;background:rgba(12,16,22,.94);color:#fff;border:1px solid #e0a33b;border-radius:8px;font:12px/1.4 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 2px 12px #0008";
-        el.textContent = "STA II — modèles 3D : initialisation…";
-        (document.body || document.documentElement).appendChild(el);
-        return msg => { el.textContent = "STA II — modèles 3D\n" + msg; };
-      })();
+      // Les diagnostics restent dans la console : aucun HUD de debug ne s'affiche à l'écran.
+      const modelDiag = msg => console.info("[STA II] Modèles 3D :", msg);
       let modelDiagAttached = 0;
       const modelDiagErrors = [];
       const loadScript = (urls, ready) => new Promise((ok, ko) => {
@@ -643,8 +641,8 @@ export function createSta2Client(env) {
             actor.w[n] += (target[n] - actor.w[n]) * k;
             if (actor.acts[n]) actor.acts[n].setEffectiveWeight(actor.w[n]);
           }
-          if (actor.acts.walk) actor.acts.walk.timeScale = Math.max(0.5, sp / 1.4);
-          if (actor.acts.run) actor.acts.run.timeScale = Math.max(0.6, sp / 3.2);
+          if (actor.acts.walk) actor.acts.walk.timeScale = Math.max(0.75, Math.min(1.25, sp / 1.7));
+          if (actor.acts.run) actor.acts.run.timeScale = Math.max(0.8, Math.min(1.4, sp / 4.5));
           actor.mixer.update(dt);
         }
       };
@@ -691,7 +689,11 @@ export function createSta2Client(env) {
           modelDiag("ÉCHEC : " + detail + "\nLes personnages de secours restent actifs.");
           console.error("[STA II] Chargement des personnages 3D échoué :", err);
         }
-      })();
+      })().then(() => {
+        if (stop) return;
+        modelsReady = true;
+        loadingGate.remove();
+      });
       registerCharacter(player, "casual-man", 1);
       const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), smat(0xb98a4e), 0, 1.25, 0.5); pack.visible = false;   // le colis porté
       const MARCO = { x: 5, z: 5 };
@@ -1252,6 +1254,7 @@ export function createSta2Client(env) {
       function frame(now) {
         if (stop) return;
         raf = requestAnimationFrame(frame);
+        if (!modelsReady) return;
         if (window.MoDaPerfFrame && !window.MoDaPerfFrame("sta2", now)) return;
         const dt = Math.min(0.1, (now - last) / 1000); last = now; tm += dt;
         waterTex.offset.set(tm * 0.004, tm * 0.0025); waterTex2.offset.set(-tm * 0.006, tm * 0.004); cloudG.rotation.y = tm * 0.004;

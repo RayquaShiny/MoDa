@@ -572,13 +572,16 @@ export function createSta2Client(env) {
         "runner-woman": MODEL_BASE + "runner-woman.glb"
       };
       const modelCache = Object.create(null), modelTargets = [], modelActors = [];
-      const loadScript = urls => new Promise((ok, ko) => {
+      const loadScript = (urls, ready) => new Promise((ok, ko) => {
         const list = Array.isArray(urls) ? urls : [urls];
         const attempt = i => {
-          if (i >= list.length) { ko(new Error("Scripts Three.js r128 introuvables")); return; }
+          if (i >= list.length) { ko(new Error("Addons Three.js r126 introuvables ou non initialisés")); return; }
           const tag = document.createElement("script");
           tag.src = list[i]; tag.crossOrigin = "anonymous";
-          tag.onload = ok;
+          tag.onload = () => {
+            if (!ready || ready()) ok();
+            else { tag.remove(); attempt(i + 1); }
+          };
           tag.onerror = () => { tag.remove(); attempt(i + 1); };
           document.head.appendChild(tag);
         };
@@ -596,7 +599,7 @@ export function createSta2Client(env) {
         g.add(model);
         const mixer = new THREE.AnimationMixer(model), acts = {};
         gl.animations.forEach(clip => {
-          const n = clip.name.toLowerCase();
+          const n = clip.name.toLowerCase().split(/[|:]/).pop().trim();
           if (n === "idle" || n === "walk" || n === "run") {
             acts[n] = mixer.clipAction(clip); acts[n].play(); acts[n].setEffectiveWeight(n === "idle" ? 1 : 0);
           }
@@ -627,16 +630,16 @@ export function createSta2Client(env) {
       };
       const characterModelsReady = (async () => {
         try {
-          // Le moteur STA II utilise Three.js r128 : les addons doivent être de la même version.
+          // Le moteur STA II utilise Three.js r126 : les addons doivent correspondre exactement à cette version.
           if (!THREE.GLTFLoader) await loadScript([
-            "https://cdn.jsdelivr.net/npm/three@0.126.1/examples/js/loaders/GLTFLoader.js",
-            "https://unpkg.com/three@0.126.1/examples/js/loaders/GLTFLoader.js"
-          ]);
+            "https://cdn.jsdelivr.net/npm/three@0.126.0/examples/js/loaders/GLTFLoader.js",
+            "https://unpkg.com/three@0.126.0/examples/js/loaders/GLTFLoader.js"
+          ], () => !!THREE.GLTFLoader);
           if (!THREE.SkeletonUtils) await loadScript([
-            "https://cdn.jsdelivr.net/npm/three@0.126.1/examples/js/utils/SkeletonUtils.js",
-            "https://unpkg.com/three@0.126.1/examples/js/utils/SkeletonUtils.js"
-          ]);
-          if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r128 indisponible");
+            "https://cdn.jsdelivr.net/npm/three@0.126.0/examples/js/utils/SkeletonUtils.js",
+            "https://unpkg.com/three@0.126.0/examples/js/utils/SkeletonUtils.js"
+          ], () => !!(THREE.SkeletonUtils && THREE.SkeletonUtils.clone));
+          if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r126 indisponible");
           const loader = new THREE.GLTFLoader();
           await Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
             loader.load(url, gl => { modelCache[key] = gl; resolve(); }, undefined, err => { console.error("[STA II] Modèle 3D impossible à charger:", key, url, err); resolve(); });

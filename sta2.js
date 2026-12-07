@@ -161,7 +161,7 @@ export function createSta2Client(env) {
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
         '<button class="s2rst" id="s2rst" title="Recommencer l\'histoire">↺</button>' +
         '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
-        '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D · CC BY 4.0</div>' +
+        '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>';
       const q = id => ui.querySelector("#" + id);

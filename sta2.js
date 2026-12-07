@@ -733,6 +733,20 @@ export function createSta2Client(env) {
                 if (!hand) player.traverse(o => { if (!hand && o.isBone && /right.?hand|hand.?r/i.test(o.name)) hand = o; });
                 if (!hand) throw new Error("Os de la main droite introuvable");
                 coltPickupTemplate = gltf.scene.clone(true);
+                // Met à jour aussi le pickup déjà créé si le GLB arrive après l'initialisation de la scène.
+                if (typeof picks !== "undefined") {
+                  for (const pick of picks) {
+                    if (pick.t !== 1 || !pick.it) continue;
+                    const old = pick.it.getObjectByName("STA2_Colt_Ground_Pickup");
+                    if (old) pick.it.remove(old);
+                    const groundColt = coltPickupTemplate.clone(true);
+                    groundColt.name = "STA2_Colt_Ground_Pickup";
+                    groundColt.scale.setScalar(1.05);
+                    groundColt.rotation.set(Math.PI / 2, 0, 0);
+                    groundColt.position.z = -0.6;
+                    pick.it.add(groundColt);
+                  }
+                }
                 const colt = gltf.scene;
                 colt.name = "STA2_Player_Colt";
                 colt.scale.setScalar(0.55);
@@ -1194,7 +1208,7 @@ export function createSta2Client(env) {
       on(q("s2swp"), "click", () => cyc(1));
 
       // --- objets à ramasser : armes (pastilles dorées) et soins (pastilles vertes) ---
-      const picks = [];
+      let picks = [];
       const mkPick = (x, z, t) => {
         const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
         const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 28), new THREE.MeshBasicMaterial({ color: t === 5 ? 0x5bff8a : 0xffd24a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.2; g.add(ring);

@@ -572,17 +572,30 @@ export function createSta2Client(env) {
         "runner-woman": MODEL_BASE + "runner-woman.glb"
       };
       const modelCache = Object.create(null), modelTargets = [], modelActors = [];
+      const modelDiag = (() => {
+        const el = document.createElement("div");
+        el.id = "s2-model-diagnostic";
+        el.setAttribute("role", "status");
+        el.style.cssText = "position:fixed;z-index:99999;left:8px;bottom:8px;max-width:min(92vw,420px);padding:9px 11px;background:rgba(12,16,22,.94);color:#fff;border:1px solid #e0a33b;border-radius:8px;font:12px/1.4 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 2px 12px #0008";
+        el.textContent = "STA II — modèles 3D : initialisation…";
+        (document.body || document.documentElement).appendChild(el);
+        return msg => { el.textContent = "STA II — modèles 3D\n" + msg; };
+      })();
+      let modelDiagAttached = 0;
+      const modelDiagErrors = [];
       const loadScript = (urls, ready) => new Promise((ok, ko) => {
         const list = Array.isArray(urls) ? urls : [urls];
         const attempt = i => {
           if (i >= list.length) { ko(new Error("Addons Three.js r126 introuvables ou non initialisés")); return; }
           const tag = document.createElement("script");
           tag.src = list[i]; tag.crossOrigin = "anonymous";
+          const timer = setTimeout(() => { tag.remove(); attempt(i + 1); }, 10000);
           tag.onload = () => {
+            clearTimeout(timer);
             if (!ready || ready()) ok();
             else { tag.remove(); attempt(i + 1); }
           };
-          tag.onerror = () => { tag.remove(); attempt(i + 1); };
+          tag.onerror = () => { clearTimeout(timer); tag.remove(); attempt(i + 1); };
           document.head.appendChild(tag);
         };
         attempt(0);
@@ -591,12 +604,10 @@ export function createSta2Client(env) {
         const gl = modelCache[target.key], g = target.g;
         if (!gl || !g || g.userData.s2ModelLoaded || stop) return;
         let model;
-        try { model = THREE.SkeletonUtils.clone(gl.scene); } catch { return; }
+        try { model = THREE.SkeletonUtils.clone(gl.scene); }
+        catch (err) { modelDiagErrors.push(target.key + ": clone impossible (" + (err && err.message || err) + ")"); modelDiag("Erreur de clonage du modèle " + target.key); return; }
         model.scale.setScalar(target.scale || 1);
         model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
-        if (g === player) pl.body.forEach(part => { part.visible = false; });
-        else g.children.forEach(child => { child.visible = false; });
-        g.add(model);
         const mixer = new THREE.AnimationMixer(model), acts = {};
         gl.animations.forEach(clip => {
           const n = clip.name.toLowerCase().split(/[|:]/).pop().trim();
@@ -604,9 +615,16 @@ export function createSta2Client(env) {
             acts[n] = mixer.clipAction(clip); acts[n].play(); acts[n].setEffectiveWeight(n === "idle" ? 1 : 0);
           }
         });
-        if (!acts.idle) { g.remove(model); g.children.forEach(child => { child.visible = true; }); return; }
+        if (!acts.idle) {
+          modelDiagErrors.push(target.key + ": animation Idle absente (" + gl.animations.map(c => c.name).join(", ") + ")");
+          modelDiag("Modèle reçu, mais animation Idle introuvable : " + target.key + "\nClips : " + gl.animations.map(c => c.name).join(", "));
+          return;
+        }
+        if (g === player) pl.body.forEach(part => { part.visible = false; });
+        else g.children.forEach(child => { child.visible = false; });
+        g.add(model);
         const actor = { mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0 };
-        g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor;
+        g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; }
         else modelActors.push(actor);
       };
@@ -630,6 +648,7 @@ export function createSta2Client(env) {
       };
       const characterModelsReady = (async () => {
         try {
+          modelDiag("Chargement des bibliothèques Three.js…");
           // Le moteur STA II utilise Three.js r126 : les addons doivent correspondre exactement à cette version.
           if (!THREE.GLTFLoader) await loadScript([
             "https://cdn.jsdelivr.net/npm/three@0.126.0/examples/js/loaders/GLTFLoader.js",
@@ -640,14 +659,32 @@ export function createSta2Client(env) {
             "https://unpkg.com/three@0.126.0/examples/js/utils/SkeletonUtils.js"
           ], () => !!(THREE.SkeletonUtils && THREE.SkeletonUtils.clone));
           if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r126 indisponible");
+          modelDiag("Bibliothèques prêtes. Téléchargement des 7 modèles…");
           const loader = new THREE.GLTFLoader();
           await Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
-            loader.load(url, gl => { modelCache[key] = gl; resolve(); }, undefined, err => { console.error("[STA II] Modèle 3D impossible à charger:", key, url, err); resolve(); });
+            let settled = false;
+            const finish = () => { if (!settled) { settled = true; resolve(); } };
+            const timer = setTimeout(() => { modelDiagErrors.push(key + ": délai dépassé après 20 s"); finish(); }, 20000);
+            loader.load(url, gl => { clearTimeout(timer); modelCache[key] = gl; finish(); }, undefined, err => {
+              clearTimeout(timer);
+              const detail = err && (err.message || err.type) || "erreur réseau/CORS inconnue";
+              modelDiagErrors.push(key + ": " + detail);
+              console.error("[STA II] Modèle 3D impossible à charger:", key, url, err);
+              finish();
+            });
           })));
           if (stop) return;
           modelTargets.forEach(attachCharacterModel);
-          console.info("[STA II] Modèles 3D chargés :", Object.keys(modelCache).length + "/" + Object.keys(CHARACTER_MODELS).length);
-        } catch (err) { console.error("[STA II] Chargement des personnages 3D échoué :", err); /* secours procédural conservé */ }
+          const loaded = Object.keys(modelCache).length, total = Object.keys(CHARACTER_MODELS).length;
+          const errors = modelDiagErrors.slice(0, 4).join("\n");
+          modelDiag("Modèles téléchargés : " + loaded + "/" + total + "\nPersonnages remplacés : " + modelDiagAttached + "/" + modelTargets.length + (errors ? "\nDétails :\n" + errors : (loaded === total ? "\nAucune erreur de chargement détectée." : "\nCertains modèles n'ont pas répondu.")));
+          console.info("[STA II] Modèles 3D chargés :", loaded + "/" + total, "personnages remplacés :", modelDiagAttached + "/" + modelTargets.length);
+        } catch (err) {
+          const detail = err && (err.message || err.stack) || String(err);
+          modelDiagErrors.push(detail);
+          modelDiag("ÉCHEC : " + detail + "\nLes personnages de secours restent actifs.");
+          console.error("[STA II] Chargement des personnages 3D échoué :", err);
+        }
       })();
       registerCharacter(player, "casual-man", 1);
       const pack = pl.part(new THREE.BoxGeometry(0.5, 0.4, 0.5), smat(0xb98a4e), 0, 1.25, 0.5); pack.visible = false;   // le colis porté

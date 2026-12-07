@@ -796,6 +796,16 @@ export function createSta2Client(env) {
               finish();
             });
           });
+          // Armes 2, 3 et 4 : si un GLB manque, l'arme de secours (gadget SF) reste en place.
+          await Promise.all(Object.keys(GUN_GLB).map(k => new Promise(resolve => {
+            const t = +k, timeout = setTimeout(resolve, 20000);
+            loader.load("./" + GUN_GLB[t].f, gltf => {
+              clearTimeout(timeout);
+              try { applyGlbGun(t, gltf.scene); console.info("[STA II] " + GUN_GLB[t].f + " chargé."); }
+              catch (e) { console.warn("[STA II] " + GUN_GLB[t].f + " chargé mais non appliqué ; arme de secours conservée.", e); }
+              resolve();
+            }, undefined, err => { clearTimeout(timeout); console.warn("[STA II] " + GUN_GLB[t].f + " indisponible ; arme de secours conservée.", err); resolve(); });
+          })));
           const loaded = Object.keys(modelCache).length, total = Object.keys(CHARACTER_MODELS).length;
           const errors = modelDiagErrors.slice(0, 4).join("\n");
           modelDiag("Modèles téléchargés : " + loaded + "/" + total + "\nPersonnages remplacés : " + modelDiagAttached + "/" + modelTargets.length + (errors ? "\nDétails :\n" + errors : (loaded === total ? "\nAucune erreur de chargement détectée." : "\nCertains modèles n'ont pas répondu.")));
@@ -1103,6 +1113,51 @@ export function createSta2Client(env) {
       const myGuns = [null, 1, 2, 3, 4].map(t => t ? holdGun(pl, t) : null);
       let playerColt = null;
       let coltPickupTemplate = null;
+      // --- armes 2, 3 et 4 : modèles GLB (Quaternius, CC0) à la racine du dépôt ---
+      // Convention du jeu pour une arme : canon vers +Z, dessus vers +Y, poignée près de l'origine.
+      // Les GLB ont le canon vers +X : on les tourne de -90° autour de Y et on les met à l'échelle (len = longueur voulue).
+      const GUN_GLB = {
+        2: { f: "smg.glb", len: 0.60, grip: 0.9, gy: 0.2 },
+        3: { f: "shotgun.glb", len: 0.85, grip: -0.25, gy: 0.2 },
+        4: { f: "assault-rifle.glb", len: 0.85, grip: 0.35, gy: 0.2 }
+      };
+      const gunGlbTpl = {};
+      const buildGlbGun = (t, pickup) => {
+        const d = GUN_GLB[t], tpl = gunGlbTpl[t];
+        if (!d || !tpl) return null;
+        const m = tpl.clone(true);
+        m.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(m), size = new THREE.Vector3(), ctr = new THREE.Vector3();
+        box.getSize(size); box.getCenter(ctr);
+        if (!(size.x > 0.0001)) return null;
+        const inner = new THREE.Group(); inner.add(m);
+        if (pickup) inner.position.set(-ctr.x, -ctr.y, -ctr.z); else inner.position.set(-d.grip, d.gy, 0);
+        const out = new THREE.Group(); out.rotation.y = -Math.PI / 2; out.scale.setScalar(d.len / size.x); out.add(inner);
+        const root = new THREE.Group(); root.add(out);
+        root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+        return root;
+      };
+      // Applique un GLB d'arme chargé : remplace l'arme en main du joueur et les pastilles déjà posées au sol.
+      const applyGlbGun = (t, scene3) => {
+        scene3.traverse(o => {
+          if (!o.isMesh || !o.material) return;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.forEach(mt => {
+            if (mt.metalness !== undefined) mt.metalness = Math.min(mt.metalness, 0.25);   // sans métal à 100 %, l'arme n'est plus noire
+            if (mt.color && Math.max(mt.color.r, mt.color.g, mt.color.b) < 0.08) mt.color.setRGB(0.05 + mt.color.r * 2.5, 0.05 + mt.color.g * 2.5, 0.055 + mt.color.b * 2.5);
+            mt.needsUpdate = true;
+          });
+        });
+        gunGlbTpl[t] = scene3;
+        const hg = myGuns[t];
+        if (hg) { const g2 = buildGlbGun(t, false); if (g2) { while (hg.children.length) hg.remove(hg.children[0]); hg.add(g2); } }
+        if (typeof picks !== "undefined") for (const pick of picks) {
+          if (pick.t !== t || !pick.it) continue;
+          const gm = buildGlbGun(t, true); if (!gm) continue;
+          while (pick.it.children.length) pick.it.remove(pick.it.children[0]);
+          gm.scale.setScalar(2.6); gm.position.z = -0.6; pick.it.add(gm);
+        }
+      };
       const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i && !(j === 1 && playerColt); }); if (playerColt) playerColt.visible = i === 1; };
       const cyc = (d) => { let i = cur; for (let n = 0; n < 5; n++) { i = (i + d + 5) % 5; if (own[i]) return selW(i); } };
       selW(0);
@@ -1244,7 +1299,7 @@ export function createSta2Client(env) {
         const it = new THREE.Group(); it.position.y = 1.1; g.add(it);
         if (t === 5) { const wm = smat(0xffffff, 0.5), rm = smat(0xd62828, 0.5), bb = (w, h, d, m) => { const e = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); it.add(e); }; bb(0.7, 0.5, 0.7, wm); bb(0.5, 0.14, 0.72, rm); bb(0.14, 0.5, 0.72, rm); }
         else if (t === 1 && coltPickupTemplate) { const gm = coltPickupTemplate.clone(true); gm.name = "STA2_Colt_Ground_Pickup"; gm.scale.setScalar(1.05); gm.rotation.set(Math.PI / 2, 0, 0); gm.position.z = -0.6; it.add(gm); }
-        else { const gm = gunMesh(t); gm.scale.setScalar(2.6); gm.position.z = -0.6; it.add(gm); }
+        else { const gm = buildGlbGun(t, true) || gunMesh(t); gm.scale.setScalar(2.6); gm.position.z = -0.6; it.add(gm); }
         picks.push({ x, z, t, g, it, ten: 0 });
       };
       [[3.5, 3.5, 1], [0, -31, 2], [31, 14, 3], [-31, 28, 4], [28, -28, 5], [-28, -3, 5]].forEach(p => mkPick(p[0], p[1], p[2]));

@@ -622,6 +622,13 @@ export function createSta2Client(env) {
         }
         if (g === player) pl.body.forEach(part => { part.visible = false; });
         else g.children.forEach(child => { child.visible = false; });
+        // Les armes suivent désormais l'os de la main droite du modèle animé, pas l'ancien bras procédural.
+        const hand = model.getObjectByName('mixamorigRightHand') || model.getObjectByName('RightHand') || model.getObjectByName('rightHand') || model.getObjectByName('hand.R') || model.getObjectByName('Hand_R') || (() => { let found = null; model.traverse(o => { if (!found && o.isBone && /right.?hand|hand.?r/i.test(o.name)) found = o; }); return found; })();
+        if (hand) {
+          const weapons = [];
+          g.traverse(o => { if (o.userData && o.userData.sta2Weapon) weapons.push(o); });
+          for (const weapon of weapons) { weapon.parent.remove(weapon); hand.add(weapon); weapon.position.set(0, 0, 0); weapon.rotation.set(Math.PI / 2, 0, 0); }
+        }
         g.add(model);
         const actor = { mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0 };
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
@@ -962,7 +969,7 @@ export function createSta2Client(env) {
         else { b(0.07, 0.11, 0.5, 0, 0, 0.25); b(0.03, 0.03, 0.3, 0, 0.02, 0.65, mt); b(0.05, 0.2, 0.08, 0, -0.14, 0.2, mt); b(0.06, 0.12, 0.26, 0, -0.01, -0.12, wd); b(0.04, 0.05, 0.14, 0, 0.09, 0.25, mt); }
         return g;
       };
-      const holdGun = (ch, t) => { const g = gunMesh(t); g.position.set(0, -0.78, 0.02); g.rotation.x = Math.PI / 2; ch.armR.add(g); return g; };
+      const holdGun = (ch, t) => { const g = gunMesh(t); g.userData.sta2Weapon = true; g.position.set(0, -0.78, 0.02); g.rotation.x = Math.PI / 2; ch.armR.add(g); return g; };
       const myGuns = [null, 1, 2, 3, 4].map(t => t ? holdGun(pl, t) : null);
       const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i; }); };
       const cyc = (d) => { let i = cur; for (let n = 0; n < 5; n++) { i = (i + d + 5) % 5; if (own[i]) return selW(i); } };

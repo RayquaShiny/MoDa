@@ -630,14 +630,33 @@ export function createSta2Client(env) {
           for (const weapon of weapons) { weapon.parent.remove(weapon); hand.add(weapon); weapon.position.set(0, -0.10, 0.02); weapon.rotation.set(Math.PI / 2, 0, 0); }
         }
         g.add(model);
-        const actor = { mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0 };
+        const findBone = names => {
+          for (const name of names) { const bone = model.getObjectByName(name); if (bone && bone.isBone) return bone; }
+          let found = null;
+          model.traverse(o => { if (!found && o.isBone && names.some(n => o.name.toLowerCase() === n.toLowerCase())) found = o; });
+          return found;
+        };
+        const aimBones = {
+          right: findBone(["mixamorigRightArm", "RightArm", "right_arm", "upperarm.R", "upper_arm.R"]),
+          forearm: findBone(["mixamorigRightForeArm", "RightForeArm", "right_forearm", "lowerarm.R", "forearm.R"]),
+          left: findBone(["mixamorigLeftArm", "LeftArm", "left_arm", "upperarm.L", "upper_arm.L"])
+        };
+        const actor = { mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
-        if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; }
+        if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
         else modelActors.push(actor);
       };
       const registerCharacter = (g, key, scale) => {
         const target = { g, key, scale: scale || 1 }; modelTargets.push(target);
         if (modelCache[key]) attachCharacterModel(target);
+      };
+      const poseModelAim = (actor, target, support, dt) => {
+        if (!actor || !actor.aimBones) return;
+        actor.aimWeight += ((target ? 1 : 0) - actor.aimWeight) * Math.min(1, dt * 12);
+        const w = actor.aimWeight;
+        if (actor.aimBones.right) actor.aimBones.right.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.95 * w, 0)));
+        if (actor.aimBones.forearm) actor.aimBones.forearm.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.45 * w, 0, 0)));
+        if (actor.aimBones.left && support) actor.aimBones.left.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.45 * w, 0)));
       };
       const updateCharacterModels = dt => {
         for (const actor of modelActors) {
@@ -651,6 +670,7 @@ export function createSta2Client(env) {
           if (actor.acts.walk) actor.acts.walk.timeScale = Math.max(0.75, Math.min(1.25, sp / 1.7));
           if (actor.acts.run) actor.acts.run.timeScale = Math.max(0.8, Math.min(1.4, sp / 4.5));
           actor.mixer.update(dt);
+          poseModelAim(actor, actor.aimTarget, actor.aimSupport, dt);
         }
       };
       const characterModelsReady = (async () => {
@@ -1164,6 +1184,7 @@ export function createSta2Client(env) {
         } else if (k.patrol) face += Math.sin(tm * 0.4 + k.id) * dt * 0.8;
         k.ph += sp * dt * 1.6; const sw = Math.sin(k.ph) * Math.min(1, sp / 5) * 0.9;
         k.c.legL.rotation.x = sw; k.c.legR.rotation.x = -sw; k.c.armL.rotation.x = -sw; k.c.armR.rotation.x = atk ? -1.5 : -sw * 0.6 - 0.3;
+        if (g.userData.s2Actor) { g.userData.s2Actor.aimTarget = atk ? 1 : 0; g.userData.s2Actor.aimSupport = 0; }
         k.ry += ang(k.ry, face) * Math.min(1, dt * 10); g.position.set(k.x, 0.15, k.z); g.rotation.y = k.ry;
       };
 
@@ -1351,9 +1372,14 @@ export function createSta2Client(env) {
           if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
           GLB.mixer.update(dt);
           pl.armL.rotation.x = 0;
+          if (GLB.actor) {
+            GLB.actor.aimTarget = cur > 0 && (fireDown || aimT > 0) ? 1 : 0;
+            GLB.actor.aimSupport = cur >= 2 && GLB.actor.aimTarget ? 1 : 0;
+            poseModelAim(GLB.actor, GLB.actor.aimTarget, GLB.actor.aimSupport, dt);
+          }
         }
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
-        if (cur > 0) { const a = aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
+        if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
         player.position.set(P.x, 0.15 + Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED), P.z); player.rotation.y = P.ry;
         }
         fight(dt);

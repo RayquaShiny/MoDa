@@ -629,12 +629,12 @@ export function createSta2Client(env) {
         try {
           // Le moteur STA II utilise Three.js r128 : les addons doivent être de la même version.
           if (!THREE.GLTFLoader) await loadScript([
-            "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js",
-            "https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js"
+            "https://cdn.jsdelivr.net/npm/three@0.126.1/examples/js/loaders/GLTFLoader.js",
+            "https://unpkg.com/three@0.126.1/examples/js/loaders/GLTFLoader.js"
           ]);
           if (!THREE.SkeletonUtils) await loadScript([
-            "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js",
-            "https://unpkg.com/three@0.128.0/examples/js/utils/SkeletonUtils.js"
+            "https://cdn.jsdelivr.net/npm/three@0.126.1/examples/js/utils/SkeletonUtils.js",
+            "https://unpkg.com/three@0.126.1/examples/js/utils/SkeletonUtils.js"
           ]);
           if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r128 indisponible");
           const loader = new THREE.GLTFLoader();

@@ -795,6 +795,26 @@ export function createSta2Client(env) {
       const RAD = 0.42;
       // ================= voitures conduisibles =================
       const CAR_R = 1.0, CAR_OFF = 1.15, MAXV = 24, REV = 7;
+      let carModelTemplate = null;
+      const applyCarModel = (group, color) => {
+        if (!carModelTemplate || group.userData.glbCar) return;
+        const model = carModelTemplate.clone(true);
+        model.traverse(o => {
+          if (!o.isMesh) return;
+          const tint = m => {
+            const copy = m.clone();
+            if (copy.color) copy.color.setHex(color);
+            return copy;
+          };
+          o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
+          o.castShadow = true; o.receiveShadow = true;
+        });
+        model.scale.setScalar(2.27);
+        model.position.y = 0.698;
+        group.children.forEach(child => { child.visible = false; });
+        group.add(model);
+        group.userData.glbCar = true;
+      };
       const makeCar = (col) => {
         const g = new THREE.Group();
         const body = smat(col, 0.3); body.metalness = 0.35;
@@ -826,12 +846,24 @@ export function createSta2Client(env) {
           return { p, spin };
         };
         const w = { fl: wheel(-0.95, 1.35), fr: wheel(0.95, 1.35), rl: wheel(-0.95, -1.35), rr: wheel(0.95, -1.35) };
+        applyCarModel(g, col);
         scene.add(g);
-        return { g, w };
+        return { g, w, col };
       };
       const carSpecs = [[-26, -42, 0, 0xc0392b], [2, -14, Math.PI, 0x2f6fd6], [30, 14, 0, 0xeeeeee], [-2, 42, Math.PI, 0xf1c40f],
         [-42, 26, Math.PI / 2, 0x22262c], [14, 2, -Math.PI / 2, 0x2e9e5b], [-14, -30, Math.PI / 2, 0x8e44ad], [55.5, -14, 0, 0xe67e22]];
       const cars = carSpecs.map(([x, z, h, col]) => { const c = makeCar(col); const o = { x, z, h, v: 0, steer: 0, m: c }; c.g.position.set(x, 0, z); c.g.rotation.y = h; return o; });
+      // Le modèle GLB partagé est cloné par voiture ; chaque clone reçoit sa propre peinture.
+      characterModelsReady.then(() => {
+        if (stop || !THREE.GLTFLoader) return;
+        const loader = new THREE.GLTFLoader();
+        loader.load("./realistic-modern-car%202.glb", gltf => {
+          if (stop) return;
+          carModelTemplate = gltf.scene;
+          cars.forEach(car => applyCarModel(car.m.g, car.m.col));
+          console.info("[STA II] Modèle de voiture GLB chargé ; peintures indépendantes activées.");
+        }, undefined, err => console.warn("[STA II] Modèle de voiture GLB indisponible, voitures de secours conservées.", err));
+      });
       let drv = null, nearCar = -1;
       const syncCar = (c, dt) => {
         c.m.g.position.set(c.x, 0, c.z); c.m.g.rotation.y = c.h;

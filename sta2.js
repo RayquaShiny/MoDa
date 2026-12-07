@@ -582,7 +582,8 @@ export function createSta2Client(env) {
         try { model = THREE.SkeletonUtils.clone(gl.scene); } catch { return; }
         model.scale.setScalar(target.scale || 1);
         model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
-        g.children.forEach(child => { child.visible = false; });
+        if (g === player) pl.body.forEach(part => { part.visible = false; });
+        else g.children.forEach(child => { child.visible = false; });
         g.add(model);
         const mixer = new THREE.AnimationMixer(model), acts = {};
         gl.animations.forEach(clip => {

@@ -750,7 +750,7 @@ export function createSta2Client(env) {
                 const colt = gltf.scene;
                 colt.name = "STA2_Player_Colt";
                 colt.scale.setScalar(0.55);
-                colt.position.set(0, -0.13, 0.02);
+                colt.position.set(0.035, -0.13, 0.02);
                 colt.rotation.set(Math.PI / 2, 0, 0);
                 hand.add(colt);
                 playerColt = colt;
@@ -1218,7 +1218,7 @@ export function createSta2Client(env) {
         else { const gm = gunMesh(t); gm.scale.setScalar(2.6); gm.position.z = -0.6; it.add(gm); }
         picks.push({ x, z, t, g, it, ten: 0 });
       };
-      [[2.2, 0, 1], [0, -31, 2], [31, 14, 3], [-31, 28, 4], [28, -28, 5], [-28, -3, 5]].forEach(p => mkPick(p[0], p[1], p[2]));
+      [[3.5, 3.5, 1], [0, -31, 2], [31, 14, 3], [-31, 28, 4], [28, -28, 5], [-28, -3, 5]].forEach(p => mkPick(p[0], p[1], p[2]));
       const take = (p) => {
         p.ten = 45; p.g.visible = false;
         if (p.t === 5) { hp = Math.min(100, hp + 50); return note("❤️ +50 santé"); }

@@ -4,8 +4,8 @@
    Commandes : souris (clic = verrouille le pointeur, Échap = libère) ou glisser à droite sur mobile pour regarder ;
    ZQSD / WASD / flèches ou joystick (moitié gauche de l'écran) pour marcher ; U = améliorations ; B = boutique. */
 const DUR = 180000, PAT = 45000, CAP = 6, PRICE = 12, LEAD = 4000;
-const UPG = [["b", "Sac plus grand", 40], ["v", "Vitesse", 50], ["p", "Ramassage du sucre", 40], ["m", "Machine plus rapide", 45], ["$", "Gain d'argent", 50]], UMAX = 5;
-const GUPG = [["b", "Sac plus grand", 12], ["v", "Vitesse", 15], ["p", "Ramassage du sucre", 12], ["m", "Machine plus rapide", 14], ["$", "Gain d'argent", 16], ["g", "Bonus de gemmes", 20]], GMAX = 5;
+const UPG = [["b", "Sac plus grand", 40], ["v", "Vitesse", 50], ["p", "Ramassage du sucre", 40], ["m", "Machine plus rapide", 45], ["money", "Gain d'argent", 50]], UMAX = 5;
+const GUPG = [["b", "Sac plus grand", 12], ["v", "Vitesse", 15], ["p", "Ramassage du sucre", 12], ["m", "Machine plus rapide", 14], ["money", "Gain d'argent", 16], ["g", "Bonus de gemmes", 20]], GMAX = 5;
 const gemI = (z) => `<svg width="${z || 14}" height="${z || 14}" viewBox="0 0 24 24" style="vertical-align:-2px;margin:0 2px"><polygon points="12,2 22,9 12,22 2,9" fill="#e11d48" stroke="#7f1021" stroke-width="1.5"/><polygon points="12,2 17,9 12,22 7,9" fill="#fb5d7c" opacity=".75"/></svg>`;
 const HUBPAD = { x: 0, z: -4, r: 3.2 }, HB = { x0: -14, x1: 14, z0: -9.5, z1: 10 };
 const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
@@ -434,7 +434,7 @@ export function createCandyClient(env) {
         if (ph === "play") for (let i = 0; i < ARR.length && ARR[i] <= T; i++) {
           const d = (S.c && S.c[i] && S.c[i].d) || 0, rem = want(i) - d; sold += d;
           if (d > (seen[i] || 0)) {   // chaque client servi (par n'importe qui) rapporte de l'argent à TOUT le monde, selon les boosts de chacun
-            if (seenInit) { const g = Math.round(PRICE * (1 + Math.max(0, 1 - (T - ARR[i]) / PAT)) * (1 + 0.15 * lv("$"))) * (d - (seen[i] || 0)); money += g; myTot += g; served.push({ i, g }); }
+            if (seenInit) { const g = Math.round(PRICE * (1 + Math.max(0, 1 - (T - ARR[i]) / PAT)) * (1 + 0.15 * lv("money"))) * (d - (seen[i] || 0)); money += g; myTot += g; served.push({ i, g }); }
             seen[i] = d;
           }
           if (rem > 0) { if (T >= ARR[i] + PAT) lost++; else act.push({ i, rem }); }

@@ -1,14 +1,17 @@
-/* Sell Candy : jeu coop 3D inspiré de Sell Fries (Roblox).
+/* Sell Candy : jeu coop 3D À LA PREMIÈRE PERSONNE, inspiré de Sell Fries (Roblox).
    Le sucre s'accumule au fond du jardin : on le ramasse, on le transforme en bonbons à la machine,
-   puis on sert les clients au comptoir. Tout le monde partage l'argent. 3 minutes par manche. */
+   puis on sert les clients au comptoir. Tout le monde partage l'argent. 3 minutes par manche.
+   Commandes : souris (clic = verrouille le pointeur, Échap = libère) ou glisser à droite sur mobile pour regarder ;
+   ZQSD / WASD / flèches ou joystick (moitié gauche de l'écran) pour marcher ; U = améliorations ; B = boutique. */
 const DUR = 180000, PAT = 45000, CAP = 6, PRICE = 12, LEAD = 4000;
 const UPG = [["b", "Sac plus grand", 40], ["v", "Vitesse", 50], ["p", "Ramassage du sucre", 40], ["m", "Machine plus rapide", 45], ["$", "Gain d'argent", 50]], UMAX = 5;
 const GUPG = [["b", "Sac plus grand", 12], ["v", "Vitesse", 15], ["p", "Ramassage du sucre", 12], ["m", "Machine plus rapide", 14], ["$", "Gain d'argent", 16], ["g", "Bonus de gemmes", 20]], GMAX = 5;
 const gemI = (z) => `<svg width="${z || 14}" height="${z || 14}" viewBox="0 0 24 24" style="vertical-align:-2px;margin:0 2px"><polygon points="12,2 22,9 12,22 2,9" fill="#e11d48" stroke="#7f1021" stroke-width="1.5"/><polygon points="12,2 17,9 12,22 7,9" fill="#fb5d7c" opacity=".75"/></svg>`;
-const HUBPAD = { x: 0, z: -4, r: 3.2 }, HB = { x0: -14, x1: 14, z0: -12, z1: 10 };
+const HUBPAD = { x: 0, z: -4, r: 3.2 }, HB = { x0: -14, x1: 14, z0: -9.5, z1: 10 };
 const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
 const PILE = { x: 0, z: -15, r: 5 }, MACH = { x: 0, z: -4, r: 3.2 };
 const BOUND = { x0: -15, x1: 15, z0: -19, z1: 7.2 };
+const CUSTZ = 12.2, HOR = 0xcfeeff;
 
 let threeP = null;
 function loadThree() {
@@ -35,45 +38,84 @@ export async function startCandy(env) {   // (le jeu démarre maintenant depuis 
 export function createCandyClient(env) {
   function enter(c) {
     const me = env.getMe(), gw = env.$("gw"), cv = env.$("cv");
-    let dead = false, raf = 0, S = { phase: "hub", t0: 0, sz: 4, m: 0, tot: 0, c: {}, u: {}, p: {} }, subs = [], timers = [], T3 = null;
+    const touchy = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
+    let dead = false, raf = 0, S = { phase: "hub", t0: 0, sz: 4, m: 0, tot: 0, c: {}, u: {}, p: {} }, subs = [], timers = [], T3 = null, yaw = 0, pitch = 0;
     cv.style.visibility = "hidden";
     const root = document.createElement("div");
     root.style.cssText = "position:absolute;inset:0;background:#9bdcff;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none";
     gw.appendChild(root);
+    const FONT = "'Bricolage Grotesque',sans-serif";
     const hud = document.createElement("div");
-    hud.style.cssText = "position:absolute;left:0;right:0;top:0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px;pointer-events:none;font:800 15px 'Bricolage Grotesque',sans-serif;color:#fff;text-shadow:0 2px 6px #000b";
+    hud.style.cssText = `position:absolute;left:0;right:0;top:0;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px;pointer-events:none;font:800 15px ${FONT};color:#fff;text-shadow:0 2px 6px #000b`;
     root.appendChild(hud);
     const big = document.createElement("div");
-    big.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;pointer-events:none;font:900 44px 'Bricolage Grotesque',sans-serif;color:#fff;text-shadow:0 3px 14px #000;text-align:center";
+    big.style.cssText = `position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;pointer-events:none;font:900 44px ${FONT};color:#fff;text-shadow:0 3px 14px #000;text-align:center;z-index:3`;
     root.appendChild(big);
-    const dot = (col) => `<i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${col};margin:0 1px;box-shadow:inset 0 -2px 0 #0004"></i>`;
-    env.$("ghelp").textContent = "Hub : marche sur la plateforme PLAY (chef de groupe) pour choisir Solo, Duo, Trio ou Squad. En partie : va au tas de sucre au fond du jardin pour en ramasser, passe à la machine pour le transformer en bonbons, puis apporte-les aux clients au comptoir. Chaque client servi (par n'importe qui) rapporte de l'argent à tout le monde, mais chacun a sa propre cagnotte pour acheter ses améliorations, qui disparaissent après la partie. Tu gagnes aussi des gemmes rouges, gardées sur ton compte : dépense-les dans la Boutique du hub pour des améliorations permanentes.";
+    const cross = document.createElement("div");   // viseur
+    cross.style.cssText = "position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #0008;opacity:.85;pointer-events:none";
+    root.appendChild(cross);
+    const hintEl = document.createElement("div");   // astuce sous le viseur
+    hintEl.style.cssText = `position:absolute;left:0;right:0;top:57%;text-align:center;pointer-events:none;font:800 19px ${FONT};color:#fff;text-shadow:0 2px 8px #000d`;
+    root.appendChild(hintEl);
+    const capEl = document.createElement("div");   // sac
+    capEl.style.cssText = `position:absolute;left:0;right:0;bottom:10px;text-align:center;pointer-events:none;font:800 14px ${FONT};color:#fff;text-shadow:0 2px 6px #000b`;
+    root.appendChild(capEl);
+    const arrow = document.createElement("div");   // boussole vers l'objectif
+    arrow.style.cssText = `position:absolute;left:50%;top:50px;width:54px;margin-left:-27px;text-align:center;pointer-events:none;font:800 12px ${FONT};color:#fff;text-shadow:0 2px 6px #000d;display:none`;
+    arrow.innerHTML = `<div data-a style="font-size:30px;line-height:30px;transform-origin:50% 55%;color:#ffe14d">▲</div><div data-d></div>`;
+    root.appendChild(arrow);
+    const lockEl = document.createElement("div");
+    lockEl.style.cssText = `position:absolute;left:0;right:0;bottom:44px;text-align:center;pointer-events:none;font:800 14px ${FONT};color:#fff;text-shadow:0 2px 6px #000d;display:none`;
+    lockEl.textContent = "🖱️ Clique pour regarder autour · Échap pour libérer la souris";
+    root.appendChild(lockEl);
+    env.$("ghelp").textContent = "Vue à la première personne. Souris : clique pour regarder (Échap pour libérer) · ZQSD/WASD ou flèches : marcher · U : améliorations · B : boutique (hub). Mobile : joystick à gauche, glisse à droite pour regarder. Hub : marche sur la plateforme PLAY (chef de groupe) pour choisir Solo, Duo, Trio ou Squad. En partie : ramasse du sucre au tas du fond du jardin, passe à la machine pour le transformer en bonbons, puis sers les clients au comptoir. Chaque client servi (par n'importe qui) rapporte de l'argent à tout le monde, mais chacun a sa propre cagnotte pour acheter ses améliorations, qui disparaissent après la partie. Tu gagnes aussi des gemmes rouges, gardées sur ton compte : dépense-les dans la Boutique du hub pour des améliorations permanentes.";
 
     subs.push(env.onValue(env.R(`games/${c}/state`), (s) => { const v = s.val(); if (v) { S.phase = v.phase || "hub"; S.t0 = v.t0 || 0; S.sz = v.sz || 4; S.m = v.m || 0; S.tot = v.tot || 0; S.c = v.c || {}; S.u = v.u || {}; } else { S.phase = "hub"; if (isHost()) env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); } gotState = true; }));
     subs.push(env.onValue(env.R(`games/${c}/p`), (s) => { S.p = s.val() || {}; }));
 
-    const keys = new Set(); let jx = 0, jz = 0, joyId = null, jo = null;
-    const kd = (e) => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; keys.add(e.key.toLowerCase()); };
+    // ---------- entrées : clavier, souris (pointer lock), tactile ----------
+    const keys = new Set(); let jx = 0, jz = 0, joyId = null, jo = null, lookId = null, lx = 0, ly = 0, md = false;
+    const clampP = () => { pitch = Math.max(-1.35, Math.min(1.35, pitch)); };
+    const kd = (e) => {
+      if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); keys.add(k);
+      if (k === "u" && S.phase === "play") upBtn.click(); else if (k === "b" && S.phase === "hub") shBtn.click();
+    };
     const ku = (e) => keys.delete(e.key.toLowerCase());
     addEventListener("keydown", kd); addEventListener("keyup", ku);
     const ring = document.createElement("div"), knob = document.createElement("div");
     ring.style.cssText = "position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:3px solid #fff8;display:none;pointer-events:none";
     knob.style.cssText = "position:absolute;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#fffb;display:none;pointer-events:none";
     root.append(ring, knob);
-    const pd = (e) => { if (e.pointerType === "mouse" || joyId !== null) return; joyId = e.pointerId; const r = root.getBoundingClientRect(); jo = { x: e.clientX, y: e.clientY }; ring.style.left = e.clientX - r.left + "px"; ring.style.top = e.clientY - r.top + "px"; ring.style.display = knob.style.display = "block"; knob.style.left = ring.style.left; knob.style.top = ring.style.top; };
-    const pm = (e) => { if (e.pointerId !== joyId) return; let dx = e.clientX - jo.x, dy = e.clientY - jo.y; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } jx = dx / m; jz = dy / m; const r = root.getBoundingClientRect(); knob.style.left = jo.x + dx - r.left + "px"; knob.style.top = jo.y + dy - r.top + "px"; };
-    const pu = (e) => { if (e.pointerId !== joyId) return; joyId = null; jx = jz = 0; ring.style.display = knob.style.display = "none"; };
-    root.addEventListener("pointerdown", pd); root.addEventListener("pointermove", pm); root.addEventListener("pointerup", pu); root.addEventListener("pointercancel", pu);
-
+    const unlock = () => { if (document.pointerLockElement) try { document.exitPointerLock(); } catch { } };
+    const pd = (e) => {
+      if (e.target.closest && e.target.closest("button,[data-ui]")) return;
+      if (e.pointerType === "mouse") { md = true; return; }
+      const r = root.getBoundingClientRect(), left = e.clientX - r.left < r.width * 0.5;
+      if (left && joyId === null) { joyId = e.pointerId; jo = { x: e.clientX, y: e.clientY }; ring.style.left = e.clientX - r.left + "px"; ring.style.top = e.clientY - r.top + "px"; ring.style.display = knob.style.display = "block"; knob.style.left = ring.style.left; knob.style.top = ring.style.top; }
+      else if (!left && lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; }
+    };
+    const pm = (e) => {
+      if (e.pointerType === "mouse") { if (document.pointerLockElement || md) { yaw -= (e.movementX || 0) * 0.0022; pitch -= (e.movementY || 0) * 0.0022; clampP(); } return; }
+      if (e.pointerId === joyId) { let dx = e.clientX - jo.x, dy = e.clientY - jo.y; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } jx = dx / m; jz = dy / m; const r = root.getBoundingClientRect(); knob.style.left = jo.x + dx - r.left + "px"; knob.style.top = jo.y + dy - r.top + "px"; }
+      else if (e.pointerId === lookId) { yaw -= (e.clientX - lx) * 0.006; pitch -= (e.clientY - ly) * 0.006; lx = e.clientX; ly = e.clientY; clampP(); }
+    };
+    const pu = (e) => {
+      if (e.pointerType === "mouse") { md = false; return; }
+      if (e.pointerId === joyId) { joyId = null; jx = jz = 0; ring.style.display = knob.style.display = "none"; }
+      if (e.pointerId === lookId) lookId = null;
+    };
+    const clk = (e) => { if (touchy || (e.target.closest && e.target.closest("button,[data-ui]")) || panelOpen() || document.pointerLockElement) return; const d = root.querySelector("canvas"); if (d && d.requestPointerLock) try { d.requestPointerLock(); } catch { } };
+    root.addEventListener("pointerdown", pd); root.addEventListener("pointermove", pm); root.addEventListener("pointerup", pu); root.addEventListener("pointercancel", pu); root.addEventListener("click", clk);
 
     const isHost = () => ((env.getLobby() || {}).host === me.uid);
     let gotState = false, lastUp = 0, hostSeen = false, earned = 0, money = 0, myTot = 0, seenInit = false; const bu = {}, seen = {};   // argent et améliorations de la manche : à moi seul, jamais partagés
     const my = { g: 0, u: {} };
     subs.push(env.onValue(env.R(`users/${me.uid}/candy`), (s) => { const v = s.val() || {}; my.g = v.g || 0; my.u = v.u || {}; }));
-    const btnCss = "border:0;border-radius:10px;font:800 15px 'Bricolage Grotesque',sans-serif;color:#fff;padding:10px;cursor:pointer;pointer-events:auto";
+    const btnCss = `border:0;border-radius:10px;font:800 15px ${FONT};color:#fff;padding:10px;cursor:pointer;pointer-events:auto`;
     const newPan = document.createElement("div");
+    newPan.setAttribute("data-ui", "1");
     newPan.style.cssText = "position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0006;z-index:5";
-    newPan.innerHTML = `<div style="background:#16204a;border:3px solid #0a1030;border-radius:16px;padding:26px 14px 14px;width:min(92%,400px);color:#fff;font:800 15px 'Bricolage Grotesque',sans-serif;position:relative">
+    newPan.innerHTML = `<div style="background:#16204a;border:3px solid #0a1030;border-radius:16px;padding:26px 14px 14px;width:min(92%,400px);color:#fff;font:800 15px ${FONT};position:relative">
       <div style="position:absolute;left:50%;top:-16px;transform:translateX(-50%);background:#f59e42;border-radius:10px;padding:4px 22px;font-size:18px">NEW GAME</div>
       <div style="display:flex;gap:10px;margin-bottom:10px"><div style="flex:1;height:110px;border-radius:10px;border:3px solid #ffd166;background:radial-gradient(circle,#ffb347,#c8661a);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:6px"><div style="display:flex;gap:4px;margin-bottom:8px"><i style="width:26px;height:26px;border-radius:50%;background:#ff3d8b;box-shadow:inset 0 -4px 0 #0004"></i><i style="width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:inset 0 -4px 0 #0004"></i></div>Chapter 1</div>
       <div style="flex:1;display:flex;flex-direction:column;gap:10px;justify-content:center"><button data-fo style="${btnCss};background:#2f7ff0">Friends only : non</button><div style="text-align:center;font-size:13px;opacity:.8"><span data-cnt></span></div></div></div>
@@ -81,11 +123,22 @@ export function createCandyClient(env) {
       <button data-lv style="${btnCss};background:#e5484d;display:block;margin:12px auto 0;padding:8px 26px">Leave</button></div>`;
     root.appendChild(newPan);
     const upBtn = document.createElement("button");
-    upBtn.textContent = "Upgrades"; upBtn.style.cssText = btnCss + ";position:absolute;right:8px;top:58px;background:#4cc34f;display:none;z-index:4";
+    upBtn.setAttribute("data-ui", "1");
+    upBtn.textContent = "Upgrades (U)"; upBtn.style.cssText = btnCss + ";position:absolute;right:8px;top:58px;background:#4cc34f;display:none;z-index:4";
     root.appendChild(upBtn);
     const upPan = document.createElement("div");
-    upPan.style.cssText = "position:absolute;right:8px;top:100px;width:min(92%,300px);background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px 'Bricolage Grotesque',sans-serif;display:none;z-index:4";
+    upPan.setAttribute("data-ui", "1");
+    upPan.style.cssText = `position:absolute;right:8px;top:100px;width:min(92%,300px);background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px ${FONT};display:none;z-index:4`;
     root.appendChild(upPan);
+    const shBtn = document.createElement("button");
+    shBtn.setAttribute("data-ui", "1");
+    shBtn.textContent = "Boutique (B)"; shBtn.style.cssText = btnCss + ";position:absolute;right:8px;top:58px;background:#e11d48;z-index:4";
+    root.appendChild(shBtn);
+    const shPan = document.createElement("div");
+    shPan.setAttribute("data-ui", "1");
+    shPan.style.cssText = `position:absolute;right:8px;top:100px;width:min(92%,320px);background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px ${FONT};display:none;z-index:4`;
+    root.appendChild(shPan);
+    const panelOpen = () => newPan.style.display !== "none" || upPan.style.display === "block" || shPan.style.display === "block";
     const closePanels = () => { newPan.style.display = "none"; upPan.style.display = "none"; shPan.style.display = "none"; };
     const renderUp = () => {
       upPan.replaceChildren(); const t = document.createElement("div"); t.textContent = "Améliorations de la manche (ton argent : " + money + " $)"; t.style.marginBottom = "8px"; upPan.appendChild(t);
@@ -95,17 +148,11 @@ export function createCandyClient(env) {
         row.textContent = name + " " + lvl + "/" + UMAX;
         b.style.cssText = btnCss + ";background:" + (lvl >= UMAX ? "#555" : money >= cost ? "#4cc34f" : "#8a5a2b") + ";padding:6px 10px";
         b.textContent = lvl >= UMAX ? "Max" : cost + " $";
-        b.onclick = () => { if (lvl >= UMAX || money < cost || S.phase !== "play") return; money -= cost; bu[k] = lvl + 1; renderUp(); };
+        b.onclick = () => { if (lvl >= UMAX || money < cost || S.phase !== "play") return; money -= cost; bu[k] = lvl + 1; renderUp(); sfx(660, 0.12, "triangle", 0.05, 990); };
         row.appendChild(b); upPan.appendChild(row);
       });
     };
-    upBtn.onclick = () => { if (upPan.style.display === "block") upPan.style.display = "none"; else { renderUp(); upPan.style.display = "block"; } };
-    const shBtn = document.createElement("button");
-    shBtn.textContent = "Boutique"; shBtn.style.cssText = btnCss + ";position:absolute;right:8px;top:58px;background:#e11d48;z-index:4";
-    root.appendChild(shBtn);
-    const shPan = document.createElement("div");
-    shPan.style.cssText = "position:absolute;right:8px;top:100px;width:min(92%,320px);background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px 'Bricolage Grotesque',sans-serif;display:none;z-index:4";
-    root.appendChild(shPan);
+    upBtn.onclick = () => { if (upPan.style.display === "block") upPan.style.display = "none"; else { unlock(); renderUp(); upPan.style.display = "block"; } };
     const renderShop = () => {
       shPan.replaceChildren(); const t = document.createElement("div"); t.innerHTML = "Boutique : " + gemI(16) + " " + my.g + "<div style='font-weight:600;font-size:12px;opacity:.8'>Améliorations permanentes, pour toi. Les gemmes se gagnent en vendant des bonbons.</div>"; t.style.marginBottom = "8px"; shPan.appendChild(t);
       GUPG.forEach(([k, name, base]) => {
@@ -114,12 +161,13 @@ export function createCandyClient(env) {
         row.textContent = name + " " + lvl + "/" + GMAX;
         b.style.cssText = btnCss + ";background:" + (lvl >= GMAX ? "#555" : my.g >= cost ? "#e11d48" : "#6b3a45") + ";padding:6px 10px";
         b.innerHTML = lvl >= GMAX ? "Max" : cost + gemI(13);
-        b.onclick = () => { if (lvl >= GMAX || my.g < cost) return; my.g -= cost; my.u[k] = lvl + 1; renderShop(); env.update(env.R(`users/${me.uid}/candy`), { g: env.increment(-cost), [`u/${k}`]: env.increment(1) }).catch(() => { }); };
+        b.onclick = () => { if (lvl >= GMAX || my.g < cost) return; my.g -= cost; my.u[k] = lvl + 1; renderShop(); sfx(660, 0.12, "triangle", 0.05, 990); env.update(env.R(`users/${me.uid}/candy`), { g: env.increment(-cost), [`u/${k}`]: env.increment(1) }).catch(() => { }); };
         row.appendChild(b); shPan.appendChild(row);
       });
     };
-    shBtn.onclick = () => { if (shPan.style.display === "block") shPan.style.display = "none"; else { renderShop(); shPan.style.display = "block"; } };
+    shBtn.onclick = () => { if (shPan.style.display === "block") shPan.style.display = "none"; else { unlock(); renderShop(); shPan.style.display = "block"; } };
     const openNew = () => {
+      unlock();
       const fo = !!((env.getLobby() || {}).opts || {}).fo; newPan.querySelector("[data-fo]").textContent = "Friends only : " + (fo ? "oui" : "non");
       newPan.querySelector("[data-cnt]").textContent = Object.keys((env.getLobby() || {}).players || {}).length + " joueur(s) dans ton groupe"; newPan.style.display = "flex";
     };
@@ -131,74 +179,206 @@ export function createCandyClient(env) {
       newPan.style.display = "none";
       env.set(env.R(`games/${c}/state`), { phase: "play", t0: Date.now() + LEAD, sz: n, m: 0, tot: 0 }).catch((e) => env.toast("Sell Candy : " + (e && e.message ? e.message : e)));
     });
+
+    // ---------- sons (via l'audio de l'appli : respecte le bouton muet) ----------
+    function sfx(f, d, type, v, f2) {
+      try {
+        if (env.muted && env.muted()) return; const A = env.audio && env.audio(); if (!A) return; if (A.state === "suspended") A.resume();
+        const o = A.createOscillator(), g = A.createGain(), t = A.currentTime; o.type = type || "sine"; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+        g.gain.setValueAtTime(v || 0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + d);
+      } catch { }
+    }
+    const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
+    const pop = (html, col) => {   // petit texte flottant à l'écran
+      const d = document.createElement("div"); d.innerHTML = html;
+      d.style.cssText = `position:absolute;left:${48 + Math.random() * 4}%;top:60%;transform:translate(-50%,0);font:900 28px ${FONT};color:${col || "#fff"};text-shadow:0 2px 8px #000c;pointer-events:none;opacity:1;transition:transform .9s ease-out,opacity .9s ease-in;z-index:3`;
+      root.appendChild(d); requestAnimationFrame(() => requestAnimationFrame(() => { d.style.transform = "translate(-50%,-80px)"; d.style.opacity = "0"; })); later(() => d.remove(), 1000);
+    };
+
     loadThree().then(() => { if (!dead) init(); }).catch(() => env.toast("Sell Candy : impossible de charger la 3D (connexion ?)"));
 
     function init() {
       const THREE = window.THREE;
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+      const renderer = new THREE.WebGLRenderer({ antialias: !touchy });
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchy ? 1.5 : 2));
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = false;
       root.insertBefore(renderer.domElement, hud); renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
-      const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9bdcff); scene.fog = new THREE.Fog(0x9bdcff, 38, 80);
-      const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
-      const size = () => { const w = root.clientWidth || 800, h = root.clientHeight || 560; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+      const scene = new THREE.Scene(); scene.background = new THREE.Color(HOR); scene.fog = new THREE.Fog(HOR, 42, 120);
+      const cam = new THREE.PerspectiveCamera(72, 1, 0.1, 420); cam.rotation.order = "YXZ";
+      const vmScene = new THREE.Scene(), vcam = new THREE.PerspectiveCamera(60, 1, 0.05, 10);   // mains et plateau : dessinés par-dessus le décor
+      vmScene.add(new THREE.HemisphereLight(0xffffff, 0x9988aa, 1.05)); { const vl = new THREE.DirectionalLight(0xffffff, 0.5); vl.position.set(1, 2, 1); vmScene.add(vl); }
+      const size = () => { const w = root.clientWidth || 800, h = root.clientHeight || 560, a = w / h; renderer.setSize(w, h, false); cam.aspect = vcam.aspect = a; cam.fov = a < 1 ? 88 : 72; vcam.fov = a < 1 ? 70 : 60; cam.updateProjectionMatrix(); vcam.updateProjectionMatrix(); };
       size(); addEventListener("resize", size); const ro = window.ResizeObserver ? new ResizeObserver(size) : null; if (ro) ro.observe(root);
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x88aa88, 0.95));
-      const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(8, 20, 10); scene.add(sun);
-      const gameG = new THREE.Group(), hubG = new THREE.Group(); scene.add(gameG, hubG); let P = gameG;
-      const M = (col) => new THREE.MeshLambertMaterial({ color: col });
-      const box = (w, h, d, col, x, y, z, p) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(col)); m.position.set(x, y, z); (p || P).add(m); return m; };
-      // sol en damier
-      for (let i = -8; i < 8; i++) for (let j = -10; j < 14; j++) box(4, 0.2, 4, (i + j) & 1 ? 0xb7e8a3 : 0xa6dd91, i * 4 + 2, -0.1, j * 4 + 2);
-      // clôture du fond + côtés
-      box(34, 1.4, 0.5, 0xffffff, 0, 0.7, -20); box(0.5, 1.4, 28, 0xffffff, -16.5, 0.7, -6); box(0.5, 1.4, 28, 0xffffff, 16.5, 0.7, -6);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x9bc48a, 0.85));
+      const sun = new THREE.DirectionalLight(0xfff3d6, 0.8); sun.position.set(14, 34, 14); sun.target.position.set(0, 0, -4); sun.castShadow = true;
+      sun.shadow.mapSize.set(touchy ? 1024 : 2048, touchy ? 1024 : 2048); { const s = sun.shadow.camera; s.left = -40; s.right = 40; s.top = 40; s.bottom = -40; s.near = 5; s.far = 100; } sun.shadow.bias = -0.0006;
+      scene.add(sun, sun.target);
+
+      // ----- aides : textures, matériaux partagés, boîtes -----
+      const ctex = (w, h, fn, rep) => { const cn = document.createElement("canvas"); cn.width = w; cn.height = h; fn(cn.getContext("2d"), w, h); const t = new THREE.CanvasTexture(cn); if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } t.anisotropy = 4; return t; };
+      const mats = {}, geos = {};
+      const M = (col) => mats[col] || (mats[col] = new THREE.MeshLambertMaterial({ color: col }));
+      const G = (w, h, d) => { const k = w + "|" + h + "|" + d; return geos[k] || (geos[k] = new THREE.BoxGeometry(w, h, d)); };
+      const decoG = new THREE.Group(), gameG = new THREE.Group(), hubG = new THREE.Group(); scene.add(decoG, gameG, hubG); let P = gameG;
+      const mesh = (geo, col, x, y, z, p) => { const m = new THREE.Mesh(geo, col && col.isMaterial ? col : M(col)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; (p || P).add(m); return m; };
+      const box = (w, h, d, col, x, y, z, p) => mesh(G(w, h, d), col, x, y, z, p);
+      const poly = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
+      const flat = (w, d, col, x, y, z, p) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial(Object.assign({ color: col }, poly))); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; (p || P).add(m); return m; };
+      const checker = (c1, c2, rep) => ctex(128, 128, (g) => { for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) & 1 ? c1 : c2; g.fillRect(i * 64, j * 64, 64, 64); } for (let k = 0; k < 220; k++) { g.fillStyle = k & 1 ? "rgba(255,255,255,.13)" : "rgba(0,0,0,.06)"; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 3); } }, rep);
+      const stripes = (c1, c2, n, w, h, rep) => ctex(w, h, (g) => { const s = w / n; for (let i = 0; i < n; i++) { g.fillStyle = i & 1 ? c1 : c2; g.fillRect(i * s, 0, s + 1, h); } }, rep);
+      const swirls = {}; const swirl = (col) => swirls[col] || (swirls[col] = ctex(128, 128, (g) => { for (let r = 64; r > 0; r -= 8) { g.fillStyle = (r / 8) & 1 ? col : "#fff"; g.beginPath(); g.arc(64, 64, r, 0, 7); g.fill(); } }));
+      const setLabel = (sp, txt, col) => { const u = sp.userData; if (u.txt === txt && !col) return; u.txt = txt; if (col) u.col = col; const g = u.cvs.getContext("2d"); g.clearRect(0, 0, 512, 128); g.font = "bold 72px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 12; g.lineJoin = "round"; g.strokeStyle = "#000b"; g.strokeText(txt, 256, 64); g.fillStyle = u.col; g.fillText(txt, 256, 64); sp.material.map.needsUpdate = true; };
+      const label = (txt, col, sc) => {
+        const cvs = document.createElement("canvas"); cvs.width = 512; cvs.height = 128; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cvs), transparent: true, depthTest: false }));
+        sp.scale.set(sc || 4, (sc || 4) * 0.25, 1); sp.renderOrder = 5; sp.userData = { cvs, col: col || "#fff", txt: null }; setLabel(sp, txt); return sp;
+      };
+      const killLabel = (sp) => { sp.material.map.dispose(); sp.material.dispose(); };
+      const addLab = (txt, x, y, z, sc) => { const s = label(txt, "#fff", sc); s.position.set(x, y, z); P.add(s); return s; };
+      const signTex = (t, sub, c1, c2) => ctex(512, 640, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.strokeStyle = "#fff"; g.lineWidth = 14; g.strokeRect(18, 18, w - 36, h - 36); g.fillStyle = "#fff"; g.textAlign = "center"; g.shadowColor = "#0008"; g.shadowBlur = 10; g.font = "900 78px sans-serif"; t.split(" ").forEach((wd, i, a) => g.fillText(wd, w / 2, h / 2 - (a.length - 1) * 45 + i * 90 - 30)); g.font = "700 38px sans-serif"; sub.split("|").forEach((l, i) => g.fillText(l, w / 2, h - 170 + i * 46)); });
+
+      // ----- ciel, soleil, nuages (suivent la caméra) -----
+      const dome = new THREE.Group(); scene.add(dome);
+      { const skyT = ctex(8, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#3f95ff"); gr.addColorStop(0.42, "#9fd8ff"); gr.addColorStop(0.5, "#cfeeff"); gr.addColorStop(1, "#cfeeff"); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+        const sk = new THREE.Mesh(new THREE.SphereGeometry(250, 24, 16), new THREE.MeshBasicMaterial({ map: skyT, side: THREE.BackSide, fog: false, depthWrite: false })); sk.renderOrder = -2; dome.add(sk);
+        const sn = new THREE.Mesh(new THREE.SphereGeometry(10, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff6b8, fog: false })); sn.position.set(60, 110, 150); dome.add(sn);
+        const gl = new THREE.Mesh(new THREE.SphereGeometry(18, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.3, fog: false, depthWrite: false })); gl.position.copy(sn.position); dome.add(gl); }
+      const clouds = new THREE.Group(); dome.add(clouds); const cmat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+      for (let i = 0; i < 14; i++) { const cg = new THREE.Group(), a = hash(i * 7 + 1) * 6.28, r = 110 + hash(i * 7 + 2) * 70; cg.position.set(Math.cos(a) * r, 55 + hash(i * 7 + 3) * 40, Math.sin(a) * r); cg.lookAt(0, cg.position.y, 0); for (let k = 0; k < 5; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(5 + hash(i * 11 + k) * 5, 10, 8), cmat); s.position.set((k - 2) * 7, hash(i * 5 + k) * 3, hash(i * 3 + k) * 3); s.scale.y = 0.6; cg.add(s); } clouds.add(cg); }
+
+      // ----- décor lointain (toujours visible) : collines, lollipops, arbres à gommes, cannes, maisons -----
+      P = decoG;
+      { const hc = [0xffc2e0, 0xc7b2ff, 0xb5f0d8, 0xffe3a8, 0xa8dcff];
+        for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28 + 0.3, r = 95 + hash(i + 40) * 15, s = 20 + hash(i + 50) * 14, h = new THREE.Mesh(new THREE.SphereGeometry(s, 18, 12), M(hc[i % 5])); h.position.set(Math.cos(a) * r, -s * 0.45, 4 + Math.sin(a) * r); h.scale.y = 0.7; decoG.add(h); } }
+      const lolli = (x, z, h, col, ry) => { const gp = new THREE.Group(); gp.position.set(x, 0, z); gp.rotation.y = ry; P.add(gp); mesh(new THREE.CylinderGeometry(0.14, 0.14, h, 8), 0xffffff, 0, h / 2, 0, gp); const hd = new THREE.Mesh(new THREE.CylinderGeometry(h * 0.36, h * 0.36, 0.3, 28), [M(0xffffff), new THREE.MeshLambertMaterial({ map: swirl(col) }), M(0xffffff)]); hd.rotation.x = Math.PI / 2; hd.position.y = h; hd.castShadow = true; gp.add(hd); return gp; };
+      const gum = (x, z, h, col) => { mesh(new THREE.CylinderGeometry(0.22, 0.3, h * 0.5, 8), 0x9b6b43, x, h * 0.25, z); const s = mesh(new THREE.SphereGeometry(h * 0.38, 16, 12), col, x, h * 0.72, z); s.scale.y = 0.85; };
+      const caneTex = ctex(32, 64, (g) => { g.fillStyle = "#fff"; g.fillRect(0, 0, 32, 64); g.fillStyle = "#ff3d5a"; for (let i = -1; i < 4; i++) { g.beginPath(); g.moveTo(0, i * 20 + 10); g.lineTo(32, i * 20 - 2); g.lineTo(32, i * 20 + 12); g.lineTo(0, i * 20 + 24); g.fill(); } }, [1, 3]);
+      const caneM = new THREE.MeshLambertMaterial({ map: caneTex });
+      const cane = (x, z, h) => { mesh(new THREE.CylinderGeometry(0.18, 0.18, h, 10), caneM, x, h / 2, z); const t = mesh(new THREE.TorusGeometry(0.7, 0.18, 8, 16, Math.PI), caneM, x - 0.7, h, z); };
+      const LC = ["#ff4f8b", "#35c7e8", "#ffb020", "#9b6bff", "#4cc34f"], GC = [0xff8fb8, 0x8fe0ff, 0xffd36b, 0xc4a3ff, 0x9ff0a6];
+      for (let i = 0; i < 70; i++) {
+        const a = hash(i * 3 + 1) * 6.28, r = 40 + hash(i * 3 + 2) * 42, x = Math.cos(a) * r, z = 4 + Math.sin(a) * r; if (z > 22 && z < 50) continue;
+        const k = Math.floor(hash(i * 3 + 3) * 3), h = 5 + hash(i + 200) * 5;
+        if (k === 0) lolli(x, z, h, LC[i % 5], hash(i) * 6); else if (k === 1) gum(x, z, h, GC[i % 5]); else cane(x, z, h);
+      }
+      for (let i = 0; i < 9; i++) {   // maisons de bonbons derrière la rue des clients
+        const x = -48 + i * 12, w = 8, h = 6 + hash(i + 300) * 4, z = 46, hc = [0xffc2e0, 0xfff0a8, 0xb5f0d8, 0xc7b2ff, 0xa8dcff];
+        box(w, h, 6, hc[i % 5], x, h / 2, z); const rf = mesh(new THREE.ConeGeometry(6.3, 3, 4), [0xff4f8b, 0x35c7e8, 0xffb020][i % 3], x, h + 1.5, z); rf.rotation.y = Math.PI / 4;
+        box(1.6, 2.6, 0.2, 0x7a4a2b, x, 1.3, z - 3.05); box(1.4, 1.4, 0.2, 0xcff3ff, x - 2.4, h * 0.6, z - 3.05); box(1.4, 1.4, 0.2, 0xcff3ff, x + 2.4, h * 0.6, z - 3.05);
+      }
+
+      // ================= JEU : jardin à sucre, machine, comptoir =================
+      P = gameG;
+      { const gT = checker("#b9eb9f", "#a5de8c", [35, 35]); const gr = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshLambertMaterial({ map: gT })); gr.rotation.x = -Math.PI / 2; gr.receiveShadow = true; gameG.add(gr); }
+      flat(4, 24, 0xffe3f0, 0, 0.03, -5);   // chemin sucré entre le sucre et le comptoir
+      flat(26, 40, 0xf6a5c8, 0, 0.03, 32); box(26, 0.12, 0.8, 0xffffff, 0, 0.06, 12); for (let i = 0; i < 8; i++) box(0.5, 0.05, 2, 0xffffff, 0, 0.08, 16 + i * 5, gameG, false);   // rue des clients
+      // clôture bonbon
+      { const fm = new THREE.MeshLambertMaterial({ map: caneTex.clone() }); fm.map.needsUpdate = true; fm.map.repeat.set(1, 1);
+        const post = (x, z) => mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.7, 8), caneM, x, 0.85, z);
+        for (let z = -20; z <= 8; z += 4) { post(-16.5, z); post(16.5, z); } for (let x = -16; x <= 16; x += 4) post(x, -20);
+        box(0.25, 0.2, 28, 0xffffff, -16.5, 1.3, -6); box(0.25, 0.2, 28, 0xffffff, 16.5, 1.3, -6); box(33, 0.2, 0.25, 0xffffff, 0, 1.3, -20);
+        box(0.25, 0.2, 28, 0xff9ec7, -16.5, 0.7, -6); box(0.25, 0.2, 28, 0xff9ec7, 16.5, 0.7, -6); box(33, 0.2, 0.25, 0xff9ec7, 0, 0.7, -20); }
       // tas de sucre
       const pile = new THREE.Group(); pile.position.set(PILE.x, 0, PILE.z); gameG.add(pile);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(4.2, 4, 24), M(0xfff6fb)); cone.position.y = 2; pile.add(cone);
-      for (let i = 0; i < 28; i++) { const a = i * 2.4, r = 1 + (i % 7) * 0.45; box(0.35, 0.35, 0.35, 0xffffff, Math.cos(a) * r, 0.9 + (i % 5) * 0.5, Math.sin(a) * r, pile).rotation.set(a, a * 2, 0); }
+      { const sm = new THREE.MeshLambertMaterial({ color: 0xfff9fd }); mesh(new THREE.ConeGeometry(4.2, 4.6, 28), sm, 0, 2.3, 0, pile); mesh(new THREE.ConeGeometry(2.6, 3, 18), sm, 2.7, 1.5, 1.4, pile); mesh(new THREE.ConeGeometry(2.3, 2.5, 18), sm, -2.8, 1.25, 0.9, pile);
+        for (let i = 0; i < 46; i++) { const a = i * 2.4, r = 0.8 + (i % 8) * 0.5; box(0.3 + (i % 3) * 0.1, 0.3, 0.3, 0xffffff, Math.cos(a) * r, 0.8 + (i % 6) * 0.45, Math.sin(a) * r, pile).rotation.set(a, a * 2, 0); }
+        for (const [x, z] of [[-7, -18], [7, -18.2], [-5, -18.6]]) { box(1.2, 1.3, 0.9, 0xd9b27c, x, 0.65, z); box(0.5, 0.3, 0.4, 0xc79a60, x, 1.4, z); } }
+      const sparks = []; { const spm = new THREE.MeshBasicMaterial({ color: 0xffffff }); for (let i = 0; i < 26; i++) { const s = new THREE.Mesh(G(0.14, 0.14, 0.14), spm); s.userData = { a: i * 0.7, r: 1.5 + (i % 6) * 0.6, y: 1 + (i % 5) * 0.9, sp: 0.6 + (i % 4) * 0.3 }; pile.add(s); sparks.push(s); } }
       // machine à bonbons
       const mach = new THREE.Group(); mach.position.set(MACH.x, 0, MACH.z); gameG.add(mach);
-      box(4, 2, 3, 0xff5fa8, 0, 1, 0, mach); box(3.4, 0.4, 2.4, 0xffd166, 0, 2.2, 0, mach);
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 1.4, 20), M(0x7ee8fa)); drum.position.set(0, 3, 0); mach.add(drum);
-      const ar = box(1.8, 0.1, 1.2, 0x333333, 0, 0.05, 2.2, mach); ar.material.transparent = true; ar.material.opacity = 0.35;
-      // comptoir
-      box(14, 1.6, 1.6, 0xff9ec7, 0, 0.8, 8.6); box(14.6, 0.3, 2.1, 0xffffff, 0, 1.7, 8.6);
-      for (let i = 0; i < 7; i++) box(2, 0.4, 2.1, i & 1 ? 0xff4f8b : 0xffffff, -6 + i * 2, 2.05, 8.6);
-      // étiquettes
-      const label = (txt, col, sc) => {
-        const cvs = document.createElement("canvas"); cvs.width = 256; cvs.height = 96; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cvs), transparent: true, depthTest: false }));
-        sp.scale.set(sc || 4, (sc || 4) * 0.375, 1); sp.userData = { cvs, col: col || "#fff", txt: null }; setLabel(sp, txt); return sp;
-      };
-      const setLabel = (sp, txt, col) => { const u = sp.userData; if (u.txt === txt && !col) return; u.txt = txt; if (col) u.col = col; const g = u.cvs.getContext("2d"); g.clearRect(0, 0, 256, 96); g.font = "bold 56px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 10; g.strokeStyle = "#000b"; g.strokeText(txt, 128, 48); g.fillStyle = u.col; g.fillText(txt, 128, 48); sp.material.map.needsUpdate = true; };
-      const addLab = (txt, x, y, z, sc) => { const s = label(txt, "#fff", sc); s.position.set(x, y, z); P.add(s); return s; };
-      addLab("SUCRE", PILE.x, 5.6, PILE.z, 4.5); addLab("MACHINE", MACH.x, 4.9, MACH.z, 4.5); addLab("COMPTOIR", 0, 3.6, 8.6, 5);
-      // hub 3D : plateforme PLAY, panneaux, route
+      box(4, 2, 3, 0xff5fa8, 0, 1, 0, mach); box(4.3, 0.25, 3.3, 0xffd166, 0, 2.1, 0, mach); box(4.3, 0.25, 3.3, 0xffd166, 0, 0.12, 0, mach); box(2.8, 0.9, 0.12, 0x2a2f4a, 0, 1.15, 1.52, mach);
+      const mlights = [0xff4f4f, 0x4fff7a, 0x4fc3ff].map((cl, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshBasicMaterial({ color: cl })); m.position.set(-0.8 + i * 0.8, 1.15, 1.62); mach.add(m); return m; });
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 1.9, 28), new THREE.MeshLambertMaterial({ color: 0xbff3ff, transparent: true, opacity: 0.35 })); glass.position.y = 3.15; mach.add(glass);
+      const swirlG = new THREE.Group(); swirlG.position.y = 3.15; mach.add(swirlG); { const CC = [0xff3d8b, 0x7ee8fa, 0xffd166, 0xb28bff, 0x7dff9a]; for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.35 + (i % 4) * 0.17, b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), M(CC[i % 5])); b.position.set(Math.cos(a) * r, ((i % 5) - 2) * 0.3, Math.sin(a) * r); swirlG.add(b); } }
+      box(2.6, 0.2, 2.6, 0xffd166, 0, 4.2, 0, mach); { const hop = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.1, 24, 1, true), new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide })); hop.rotation.x = Math.PI; hop.position.y = 4.95; hop.castShadow = true; mach.add(hop); }
+      const gears = [-2.25, 2.25].map((x) => { const g = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.18, 10), M(0xffe08a)); g.rotation.z = Math.PI / 2; g.position.set(x, 1.1, 0); g.castShadow = true; mach.add(g); return g; });
+      const beltT = ctex(64, 64, (g) => { g.fillStyle = "#3a3f5c"; g.fillRect(0, 0, 64, 64); g.fillStyle = "#59608a"; for (let i = 0; i < 4; i++) g.fillRect(0, i * 16, 64, 6); }, [1, 3]);
+      { const bt = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.7), new THREE.MeshLambertMaterial(Object.assign({ map: beltT }, poly))); bt.rotation.x = -Math.PI / 2; bt.position.set(0, 0.06, 2.55); mach.add(bt); }
+      // comptoir + auvent + enseigne
+      box(14, 1.6, 1.6, 0xff9ec7, 0, 0.8, 8.6); box(14.6, 0.3, 2.1, 0xffffff, 0, 1.75, 8.6);
+      for (let i = 0; i < 7; i++) box(2, 0.55, 0.15, i & 1 ? 0xff4f8b : 0xffffff, -6 + i * 2, 1.0, 7.77);
+      { const jc = [0xff3d8b, 0x7ee8fa, 0xffd166, 0xb28bff, 0x7dff9a];
+        for (let i = 0; i < 5; i++) { const x = -6 + i * 3, j = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.9, 16), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 })); j.position.set(x, 2.45, 8.9); gameG.add(j); for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), M(jc[(i + k) % 5])); b.position.set(x + Math.cos(k * 1.05) * 0.22, 2.1 + (k % 3) * 0.22, 8.9 + Math.sin(k * 1.05) * 0.22); gameG.add(b); } }
+        box(0.9, 0.6, 0.7, 0x2a2f4a, -6.5, 2.2, 8.2); box(0.7, 0.35, 0.05, 0x7dff9a, -6.5, 2.4, 7.84); }
+      const awT = stripes("#ff3d5a", "#ffffff", 8, 256, 8, [2, 1]);
+      { const aw = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.25, 4.6), new THREE.MeshLambertMaterial({ map: awT })); aw.position.set(0, 5.1, 9.8); aw.rotation.x = 0.16; aw.castShadow = true; gameG.add(aw);
+        for (const x of [-7.4, 7.4]) mesh(new THREE.CylinderGeometry(0.2, 0.2, 5.2, 10), 0xffffff, x, 2.6, 7.7);
+        for (let i = 0; i < 16; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: i & 1 ? 0xfff0a0 : 0xffc2e0 })); b.position.set(-7.2 + i * 0.96, 4.5, 12.05); gameG.add(b); }
+        const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.1), new THREE.MeshBasicMaterial({ map: ctex(1024, 240, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, "#ff4f8b"); gr.addColorStop(1, "#ff9a3d"); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.strokeStyle = "#fff"; g.lineWidth = 14; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = "#fff"; g.font = "900 130px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "#0007"; g.shadowBlur = 12; g.fillText("🍬 SELL CANDY 🍬", w / 2, h / 2 + 6); }) })); sg.position.set(0, 7.2, 9.7); gameG.add(sg);
+        const sg2 = sg.clone(); sg2.rotation.y = Math.PI; sg2.position.z = 9.55; gameG.add(sg2); }
+      addLab("SUCRE", PILE.x, 6.4, PILE.z, 4.5); addLab("MACHINE", MACH.x, 5.9, MACH.z, 4.5);
+      // zones au sol
+      const zoneMat = (cl) => new THREE.MeshBasicMaterial({ color: cl, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const ringZ = (r0, r1, x, z, cl) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 56), zoneMat(cl)); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.05, z); gameG.add(m); return m; };
+      const zPile = ringZ(4.5, 5, PILE.x, PILE.z, 0xffffff), zMach = ringZ(2.9, 3.2, MACH.x, MACH.z, 0x7ee8fa);
+      const zServe = new THREE.Mesh(new THREE.PlaneGeometry(16, 2.6), zoneMat(0xff4f8b)); zServe.rotation.x = -Math.PI / 2; zServe.position.set(0, 0.05, 5.9); gameG.add(zServe);
+
+      // ================= HUB =================
       P = hubG;
-      for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) box(4, 0.2, 4, (i + j) & 1 ? 0x35507e : 0x2e4875, i * 4 + 2, -0.1, j * 4 + 2);
+      { const hT = checker("#7cc4ff", "#69b6f5", [30, 30]); const hf = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshLambertMaterial({ map: hT })); hf.rotation.x = -Math.PI / 2; hf.receiveShadow = true; hubG.add(hf); }
       box(40, 0.03, 0.4, 0xf2c230, 0, 0.02, 7); box(40, 0.03, 0.4, 0xf2c230, 0, 0.02, 9);
-      for (const x of [-9, 0, 9]) { box(4.4, 5.2, 0.4, 0x1d2a44, x, 4.1, -11); box(3.8, 4.4, 0.1, 0x2c9fd0, x, 4.2, -10.75); box(0.4, 2, 0.4, 0x667, x - 1.6, 1, -11); box(0.4, 2, 0.4, 0x667, x + 1.6, 1, -11); }
-      addLab("CLASSEMENT", -9, 7.4, -11, 5); addLab("SELL CANDY", 0, 7.4, -11, 6); addLab("MANCHES", 9, 7.4, -11, 5);
-      const padM = new THREE.Mesh(new THREE.CylinderGeometry(HUBPAD.r, HUBPAD.r, 0.3, 32), M(0xffffff)); padM.position.set(HUBPAD.x, 0.15, HUBPAD.z); hubG.add(padM);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(HUBPAD.r + 0.1, 0.18, 8, 40), new THREE.MeshBasicMaterial({ color: 0x22d3ee })); rim.rotation.x = Math.PI / 2; rim.position.set(HUBPAD.x, 0.3, HUBPAD.z); hubG.add(rim);
-      addLab("PLAY", HUBPAD.x, 3.2, HUBPAD.z, 4); P = gameG;
-      hubG.visible = true; gameG.visible = false;
-      // joueurs
-      const mkPerson = (col, hat) => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 1.3, 14), M(col)); b.position.y = 0.65; g.add(b); const h = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 12), M(0xffd9b3)); h.position.y = 1.65; g.add(h); if (hat) { const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.7, 12), M(hat)); c2.position.y = 2.25; g.add(c2); } return g; };
-      const others = {}; const mine = mkPerson(me.color || "#ff6fb5", 0xffee66); scene.add(mine);
-      const myLab = label(me.name || "", "#fff", 3.4); myLab.position.y = 3.2; mine.add(myLab);
-      const myCarry = label("", "#ffe14d", 2.6); myCarry.position.y = 2.7; mine.add(myCarry);
-      const custs = {};
-      const pos = { x: 0, z: 2 }; let sugar = 0, candy = 0, lastSend = 0, tPile = 0, tMach = 0, tServe = 0, last = performance.now(), ended = false, lastPh = null, padLatch = true, checked = false, endTimer = 0;
+      [[-9, "CLASSEMENT", "bientôt|disponible", "#6a5cff", "#35c7e8"], [0, "SELL CANDY", "Marche sur PLAY|pour lancer|une partie", "#ff4f8b", "#ff9a3d"], [9, "MANCHES", "bientôt|disponible", "#2c9fd0", "#4cc34f"]].forEach(([x, t, sub, c1, c2]) => {
+        box(4.6, 5.4, 0.4, 0x1d2a44, x, 4.2, -10.4); box(0.4, 2.2, 0.4, 0x667, x - 1.7, 1.1, -10.4); box(0.4, 2.2, 0.4, 0x667, x + 1.7, 1.1, -10.4);
+        const pl = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 5.1), new THREE.MeshBasicMaterial({ map: signTex(t, sub, c1, c2) })); pl.position.set(x, 4.2, -10.18); hubG.add(pl); });
+      for (const [x, z, h, i] of [[-12, -7, 6, 0], [12, -7, 6, 1], [-12.5, 6, 5, 2], [12.5, 5, 7, 3]]) lolli(x, z, h, LC[i], i);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; box(0.9, 0.9, 0.9, GC[i % 5], Math.cos(a) * 5.4, 0.45, HUBPAD.z + Math.sin(a) * 5.4).rotation.y = a; }
+      const padM = new THREE.Mesh(new THREE.CylinderGeometry(HUBPAD.r, HUBPAD.r, 0.3, 40), M(0xffffff)); padM.position.set(HUBPAD.x, 0.15, HUBPAD.z); padM.receiveShadow = true; hubG.add(padM);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(HUBPAD.r + 0.1, 0.18, 8, 48), new THREE.MeshBasicMaterial({ color: 0x22d3ee })); rim.rotation.x = Math.PI / 2; rim.position.set(HUBPAD.x, 0.3, HUBPAD.z); hubG.add(rim);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(HUBPAD.r * 0.9, HUBPAD.r * 0.9, 10, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); beam.position.set(HUBPAD.x, 5.3, HUBPAD.z); hubG.add(beam);
+      addLab("PLAY", HUBPAD.x, 6.4, HUBPAD.z, 5);
+      P = gameG; hubG.visible = true; gameG.visible = false;
+
+      // ----- personnages (clients et autres joueurs) -----
+      const mkPerson = (col, hat, skin) => {
+        const g = new THREE.Group(), u = g.userData, mt = (x) => new THREE.MeshLambertMaterial({ color: x });
+        const add = (geo, m, x, y, z, par) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (par || g).add(o); return o; };
+        add(new THREE.CylinderGeometry(0.42, 0.5, 1.1, 14), mt(col), 0, 1.05, 0);
+        u.head = add(new THREE.SphereGeometry(0.4, 16, 12), mt(skin || 0xffd9b3), 0, 1.95, 0);
+        const em = new THREE.MeshBasicMaterial({ color: 0x222233 }); add(new THREE.SphereGeometry(0.055, 8, 6), em, -0.14, 2.02, 0.35); add(new THREE.SphereGeometry(0.055, 8, 6), em, 0.14, 2.02, 0.35); add(G(0.2, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0xc2547a }), 0, 1.85, 0.38);
+        const lim = (sx, y, w, h, cl) => { const pv = new THREE.Group(); pv.position.set(sx, y, 0); g.add(pv); const o = new THREE.Mesh(G(w, h, w), mt(cl)); o.position.y = -h / 2; o.castShadow = true; pv.add(o); return pv; };
+        u.aL = lim(-0.58, 1.5, 0.17, 0.7, col); u.aR = lim(0.58, 1.5, 0.17, 0.7, col); u.lL = lim(-0.2, 0.55, 0.22, 0.55, 0x3a3f66); u.lR = lim(0.2, 0.55, 0.22, 0.55, 0x3a3f66);
+        if (hat) add(new THREE.ConeGeometry(0.38, 0.65, 12), mt(hat), 0, 2.58, 0); u.ph = 0; return g;
+      };
+      const swing = (u, ph, a) => { u.lL.rotation.x = Math.sin(ph) * a; u.lR.rotation.x = -Math.sin(ph) * a; u.aL.rotation.x = -Math.sin(ph) * a; u.aR.rotation.x = Math.sin(ph) * a; };
+      const others = {}, custs = {};
+
+      // ----- mains + plateau (vue FPS) -----
+      const vm = new THREE.Group(); vmScene.add(vm); const NSLOT = 28, items = [];
+      { const sleeve = me.color || "#ff6fb5", skin = new THREE.MeshLambertMaterial({ color: 0xffd9b3 }), sl = new THREE.MeshLambertMaterial({ color: sleeve });
+        for (const sx of [-1, 1]) { const a = new THREE.Group(); a.rotation.order = "YXZ"; a.position.set(sx * 0.5, -0.58, -0.3); a.rotation.set(0.5, sx * 0.32, 0); const s = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.6), sl); s.position.z = -0.3; a.add(s); const h = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.12, 0.17), skin); h.position.z = -0.66; a.add(h); vm.add(a); }
+        const tray = new THREE.Group(); tray.position.set(0, -0.38, -0.72); tray.rotation.x = 0.14; vm.add(tray); const wd = new THREE.MeshLambertMaterial({ color: 0xc98a4b });
+        const tb = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wd); m.position.set(x, y, z); tray.add(m); };
+        tb(0.96, 0.04, 0.58, 0, 0, 0); tb(0.96, 0.07, 0.04, 0, 0.04, 0.29); tb(0.96, 0.07, 0.04, 0, 0.04, -0.29); tb(0.04, 0.07, 0.58, 0.48, 0.04, 0); tb(0.04, 0.07, 0.58, -0.48, 0.04, 0);
+        const cm = new THREE.MeshLambertMaterial({ color: 0xffffff }), bm = new THREE.MeshLambertMaterial({ color: 0xff3d8b });
+        for (let i = 0; i < NSLOT; i++) { const g = new THREE.Group(), cb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), cm), bl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), bm.clone()); g.add(cb, bl); g.position.set(((i % 7) - 3) * 0.12, 0.09, (Math.floor(i / 7) - 1.5) * 0.12); g.visible = false; tray.add(g); items.push({ g, cb, bl }); }
+        vm.userData.tray = tray; }
+      let vS = -1, vK = -1; const CC2 = [0xff3d8b, 0x7ee8fa, 0xffd166, 0xb28bff, 0x7dff9a];
+      const setVM = (s, k) => { if (s === vS && k === vK) return; vS = s; vK = k; items.forEach((it, i) => { if (i < s) { it.g.visible = true; it.cb.visible = true; it.bl.visible = false; } else if (i < s + k) { it.g.visible = true; it.cb.visible = false; it.bl.visible = true; it.bl.material.color.setHex(CC2[i % 5]); } else it.g.visible = false; }); };
+
+      // ----- particules et textes flottants -----
+      const parts = [], floats = [], pgeo = new THREE.BoxGeometry(0.16, 0.16, 0.16), pm = {};
+      const burst = (x, y, z, col, n, sp, up) => { const m0 = pm[col] || (pm[col] = new THREE.MeshBasicMaterial({ color: col })); for (let i = 0; i < n && parts.length < 160; i++) { const m = new THREE.Mesh(pgeo, m0); m.position.set(x, y, z); scene.add(m); parts.push({ m, vx: (Math.random() - 0.5) * sp, vy: Math.random() * sp * 0.6 + (up || 2), vz: (Math.random() - 0.5) * sp, life: 0.7 + Math.random() * 0.4, max: 1 }); } };
+      const floatText = (txt, col, x, y, z, sc) => { const s = label(txt, col, sc || 3); s.position.set(x, y, z); scene.add(s); floats.push({ s, life: 1.2 }); };
+
+      const pos = { x: 0, z: 5 }, vel = { x: 0, z: 0 }; let sugar = 0, candy = 0, lastSend = 0, tPile = 0, tMach = 0, tServe = 0, last = performance.now(), ended = false, lastPh = null, padLatch = true, checked = false, endTimer = 0, time = 0, bob = 0, kickY = 0, kickZ = 0, lastYaw = 0, yawV = 0, lastHud = "", lastCap = "", lastHint = "";
       const lv = (k) => (bu[k] || 0) + (my.u[k] || 0);   // niveau de la manche (argent) + niveau permanent (boutique, gemmes)
       const setPhase = (ph) => {
         lastPh = ph; hubG.visible = ph === "hub"; gameG.visible = ph === "play"; ended = false; sugar = candy = 0; earned = 0; money = 0; myTot = 0; seenInit = false; for (const k in bu) delete bu[k]; for (const k in seen) delete seen[k];
-        for (const k in custs) { gameG.remove(custs[k].g); delete custs[k]; }
-        big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; padLatch = true; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none";
+        for (const k in custs) { gameG.remove(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
+        big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; vel.x = vel.z = 0; yaw = pitch = 0; padLatch = true; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none";
       };
       const back = () => { if (!dead && isHost()) env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); };   // tout est remis à zéro : rien n'est gardé d'une partie à l'autre
+      const solid = (ph) => {   // le sucre et la machine sont solides
+        if (ph !== "play") return;
+        let dx = pos.x - PILE.x, dz = pos.z - PILE.z, d = Math.hypot(dx, dz); if (d < 3.7) { if (d < 0.01) { dx = 0; dz = 1; d = 1; } pos.x = PILE.x + dx / d * 3.7; pos.z = PILE.z + dz / d * 3.7; }
+        const hx = 2.6, hz = 2.1, ex = pos.x - MACH.x, ez = pos.z - MACH.z; if (Math.abs(ex) < hx && Math.abs(ez) < hz) { if (hx - Math.abs(ex) < hz - Math.abs(ez)) pos.x = MACH.x + (ex < 0 ? -hx : hx); else pos.z = MACH.z + (ez < 0 ? -hz : hz); }
+      };
+      const dAng = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+      const capHtml = (s, k, cap) => { let h = ""; for (let i = 0; i < cap; i++) h += `<i style="display:inline-block;width:17px;height:17px;border-radius:${i < s ? "4px" : "50%"};background:${i < s ? "#fff" : i < s + k ? "#ff3d8b" : "#ffffff33"};margin:0 2px;box-shadow:inset 0 -3px 0 #0004"></i>`; return h; };
+      const pill = (h) => `<span style="background:#0008;padding:5px 12px;border-radius:999px">${h}</span>`;
 
       const frame = (nowP) => {
         if (dead) return; raf = requestAnimationFrame(frame);
-        const dt = Math.min(0.05, (nowP - last) / 1000); last = nowP;
+        const dt = Math.min(0.05, (nowP - last) / 1000); last = nowP; time += dt;
         const ph = S.phase; if (ph !== lastPh) setPhase(ph);
         const now = Date.now(), T = ph === "play" ? now - S.t0 : -1, play = ph === "play" && T >= 0 && T < DUR;
         const lob = env.getLobby() || {}, pl = lob.players || {}; hostSeen = lob.host === me.uid; const nPl = Object.keys(pl).length;
@@ -209,85 +389,129 @@ export function createCandyClient(env) {
             else if (lob.opts && lob.opts.fo) env.get(env.R(`friends/${me.uid}/${lob.host}`)).then((sn) => { if (!sn.exists()) { env.toast("Partie réservée aux amis du chef de groupe"); env.leave(); } }).catch(() => { });
           }
         }
-        // déplacement
+        // déplacement : relatif à la direction du regard
         let ix = jx + ((keys.has("d") || keys.has("arrowright")) ? 1 : 0) - ((keys.has("q") || keys.has("a") || keys.has("arrowleft")) ? 1 : 0);
         let iz = jz + ((keys.has("s") || keys.has("arrowdown")) ? 1 : 0) - ((keys.has("z") || keys.has("w") || keys.has("arrowup")) ? 1 : 0);
         const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
-        const B = ph === "hub" ? HB : BOUND, spd = 8 * (1 + 0.12 * lv("v")), canMove = ph === "hub" || (T >= -LEAD && T < DUR);
-        if (canMove && il > 0.05) { pos.x = Math.max(B.x0, Math.min(B.x1, pos.x + ix * spd * dt)); pos.z = Math.max(B.z0, Math.min(B.z1, pos.z + iz * spd * dt)); mine.rotation.y = Math.atan2(ix, iz); }
-        mine.position.set(pos.x, 0, pos.z);
+        const B = ph === "hub" ? HB : BOUND, spd = 8 * (1 + 0.12 * lv("v")), canMove = ph === "hub" || (T >= -LEAD && T < DUR) || ph === "play" && T >= DUR;
+        const sy = Math.sin(yaw), cy = Math.cos(yaw); let tx = 0, tz = 0; if (canMove && il > 0.05) { tx = (ix * cy + iz * sy) * spd; tz = (-ix * sy + iz * cy) * spd; }
+        const sm = Math.min(1, dt * 14); vel.x += (tx - vel.x) * sm; vel.z += (tz - vel.z) * sm;
+        pos.x = Math.max(B.x0, Math.min(B.x1, pos.x + vel.x * dt)); pos.z = Math.max(B.z0, Math.min(B.z1, pos.z + vel.z * dt)); solid(ph);
+        const sp = Math.hypot(vel.x, vel.z); bob += dt * sp * 1.25;
         const cap = CAP + 2 * lv("b");
         // clients actifs
-        const act = []; let lost = 0, sold = 0, shown = {};
+        const act = []; let lost = 0, sold = 0, shown = {}; const served = [];
         if (ph === "play") for (let i = 0; i < ARR.length && ARR[i] <= T; i++) {
           const d = (S.c && S.c[i] && S.c[i].d) || 0, rem = want(i) - d; sold += d;
           if (d > (seen[i] || 0)) {   // chaque client servi (par n'importe qui) rapporte de l'argent à TOUT le monde, selon les boosts de chacun
-            if (seenInit) { const g = Math.round(PRICE * (1 + Math.max(0, 1 - (T - ARR[i]) / PAT)) * (1 + 0.15 * lv("$"))) * (d - (seen[i] || 0)); money += g; myTot += g; }
+            if (seenInit) { const g = Math.round(PRICE * (1 + Math.max(0, 1 - (T - ARR[i]) / PAT)) * (1 + 0.15 * lv("$"))) * (d - (seen[i] || 0)); money += g; myTot += g; served.push({ i, g }); }
             seen[i] = d;
           }
           if (rem > 0) { if (T >= ARR[i] + PAT) lost++; else act.push({ i, rem }); }
         }
         if (ph === "play" && gotState) seenInit = true;
+        const inPile = Math.hypot(pos.x - PILE.x, pos.z - PILE.z) < PILE.r, inMach = Math.hypot(pos.x - MACH.x, pos.z - MACH.z) < MACH.r, inServe = pos.z > 4.6 && Math.abs(pos.x) < 8;
         if (play) {
-          if (Math.hypot(pos.x - PILE.x, pos.z - PILE.z) < PILE.r && sugar + candy < cap && now - tPile > 200 / (1 + 0.3 * lv("p"))) { sugar++; tPile = now; }
-          if (Math.hypot(pos.x - MACH.x, pos.z - MACH.z) < MACH.r && sugar > 0 && now - tMach > 330 / (1 + 0.35 * lv("m"))) { sugar--; candy++; tMach = now; drum.scale.y = 1.4; }
-          if (pos.z > 4.6 && Math.abs(pos.x) < 8 && candy > 0 && act.length && now - tServe > 320) {
+          if (inPile && sugar + candy < cap && now - tPile > 200 / (1 + 0.3 * lv("p"))) {
+            sugar++; tPile = now; kickY = 0.05; sfx(480 + sugar * 45, 0.07, "triangle", 0.05);
+            const fx = -Math.sin(yaw), fz = -Math.cos(yaw); burst(pos.x + fx * 1.3, 1.1, pos.z + fz * 1.3, 0xffffff, 4, 2, 1.5);
+          }
+          if (inMach && sugar > 0 && now - tMach > 330 / (1 + 0.35 * lv("m"))) { sugar--; candy++; tMach = now; kickY = 0.04; sfx(320, 0.14, "square", 0.035, 640); burst(MACH.x, 1.3, MACH.z + 2.4, CC2[candy % 5], 7, 3.5, 3); }
+          if (inServe && candy > 0 && act.length && now - tServe > 320) {
             const f = act[0], frac = 1 - (T - ARR[f.i]) / PAT;
-            tServe = now; candy--; f.rem--;
+            tServe = now; candy--; f.rem--; kickZ = -0.3; kickY = 0.02;
             env.update(env.R(`games/${c}/state`), { [`c/${f.i}/d`]: env.increment(1) }).catch(() => { });
             const base = 1 + (frac > 0.6 ? 1 : 0), n = Math.floor(base * (1 + 0.25 * (my.u.g || 0)) + Math.random());   // gemmes : plus si on sert vite
-            if (n > 0) { earned += n; my.g += n; env.update(env.R(`users/${me.uid}/candy`), { g: env.increment(n) }).catch(() => { }); }
+            if (n > 0) { earned += n; my.g += n; pop("+" + n + " " + gemI(26), "#ff8aa5"); env.update(env.R(`users/${me.uid}/candy`), { g: env.increment(n) }).catch(() => { }); }
           }
         }
         if (ph === "hub") {   // plateforme PLAY : le chef de groupe choisit le mode
           if (Math.hypot(pos.x - HUBPAD.x, pos.z - HUBPAD.z) >= HUBPAD.r) padLatch = false;
           else if (!padLatch) { padLatch = true; if (isHost()) openNew(); else env.toast("Le chef de groupe choisit le mode de jeu"); }
         }
-        drum.scale.y += (1 - drum.scale.y) * 0.2; drum.rotation.y += dt * 2;
+        // animations du décor
+        const mAct = now - tMach < 450; swirlG.rotation.y += dt * (mAct ? 6 : 1.2); glass.scale.y += (1 - glass.scale.y) * 0.2; if (mAct) glass.scale.y = 1.06;
+        gears.forEach((g, i) => g.rotateY(dt * (mAct ? 5 : 0.6) * (i ? -1 : 1))); beltT.offset.y -= dt * (mAct ? 1.4 : 0.15);
+        mlights.forEach((l, i) => l.material.color.setHex(mAct ? [0xff4f4f, 0x4fff7a, 0x4fc3ff][(Math.floor(time * 8) + i) % 3] : [0xff4f4f, 0x4fff7a, 0x4fc3ff][i]));
+        sparks.forEach((s) => { const u = s.userData; u.a += dt * u.sp; s.position.set(Math.cos(u.a) * u.r, u.y + Math.sin(time * 2 + u.a) * 0.4, Math.sin(u.a) * u.r); s.rotation.y += dt * 3; s.rotation.x += dt * 2; });
+        const pulse = 0.22 + 0.12 * Math.sin(time * 3.2); zPile.material.opacity = inPile ? 0.55 : pulse; zMach.material.opacity = inMach ? 0.6 : pulse; zServe.material.opacity = inServe ? 0.5 : pulse * 0.8;
+        rim.rotation.z += dt; beam.material.opacity = 0.18 + 0.07 * Math.sin(time * 2); clouds.rotation.y += dt * 0.004;
+        // clients
         act.slice(0, 7).forEach((a, k) => {
           shown[a.i] = 1; let o = custs[a.i];
-          if (!o) { const col = new THREE.Color().setHSL(hash(a.i + 99), 0.6, 0.6); o = custs[a.i] = { g: mkPerson(col, 0), l: label("", "#ffe14d", 2.6) }; o.g.position.set(-9 + k * 3.2, 0, 24); o.l.position.y = 2.9; o.g.add(o.l); gameG.add(o.g); }
-          o.g.position.x += (-9 + k * 3.2 - o.g.position.x) * Math.min(1, dt * 4); o.g.position.z += (12.2 - o.g.position.z) * Math.min(1, dt * 4);
-          o.g.rotation.y = Math.PI; setLabel(o.l, "x" + a.rem);
-          const fr = Math.max(0, 1 - (T - ARR[a.i]) / PAT); o.g.children[1].material.color.setHSL(0.09 * fr + 0.01 * (1 - fr), 0.5, 0.75);
+          if (!o) { const col = new THREE.Color().setHSL(hash(a.i + 99), 0.6, 0.6), g = mkPerson(col, 0), l = label("", "#ffe14d", 2.8); g.position.set(-9 + k * 3.2, 0, 26); l.position.y = 3.35; g.add(l); gameG.add(g); const bg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 0.08), new THREE.MeshBasicMaterial({ color: 0x1a1a2e })), fl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.13, 0.1), new THREE.MeshBasicMaterial({ color: 0x4cc34f })); bg.position.y = fl.position.y = 2.85; g.add(bg, fl); o = custs[a.i] = { g, l, fl, ph: 0 }; }
+          const nx = -9 + k * 3.2, dz = CUSTZ - o.g.position.z; o.g.position.x += (nx - o.g.position.x) * Math.min(1, dt * 4); o.g.position.z += dz * Math.min(1, dt * 3);
+          const moving = Math.abs(dz) > 0.25 || Math.abs(nx - o.g.position.x) > 0.25; if (moving) { o.ph += dt * 9; swing(o.g.userData, o.ph, 0.6); } else swing(o.g.userData, 0, 0);
+          o.g.position.y = moving ? Math.abs(Math.sin(o.ph)) * 0.08 : 0; o.g.rotation.y = Math.PI; setLabel(o.l, "🍬x" + a.rem);
+          const fr = Math.max(0, 1 - (T - ARR[a.i]) / PAT); o.g.userData.head.material.color.setHSL(0.09 * fr + 0.01 * (1 - fr), 0.5, 0.75);
+          o.fl.scale.x = Math.max(0.01, fr); o.fl.position.x = -(1 - fr) * 0.7; o.fl.material.color.setHSL(fr * 0.33, 0.8, 0.5);
         });
-        for (const k in custs) if (!shown[k]) { gameG.remove(custs[k].g); delete custs[k]; }
+        for (const k in custs) if (!shown[k]) { gameG.remove(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
+        served.forEach((sv) => { const o = custs[sv.i], x = o ? o.g.position.x : 0, z = o ? o.g.position.z : CUSTZ; floatText("+" + sv.g + " $", "#7dff9a", x, 3.8, z, 3); burst(x, 2.4, z, 0xffd166, 8, 3, 3); if (seenInit) { sfx(880, 0.09, "square", 0.04); later(() => sfx(1320, 0.18, "square", 0.04), 90); } });
+        // autres joueurs
         for (const u in S.p || {}) {
           if (u === me.uid || !pl[u]) continue; const p = S.p[u]; let o = others[u];
-          if (!o) { o = others[u] = { g: mkPerson(pl[u].color || "#6fb5ff", 0xff9966), l: label(pl[u].name || "", "#fff", 3.4), k: label("", "#ffe14d", 2.6) }; o.l.position.y = 3.2; o.k.position.y = 2.7; o.g.add(o.l, o.k); o.g.position.set(p.x, 0, p.z); scene.add(o.g); }
-          const dx = p.x - o.g.position.x, dz = p.z - o.g.position.z; if (Math.hypot(dx, dz) > 0.05) o.g.rotation.y = Math.atan2(dx, dz);
+          if (!o) { o = others[u] = { g: mkPerson(pl[u].color || "#6fb5ff", 0xff9966), l: label(pl[u].name || "", "#fff", 3.4), k: label("", "#ffe14d", 2.6), ph: 0 }; o.l.position.y = 3.35; o.k.position.y = 2.95; o.g.add(o.l, o.k); o.g.position.set(p.x, 0, p.z); scene.add(o.g); }
+          const dx = p.x - o.g.position.x, dz = p.z - o.g.position.z, mv = Math.hypot(dx, dz);
+          const ty = p.r != null ? p.r + Math.PI : (mv > 0.05 ? Math.atan2(dx, dz) : o.g.rotation.y); o.g.rotation.y += dAng(o.g.rotation.y, ty) * Math.min(1, dt * 10);
           o.g.position.x += dx * Math.min(1, dt * 8); o.g.position.z += dz * Math.min(1, dt * 8);
+          if (mv > 0.04) { o.ph += dt * 10; swing(o.g.userData, o.ph, 0.7); } else swing(o.g.userData, 0, 0);
           setLabel(o.k, (p.s ? p.s + "s " : "") + (p.k ? p.k + "b" : "") || " ");
         }
-        for (const u in others) if (!pl[u] || !(S.p && S.p[u])) { scene.remove(others[u].g); delete others[u]; }
-        setLabel(myCarry, (sugar ? sugar + "s " : "") + (candy ? candy + "b" : "") || " ");
-        if (now - lastSend > 130) { lastSend = now; env.set(env.R(`games/${c}/p/${me.uid}`), { x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), s: sugar, k: candy }).catch(() => { }); }
-        cam.position.set(pos.x * 0.8, 15, pos.z + 13); cam.lookAt(pos.x * 0.8, 0, pos.z - 2);
+        for (const u in others) if (!pl[u] || !(S.p && S.p[u])) { scene.remove(others[u].g); killLabel(others[u].l); killLabel(others[u].k); delete others[u]; }
+        if (now - lastSend > 130) { lastSend = now; env.set(env.R(`games/${c}/p/${me.uid}`), { x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), r: +yaw.toFixed(2), s: sugar, k: candy }).catch(() => { }); }
+        // particules / textes flottants
+        for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt; p.vy -= 9 * dt; p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.m.scale.setScalar(Math.max(0.01, p.life / 0.9)); if (p.life <= 0 || p.m.position.y < 0) { scene.remove(p.m); parts.splice(i, 1); } }
+        for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.life -= dt; f.s.position.y += dt * 1.6; f.s.material.opacity = Math.min(1, f.life / 0.5); if (f.life <= 0) { scene.remove(f.s); killLabel(f.s); floats.splice(i, 1); } }
+        // caméra FPS + mains
+        yawV += (dAng(lastYaw, yaw) / Math.max(dt, 0.001) - yawV) * Math.min(1, dt * 8); lastYaw = yaw;
+        const bobA = Math.min(1, sp / 8);
+        cam.position.set(pos.x, 1.7 + Math.sin(bob * 2) * 0.05 * bobA, pos.z); cam.rotation.set(pitch, yaw, Math.sin(bob) * 0.006 * bobA);
+        kickY *= Math.pow(0.001, dt); kickZ *= Math.pow(0.001, dt);
+        vm.position.set(Math.sin(bob) * 0.012 * bobA, Math.sin(bob * 2) * 0.014 * bobA - kickY, kickZ); vm.rotation.set(Math.max(-0.3, Math.min(0.3, -pitch * 0.15)), 0, Math.max(-0.08, Math.min(0.08, yawV * 0.02)));
+        setVM(sugar, candy);
+        dome.position.set(pos.x, 0, pos.z);
         // HUD
-        const left = Math.max(0, Math.ceil((DUR - T) / 1000));
-        if (ph === "hub") hud.innerHTML = `<span>${gemI(16)} ${my.g}</span><span>Hub · ${nPl} joueur${nPl > 1 ? "s" : ""} dans le groupe</span><span>${isHost() ? "Marche sur la plateforme PLAY" : "Le chef de groupe lance la partie"}</span>`;
-        else hud.innerHTML = `<span>${gemI(16)} ${my.g}</span><span>Argent : ${money} $</span><span>Vendus : ${sold}</span><span>Perdus : ${lost}</span><span>${T < 0 ? "Départ…" : left + " s"}</span><span>Sucre ${dot("#fff")}${sugar} · Bonbons ${dot("#ff3d8b")}${candy} / ${cap}</span>`;
+        const left = Math.max(0, Math.ceil((DUR - T) / 1000)), mm = Math.floor(left / 60), ss = ("0" + (left % 60)).slice(-2);
+        const hs = ph === "hub" ? pill(`${gemI(16)} ${my.g}`) + pill(`Hub · ${nPl} joueur${nPl > 1 ? "s" : ""} dans le groupe`) + pill(isHost() ? "Marche sur la plateforme PLAY" : "Le chef de groupe lance la partie")
+          : pill(`${gemI(16)} ${my.g}`) + pill(`💰 ${money} $`) + pill(T < 0 ? "Départ…" : `<span style="${left <= 20 ? "color:#ff6b6b" : ""}">⏱ ${mm}:${ss}</span>`) + pill(`Vendus ${sold}`) + pill(`Perdus ${lost}`);
+        if (hs !== lastHud) { hud.innerHTML = hs; lastHud = hs; }
+        const cs = ph === "play" && T < DUR ? `Sac ${sugar + candy}/${cap}<br>${capHtml(sugar, candy, cap)}` : ""; if (cs !== lastCap) { capEl.innerHTML = cs; lastCap = cs; }
+        let hint = "", tgt = null;
+        if (ph === "play" && T >= 0 && T < DUR) {
+          if (inPile && sugar + candy >= cap) hint = "Sac plein !"; else if (inPile) hint = "Ramassage du sucre…"; else if (inMach && sugar > 0) hint = "Transformation en bonbons…"; else if (inServe && candy > 0) hint = act.length ? "Service !" : "Aucun client pour l'instant"; else if (sugar + candy === 0) hint = "Va chercher du sucre au fond du jardin";
+          else if (sugar > 0 && candy === 0) hint = "Apporte le sucre à la machine"; else if (candy > 0 && sugar === 0) hint = "Sers les clients au comptoir"; else hint = "Machine ou comptoir ?";
+          tgt = sugar + candy === 0 ? PILE : sugar > 0 ? MACH : { x: 0, z: 7 };
+          if (sugar + candy < cap && sugar === 0 && candy > 0 && act.length === 0) tgt = PILE;
+        } else if (ph === "hub" && isHost()) { hint = "Marche sur PLAY pour commencer"; tgt = HUBPAD; }
+        if (hint !== lastHint) { hintEl.textContent = hint; lastHint = hint; }
+        if (tgt) { const vx = tgt.x - pos.x, vz = tgt.z - pos.z, dd = Math.hypot(vx, vz), a = Math.atan2(vx * cy - vz * sy, vx * -sy + vz * -cy); arrow.style.display = dd > 4.5 ? "block" : "none"; arrow.firstChild.style.transform = `rotate(${a}rad)`; arrow.lastChild.textContent = Math.round(dd) + " m"; } else arrow.style.display = "none";
+        lockEl.style.display = !touchy && !document.pointerLockElement && !panelOpen() ? "block" : "none";
         if (upPan.style.display === "block" && now - lastUp > 300) { lastUp = now; renderUp(); }
         if (ph === "hub") { if (big.textContent) big.textContent = ""; }
         else if (T < 0) big.textContent = Math.ceil(-T / 1000) + "";
         else if (T < 1200) big.textContent = "Vendez des bonbons !";
         else if (T < DUR) big.textContent = "";
         else if (!ended) {
-          ended = true; sugar = candy = 0; upPan.style.display = "none";
+          ended = true; sugar = candy = 0; upPan.style.display = "none"; unlock();
           big.innerHTML = `<div>Manche terminée</div><div style="font-size:24px">${myTot} $ gagnés · ${sold} bonbons vendus (équipe) · ${lost} clients perdus</div><div style="font-size:26px">+${earned} ${gemI(24)}</div>`;
           if (isHost()) { const b = document.createElement("button"); b.textContent = "Retour au hub"; b.style.cssText = "pointer-events:auto;font:800 18px sans-serif;padding:10px 20px;border-radius:12px;border:0;background:#ff4f8b;color:#fff"; b.onclick = back; big.appendChild(b); endTimer = setTimeout(back, 30000); timers.push(endTimer); }
           else { const p = document.createElement("div"); p.style.fontSize = "18px"; p.textContent = "Le chef de groupe te ramène au hub…"; big.appendChild(p); }
         }
-        renderer.render(scene, cam);
+        renderer.clear(); renderer.render(scene, cam); renderer.clearDepth(); renderer.render(vmScene, vcam);
       };
-      T3 = { renderer, ro, size };
+      T3 = { renderer, ro, size, scene, vmScene };
       raf = requestAnimationFrame(frame);
     }
 
     return () => {
       dead = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); subs.forEach((u) => { try { u(); } catch { } });
-      removeEventListener("keydown", kd); removeEventListener("keyup", ku);
-      if (T3) { removeEventListener("resize", T3.size); if (T3.ro) T3.ro.disconnect(); T3.renderer.dispose(); }
+      removeEventListener("keydown", kd); removeEventListener("keyup", ku); unlock();
+      if (T3) {
+        removeEventListener("resize", T3.size); if (T3.ro) T3.ro.disconnect();
+        [T3.scene, T3.vmScene].forEach((sc) => sc.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); }));
+        T3.renderer.dispose();
+      }
       root.remove(); cv.style.visibility = "";
       env.remove(env.R(`games/${c}/p/${me.uid}`)).catch(() => { });
       if (hostSeen) env.remove(env.R(`games/${c}`)).catch(() => { });   // rien ne reste en base quand on arrête

@@ -185,7 +185,9 @@ export function createCandyClient(env) {
             else env.toast("Pas assez de gemmes ou amélioration déjà au maximum.");
             renderShop();
           } catch (e) {
-            env.toast("Impossible de sauvegarder l'amélioration. Réessaie.");
+            console.error("Sell Candy - achat amélioration Firebase :", e);
+            const detail = [e && e.code, e && e.message].filter(Boolean).join(" : ");
+            env.toast("Erreur sauvegarde : " + (detail || String(e)));
           } finally {
             b.disabled = false;
           }

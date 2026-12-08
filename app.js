@@ -9,6 +9,7 @@ import {startAmog,createAmogClient} from "./amog.js";
 import {createStaClient} from "./sta.js";
 import {startBlockDash,createBlockDashClient,soloActive,soloSave} from "./blockdash.js";
 import {createHighwayClient} from "./highway.js";
+import {startCandy,createCandyClient} from "./candy.js";
 import {createSta2Client} from "./sta2.js";
 import {createFishClient} from "./fishgrow.js";
 import {createVoice} from "./voice.js";
@@ -17,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="274";
+const VER="275";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -319,13 +320,22 @@ const mkLobby=game=>async()=>{
   await set(R(`lobbies/${c}`),{host:me.uid,game,status:"lobby",opts:{sp:1,wr:0,bo:1},players:{[me.uid]:{name:me.name,color:COLORS[0],ready:true,...ownTag()}}});
   onDisconnect(R(`lobbies/${c}`)).remove();enter(c);
 };
-$("tsnake").onclick=mkLobby("snake");$("tsta").onclick=()=>joinSta();$("tsurv").onclick=mkLobby("surv");$("tbr").onclick=mkLobby("br");$("ttk").onclick=mkLobby("tk");$("tlab").onclick=mkLobby("lab");$("tsim").onclick=mkLobby("sim");$("tsumo").onclick=mkLobby("sumo");$("tbarre").onclick=mkLobby("barre");$("tfruit").onclick=mkLobby("fruit");$("tamog").onclick=mkLobby("amog");$("tblockdash").onclick=mkLobby("blockdash");$("tfish").onclick=()=>joinFish();$("thighway").onclick=()=>joinHighway();$("tsta2").onclick=()=>joinSta2();
+$("tsnake").onclick=mkLobby("snake");$("tcandy").onclick=()=>joinCandy();$("tsta").onclick=()=>joinSta();$("tsurv").onclick=mkLobby("surv");$("tbr").onclick=mkLobby("br");$("ttk").onclick=mkLobby("tk");$("tlab").onclick=mkLobby("lab");$("tsim").onclick=mkLobby("sim");$("tsumo").onclick=mkLobby("sumo");$("tbarre").onclick=mkLobby("barre");$("tfruit").onclick=mkLobby("fruit");$("tamog").onclick=mkLobby("amog");$("tblockdash").onclick=mkLobby("blockdash");$("tfish").onclick=()=>joinFish();$("thighway").onclick=()=>joinHighway();$("tsta2").onclick=()=>joinSta2();
 // ---------- Highway Builder : jeu solo en 3D, pas de lobby à remplir (un lobby privé « en cours » est créé pour toi) ----------
 async function joinHighway(){
   if(isMaintained("highway"))return toast(maintMsg("highway"));
   if(code)await leaveLobby();
   const c=rcode();
   try{await set(R(`lobbies/${c}`),{host:me.uid,game:"highway",status:"playing",opts:{},players:{[me.uid]:{name:me.name,color:COLORS[0],ready:true,...ownTag()}}})}
+  catch(e){return err(e)}
+  onDisconnect(R(`lobbies/${c}`)).remove();enter(c);
+}
+// ---------- Sell Candy : on arrive directement dans le hub 3D (un groupe privé « en cours » est créé pour toi ; les amis te rejoignent par invitation ou par code) ----------
+async function joinCandy(){
+  if(isMaintained("candy"))return toast(maintMsg("candy"));
+  if(code)await leaveLobby();
+  const c=rcode();
+  try{await set(R(`lobbies/${c}`),{host:me.uid,game:"candy",status:"playing",opts:{},players:{[me.uid]:{name:me.name,color:COLORS[0],ready:true,...ownTag()}}})}
   catch(e){return err(e)}
   onDisconnect(R(`lobbies/${c}`)).remove();enter(c);
 }
@@ -366,7 +376,7 @@ async function joinLobby(c){
   if(isMaintained(l.game))return toast(maintMsg(l.game));
   if(l.kick&&l.kick[me.uid])return toast("Tu as été retiré de ce lobby par un admin");
   if(l.status!=="lobby"&&l.game!=="sim"&&l.game!=="fruit")return toast("Partie déjà en cours");
-  const pl=l.players||{};const mxP=l.game==="fruit"?5:l.game==="amog"?10:8;if(Object.keys(pl).length>=mxP&&!pl[me.uid])return toast(`Lobby plein (${mxP} max)`);
+  const pl=l.players||{};const mxP=l.game==="candy"?4:l.game==="fruit"?5:l.game==="amog"?10:8;if(Object.keys(pl).length>=mxP&&!pl[me.uid])return toast(`Lobby plein (${mxP} max)`);
   await set(R(`lobbies/${c}/players/${me.uid}`),{name:me.name,color:firstColor(pl),ready:false,...ownTag()});
   onDisconnect(R(`lobbies/${c}/players/${me.uid}`)).remove();enter(c);
 }
@@ -380,7 +390,7 @@ function enter(c){
     lobby=l;
     if(spec&&l.status==="lobby")spec=false;   // la partie est finie / pas lancée : l'admin redevient un joueur du lobby
     if(isMaintained(l.game)){toast(maintMsg(l.game));leaveLobby();return}
-    if(((l.status==="lobby"||l.game==="sim"||l.game==="fruit")&&l.host!==me.uid||SRV(l.game))&&!(l.players&&l.players[me.uid])&&!spec){ // coupure puis retour : on se réinscrit
+    if(((l.status==="lobby"||l.game==="sim"||l.game==="fruit"||l.game==="candy")&&l.host!==me.uid||SRV(l.game))&&!(l.players&&l.players[me.uid])&&!spec){ // coupure puis retour : on se réinscrit
       set(R(`lobbies/${c}/players/${me.uid}`),{name:me.name,color:firstColor(l.players),ready:false,...(SRV(l.game)?{j:Date.now(),sid:SID}:{}),...ownTag()});onDisconnect(R(`lobbies/${c}/players/${me.uid}`)).remove();return}
     renderLobby();
     if(l.status==="playing"&&cur!=="game")enterGame(c);
@@ -393,7 +403,7 @@ function renderLobby(){
   Object.entries(pl).forEach(([u,p])=>{const r=h("div",null);r.className="pl";const sw=h("span");sw.className="sw";sw.style.background=p.color;
     r.append(sw,h("span",(p.ow?"🛡️ ":p.te?"🔨 ":"")+p.name+(u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:"")),h("span",p.ready?"✔ prêt":"…"));b.append(r)});
   $("ready").hidden=host;$("ready").textContent=pl[me.uid]?.ready?"Pas prêt":"Prêt";
-  $("ltitle").textContent=(rawHide(lobby.game)&&!isStaff())?"❓ ???":{snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",tk:"💥 Tanks",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",sta2:"STA II",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish",highway:"🛣️ Highway Builder"}[lobby.game]||"Lobby";
+  $("ltitle").textContent=(rawHide(lobby.game)&&!isStaff())?"❓ ???":{snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",tk:"💥 Tanks",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",sta2:"STA II",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish",highway:"🛣️ Highway Builder",candy:"Sell Candy"}[lobby.game]||"Lobby";
   $("opts").style.display=lobby.game==="snake"?"":"none";
   const op=lobby.opts||{};$("oSp").textContent="⚡ Vitesse : "+["lente","normale","rapide"][op.sp??1];
   $("oWr").textContent=op.wr?"🌀 Murs : traversables":"🧱 Murs : mortels";$("oBo").textContent=op.bo===0?"🎁 Bonus : non":"🎁 Bonus : oui";
@@ -484,7 +494,7 @@ async function admJoin(c){
     try{await update(R(`lobbies/${c}`),{[`players/${me.uid}`]:{name:me.name,color:firstColor(pl),ready:true,j:Date.now(),sid:SID,...ownTag()}})}catch{return admErr()}
     onDisconnect(R(`lobbies/${c}/players/${me.uid}`)).remove();return enter(c);
   }
-  if(l.status==="lobby"||l.game==="sim"||l.game==="fruit")return joinLobby(c);   // lobby non lancé (ou monde ouvert) : on rejoint normalement
+  if(l.status==="lobby"||l.game==="sim"||l.game==="fruit"||l.game==="candy")return joinLobby(c);   // lobby non lancé (ou monde ouvert) : on rejoint normalement
   spec=true;enter(c);toast("👁️ Mode observateur : tu regardes la partie sans jouer");
 }
 async function leaveLobby(){
@@ -514,6 +524,7 @@ function enterBlockDashGame(c){bd=bd||createBlockDashClient(simEnv());return bd.
 let hw=null;
 function enterHighwayGame(c){hw=hw||createHighwayClient(simEnv());return hw.enter(c)}
 let s2=null;
+let cdy=null;function enterCandyGame(c){cdy=cdy||createCandyClient(simEnv());return cdy.enter(c)}
 function enterSta2Game(c){s2=s2||createSta2Client(simEnv());return s2.enter(c)}
 let fg=null,fishAuto=false;
 function enterFishGame(c){const au=fishAuto;fishAuto=false;fg=fg||createFishClient(simEnv());return fg.enter(c,au)}
@@ -661,6 +672,7 @@ setInterval(()=>{
   else return;
   voice.setPos(o[me.uid]||null,o,r)},200);
 function enterGame(c){
+  if(lobby&&lobby.game==="candy"){show("game");st=pv=null;gk="candy";held.clear();lastMv="";scoreKey="";document.body.dataset.g="candy";wake();orientHint();unState=enterCandyGame(c);return}
   if(lobby&&lobby.game==="highway"){show("game");st=pv=null;gk="highway";held.clear();lastMv="";scoreKey="";document.body.dataset.g="highway";wake();orientHint();unState=enterHighwayGame(c);return}
   if(lobby&&lobby.game==="sta2"){show("game");st=pv=null;gk="sta2";held.clear();lastMv="";scoreKey="";document.body.dataset.g="sta2";wake();orientHint();unState=enterSta2Game(c);return}
   if(lobby&&lobby.game==="sta"){show("game");st=pv=null;gk="sta";held.clear();lastMv="";scoreKey="";document.body.dataset.g="sta";wake();orientHint();unState=enterStaGame(c);return}
@@ -948,7 +960,7 @@ function frame(now){
 }
 const KEYS={ArrowUp:"U",w:"U",z:"U",ArrowDown:"D",s:"D",ArrowLeft:"L",a:"L",q:"L",ArrowRight:"R",d:"R"};
 const held=new Set();let seqN=0;
-const mv=()=>{if(cur!=="game"||!code||!me||gk==="lab"||gk==="sim"||gk==="sumo"||gk==="barre"||gk==="fruit"||gk==="amog"||gk==="sta"||gk==="blockdash"||gk==="fish"||gk==="highway"||gk==="sta2")return;if(isAim())return brSend();const m=`${(held.has("R")?1:0)-(held.has("L")?1:0)},${(held.has("D")?1:0)-(held.has("U")?1:0)}`;if(m!==lastMv){lastMv=m;set(R(`games/${code}/inputs/${me.uid}`),m+","+(++seqN)).catch(()=>{})}};
+const mv=()=>{if(cur!=="game"||!code||!me||gk==="lab"||gk==="sim"||gk==="sumo"||gk==="barre"||gk==="fruit"||gk==="amog"||gk==="sta"||gk==="blockdash"||gk==="fish"||gk==="highway"||gk==="sta2"||gk==="candy")return;if(isAim())return brSend();const m=`${(held.has("R")?1:0)-(held.has("L")?1:0)},${(held.has("D")?1:0)-(held.has("U")?1:0)}`;if(m!==lastMv){lastMv=m;set(R(`games/${code}/inputs/${me.uid}`),m+","+(++seqN)).catch(()=>{})}};
 const send=d=>{if(cur!=="game"||gk!=="snake"||d===lastDir)return;lastDir=d;set(R(`games/${code}/inputs/${me.uid}`),d+(++seqN)).catch(()=>{})};
 addEventListener("keydown",e=>{if(cur!=="game"||/^(INPUT|TEXTAREA)$/.test(e.target.tagName))return;const d=KEYS[e.key.length>1?e.key:e.key.toLowerCase()];if(d){e.preventDefault();if(gk!=="snake"){held.add(d);mv()}else send(d)}});
 addEventListener("keyup",e=>{const d=KEYS[e.key.length>1?e.key:e.key.toLowerCase()];if(d&&(gk!=="snake")&&cur==="game"){held.delete(d);mv()}});
@@ -995,7 +1007,7 @@ function endStick(k){const s=tp[k];if(!s)return;tp[k]=null;s.el.classList.remove
   if(k==="mv")setHeld(0,0,0,0);else{ptrDown=0;aimLock=0;if(cur==="game"&&isAim())setFire()}}
 function resetTouch(){["mv","aim"].forEach(endStick);tp.sw=null;held.clear();ptrDown=0;aimLock=0;if(cur==="game"){if(isAim())setFire();else if(gk==="surv"||gk==="lab")mv()}}
 gameEl.addEventListener("pointerdown",e=>{
-  if(!touchy(e)||cur!=="game"||gk==="sim"||gk==="sumo"||gk==="barre"||gk==="fruit"||gk==="amog"||gk==="sta"||gk==="blockdash"||gk==="fish"||gk==="highway"||gk==="sta2"||e.target.closest("button"))return;
+  if(!touchy(e)||cur!=="game"||gk==="sim"||gk==="sumo"||gk==="barre"||gk==="fruit"||gk==="amog"||gk==="sta"||gk==="blockdash"||gk==="fish"||gk==="highway"||gk==="sta2"||gk==="candy"||e.target.closest("button"))return;
   e.preventDefault();const x=e.clientX,y=e.clientY;
   if(gk==="snake"){if(tp.sw)return;tp.sw={id:e.pointerId,ox:x,oy:y}}
   else if(isAim()&&(ctlMode==="pad"||x>=innerWidth*.5)){if(tp.aim)return;tp.aim=mkStick(sR,x,y,e.pointerId);ptrDown=1;setFire()}
@@ -1304,6 +1316,7 @@ addEventListener("keyup",e=>{if(e.key===" "&&isAim()&&cur==="game"){spDown=0;set
 $("start").onclick=async()=>{
   if(lobby&&isMaintained(lobby.game)){toast(maintMsg(lobby.game));return leaveLobby()}
   gStart=Date.now();
+  if(lobby.game==="candy")return startCandy(simEnv());
   if(lobby.game==="sim")return startSim(simEnv());
   if(lobby.game==="amog")return startAmog(simEnv());
   if(lobby.game==="blockdash")return startBlockDash(simEnv());
@@ -2135,7 +2148,7 @@ function startStats(){
 function renderStats(D){
   const pr=D.presence||{},us=D.users||{},lobs=Object.entries(D.lobbies||{}),fr=D.friends||{},now=Date.now();
   const online=Object.keys(pr).filter(u=>pr[u]),made=Object.values(us).map(u=>u.createdAt||0),nUsers=Object.keys(us).length;
-  const GN={tk:["💥","Tanks"],snake:["🐍","Snake"],surv:["🧟","Survie coop"],br:["🔫","Battle Royale"],lab:["🧩","Évasion coop"],sim:["⛏️","Mine Simulator"],sumo:["🤼","Sumo Arena"],barre:["🌀","La barre malicieuse"],fruit:["🍎","Fruit Forager"],amog:["🚀","Amog Us"],blockdash:["🧱","Block Dash"],fish:["🐟","Feed & Grow: Fish"],highway:["🛣️","Highway Builder"],sta:["","STA I"],sta2:["","STA II"]};
+  const GN={tk:["💥","Tanks"],snake:["🐍","Snake"],surv:["🧟","Survie coop"],br:["🔫","Battle Royale"],lab:["🧩","Évasion coop"],sim:["⛏️","Mine Simulator"],sumo:["🤼","Sumo Arena"],barre:["🌀","La barre malicieuse"],fruit:["🍎","Fruit Forager"],amog:["🚀","Amog Us"],blockdash:["🧱","Block Dash"],fish:["🐟","Feed & Grow: Fish"],highway:["🛣️","Highway Builder"],candy:["🍬","Sell Candy"],sta:["","STA I"],sta2:["","STA II"]};
   const ago=t=>{if(!t)return"date inconnue";const m=Math.floor((now-t)/6e4);return m<1?"à l'instant":m<60?`il y a ${m} min`:m<1440?`il y a ${Math.floor(m/60)} h`:`il y a ${Math.floor(m/1440)} j`};
   const card=([ic,v,l])=>{const d=h("div");d.className="stat";const i=h("span",ic);i.className="ic";d.append(i,h("b",String(v)),h("span",l));return d};
   const playing=lobs.filter(([,l])=>l&&l.status==="playing"),open=lobs.filter(([,l])=>l&&l.status==="lobby");
@@ -2432,8 +2445,8 @@ function drawTk(now){
 
 // ---------- Panneau admin (owners) : onglet 2 du menu Stats ----------
 
-const GAME_NAMES={snake:"Snake",surv:"Survie coop",br:"Battle Royale",lab:"Évasion coop",sim:"Mine Simulator",tk:"Tanks",sumo:"Sumo Arena",barre:"La barre malicieuse",fruit:"Fruit Forager",amog:"Amog Us",blockdash:"Block Dash",fish:"Feed & Grow: Fish",highway:"Highway Builder",sta:"STA I",sta2:"STA II"};
-const GAME_TILES={snake:"tsnake",surv:"tsurv",br:"tbr",lab:"tlab",sim:"tsim",tk:"ttk",sumo:"tsumo",barre:"tbarre",fruit:"tfruit",amog:"tamog",blockdash:"tblockdash",fish:"tfish",highway:"thighway",sta:"tsta",sta2:"tsta2"};
+const GAME_NAMES={snake:"Snake",surv:"Survie coop",br:"Battle Royale",lab:"Évasion coop",sim:"Mine Simulator",tk:"Tanks",sumo:"Sumo Arena",barre:"La barre malicieuse",fruit:"Fruit Forager",amog:"Amog Us",blockdash:"Block Dash",fish:"Feed & Grow: Fish",highway:"Highway Builder",sta:"STA I",sta2:"STA II",candy:"Sell Candy"};
+const GAME_TILES={snake:"tsnake",surv:"tsurv",br:"tbr",lab:"tlab",sim:"tsim",tk:"ttk",sumo:"tsumo",barre:"tbarre",fruit:"tfruit",amog:"tamog",blockdash:"tblockdash",fish:"tfish",highway:"thighway",sta:"tsta",sta2:"tsta2",candy:"tcandy"};
 // État de maintenance : variable À PART (stD est vidé à chaque ouverture du panneau stats, ce qui effaçait la maintenance)
 let maint=null,unMaint=null,maintTry=0,maintRetry=0;   // maint=null : pas encore lu
 const DEFAULT_MAINT={sta:true};                       // jeux en maintenance tant qu'un owner ne les a pas ouverts
@@ -2676,14 +2689,14 @@ $("teAdd").onclick=async()=>{
 function renderAdmin(D){
   if(!me||!me.owner)return;
   paintMaintenance();renderMaintenanceAdmin();renderTesters(D);
-  const GN={tk:"💥 Tanks",snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",sta2:"STA II",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish",highway:"🛣️ Highway Builder"};
+  const GN={tk:"💥 Tanks",snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",sta2:"STA II",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish",highway:"🛣️ Highway Builder",candy:"Sell Candy"};
   const lobs=Object.entries(D.lobbies||{}).filter(([,l])=>l).sort((x,y)=>(y[1].status==="playing")-(x[1].status==="playing"));
   $("adLobH").textContent=`Lobbys (${lobs.length})`;$("adAll").hidden=!lobs.length;
   $("adLob").replaceChildren(...(lobs.length?lobs.map(([c,l])=>{
     const pl=Object.entries(l.players||{}),box=h("div");box.className="adl";
     const hd=h("div");hd.className="adh";const g=h("span",GN[l.game]||l.game||"Jeu");g.className="g";
     const bd=h("span",l.status==="playing"?"En partie":"Lobby");bd.className="badge"+(l.status==="playing"?" pl2":"");
-    const sp=h("span");sp.className="sp";const open=l.status==="lobby"||["sim","fruit","sta","fish","highway","sta2"].includes(l.game);hd.append(g,h("code",c),bd,sp,Object.assign(h("button",open?"Rejoindre":"Observer",()=>admJoin(c)),{className:"alt mini"}),Object.assign(h("button","Fermer",()=>{if(confirm(`Fermer le lobby ${c} ?`))admClose(c)}),{className:"danger mini"}));
+    const sp=h("span");sp.className="sp";const open=l.status==="lobby"||["sim","fruit","sta","fish","highway","sta2","candy"].includes(l.game);hd.append(g,h("code",c),bd,sp,Object.assign(h("button",open?"Rejoindre":"Observer",()=>admJoin(c)),{className:"alt mini"}),Object.assign(h("button","Fermer",()=>{if(confirm(`Fermer le lobby ${c} ?`))admClose(c)}),{className:"danger mini"}));
     const ps=h("div");ps.className="adp";
     pl.forEach(([u,p])=>{const ch=h("span");ch.className="chip";ch.append((p.name||"?")+(u===l.host?" 👑":""));
       if(u!==l.host){const k=h("button","✕",()=>admKick(c,u,p.name||"ce joueur"));k.setAttribute("aria-label","Retirer "+(p.name||"ce joueur"));ch.append(k)}ps.append(ch)});

@@ -161,7 +161,35 @@ export function createCandyClient(env) {
         row.textContent = name + " " + lvl + "/" + GMAX;
         b.style.cssText = btnCss + ";background:" + (lvl >= GMAX ? "#555" : my.g >= cost ? "#e11d48" : "#6b3a45") + ";padding:6px 10px";
         b.innerHTML = lvl >= GMAX ? "Max" : cost + gemI(13);
-        b.onclick = () => { if (lvl >= GMAX || my.g < cost) return; my.g -= cost; my.u[k] = lvl + 1; renderShop(); sfx(660, 0.12, "triangle", 0.05, 990); env.update(env.R(`users/${me.uid}/candy`), { g: env.increment(-cost), [`u/${k}`]: env.increment(1) }).catch(() => { }); };
+        b.onclick = async () => {
+          if (b.disabled || lvl >= GMAX || my.g < cost) return;
+          b.disabled = true;
+          try {
+            // Achat atomique : solde et niveau sont vérifiés/modifiés ensemble.
+            // Une écriture concurrente ne peut donc plus écraser le niveau de Gain d'argent.
+            const tx = await env.runTransaction(env.R(`users/${me.uid}/candy`), (v) => {
+              v = v || { g: 0, u: {} };
+              v.u = v.u || {};
+              const currentLevel = Number(v.u[k]) || 0;
+              const gems = Number(v.g) || 0;
+              const currentCost = base * (1 + currentLevel);
+              if (currentLevel >= GMAX || gems < currentCost) return;
+              v.g = gems - currentCost;
+              v.u[k] = currentLevel + 1;
+              return v;
+            });
+            const saved = (tx.snapshot && tx.snapshot.val()) || {};
+            my.g = Number(saved.g) || 0;
+            my.u = saved.u || {};
+            if (tx.committed) sfx(660, 0.12, "triangle", 0.05, 990);
+            else env.toast("Pas assez de gemmes ou amélioration déjà au maximum.");
+            renderShop();
+          } catch (e) {
+            env.toast("Impossible de sauvegarder l'amélioration. Réessaie.");
+          } finally {
+            b.disabled = false;
+          }
+        };
         row.appendChild(b); shPan.appendChild(row);
       });
     };

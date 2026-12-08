@@ -128,7 +128,7 @@ export function createCandyClient(env) {
     root.appendChild(upBtn);
     const upPan = document.createElement("div");
     upPan.setAttribute("data-ui", "1");
-    upPan.style.cssText = `position:absolute;right:8px;top:100px;width:min(92%,300px);background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px ${FONT};display:none;z-index:4`;
+    upPan.style.cssText = `position:absolute;right:8px;top:100px;width:min(92%,300px);max-height:calc(100dvh - 120px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-sizing:border-box;background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px ${FONT};display:none;z-index:4`;
     root.appendChild(upPan);
     const shBtn = document.createElement("button");
     shBtn.setAttribute("data-ui", "1");
@@ -136,7 +136,7 @@ export function createCandyClient(env) {
     root.appendChild(shBtn);
     const shPan = document.createElement("div");
     shPan.setAttribute("data-ui", "1");
-    shPan.style.cssText = `position:absolute;right:8px;top:100px;width:min(92%,320px);background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px ${FONT};display:none;z-index:4`;
+    shPan.style.cssText = `position:absolute;right:8px;top:100px;width:min(92%,320px);max-height:calc(100dvh - 120px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-sizing:border-box;background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px ${FONT};display:none;z-index:4`;
     root.appendChild(shPan);
     const panelOpen = () => newPan.style.display !== "none" || upPan.style.display === "block" || shPan.style.display === "block";
     const closePanels = () => { newPan.style.display = "none"; upPan.style.display = "none"; shPan.style.display = "none"; };

@@ -161,7 +161,7 @@ export function createAdvent(env) {
     if (!sel) { box.append(h("div", "Touche une case pour voir ta récompense 🎄")); return box; }
     const r = REWARDS[sel - 1], op = isOpen(sel), got = has(sel);
     box.append(h("div", `Case ${sel} · ${dayName(sel)}`)); box.lastChild.className = "hint";
-    if (!op) {
+    if (!op && !got) {
       const expired = now() >= openAt(sel + 1);
       box.append(h("div", "🔒"), h("b", expired ? "Case refermée" : "Récompense surprise !"),
         h("div", expired ? "Cette case était disponible uniquement le " + dayName(sel) + ". Elle n'a pas été récupérée à temps." : "S'ouvre dans " + fmtCd(openAt(sel) - now())));
@@ -170,7 +170,7 @@ export function createAdvent(env) {
     const big = h("div", r.e); big.className = "advemo"; box.append(big, h("b", r.n));
     r.items.forEach(it => { const p = h("div", itemText(it)); p.className = "hint"; box.append(p); });
     const row = h("div"); row.className = "row"; row.style.justifyContent = "center";
-    if (op) {
+    if (op || got) {
       const b = h("button", got ? "✅ Déjà récupéré" : "🎁 Récupérer", () => claim(sel)); b.type = "button"; b.disabled = got; row.append(b);
     } else { const t = h("div", (now() >= openAt(sel + 1) ? "Case refermée : elle n'est plus récupérable." : "Pas encore ouverte : " + fmtCd(openAt(sel) - now()))); t.className = "hint"; box.append(t); }
     box.append(row);
@@ -185,7 +185,7 @@ export function createAdvent(env) {
     b.append(h("small", sub)); if (cls.includes("sel")) b.setAttribute("aria-pressed", "true"); return b;
   }
   const state = d => has(d) ? "got" : isOpen(d) ? "can" : "lock";
-  const shown = d => isOpen(d);
+  const shown = d => has(d) || isOpen(d);
   function section(root, title, hint, tiles) {
     const t = h("h3", title); t.className = "gh"; root.append(t);
     if (hint) { const p = h("div", hint); p.className = "hint"; root.append(p); }

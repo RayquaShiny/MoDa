@@ -67,7 +67,8 @@ export function createCandyClient(env) {
 
 
     const isHost = () => ((env.getLobby() || {}).host === me.uid);
-    let gotState = false, lastUp = 0, hostSeen = false, earned = 0, money = 0, myTot = 0, seenInit = false; const bu = {}, seen = {};   // argent et améliorations de la manche : à moi seul, jamais partagés const my = { g: 0, u: {} };
+    let gotState = false, lastUp = 0, hostSeen = false, earned = 0, money = 0, myTot = 0, seenInit = false; const bu = {}, seen = {};   // argent et améliorations de la manche : à moi seul, jamais partagés
+    const my = { g: 0, u: {} };
     subs.push(env.onValue(env.R(`users/${me.uid}/candy`), (s) => { const v = s.val() || {}; my.g = v.g || 0; my.u = v.u || {}; }));
     const btnCss = "border:0;border-radius:10px;font:800 15px 'Bricolage Grotesque',sans-serif;color:#fff;padding:10px;cursor:pointer;pointer-events:auto";
     const newPan = document.createElement("div");

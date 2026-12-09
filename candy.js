@@ -386,7 +386,7 @@ export function createCandyClient(env) {
       const THREE = window.THREE;
       const renderer = new THREE.WebGLRenderer({ antialias: !touchy });
       renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchy ? 1.5 : 2));
-      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = false;
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.outputEncoding = THREE.sRGBEncoding; renderer.autoClear = false;
       root.insertBefore(renderer.domElement, hud); renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
       const scene = new THREE.Scene(); scene.background = new THREE.Color(HOR); scene.fog = new THREE.Fog(HOR, 42, 120);
       const cam = new THREE.PerspectiveCamera(72, 1, 0.1, 420); cam.rotation.order = "YXZ";
@@ -403,7 +403,7 @@ export function createCandyClient(env) {
       // ----- aides : textures, matériaux partagés, boîtes -----
       const ctex = (w, h, fn, rep) => { const cn = document.createElement("canvas"); cn.width = w; cn.height = h; fn(cn.getContext("2d"), w, h); const t = new THREE.CanvasTexture(cn); if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } t.anisotropy = 4; return t; };
       const mats = {}, geos = {};
-      const M = (col) => mats[col] || (mats[col] = new THREE.MeshLambertMaterial({ color: col }));
+      const M = (col) => mats[col] || (mats[col] = new THREE.MeshStandardMaterial({ color: col, roughness: 0.68, metalness: 0.025 }));
       const G = (w, h, d) => { const k = w + "|" + h + "|" + d; return geos[k] || (geos[k] = new THREE.BoxGeometry(w, h, d)); };
       const decoG = new THREE.Group(), gameG = new THREE.Group(), hubG = new THREE.Group(); scene.add(decoG, gameG, hubG); let P = gameG;
       const mesh = (geo, col, x, y, z, p) => { const m = new THREE.Mesh(geo, col && col.isMaterial ? col : M(col)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; (p || P).add(m); return m; };
@@ -541,54 +541,152 @@ export function createCandyClient(env) {
 
       // ----- personnages (clients et autres joueurs) -----
       const mkPerson = (col, hat, skin) => {
-        const g = new THREE.Group(), u = g.userData, mt = (x) => new THREE.MeshLambertMaterial({ color: x });
-        const add = (geo, m, x, y, z, par) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (par || g).add(o); return o; };
-        add(new THREE.CylinderGeometry(0.42, 0.5, 1.1, 14), mt(col), 0, 1.05, 0);
-        u.head = add(new THREE.SphereGeometry(0.4, 16, 12), mt(skin || 0xffd9b3), 0, 1.95, 0);
-        const em = new THREE.MeshBasicMaterial({ color: 0x222233 }); add(new THREE.SphereGeometry(0.055, 8, 6), em, -0.14, 2.02, 0.35); add(new THREE.SphereGeometry(0.055, 8, 6), em, 0.14, 2.02, 0.35); add(G(0.2, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0xc2547a }), 0, 1.85, 0.38);
-        const lim = (sx, y, w, h, cl) => { const pv = new THREE.Group(); pv.position.set(sx, y, 0); g.add(pv); const o = new THREE.Mesh(G(w, h, w), mt(cl)); o.position.y = -h / 2; o.castShadow = true; pv.add(o); return pv; };
-        u.aL = lim(-0.58, 1.5, 0.17, 0.7, col); u.aR = lim(0.58, 1.5, 0.17, 0.7, col); u.lL = lim(-0.2, 0.55, 0.22, 0.55, 0x3a3f66); u.lR = lim(0.2, 0.55, 0.22, 0.55, 0x3a3f66);
-        if (hat) add(new THREE.ConeGeometry(0.38, 0.65, 12), mt(hat), 0, 2.58, 0); u.ph = 0; return g;
+        const g = new THREE.Group(), u = g.userData;
+        const mat = (color, roughness = 0.72, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+        const cloth = mat(col), skinMat = mat(skin || 0xffd4b8), dark = mat(0x263044), sole = mat(0x202431), white = mat(0xffffff), eye = new THREE.MeshBasicMaterial({ color: 0x182033 });
+        const add = (geo, material, x, y, z, parent = g) => {
+          const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;
+        };
+        // Silhouette plus épaules, col et veste pour éviter l'ancien corps cylindrique uniforme.
+        const torso = add(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.42, 0.55, 4, 10) : new THREE.CylinderGeometry(0.43, 0.5, 1.15, 18), cloth, 0, 1.16, 0);
+        torso.rotation.z = Math.PI;
+        add(new THREE.SphereGeometry(0.45, 18, 14), cloth, 0, 1.55, 0);
+        add(new THREE.CylinderGeometry(0.16, 0.18, 0.2, 14), mat(0xf4f0e8), 0, 1.82, 0);
+        u.head = add(new THREE.SphereGeometry(0.39, 24, 18), skinMat, 0, 2.12, 0.02);
+        // Oreilles, yeux avec reflets, sourcils et sourire.
+        for (const sx of [-1, 1]) {
+          add(new THREE.SphereGeometry(0.09, 12, 10), skinMat, sx * 0.38, 2.12, 0.02);
+          add(new THREE.SphereGeometry(0.065, 12, 10), eye, sx * 0.14, 2.17, 0.355);
+          add(new THREE.SphereGeometry(0.022, 8, 6), white, sx * 0.14 - 0.018, 2.195, 0.376);
+          add(new THREE.BoxGeometry(0.13, 0.025, 0.035), dark, sx * 0.14, 2.29, 0.35);
+        }
+        const smile = add(new THREE.TorusGeometry(0.105, 0.018, 6, 16, Math.PI), mat(0x9b4355), 0, 2.005, 0.365);
+        smile.rotation.z = Math.PI;
+        // Bras articulés, mains et manches.
+        const limb = (sx, y, radius, length, material, parent = g) => {
+          const pivot = new THREE.Group(); pivot.position.set(sx, y, 0); parent.add(pivot);
+          add(new THREE.CylinderGeometry(radius * 0.82, radius, length, 12), material, 0, -length / 2, 0, pivot);
+          add(new THREE.SphereGeometry(radius, 12, 10), material, 0, -length, 0, pivot);
+          return pivot;
+        };
+        u.aL = limb(-0.53, 1.62, 0.13, 0.55, cloth); u.aR = limb(0.53, 1.62, 0.13, 0.55, cloth);
+        add(new THREE.SphereGeometry(0.13, 12, 10), skinMat, -0.53, 0.94, 0);
+        add(new THREE.SphereGeometry(0.13, 12, 10), skinMat, 0.53, 0.94, 0);
+        u.lL = limb(-0.22, 0.76, 0.15, 0.58, dark); u.lR = limb(0.22, 0.76, 0.15, 0.58, dark);
+        for (const sx of [-1, 1]) {
+          add(new THREE.BoxGeometry(0.34, 0.16, 0.48), sole, sx * 0.22, 0.12, 0.1);
+          add(new THREE.BoxGeometry(0.32, 0.12, 0.42), mat(0x59657a), sx * 0.22, 0.2, 0.08);
+        }
+        if (hat) {
+          add(new THREE.CylinderGeometry(0.43, 0.43, 0.09, 24), mat(hat), 0, 2.48, 0);
+          add(new THREE.SphereGeometry(0.34, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(hat), 0, 2.48, 0);
+          add(new THREE.SphereGeometry(0.07, 12, 8), mat(0xffe08a), 0, 2.83, 0);
+        } else {
+          add(new THREE.SphereGeometry(0.4, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x4a2d28), 0, 2.3, -0.035);
+        }
+        u.ph = 0;
+        return g;
       };
       const mkCandyCar = (col) => {
         const g = new THREE.Group(), u = g.userData;
-        const mat = (color, extra = {}) => new THREE.MeshLambertMaterial(Object.assign({ color }, extra));
-        const add = (geo, material, x, y, z) => { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
-        add(new THREE.BoxGeometry(2.35, 0.72, 4.15), mat(col), 0, 0.72, 0);
-        add(new THREE.BoxGeometry(1.72, 0.72, 2.05), mat(0x26334c), 0, 1.28, -0.22);
-        add(new THREE.BoxGeometry(1.55, 0.48, 0.08), mat(0x9de8ff, { transparent: true, opacity: 0.72 }), 0, 1.35, 0.83);
-        add(new THREE.BoxGeometry(1.55, 0.42, 0.07), mat(0x9de8ff, { transparent: true, opacity: 0.65 }), 0, 1.35, -1.27);
-        add(new THREE.BoxGeometry(2.42, 0.16, 0.18), mat(0x20283b), 0, 0.48, 2.08);
-        add(new THREE.BoxGeometry(2.42, 0.16, 0.18), mat(0x20283b), 0, 0.48, -2.08);
-        for (const x of [-0.82, 0.82]) {
-          add(new THREE.BoxGeometry(0.42, 0.22, 0.1), mat(0xfff0a0), x, 0.86, 2.1);
-          add(new THREE.BoxGeometry(0.42, 0.22, 0.1), mat(0xff3d5a), x, 0.86, -2.1);
+        const mat = (color, roughness = 0.35, metalness = 0.05, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness, metalness }, extra));
+        const paint = mat(col, 0.24, 0.12), trim = mat(0x253047, 0.5), glass = mat(0x9de8ff, 0.16, 0.08, { transparent: true, opacity: 0.76 }), chrome = mat(0xdce6f2, 0.22, 0.72), rubber = mat(0x171b25, 0.88), candy = mat(0xffe08a, 0.22);
+        const add = (geo, material, x, y, z, parent = g) => { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
+        // Carrosserie arrondie visuellement, bas de caisse, capot et coffre.
+        add(new THREE.BoxGeometry(2.35, 0.66, 4.1), paint, 0, 0.72, 0);
+        add(new THREE.BoxGeometry(2.18, 0.2, 1.12), mat(col, 0.28, 0.1), 0, 1.08, 1.42);
+        add(new THREE.BoxGeometry(2.18, 0.2, 0.82), mat(col, 0.28, 0.1), 0, 1.08, -1.58);
+        add(new THREE.BoxGeometry(2.46, 0.16, 3.2), trim, 0, 0.43, 0);
+        // Habitacle et vitrages.
+        add(new THREE.BoxGeometry(1.72, 0.76, 2.05), trim, 0, 1.32, -0.18);
+        add(new THREE.BoxGeometry(1.54, 0.53, 0.055), glass, 0, 1.39, 0.86);
+        add(new THREE.BoxGeometry(1.54, 0.5, 0.055), glass, 0, 1.39, -1.22);
+        for (const sx of [-1, 1]) {
+          add(new THREE.BoxGeometry(0.055, 0.48, 1.72), glass, sx * 0.87, 1.38, -0.18);
+          add(new THREE.BoxGeometry(0.08, 0.82, 0.09), chrome, sx * 0.87, 1.31, 0.82);
+          add(new THREE.BoxGeometry(0.08, 0.82, 0.09), chrome, sx * 0.87, 1.31, -1.18);
+          add(new THREE.BoxGeometry(0.42, 0.17, 0.1), mat(0xfff2bd, 0.2, 0), sx * 0.78, 0.84, 2.08);
+          add(new THREE.BoxGeometry(0.4, 0.16, 0.1), mat(0xff334f, 0.2, 0), sx * 0.78, 0.84, -2.08);
+          add(new THREE.BoxGeometry(0.08, 0.14, 0.28), chrome, sx * 1.19, 1.08, 0.25);
         }
+        add(new THREE.BoxGeometry(0.82, 0.24, 0.08), trim, 0, 0.66, 2.09);
+        for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.09, 0.13, 0.025), chrome, -0.3 + i * 0.15, 0.67, 2.14);
+        add(new THREE.BoxGeometry(2.38, 0.18, 0.2), chrome, 0, 0.47, 2.08);
+        add(new THREE.BoxGeometry(2.38, 0.18, 0.2), trim, 0, 0.47, -2.08);
+        // Quatre roues détaillées avec pneus, jantes et écrous.
         u.wheels = [];
         for (const x of [-1.2, 1.2]) for (const z of [-1.35, 1.35]) {
-          const w = add(new THREE.CylinderGeometry(0.43, 0.43, 0.22, 14), mat(0x20212a), x, 0.43, z);
-          w.rotation.z = Math.PI / 2; u.wheels.push(w);
-          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.235, 12), mat(0xb9c5d8));
-          hub.rotation.z = Math.PI / 2; hub.position.copy(w.position); hub.castShadow = true; g.add(hub);
+          const wheel = new THREE.Group(); wheel.position.set(x, 0.43, z); g.add(wheel); u.wheels.push(wheel);
+          const tire = add(new THREE.CylinderGeometry(0.43, 0.43, 0.24, 24), rubber, 0, 0, 0, wheel); tire.rotation.z = Math.PI / 2;
+          const rim = add(new THREE.CylinderGeometry(0.28, 0.28, 0.255, 24), chrome, 0, 0, 0, wheel); rim.rotation.z = Math.PI / 2;
+          const hub = add(new THREE.CylinderGeometry(0.13, 0.13, 0.27, 16), candy, 0, 0, 0, wheel); hub.rotation.z = Math.PI / 2;
+          for (let j = 0; j < 8; j++) {
+            const a = j * Math.PI / 4;
+            const spoke = add(new THREE.BoxGeometry(0.035, 0.19, 0.035), trim, 0, Math.cos(a) * 0.17, Math.sin(a) * 0.17, wheel);
+            spoke.rotation.x = a;
+          }
         }
-        u.head = add(new THREE.SphereGeometry(0.29, 14, 10), mat(0xffd9b3), 0, 1.38, 0.55);
-        const eyes = mat(0x222233);
-        add(new THREE.SphereGeometry(0.035, 8, 6), eyes, -0.1, 1.42, 0.8);
-        add(new THREE.SphereGeometry(0.035, 8, 6), eyes, 0.1, 1.42, 0.8);
-        u.aL = u.aR = u.lL = u.lR = new THREE.Object3D();
-        u.ph = 0;
+        // Petit conducteur visible derrière le pare-brise.
+        const driver = new THREE.Group(); driver.position.set(0, 1.08, 0.1); g.add(driver);
+        add(new THREE.SphereGeometry(0.25, 18, 14), mat(0xffd4b8), 0, 0.35, 0.05, driver);
+        add(new THREE.SphereGeometry(0.27, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x49302c), 0, 0.43, 0.04, driver);
+        add(new THREE.BoxGeometry(0.48, 0.35, 0.24), mat(0x344c75), 0, 0.03, 0, driver);
+        for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.035, 8, 6), mat(0x182033), sx * 0.09, 0.38, 0.275, driver);
+        // Décoration bonbon sur le toit.
+        const topper = new THREE.Group(); topper.position.set(0, 1.82, -0.15); g.add(topper);
+        add(new THREE.CylinderGeometry(0.035, 0.035, 0.24, 10), chrome, 0, 0.08, 0, topper);
+        add(new THREE.SphereGeometry(0.22, 18, 14), candy, 0, 0.25, 0, topper);
+        add(new THREE.TorusGeometry(0.23, 0.035, 8, 20), mat(0xff4f8b), 0, 0.25, 0, topper);
+        u.head = driver.children[0]; u.ph = 0;
         return g;
       };
       const swing = (u, ph, a) => { u.lL.rotation.x = Math.sin(ph) * a; u.lR.rotation.x = -Math.sin(ph) * a; u.aL.rotation.x = -Math.sin(ph) * a; u.aR.rotation.x = Math.sin(ph) * a; };
       const others = {}, custs = {}, hAn = [], anM = [];
-      const anB = new THREE.MeshBasicMaterial({ color: 0x2b1646 }), anE = new THREE.MeshBasicMaterial({ color: 0xff1a2e }), anW = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const mkAnom = () => {   // « Mangeur de sucre » : silhouette sombre aux yeux rouges
-        const g = new THREE.Group(), add = (geo, m, x, y, z, par) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); (par || g).add(o); return o; };
-        add(new THREE.CylinderGeometry(0.45, 0.65, 2.5, 12), anB, 0, 1.5, 0); add(new THREE.SphereGeometry(0.55, 14, 10), anB, 0, 3.1, 0);
-        add(new THREE.SphereGeometry(0.11, 8, 6), anE, -0.2, 3.2, 0.46); add(new THREE.SphereGeometry(0.11, 8, 6), anE, 0.2, 3.2, 0.46); add(G(0.34, 0.07, 0.05), anW, 0, 2.95, 0.52);
-        const arm = (sx) => { const pv = new THREE.Group(); pv.position.set(sx, 2.6, 0); g.add(pv); add(G(0.14, 1.9, 0.14), anB, 0, -0.95, 0, pv); return pv; };
-        const l = label("ANOMALIE", "#ff4d4d", 3.2); l.position.y = 4.5; g.add(l); g.scale.setScalar(1.15);
-        return { g, l, aL: arm(-0.7), aR: arm(0.7), ph: Math.random() * 6 };
+      const anB = new THREE.MeshStandardMaterial({ color: 0x171323, roughness: 0.92 });
+      const anE = new THREE.MeshBasicMaterial({ color: 0xff183c });
+      const anW = new THREE.MeshStandardMaterial({ color: 0xe9d9e8, roughness: 0.5 });
+      const mkAnom = () => {   // silhouette plus détaillée : longues mains, griffes, épines et visage lumineux
+        const g = new THREE.Group();
+        const add = (geo, material, x, y, z, parent = g) => {
+          const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;
+        };
+        const core = add(new THREE.CylinderGeometry(0.32, 0.62, 2.45, 18, 1), anB, 0, 1.55, 0);
+        core.rotation.z = -0.06;
+        add(new THREE.SphereGeometry(0.55, 20, 16), anB, 0, 3.08, 0);
+        add(new THREE.SphereGeometry(0.36, 16, 12), anB, 0, 2.75, 0.24);
+        for (const sx of [-1, 1]) {
+          const eye = add(new THREE.SphereGeometry(0.13, 14, 10), anE, sx * 0.2, 3.18, 0.45);
+          eye.scale.set(1, 1.25, 0.55);
+          add(new THREE.SphereGeometry(0.045, 10, 8), anW, sx * 0.2 - 0.025, 3.2, 0.51);
+          add(new THREE.ConeGeometry(0.065, 0.2, 8), anW, sx * 0.12, 2.86, 0.53).rotation.x = Math.PI;
+        }
+        // Bouche sombre et dents irrégulières.
+        add(new THREE.BoxGeometry(0.42, 0.13, 0.08), new THREE.MeshBasicMaterial({ color: 0x05030a }), 0, 2.91, 0.49);
+        for (let i = 0; i < 5; i++) add(new THREE.ConeGeometry(0.035, 0.12 + (i % 2) * 0.04, 6), anW, -0.16 + i * 0.08, 2.9, 0.55);
+        // Épaules, bras articulés et doigts effilés.
+        const arm = (sx) => {
+          const pivot = new THREE.Group(); pivot.position.set(sx * 0.55, 2.55, 0); g.add(pivot);
+          const upper = add(new THREE.CylinderGeometry(0.13, 0.2, 1.0, 12), anB, sx * 0.12, -0.5, 0, pivot);
+          upper.rotation.z = sx * -0.12;
+          const fore = add(new THREE.CylinderGeometry(0.08, 0.14, 0.95, 12), anB, sx * 0.18, -1.35, 0.02, pivot);
+          fore.rotation.z = sx * -0.22;
+          add(new THREE.SphereGeometry(0.17, 12, 10), anB, sx * 0.2, -1.88, 0.03, pivot);
+          for (let j = 0; j < 4; j++) {
+            const finger = add(new THREE.CylinderGeometry(0.025, 0.065, 0.42, 8), anB, sx * (0.02 + j * 0.09), -2.12, 0.12, pivot);
+            finger.rotation.z = sx * (j - 1.5) * 0.12;
+            add(new THREE.ConeGeometry(0.035, 0.18, 7), anW, sx * (0.02 + j * 0.09), -2.39, 0.12, pivot);
+          }
+          return pivot;
+        };
+        const aL = arm(-1), aR = arm(1);
+        // Épines dorsales irrégulières.
+        for (let i = 0; i < 7; i++) {
+          const y = 1.0 + i * 0.34;
+          const spike = add(new THREE.ConeGeometry(0.13, 0.48 + (i % 3) * 0.12, 8), anB, 0, y, -0.48);
+          spike.rotation.x = -Math.PI / 2.5;
+        }
+        const l = label("ANOMALIE", "#ff4d4d", 3.2); l.position.y = 4.55; g.add(l); g.scale.setScalar(1.12);
+        return { g, l, aL, aR, ph: Math.random() * 6 };
       };
 
       // ----- mains + plateau (vue FPS) -----

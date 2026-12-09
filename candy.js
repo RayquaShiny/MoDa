@@ -57,6 +57,7 @@ export function createCandyClient(env) {
     const me = env.getMe(), gw = env.$("gw"), cv = env.$("cv");
     const touchy = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
     let dead = false, wantPick = 0, tapT = 0, tapX = 0, tapY = 0, raf = 0, S = { phase: "hub", t0: 0, sz: 4, m: 0, tot: 0, pt: 0, c: {}, u: {}, p: {} }, subs = [], timers = [], T3 = null, yaw = 0, pitch = 0;
+    let morning = {}, morningDay = 1, perkOfferDay = 1, perkOfferOptions = [];
     cv.style.visibility = "hidden";
     const root = document.createElement("div");
     root.style.cssText = "position:absolute;inset:0;background:#9bdcff;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none";
@@ -93,7 +94,20 @@ export function createCandyClient(env) {
     root.appendChild(lockEl);
     env.$("ghelp").textContent = "Vue à la première personne. Souris : clique pour regarder (Échap pour libérer) · ZQSD/WASD ou flèches : marcher · U : améliorations · B : boutique (hub). Mobile : joystick à gauche, glisse à droite pour regarder. Hub : marche sur la plateforme PLAY (chef de groupe) pour choisir Solo, Duo, Trio ou Squad. En partie : sors par la porte au fond de la cuisine et clique (ou touche, ou Espace/E) sur le gros tas de sucre dehors pour en prendre : il diminue à chaque fois, puis se remplit doucement, fais cuire le sucre au chaudron (sirop), moule-le en bonbons à la machine, puis sers les clients au comptoir. La partie n'a pas de fin : le jour et la nuit se suivent (l'horloge est en haut). La nuit, des anomalies rôdent dehors : elles n'attaquent que si tu es dehors, jamais dans la cuisine. Si l'une t'attrape tu perds ton sac, alors rentre vite et ressors au lever du jour ! Le chef de groupe peut revenir au hub avec le bouton rouge. Dans le hub, marche sur le cercle CLASSES (ou touche C) pour tirer une classe contre des gemmes (Commun → Mythique) : elle te donne des bonus à chaque manche, et tu peux garder une classe en stockage pour l'échanger ensuite. Chaque client servi (par n'importe qui) rapporte de l'argent à tout le monde, mais chacun a sa propre cagnotte pour acheter ses améliorations, qui disparaissent après la partie. Tu gagnes aussi des gemmes rouges, gardées sur ton compte : dépense-les dans la Boutique du hub pour des améliorations permanentes.";
 
-    subs.push(env.onValue(env.R(`games/${c}/state`), (s) => { const v = s.val(); if (v) { S.phase = v.phase || "hub"; S.t0 = v.t0 || 0; S.sz = v.sz || 4; S.m = v.m || 0; S.tot = v.tot || 0; S.pt = v.pt || 0; S.c = v.c || {}; S.u = v.u || {}; } else { S.phase = "hub"; if (isHost()) env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); } gotState = true; }));
+    let perkSubKey = "";
+    subs.push(env.onValue(env.R(`games/${c}/state`), (s) => { const v = s.val(); if (v) {
+      S.phase = v.phase || "hub"; S.t0 = v.t0 || 0; S.sz = v.sz || 4; S.m = v.m || 0; S.tot = v.tot || 0; S.pt = v.pt || 0; S.c = v.c || {}; S.u = v.u || {};
+      if (S.phase === "play" && S.t0 && perkSubKey !== String(S.t0)) {
+        perkSubKey = String(S.t0);
+        morning = {}; morningDay = 1; perkOfferDay = 1;
+        subs.push(env.onValue(env.R(`games/${c}/morning/${S.t0}/${me.uid}`), (ps) => {
+          const saved = ps.val() || {};
+          morning = saved.bonus || {};
+          morningDay = Number(saved.day) || 1;
+          perkOfferDay = Math.max(perkOfferDay, morningDay);
+        }));
+      }
+    } else { S.phase = "hub"; if (isHost()) env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); } gotState = true; }));
     subs.push(env.onValue(env.R(`games/${c}/p`), (s) => { S.p = s.val() || {}; }));
     subs.push(env.onValue(env.R(`games/${c}/an`), (s) => { S.an = s.val() || null; }));
 
@@ -173,8 +187,53 @@ export function createCandyClient(env) {
       else { quitT = 0; goHub(); }
     };
     root.appendChild(quitBtn);
-    const panelOpen = () => newPan.style.display !== "none" || clPan.style.display === "block" || upPan.style.display === "block" || shPan.style.display === "block";
-    const closePanels = () => { clPan.style.display = "none"; newPan.style.display = "none"; upPan.style.display = "none"; shPan.style.display = "none"; };
+    const perkPan = document.createElement("div");
+    perkPan.setAttribute("data-ui", "1");
+    perkPan.style.cssText = `position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:#07101dcc;z-index:8;font:800 15px ${FONT}`;
+    perkPan.innerHTML = `<div style="width:min(94%,440px);max-height:90%;overflow:auto;background:linear-gradient(145deg,#24345f,#111a36);border:3px solid #ffd166;border-radius:18px;padding:18px;color:#fff;text-align:center;box-shadow:0 12px 40px #0009">
+      <div style="font-size:12px;letter-spacing:2px;color:#ffd166">NOUVEAU JOUR</div>
+      <div style="font-size:28px;margin:4px 0 8px">☀️ Bonus du matin !</div>
+      <div style="font-size:13px;font-weight:600;opacity:.85;margin-bottom:12px">Choisis une amélioration gratuite pour cette partie. Les bonus se cumulent chaque matin.</div>
+      <div data-perk-options style="display:grid;grid-template-columns:1fr;gap:8px"></div>
+    </div>`;
+    root.appendChild(perkPan);
+    const perkDefs = [
+      { k: "b", icon: "🎒", title: "Sac renforcé", desc: "+2 places dans ton sac" },
+      { k: "v", icon: "👟", title: "Pas rapides", desc: "Déplacement plus rapide" },
+      { k: "p", icon: "🍬", title: "Récolte améliorée", desc: "Ramasse plus de sucre" },
+      { k: "m", icon: "⚙️", title: "Machines rapides", desc: "Chaudron et machine accélérés" },
+      { k: "money", icon: "💰", title: "Pourboires", desc: "Gagne plus d'argent par vente" }
+    ];
+    let perkOfferDay = 1, perkOfferOptions = [];
+    const panelOpen = () => perkPan.style.display === "flex" || newPan.style.display !== "none" || clPan.style.display === "block" || upPan.style.display === "block" || shPan.style.display === "block";
+    const closePanels = () => { perkPan.style.display = "none"; clPan.style.display = "none"; newPan.style.display = "none"; upPan.style.display = "none"; shPan.style.display = "none"; };
+    const openMorningBonus = (day) => {
+      if (day <= perkOfferDay || perkPan.style.display === "flex") return;
+      perkOfferDay = day;
+      const pool = perkDefs.slice();
+      perkOfferOptions = [];
+      while (pool.length && perkOfferOptions.length < 3) perkOfferOptions.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      const list = perkPan.querySelector("[data-perk-options]");
+      list.replaceChildren();
+      perkOfferOptions.forEach((p) => {
+        const b = document.createElement("button");
+        b.setAttribute("data-ui", "1");
+        b.style.cssText = btnCss + ";display:flex;align-items:center;gap:12px;text-align:left;background:#334b7c;border:2px solid #7188b8;padding:12px;width:100%;";
+        b.innerHTML = `<span style="font-size:28px">${p.icon}</span><span><b>${p.title}</b><br><small style="font-weight:600;opacity:.85">${p.desc}</small></span>`;
+        b.onclick = () => {
+          if (morningDay >= day) return;
+          morning = Object.assign({}, morning, { [p.k]: (Number(morning[p.k]) || 0) + 1 });
+          morningDay = day;
+          perkPan.style.display = "none";
+          env.set(env.R(`games/${c}/morning/${S.t0}/${me.uid}`), { day: morningDay, bonus: morning }).catch((e) => env.toast("Bonus non sauvegardé : " + (e.message || e)));
+          pop(p.icon + " " + p.title + " obtenu !", "#ffe08a");
+          sfx(760, 0.18, "triangle", 0.06, 1180);
+        };
+        list.appendChild(b);
+      });
+      closePanels();
+      perkPan.style.display = "flex";
+    };
     const renderUp = () => {
       upPan.replaceChildren(); const t = document.createElement("div"); t.textContent = "Améliorations de la manche (ton argent : " + money + " $)"; t.style.marginBottom = "8px"; upPan.appendChild(t);
       UPG.forEach(([k, name, base]) => {
@@ -523,11 +582,11 @@ export function createCandyClient(env) {
       const floatText = (txt, col, x, y, z, sc) => { const s = label(txt, col, sc || 3); s.position.set(x, y, z); scene.add(s); floats.push({ s, life: 1.2 }); };
 
       const pos = { x: 0, z: 5 }, vel = { x: 0, z: 0 }; let hAnT = 0, hitF = 0, invul = 0, stun = 0, tAlarm = 0, lastVig = 0, lastNight = false, pileF = 1, pileR = 8.5, sugar = 0, syrup = 0, candy = 0, cls = CLS[0], lastBig = "", clLatch = true, tCaul = 0, lastSend = 0, tPile = 0, tMach = 0, tServe = 0, last = performance.now(), ended = false, lastPh = null, padLatch = true, checked = false, endTimer = 0, time = 0, bob = 0, kickY = 0, kickZ = 0, lastYaw = 0, yawV = 0, lastHud = "", lastCap = "", lastHint = "", lastAl = "";
-      const lv = (k) => (bu[k] || 0) + (my.u[k] || 0) + (cls[5][k] || 0);   // niveau de la manche (argent) + niveau permanent (boutique, gemmes)
+      const lv = (k) => (bu[k] || 0) + (my.u[k] || 0) + (cls[5][k] || 0) + (morning[k] || 0);   // améliorations achetées + bonus permanents + choix du matin
       const setPhase = (ph) => {
         lastPh = ph; hubG.visible = ph === "hub"; gameG.visible = ph === "play"; ended = false; sugar = syrup = candy = 0; earned = 0; money = 0; myTot = 0; seenInit = false; for (const k in bu) delete bu[k]; for (const k in seen) delete seen[k];
         for (const k in custs) { gameG.remove(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
-        big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; vel.x = vel.z = 0; yaw = pitch = 0; padLatch = true; clLatch = true; hAn.length = 0; while (anM.length) { const m = anM.pop(); gameG.remove(m.g); killLabel(m.l); } hitF = invul = stun = 0; clBtn.style.display = ph === "hub" ? "block" : "none"; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none"; quitBtn.style.display = ph === "play" ? "block" : "none"; quitBtn.textContent = isHost() ? "Retour au hub" : "Quitter"; lastHint = lastCap = lastHud = "";
+        big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; vel.x = vel.z = 0; yaw = pitch = 0; padLatch = true; clLatch = true; hAn.length = 0; while (anM.length) { const m = anM.pop(); gameG.remove(m.g); killLabel(m.l); } hitF = invul = stun = 0; clBtn.style.display = ph === "hub" ? "block" : "none"; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none"; quitBtn.style.display = ph === "play" ? "block" : "none"; quitBtn.textContent = isHost() ? "Retour au hub" : "Quitter"; lastHint = lastCap = lastHud = ""; perkPan.style.display = "none"; if (ph === "hub") { morning = {}; morningDay = 1; perkOfferDay = 1; perkSubKey = ""; }
       };
       const back = () => { if (!dead && isHost()) { env.remove(env.R(`games/${c}/an`)).catch(() => { }); env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); } };   // tout est remis à zéro : rien n'est gardé d'une partie à l'autre
       const solid = (ph) => {   // le sucre et la machine sont solides
@@ -548,6 +607,7 @@ export function createCandyClient(env) {
         const now = Date.now(), T = ph === "play" ? now - S.t0 : -1, play = ph === "play" && T >= 0, Tc = play ? T % CYC : 0, dayN = play ? Math.floor(T / CYC) + 1 : 1,
           nfv = !play ? 0 : Tc < DAYMS - NRAMP ? 0 : Tc < DAYMS ? (Tc - (DAYMS - NRAMP)) / NRAMP : Tc < CYC - NRAMP ? 1 : 1 - (Tc - (CYC - NRAMP)) / NRAMP,   // 0 = plein jour, 1 = pleine nuit
           night = play && Tc >= DAYMS && Tc < CYC - NRAMP, dusk = play && Tc >= DAYMS - NRAMP && Tc < DAYMS;   // night : les anomalies rôdent ; dusk : le soir tombe
+        if (ph === "play" && play && dayN > 1 && dayN > morningDay && perkPan.style.display !== "flex") openMorningBonus(dayN);
         const lob = env.getLobby() || {}, pl = lob.players || {}; hostSeen = lob.host === me.uid; const nPl = Object.keys(pl).length;
         if (!checked && gotState) {   // vérifications à l'arrivée : partie complète / réservée aux amis
           checked = true;

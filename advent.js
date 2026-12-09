@@ -198,7 +198,7 @@ export function createAdvent(env) {
   }
   async function chooseRoleDeco(value) {
     const m = getMe(); if (!m || (value === "owner" && !m.owner) || (value === "tester" && !m.tester)) return;
-    try { await update(path("advent"), { roleDeco: value || null, col: null }); }
+    try { await update(path("advent"), { roleDeco: value || null }); }
     catch { toast("Impossible de changer cette décoration"); }
   }
   function renderRoleDeco() {
@@ -242,13 +242,16 @@ export function createAdvent(env) {
         on ? () => { tBadge = ""; update(path("advent"), { sel: i.e }).catch(() => toast("Impossible de changer ce badge")); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
     }));
     section(root, `🏅 Badge (${badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
-    // Couleurs
+    // Couleurs : conservées mais verrouillées pendant une décoration Owner/Testeur.
+    const roleActive = (m.owner && cl.roleDeco === "owner") || (m.tester && cl.roleDeco === "tester");
     const sw = col => { const s = h("span"); s.className = "bdsw"; s.style.background = col; return s; };
-    const ct = [tile(sw("var(--ink)"), "Normal", c ? "" : "sel", () => { tCol = ""; setPref("col", ""); }, "Couleur normale")];
+    const colorHint = roleActive ? "🔒 Déséquipe la décoration Owner/Testeur pour modifier la couleur. Ta couleur actuelle sera conservée." : "Visible en haut de l’écran."; 
+    const colorTile = (emoji, sub, cls, fn, label) => tile(emoji, sub, cls + (roleActive ? " lock" : ""), roleActive ? () => toast("🔒 Déséquipe d’abord la décoration Owner/Testeur.") : fn, label);
+    const ct = [colorTile(sw("var(--ink)"), "Normal", c ? "" : "sel", () => { tCol = ""; setPref("col", ""); }, "Couleur normale")];
     REWARDS.forEach(r => r.items.filter(i => i.k === "color").forEach(i => {
       const st = state(r.d), on = st === "got";
-      if (!shown(r.d)) { ct.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Couleur de la case ${r.d}`)); return; }
-      ct.push(tile(sw(i.c), on ? i.n : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (c === i.c ? " sel" : ""),
+      if (!shown(r.d)) { ct.push(colorTile("❓", `Case ${r.d}`, "lock", () => { }, `Couleur de la case ${r.d}`)); return; }
+      ct.push(colorTile(sw(i.c), on ? i.n : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (c === i.c ? " sel" : ""),
         on ? () => { tCol = ""; setPref("col", i.c); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Cette couleur s'ouvre le ${r.d} décembre`), `Couleur ${i.n}`));
     }));
     section(root, "🎨 Couleur du pseudo", "Visible en haut de l'écran.", ct);

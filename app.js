@@ -18,12 +18,13 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="293";
+const VER="294";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
  if(!m||m.content!==VER)setTimeout(()=>toast("⚠️ index.html et app.js ne sont pas de la même version : renvoie les DEUX fichiers sur GitHub, puis recharge"),900)}
 const h=(t,txt,fn)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(fn)e.onclick=fn;return e};
+const roleClass=(el,owner,tester)=>{el.classList.toggle("role-owner",!!owner);el.classList.toggle("role-tester",!owner&&!!tester);return el};
 const R=p=>ref(db,p);
 const TOUCH=matchMedia("(hover:none) and (pointer:coarse)").matches,LOW=TOUCH||(navigator.hardwareConcurrency||8)<=4; // écran tactile : mode plein écran + effets allégés
 const MoDaPerfFrame=(()=>{const last=new Map();return(id,now)=>{const prev=last.get(id)||0;if(now-prev<1000/60)return false;last.set(id,now);return true}})();window.MoDaPerfFrame=MoDaPerfFrame;
@@ -220,7 +221,7 @@ async function run(u){
     if(deviceId)presUn.push(onValue(R("deviceBans/"+deviceId),snap=>{if(snap.exists())showIPDenied()}));
     if(visitorIP){if(visitorIPHash)set(R("clientIps/"+u.uid+"/"+visitorIPHash),{ip:visitorIP,updatedAt:serverTimestamp()}).catch(()=>{});if(visitorIPHash)presUn.push(onValue(R("ipBanHashes/"+visitorIPHash),s=>{if(s.exists())showIPDenied()}));}
     $("adm").hidden=!isOwner;$("sw").setAttribute("aria-checked",String(adm&&isOwner));
-    $("who").textContent=name+(isOwner?" ★":me.tester?" 🔨":"");$("out").hidden=false;$("net").hidden=true;resetAuthForm();showHome();
+    $("who").textContent=name+(isOwner?" ★":me.tester?" 🔨":"");roleClass($("who"),isOwner,me.tester);$("out").hidden=false;$("net").hidden=true;resetAuthForm();showHome();
     let was=false,nt;
     presUn.push(onValue(R(".info/connected"),x=>{
       clearTimeout(nt);
@@ -278,7 +279,7 @@ function watchSocial(){
     for(const f of Object.keys(s.val()||{})){
       const row=h("div"),dot=h("span","●"),nm=h("span","?");dot.className="dot";
       const st={name:"?",ow:false,te:false,adv:null};
-      const paint=()=>{const d=advDeco(st.adv);nm.textContent=(st.ow?"🛡️ ":st.te?"🔨 ":"")+st.name+(d.b?" "+d.b:"");nm.style.color=d.c||""};
+      const paint=()=>{const d=advDeco(st.adv);nm.textContent=(st.ow?"🛡️ ":st.te?"🔨 ":"")+st.name+(d.b?" "+d.b:"");nm.style.color=d.c||"";roleClass(nm,st.ow,st.te)};
       const inv=h("button","Inviter",async()=>{if(!code)return toast("Crée d'abord un lobby");await set(R(`invites/${f}/${me.uid}`),{code,name:me.name});toast("Invitation envoyée")});inv.className="mini";
       row.append(dot,nm," ",inv);box.append(row);
       const watch=(p,fn)=>un.push(onValue(R(p),x=>{fn(x);paint()},()=>{}));   // en direct : si l'ami change de badge / couleur, la liste suit
@@ -401,7 +402,7 @@ function enter(c){
 function renderLobby(){
   const b=$("players"),host=lobby.host===me.uid,pl=lobby.players||{};b.replaceChildren();
   Object.entries(pl).forEach(([u,p])=>{const r=h("div",null);r.className="pl";const sw=h("span");sw.className="sw";sw.style.background=p.color;
-    r.append(sw,h("span",(p.ow?"🛡️ ":p.te?"🔨 ":"")+p.name+(u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:"")),h("span",p.ready?"✔ prêt":"…"));b.append(r)});
+    const nm=h("span",(p.ow?"🛡️ ":p.te?"🔨 ":"")+p.name+(u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:""));roleClass(nm,!!p.ow,!!p.te);r.append(sw,nm,h("span",p.ready?"✔ prêt":"…"));b.append(r)});
   $("ready").hidden=host;$("ready").textContent=pl[me.uid]?.ready?"Pas prêt":"Prêt";
   $("ltitle").textContent=(rawHide(lobby.game)&&!isStaff())?"❓ ???":{snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",tk:"💥 Tanks",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",sta2:"STA II",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish",highway:"🛣️ Highway Builder",candy:"Sell Candy"}[lobby.game]||"Lobby";
   $("opts").style.display=lobby.game==="snake"?"":"none";
@@ -2489,7 +2490,7 @@ function watchTester(){
  stopTester();if(!me||me.owner)return;
  unTe=onValue(R(`testers/${me.uid}`),s=>{
   const t=s.exists();if(!me||me.owner||me.tester===t)return;
-  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");adv.refreshBadge();
+  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");roleClass($("who"),!!me.owner,t);adv.refreshBadge();
   paintMaintenance();annRender();if(code&&lobby&&cur==="lobby")renderLobby();
   if(code&&lobby&&isMaintained(lobby.game)){toast(maintMsg(lobby.game));leaveLobby()}
   toast(t?"🔨 Tu es maintenant testeur":"Tu n'es plus testeur");

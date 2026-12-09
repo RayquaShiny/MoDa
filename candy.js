@@ -600,7 +600,7 @@ export function createCandyClient(env) {
           const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;
         };
         // Silhouette plus épaules, col et veste pour éviter l'ancien corps cylindrique uniforme.
-        const torso = add(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.42, 0.55, 4, 10) : new THREE.CylinderGeometry(0.43, 0.5, 1.15, 18), cloth, 0, 1.16, 0);
+        const torso = add(THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.42, 0.55, 4, 10) : new THREE.CylinderGeometry(0.43, 0.5, 1.15, 18), cloth, 0, 1.16, 0);
         torso.rotation.z = Math.PI;
         add(new THREE.SphereGeometry(0.45, 18, 14), cloth, 0, 1.55, 0);
         add(new THREE.CylinderGeometry(0.16, 0.18, 0.2, 14), mat(0xf4f0e8), 0, 1.82, 0);

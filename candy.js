@@ -498,6 +498,33 @@ export function createCandyClient(env) {
       const gears = [-2.25, 2.25].map((x) => { const g = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.18, 10), M(0xffe08a)); g.rotation.z = Math.PI / 2; g.position.set(x, 1.1, 0); g.castShadow = true; mach.add(g); return g; });
       const beltT = ctex(64, 64, (g) => { g.fillStyle = "#3a3f5c"; g.fillRect(0, 0, 64, 64); g.fillStyle = "#59608a"; for (let i = 0; i < 4; i++) g.fillRect(0, i * 16, 64, 6); }, [1, 3]);
       { const bt = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.7), new THREE.MeshLambertMaterial(Object.assign({ map: beltT }, poly))); bt.rotation.x = -Math.PI / 2; bt.position.set(0, 0.06, 2.55); mach.add(bt); }
+      // Finitions de la machine : écran, commandes, aérations, tuyaux et bec verseur.
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.62, 0.09), new THREE.MeshStandardMaterial({ color: 0x101b32, metalness: 0.25, roughness: 0.3 }));
+      screen.position.set(0, 1.55, 1.62); mach.add(screen);
+      const screenFace = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.43), new THREE.MeshBasicMaterial({ map: ctex(256, 120, (g, w, h) => { g.fillStyle = "#102d46"; g.fillRect(0,0,w,h); g.fillStyle = "#7dffcf"; g.font = "bold 46px sans-serif"; g.textAlign = "center"; g.fillText("CANDY",w/2,52); g.fillStyle = "#ffcf70"; g.fillRect(24,78,208,8); }) }));
+      screenFace.position.set(0, 1.56, 1.672); mach.add(screenFace);
+      for (let i = 0; i < 3; i++) {
+        const button = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.07, 16), new THREE.MeshStandardMaterial({ color: [0xff4f8b,0xffd166,0x7dff9a][i], metalness: 0.15, roughness: 0.28 }));
+        button.rotation.x = Math.PI / 2; button.position.set(-0.62 + i * 0.62, 0.68, 1.62); mach.add(button);
+      }
+      for (let i = 0; i < 7; i++) {
+        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.035), M(0x59627c));
+        vent.position.set(-1.35 + i * 0.45, 1.18, 1.62); mach.add(vent);
+      }
+      for (const sx of [-1,1]) {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,1.35,12), M(0xdce6f2));
+        pipe.position.set(sx * 1.86, 2.75, -0.75); mach.add(pipe);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13,12,10), M(0xffd166));
+        cap.position.set(sx * 1.86, 3.43, -0.75); mach.add(cap);
+      }
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.12,0.42,16), M(0xe9edf5));
+      nozzle.position.set(0, 4.35, 0.12); mach.add(nozzle);
+      const nozzleTip = new THREE.Mesh(new THREE.TorusGeometry(0.13,0.035,8,18), M(0xff4f8b));
+      nozzleTip.position.set(0,4.12,0.12); nozzleTip.rotation.x = Math.PI/2; mach.add(nozzleTip);
+      for (const sx of [-1,1]) for (const y of [0.35,1.82]) {
+        const bolt = new THREE.Mesh(new THREE.SphereGeometry(0.075,10,8), M(0xffe6a3));
+        bolt.position.set(sx * 1.96,y,1.56); mach.add(bolt);
+      }
       // comptoir + auvent + enseigne
       box(14, 1.6, 1.6, 0xff9ec7, 0, 0.8, 8.6); box(14.6, 0.3, 2.1, 0xffffff, 0, 1.75, 8.6);
       for (let i = 0; i < 7; i++) box(2, 0.55, 0.15, i & 1 ? 0xff4f8b : 0xffffff, -6 + i * 2, 1.0, 7.77);
@@ -509,12 +536,37 @@ export function createCandyClient(env) {
         for (const x of [-7.4, 7.4]) mesh(new THREE.CylinderGeometry(0.2, 0.2, 5.2, 10), 0xffffff, x, 2.6, 7.7);
         for (let i = 0; i < 16; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: i & 1 ? 0xfff0a0 : 0xffc2e0 })); b.position.set(-7.2 + i * 0.96, 4.5, 12.05); gameG.add(b); }
         const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.1), new THREE.MeshBasicMaterial({ map: ctex(1024, 240, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, "#ff4f8b"); gr.addColorStop(1, "#ff9a3d"); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.strokeStyle = "#fff"; g.lineWidth = 14; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = "#fff"; g.font = "900 130px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "#0007"; g.shadowBlur = 12; g.fillText("🍬 SELL CANDY 🍬", w / 2, h / 2 + 6); }) })); sg.position.set(0, 7.2, 9.7); gameG.add(sg);
-        const sg2 = sg.clone(); sg2.rotation.y = Math.PI; sg2.position.z = 9.55; gameG.add(sg2); }
+        const sg2 = sg.clone(); sg2.rotation.y = Math.PI; sg2.position.z = 9.55; gameG.add(sg2);
+        // Finition de l'auvent : embouts métalliques et petites ampoules.
+        for (const x of [-7.55,7.55]) {
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22,12,10), M(0xffd166)); cap.position.set(x,5.08,9.8); gameG.add(cap);
+        }
+        for (let i=0;i<15;i++) {
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.105,10,8), new THREE.MeshBasicMaterial({ color: i%2 ? 0xfff0a0 : 0xffffff }));
+          bulb.position.set(-6.8 + i*0.97,4.42,12.12); gameG.add(bulb);
+        }
+      }
       const caul = new THREE.Group(); caul.position.set(CAUL.x, 0, CAUL.z); gameG.add(caul);
       for (const a of [0.8, 2.4, 4.0, 5.5]) box(0.25, 0.8, 0.25, 0x3a3f5c, Math.cos(a) * 1.1, 0.4, Math.sin(a) * 1.1, caul);
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.9, 12), new THREE.MeshBasicMaterial({ color: 0xff7a1a })); flame.position.y = 0.55; caul.add(flame);
       mesh(new THREE.CylinderGeometry(1.7, 1.35, 1.4, 24), 0x2a2f4a, 0, 1.5, 0, caul); mesh(new THREE.TorusGeometry(1.7, 0.14, 8, 28), 0x59608a, 0, 2.2, 0, caul).rotation.x = Math.PI / 2;
       const syrupTop = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.06, 24), new THREE.MeshBasicMaterial({ color: 0xffa530 })); syrupTop.position.y = 1.95; caul.add(syrupTop);
+      // Détails du chaudron : poignées, pieds métalliques, rivets et louche.
+      for (const sx of [-1,1]) {
+        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.34,0.075,10,20), M(0x8792a8));
+        handle.position.set(sx * 1.62,1.72,0); handle.rotation.y = Math.PI/2; caul.add(handle);
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.18,0.48,12), M(0x3a3f5c));
+        foot.position.set(sx * 0.9,0.24,0.65); caul.add(foot);
+        for (let j=0;j<4;j++) {
+          const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.055,8,8), M(0xffd166));
+          rivet.position.set(sx * 1.48,1.35 + j * 0.22,0.38); caul.add(rivet);
+        }
+      }
+      const ladle = new THREE.Group(); ladle.position.set(1.25,2.1,0.25); ladle.rotation.z = -0.55; caul.add(ladle);
+      const ladleHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.045,1.05,10), M(0xc7d1df));
+      ladleHandle.position.y = 0.48; ladle.add(ladleHandle);
+      const ladleBowl = new THREE.Mesh(new THREE.SphereGeometry(0.2,14,10), M(0xffc15b));
+      ladleBowl.scale.set(1,0.45,1); ladleBowl.position.y = -0.08; ladle.add(ladleBowl);
       const bubbles = []; for (let i = 0; i < 8; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd36b })); b.userData = { t: i / 8, x: Math.cos(i * 2.4) * 1.0, z: Math.sin(i * 2.4) * 1.0 }; gameG.add(b); bubbles.push(b); }
       addLab("CHAUDRON", CAUL.x, 5.0, CAUL.z, 4.5); const pileLab = addLab("SUCRE", PILE.x, 14, PILE.z, 9); addLab("MACHINE", MACH.x, 5.9, MACH.z, 4.5);
       // zones au sol
@@ -698,6 +750,11 @@ export function createCandyClient(env) {
         tb(0.96, 0.04, 0.58, 0, 0, 0); tb(0.96, 0.07, 0.04, 0, 0.04, 0.29); tb(0.96, 0.07, 0.04, 0, 0.04, -0.29); tb(0.04, 0.07, 0.58, 0.48, 0.04, 0); tb(0.04, 0.07, 0.58, -0.48, 0.04, 0);
         const cm = new THREE.MeshLambertMaterial({ color: 0xffffff }), bm = new THREE.MeshLambertMaterial({ color: 0xff3d8b });
         for (let i = 0; i < NSLOT; i++) { const g = new THREE.Group(), cb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), cm), bl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), bm.clone()); g.add(cb, bl); g.position.set(((i % 7) - 3) * 0.12, 0.09, (Math.floor(i / 7) - 1.5) * 0.12); g.visible = false; tray.add(g); items.push({ g, cb, bl }); }
+        // Plateau avec bordure et poignée visibles à la première personne.
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.07,0.12), new THREE.MeshStandardMaterial({ color: 0x8c572e, roughness: 0.6 }));
+        handle.position.set(0,-0.01,-0.36); tray.add(handle);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(1.02,0.035,0.64), new THREE.MeshStandardMaterial({ color: 0xe7b978, roughness: 0.55 }));
+        trim.position.y = 0.055; tray.add(trim);
         vm.userData.tray = tray; }
       let vS = -1, vK = -1, vY = -1; const CC2 = [0xff3d8b, 0x7ee8fa, 0xffd166, 0xb28bff, 0x7dff9a];
       const setVM = (s, y, k) => { if (s === vS && k === vK && y === vY) return; vS = s; vK = k; vY = y; items.forEach((it, i) => { if (i < s) { it.g.visible = true; it.cb.visible = true; it.bl.visible = false; } else if (i < s + y) { it.g.visible = true; it.cb.visible = false; it.bl.visible = true; it.bl.material.color.setHex(0xffa530); } else if (i < s + y + k) { it.g.visible = true; it.cb.visible = false; it.bl.visible = true; it.bl.material.color.setHex(CC2[i % 5]); } else it.g.visible = false; }); };

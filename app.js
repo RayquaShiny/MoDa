@@ -196,7 +196,18 @@ setTimeout(()=>{if(!auth.currentUser)unboot()},5000);
 const transient=e=>!navigator.onLine||/offline|network|timeout|unavailable/i.test((e&&(e.message||e.code))||"");
 async function run(u){
   const my=++seq;let hold=false;
-  presUn.forEach(f=>f());presUn=[];
+  // Nettoyer immédiatement l'ancien compte : ses abonnements Firebase et son interface ne doivent pas rester visibles.
+  const accountChanged = !!me && me.uid !== (u && u.uid);
+  presUn.forEach(f=>{try{f()}catch{}});presUn=[];
+  if(accountChanged || !u){
+    if(code){leaveLobby().catch(()=>{});}else local();
+    adv.stop();stopStats();stopMaintenance();stopTester();
+    me=null;applyNeon();$("adm").hidden=true;$("who").textContent="";
+    $("out").hidden=true;$("net").hidden=true;
+    $("friends").replaceChildren();$("reqs").replaceChildren();$("invs").replaceChildren();
+    setBusy(!!u);
+    if(u){$("bootmsg").textContent="Chargement du compte…";$("boot").classList.remove("off");}
+  }
   // Les comptes owner ne passent jamais par les contrôles de bannissement IP/appareil.
   const isOwnerLogin=!!(u&&ownerOf(u));
   if(!isOwnerLogin){
@@ -204,7 +215,7 @@ async function run(u){
     if(await checkVisitorIP()){showIPDenied();return}
   }
   if(ipDenied)return;
-  if(!u){me=null;adv.stop();stopStats();stopMaintenance();stopTester();applyNeon();$("adm").hidden=true;$("who").textContent="";$("out").hidden=true;$("net").hidden=true;setBusy(false);show("auth");return unboot()}
+  if(!u){setBusy(false);show("auth");return unboot()}
   try{if((await get(R(`deletedUsers/${u.uid}`))).exists()){await purgeSelf(u);return}}catch{}   // compte supprimé par un owner
   setBusy(true);
   try{

@@ -1,15 +1,15 @@
 /* Sell Candy : jeu coop 3D À LA PREMIÈRE PERSONNE, inspiré de Sell Fries (Roblox).
    Le sucre s'accumule au fond du jardin : on le ramasse, on le transforme en bonbons à la machine,
-   puis on sert les clients au comptoir. Tout le monde partage l'argent. 3 minutes par manche.
+   puis on sert les clients au comptoir. Tout le monde partage l'argent. Partie sans fin : le jour et la nuit se suivent (les anomalies ne sortent que la nuit et n'attaquent que dehors).
    Commandes : souris (clic = verrouille le pointeur, Échap = libère) ou glisser à droite sur mobile pour regarder ;
    ZQSD / WASD / flèches ou joystick (moitié gauche de l'écran) pour marcher ; U = améliorations ; B = boutique. */
-const DUR = 180000, PAT = 45000, CAP = 6, PRICE = 12, LEAD = 4000;
+const DAYMS = 150000, NIGHTMS = 90000, CYC = DAYMS + NIGHTMS, PAT = 45000, CAP = 6, PRICE = 12, LEAD = 4000;
 const UPG = [["b", "Sac plus grand", 40], ["v", "Vitesse", 50], ["p", "Ramassage du sucre", 40], ["m", "Machine plus rapide", 45], ["money", "Gain d'argent", 50]], UMAX = 5;
 const GUPG = [["b", "Sac plus grand", 12], ["v", "Vitesse", 15], ["p", "Ramassage du sucre", 12], ["m", "Machine plus rapide", 14], ["money", "Gain d'argent", 16], ["g", "Bonus de gemmes", 20]], GMAX = 5;
 const gemI = (z) => `<svg width="${z || 14}" height="${z || 14}" viewBox="0 0 24 24" style="vertical-align:-2px;margin:0 2px"><polygon points="12,2 22,9 12,22 2,9" fill="#e11d48" stroke="#7f1021" stroke-width="1.5"/><polygon points="12,2 17,9 12,22 7,9" fill="#fb5d7c" opacity=".75"/></svg>`;
 const HUBPAD = { x: 0, z: -4, r: 3.2 }, HB = { x0: -14, x1: 14, z0: -9.5, z1: 10 };
 const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
-const NIGHT0 = 75000, NRAMP = 12000, WALLZ = -13, DOORX = 2.6;   // la nuit tombe à 1:15 ; mur du fond de la cuisine avec une porte ; le sucre est DEHORS
+const NRAMP = 12000, WALLZ = -13, DOORX = 2.6;   // un cycle = jour (2 min 30) puis nuit (1 min 30), sans fin ; le ciel change sur NRAMP ms ; mur du fond de la cuisine avec une porte ; le sucre est DEHORS
 const BIG = 2.3;   // le tas de sucre est une montagne : modèle agrandi 2,3 fois
 const PILE = { x: 0, z: -27, r: 11 }, MACH = { x: 0, z: -4, r: 3.2 };
 const BOUND = { x0: -15, x1: 15, z0: -40, z1: 7.2 };
@@ -27,6 +27,7 @@ const CLS = [
 ];
 const ROLLC = 10;   // prix d'un tirage de classe (gemmes)
 const rollIdx = () => { let r = Math.random() * 100, a = 0; for (let i = 0; i < CLS.length; i++) { a += CLS[i][3]; if (r < a) return i; } return 0; };
+const clockTxt = (tc) => { const h = tc < DAYMS ? 6 + 14 * tc / DAYMS : 20 + 10 * (tc - DAYMS) / (CYC - DAYMS), hh = Math.floor(h) % 24, mn = Math.floor((h % 1) * 6) * 10; return ("0" + hh).slice(-2) + ":" + ("0" + mn).slice(-2); };   // horloge du jeu : jour 6 h → 20 h, nuit 20 h → 6 h
 const bonusTxt = (b) => Object.keys(b).map((k) => ({ b: "sac", v: "vitesse", p: "ramassage", m: "machine", money: "gains" }[k] + " +" + b[k])).join(" · ");
 
 let threeP = null;
@@ -41,7 +42,7 @@ function loadThree() {
 
 // Clients déterministes : mêmes arrivées et mêmes commandes pour tout le monde
 const hash = (i) => { let h = Math.imul(i + 1, 2654435761) >>> 0; h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; h ^= h >>> 15; return (h & 1023) / 1024; };
-const ARR = []; { let t = 3000; for (let i = 0; i < 400; i++) { ARR.push(t); t += Math.max(2200, 6000 - i * 110); } }
+const ARR = []; { let t = 3000; for (let i = 0; i < 2500; i++) { ARR.push(t); t += Math.max(2200, 6000 - i * 110); } }
 const want = (i) => 1 + Math.floor(hash(i) * 3);
 
 export async function startCandy(env) {   // (le jeu démarre maintenant depuis le hub 3D : on lance la manche directement)
@@ -76,6 +77,9 @@ export function createCandyClient(env) {
     const hintEl = document.createElement("div");   // astuce sous le viseur
     hintEl.style.cssText = `position:absolute;left:0;right:0;top:57%;text-align:center;pointer-events:none;font:800 19px ${FONT};color:#fff;text-shadow:0 2px 8px #000d`;
     root.appendChild(hintEl);
+    const alertEl = document.createElement("div");   // « RUN INSIDE! » : alerte rouge quand on est dehors la nuit
+    alertEl.style.cssText = `position:absolute;left:0;right:0;top:22%;text-align:center;pointer-events:none;font:900 40px ${FONT};color:#ff3b3b;text-shadow:0 3px 12px #000;opacity:0;z-index:3`;
+    root.appendChild(alertEl);
     const capEl = document.createElement("div");   // sac
     capEl.style.cssText = `position:absolute;left:0;right:0;bottom:10px;text-align:center;pointer-events:none;font:800 14px ${FONT};color:#fff;text-shadow:0 2px 6px #000b`;
     root.appendChild(capEl);
@@ -87,7 +91,7 @@ export function createCandyClient(env) {
     lockEl.style.cssText = `position:absolute;left:0;right:0;bottom:44px;text-align:center;pointer-events:none;font:800 14px ${FONT};color:#fff;text-shadow:0 2px 6px #000d;display:none`;
     lockEl.textContent = "🖱️ Clique pour regarder autour · Échap pour libérer la souris";
     root.appendChild(lockEl);
-    env.$("ghelp").textContent = "Vue à la première personne. Souris : clique pour regarder (Échap pour libérer) · ZQSD/WASD ou flèches : marcher · U : améliorations · B : boutique (hub). Mobile : joystick à gauche, glisse à droite pour regarder. Hub : marche sur la plateforme PLAY (chef de groupe) pour choisir Solo, Duo, Trio ou Squad. En partie : sors par la porte au fond de la cuisine et clique (ou touche, ou Espace/E) sur le gros tas de sucre dehors pour en prendre : il diminue à chaque fois, puis se remplit doucement, fais cuire le sucre au chaudron (sirop), moule-le en bonbons à la machine, puis sers les clients au comptoir. Attention : à 1:15 la nuit tombe et des anomalies rôdent dehors ! Elles ne peuvent pas entrer dans la cuisine, mais si l'une t'attrape tu perds ton sac. Dans le hub, marche sur le cercle CLASSES (ou touche C) pour tirer une classe contre des gemmes (Commun → Mythique) : elle te donne des bonus à chaque manche, et tu peux garder une classe en stockage pour l'échanger ensuite. Chaque client servi (par n'importe qui) rapporte de l'argent à tout le monde, mais chacun a sa propre cagnotte pour acheter ses améliorations, qui disparaissent après la partie. Tu gagnes aussi des gemmes rouges, gardées sur ton compte : dépense-les dans la Boutique du hub pour des améliorations permanentes.";
+    env.$("ghelp").textContent = "Vue à la première personne. Souris : clique pour regarder (Échap pour libérer) · ZQSD/WASD ou flèches : marcher · U : améliorations · B : boutique (hub). Mobile : joystick à gauche, glisse à droite pour regarder. Hub : marche sur la plateforme PLAY (chef de groupe) pour choisir Solo, Duo, Trio ou Squad. En partie : sors par la porte au fond de la cuisine et clique (ou touche, ou Espace/E) sur le gros tas de sucre dehors pour en prendre : il diminue à chaque fois, puis se remplit doucement, fais cuire le sucre au chaudron (sirop), moule-le en bonbons à la machine, puis sers les clients au comptoir. La partie n'a pas de fin : le jour et la nuit se suivent (l'horloge est en haut). La nuit, des anomalies rôdent dehors : elles n'attaquent que si tu es dehors, jamais dans la cuisine. Si l'une t'attrape tu perds ton sac, alors rentre vite et ressors au lever du jour ! Le chef de groupe peut revenir au hub avec le bouton rouge. Dans le hub, marche sur le cercle CLASSES (ou touche C) pour tirer une classe contre des gemmes (Commun → Mythique) : elle te donne des bonus à chaque manche, et tu peux garder une classe en stockage pour l'échanger ensuite. Chaque client servi (par n'importe qui) rapporte de l'argent à tout le monde, mais chacun a sa propre cagnotte pour acheter ses améliorations, qui disparaissent après la partie. Tu gagnes aussi des gemmes rouges, gardées sur ton compte : dépense-les dans la Boutique du hub pour des améliorations permanentes.";
 
     subs.push(env.onValue(env.R(`games/${c}/state`), (s) => { const v = s.val(); if (v) { S.phase = v.phase || "hub"; S.t0 = v.t0 || 0; S.sz = v.sz || 4; S.m = v.m || 0; S.tot = v.tot || 0; S.pt = v.pt || 0; S.c = v.c || {}; S.u = v.u || {}; } else { S.phase = "hub"; if (isHost()) env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); } gotState = true; }));
     subs.push(env.onValue(env.R(`games/${c}/p`), (s) => { S.p = s.val() || {}; }));
@@ -158,6 +162,17 @@ export function createCandyClient(env) {
     shPan.setAttribute("data-ui", "1");
     shPan.style.cssText = `position:absolute;right:8px;top:100px;width:min(92%,320px);max-height:calc(100% - 120px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-sizing:border-box;background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px ${FONT};display:none;z-index:4`;
     root.appendChild(shPan);
+    const quitBtn = document.createElement("button");   // partie sans fin : le chef de groupe ramène tout le monde au hub, les autres quittent
+    quitBtn.setAttribute("data-ui", "1");
+    quitBtn.style.cssText = btnCss + ";position:absolute;left:8px;top:58px;background:#e5484d;display:none;z-index:4";
+    let quitT = 0;
+    const goHub = () => { if (dead) return; env.remove(env.R(`games/${c}/an`)).catch(() => { }); env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); };
+    quitBtn.onclick = () => {
+      if (!((env.getLobby() || {}).host === me.uid)) return env.leave();
+      if (Date.now() - quitT > 3000) { quitT = Date.now(); quitBtn.textContent = "Sûr ? Clique encore"; later(() => { quitBtn.textContent = "Retour au hub"; }, 3000); }
+      else { quitT = 0; goHub(); }
+    };
+    root.appendChild(quitBtn);
     const panelOpen = () => newPan.style.display !== "none" || clPan.style.display === "block" || upPan.style.display === "block" || shPan.style.display === "block";
     const closePanels = () => { clPan.style.display = "none"; newPan.style.display = "none"; upPan.style.display = "none"; shPan.style.display = "none"; };
     const renderUp = () => {
@@ -322,7 +337,7 @@ export function createCandyClient(env) {
       const size = () => { const w = root.clientWidth || 800, h = root.clientHeight || 560, a = w / h; renderer.setSize(w, h, false); cam.aspect = vcam.aspect = a; cam.fov = a < 1 ? 88 : 72; vcam.fov = a < 1 ? 70 : 60; cam.updateProjectionMatrix(); vcam.updateProjectionMatrix(); };
       size(); addEventListener("resize", size); const ro = window.ResizeObserver ? new ResizeObserver(size) : null; if (ro) ro.observe(root);
       const hemi = new THREE.HemisphereLight(0xffffff, 0x9bc48a, 0.85); scene.add(hemi);
-      const dayC = new THREE.Color(HOR), nightC = new THREE.Color(0x0a1030), tmpC = new THREE.Color();
+      const dayC = new THREE.Color(HOR), duskC = new THREE.Color(0xff9a6b), nightC = new THREE.Color(0x0a1030), tmpC = new THREE.Color();
       const sun = new THREE.DirectionalLight(0xfff3d6, 0.8); sun.position.set(14, 34, 14); sun.target.position.set(0, 0, -14); sun.castShadow = true;
       sun.shadow.mapSize.set(touchy ? 1024 : 2048, touchy ? 1024 : 2048); { const s = sun.shadow.camera; s.left = -55; s.right = 55; s.top = 55; s.bottom = -55; s.near = 5; s.far = 100; } sun.shadow.bias = -0.0006;
       scene.add(sun, sun.target);
@@ -507,12 +522,12 @@ export function createCandyClient(env) {
       const burst = (x, y, z, col, n, sp, up) => { const m0 = pm[col] || (pm[col] = new THREE.MeshBasicMaterial({ color: col })); for (let i = 0; i < n && parts.length < 160; i++) { const m = new THREE.Mesh(pgeo, m0); m.position.set(x, y, z); scene.add(m); parts.push({ m, vx: (Math.random() - 0.5) * sp, vy: Math.random() * sp * 0.6 + (up || 2), vz: (Math.random() - 0.5) * sp, life: 0.7 + Math.random() * 0.4, max: 1 }); } };
       const floatText = (txt, col, x, y, z, sc) => { const s = label(txt, col, sc || 3); s.position.set(x, y, z); scene.add(s); floats.push({ s, life: 1.2 }); };
 
-      const pos = { x: 0, z: 5 }, vel = { x: 0, z: 0 }; let hAnT = 0, hitF = 0, invul = 0, stun = 0, tAlarm = 0, lastVig = 0, lastNight = false, pileF = 1, pileR = 8.5, sugar = 0, syrup = 0, candy = 0, cls = CLS[0], lastBig = "", clLatch = true, tCaul = 0, lastSend = 0, tPile = 0, tMach = 0, tServe = 0, last = performance.now(), ended = false, lastPh = null, padLatch = true, checked = false, endTimer = 0, time = 0, bob = 0, kickY = 0, kickZ = 0, lastYaw = 0, yawV = 0, lastHud = "", lastCap = "", lastHint = "";
+      const pos = { x: 0, z: 5 }, vel = { x: 0, z: 0 }; let hAnT = 0, hitF = 0, invul = 0, stun = 0, tAlarm = 0, lastVig = 0, lastNight = false, pileF = 1, pileR = 8.5, sugar = 0, syrup = 0, candy = 0, cls = CLS[0], lastBig = "", clLatch = true, tCaul = 0, lastSend = 0, tPile = 0, tMach = 0, tServe = 0, last = performance.now(), ended = false, lastPh = null, padLatch = true, checked = false, endTimer = 0, time = 0, bob = 0, kickY = 0, kickZ = 0, lastYaw = 0, yawV = 0, lastHud = "", lastCap = "", lastHint = "", lastAl = "";
       const lv = (k) => (bu[k] || 0) + (my.u[k] || 0) + (cls[5][k] || 0);   // niveau de la manche (argent) + niveau permanent (boutique, gemmes)
       const setPhase = (ph) => {
         lastPh = ph; hubG.visible = ph === "hub"; gameG.visible = ph === "play"; ended = false; sugar = syrup = candy = 0; earned = 0; money = 0; myTot = 0; seenInit = false; for (const k in bu) delete bu[k]; for (const k in seen) delete seen[k];
         for (const k in custs) { gameG.remove(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
-        big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; vel.x = vel.z = 0; yaw = pitch = 0; padLatch = true; clLatch = true; hAn.length = 0; while (anM.length) { const m = anM.pop(); gameG.remove(m.g); killLabel(m.l); } hitF = invul = stun = 0; clBtn.style.display = ph === "hub" ? "block" : "none"; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none";
+        big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; vel.x = vel.z = 0; yaw = pitch = 0; padLatch = true; clLatch = true; hAn.length = 0; while (anM.length) { const m = anM.pop(); gameG.remove(m.g); killLabel(m.l); } hitF = invul = stun = 0; clBtn.style.display = ph === "hub" ? "block" : "none"; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none"; quitBtn.style.display = ph === "play" ? "block" : "none"; quitBtn.textContent = isHost() ? "Retour au hub" : "Quitter"; lastHint = lastCap = lastHud = "";
       };
       const back = () => { if (!dead && isHost()) { env.remove(env.R(`games/${c}/an`)).catch(() => { }); env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); } };   // tout est remis à zéro : rien n'est gardé d'une partie à l'autre
       const solid = (ph) => {   // le sucre et la machine sont solides
@@ -530,7 +545,9 @@ export function createCandyClient(env) {
         if (dead) return; raf = requestAnimationFrame(frame);
         const dt = Math.min(0.05, (nowP - last) / 1000); last = nowP; time += dt;
         cls = CLS[my.cls] || CLS[0]; const ph = S.phase; if (ph !== lastPh) setPhase(ph);
-        const now = Date.now(), T = ph === "play" ? now - S.t0 : -1, play = ph === "play" && T >= 0 && T < DUR, nfv = ph === "play" ? Math.max(0, Math.min(1, (T - NIGHT0) / NRAMP)) : 0, night = play && T >= NIGHT0;
+        const now = Date.now(), T = ph === "play" ? now - S.t0 : -1, play = ph === "play" && T >= 0, Tc = play ? T % CYC : 0, dayN = play ? Math.floor(T / CYC) + 1 : 1,
+          nfv = !play ? 0 : Tc < DAYMS - NRAMP ? 0 : Tc < DAYMS ? (Tc - (DAYMS - NRAMP)) / NRAMP : Tc < CYC - NRAMP ? 1 : 1 - (Tc - (CYC - NRAMP)) / NRAMP,   // 0 = plein jour, 1 = pleine nuit
+          night = play && Tc >= DAYMS && Tc < CYC - NRAMP, dusk = play && Tc >= DAYMS - NRAMP && Tc < DAYMS;   // night : les anomalies rôdent ; dusk : le soir tombe
         const lob = env.getLobby() || {}, pl = lob.players || {}; hostSeen = lob.host === me.uid; const nPl = Object.keys(pl).length;
         if (!checked && gotState) {   // vérifications à l'arrivée : partie complète / réservée aux amis
           checked = true;
@@ -543,7 +560,7 @@ export function createCandyClient(env) {
         let ix = jx + ((keys.has("d") || keys.has("arrowright")) ? 1 : 0) - ((keys.has("q") || keys.has("a") || keys.has("arrowleft")) ? 1 : 0);
         let iz = jz + ((keys.has("s") || keys.has("arrowdown")) ? 1 : 0) - ((keys.has("z") || keys.has("w") || keys.has("arrowup")) ? 1 : 0);
         const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
-        const B = ph === "hub" ? HB : BOUND, spd = 8 * (1 + 0.12 * lv("v")), canMove = (ph === "hub" || (T >= -LEAD && T < DUR) || ph === "play" && T >= DUR) && now >= stun;
+        const B = ph === "hub" ? HB : BOUND, spd = 8 * (1 + 0.12 * lv("v")), canMove = (ph === "hub" || T >= -LEAD) && now >= stun;
         const sy = Math.sin(yaw), cy = Math.cos(yaw); let tx = 0, tz = 0; if (canMove && il > 0.05) { tx = (ix * cy + iz * sy) * spd; tz = (-ix * sy + iz * cy) * spd; }
         const sm = Math.min(1, dt * 14); vel.x += (tx - vel.x) * sm; vel.z += (tz - vel.z) * sm;
         pos.x = Math.max(B.x0, Math.min(B.x1, pos.x + vel.x * dt)); pos.z = Math.max(B.z0, Math.min(B.z1, pos.z + vel.z * dt)); solid(ph);
@@ -594,9 +611,9 @@ export function createCandyClient(env) {
           else if (!padLatch) { padLatch = true; if (isHost()) openNew(); else env.toast("Le chef de groupe choisit le mode de jeu"); }
         }
         // ciel / lumières : jour → nuit
-        { const k = nfv; tmpC.lerpColors(dayC, nightC, k); scene.background.copy(tmpC); scene.fog.color.copy(tmpC); skyM.material.color.setScalar(1 - 0.92 * k); cmat.color.setScalar(1 - 0.88 * k);
+        { const k = nfv; if (k < 0.5) tmpC.lerpColors(dayC, duskC, k * 2); else tmpC.lerpColors(duskC, nightC, (k - 0.5) * 2); scene.background.copy(tmpC); scene.fog.color.copy(tmpC); skyM.material.color.setScalar(1 - 0.92 * k); cmat.color.setScalar(1 - 0.88 * k);
           sunM.visible = glowM.visible = k < 0.5; moonM.visible = k > 0.4; stars.material.opacity = k; sun.intensity = 0.8 - 0.68 * k; hemi.intensity = 0.85 - 0.58 * k; lamps.forEach((l) => { l.intensity = k * 1.3; });
-          if (night && !lastNight) { sfx(220, 0.8, "sawtooth", 0.05, 90); } lastNight = night; }
+          if (night && !lastNight) { sfx(220, 0.8, "sawtooth", 0.05, 90); } else if (!night && lastNight) { sfx(520, 0.5, "triangle", 0.05, 880); later(() => sfx(880, 0.6, "triangle", 0.05, 1320), 200); } lastNight = night; }
         // animations du décor
         const mAct = now - tMach < 450; swirlG.rotation.y += dt * (mAct ? 6 : 1.2); glass.scale.y += (1 - glass.scale.y) * 0.2; if (mAct) glass.scale.y = 1.06;
         gears.forEach((g, i) => g.rotateY(dt * (mAct ? 5 : 0.6) * (i ? -1 : 1))); beltT.offset.y -= dt * (mAct ? 1.4 : 0.15);
@@ -618,7 +635,7 @@ export function createCandyClient(env) {
         served.forEach((sv) => { const o = custs[sv.i], x = o ? o.g.position.x : 0, z = o ? o.g.position.z : CUSTZ; floatText("+" + sv.g + " $", "#7dff9a", x, 3.8, z, 3); burst(x, 2.4, z, 0xffd166, 8, 3, 3); if (seenInit) { sfx(880, 0.09, "square", 0.04); later(() => sfx(1320, 0.18, "square", 0.04), 90); } });
         // anomalies de la nuit : le chef de groupe les simule, tout le monde les voit, les dégâts sont locaux
         if (night && isHost()) {
-          const nA = Math.min(1 + (S.sz >= 4 ? 2 : S.sz >= 2 ? 1 : 0), 1 + Math.floor((T - NIGHT0) / 20000));
+          const nA = Math.min(1 + (S.sz >= 4 ? 2 : S.sz >= 2 ? 1 : 0) + Math.floor((dayN - 1) / 2), 1 + Math.floor((Tc - DAYMS) / 20000));   // plus d'anomalies au fil des nuits
           while (hAn.length < nA) hAn.push({ x: hAn.length % 2 ? -9 : 9, z: -39, wx: 0, wz: -28 });
           const tg = []; if (pos.z < WALLZ - 0.5) tg.push(pos); for (const u in S.p || {}) { if (u === me.uid || !pl[u]) continue; const q = S.p[u]; if (q && q.z < WALLZ - 0.5) tg.push(q); }
           hAn.forEach((a) => {
@@ -629,8 +646,9 @@ export function createCandyClient(env) {
             const px = a.x - PILE.x, pz = a.z - PILE.z, pd2 = Math.hypot(px, pz); if (pd2 < pileR + 0.8) { const k = (pileR + 0.8) / (pd2 || 1); a.x = PILE.x + (pd2 < 0.01 ? 1 : px) * k; a.z = PILE.z + (pd2 < 0.01 ? 0 : pz) * k; }
           });
           if (now - hAnT > 140) { hAnT = now; env.set(env.R(`games/${c}/an`), { t0: S.t0, a: hAn.map((a) => ({ x: +a.x.toFixed(1), z: +a.z.toFixed(1) })) }).catch(() => { }); }
-        }
+        } else if (!night && hAn.length && isHost()) { hAn.length = 0; env.remove(env.R(`games/${c}/an`)).catch(() => { }); }   // le jour se lève : les anomalies disparaissent
         const anList = night && S.an && S.an.t0 === S.t0 ? (Array.isArray(S.an.a) ? S.an.a : Object.values(S.an.a || {})).filter(Boolean) : [];
+        const outside = ph === "play" && pos.z < WALLZ - 0.5;   // dehors = derrière le mur de la cuisine (la porte compte comme à l'abri)
         let nearD = 99, nearM = null;
         anList.forEach((a, i) => {
           let m = anM[i]; if (!m) { m = anM[i] = mkAnom(); m.g.position.set(a.x, 0, a.z); gameG.add(m.g); }
@@ -641,12 +659,12 @@ export function createCandyClient(env) {
           const d = Math.hypot(m.g.position.x - pos.x, m.g.position.z - pos.z); if (d < nearD) { nearD = d; nearM = m; }
         });
         while (anM.length > anList.length) { const m = anM.pop(); gameG.remove(m.g); killLabel(m.l); }
-        if (play && nearM && nearD < 1.7 && now > invul) {   // attrapé : sac perdu, recul, étourdi
+        if (play && night && outside && nearM && nearD < 1.7 && now > invul) {   // les anomalies n'attaquent QUE si on est dehors   // attrapé : sac perdu, recul, étourdi
           invul = now + 4000; stun = now + 1000; hitF = 1; sugar = syrup = candy = 0; const kx = pos.x - nearM.g.position.x, kz = pos.z - nearM.g.position.z, kd = Math.hypot(kx, kz) || 1; vel.x = kx / kd * 16; vel.z = kz / kd * 16;
           pop("🩸 Une anomalie t'a attrapé ! Sac perdu", "#ff6b6b"); sfx(130, 0.45, "sawtooth", 0.07, 45); burst(pos.x, 1.2, pos.z, 0xff2040, 14, 5, 3);
         }
-        const dgr = nearD < 22 ? 1 - nearD / 22 : 0; hitF = Math.max(0, hitF - dt * 1.2);
-        const vo = Math.min(0.85, dgr * 0.5 * (0.75 + 0.25 * Math.sin(time * 9)) + hitF * 0.6); if (Math.abs(vo - lastVig) > 0.02) { lastVig = vo; vig.style.opacity = vo; }
+        const dgr = outside && nearD < 22 ? 1 - nearD / 22 : 0; hitF = Math.max(0, hitF - dt * 1.2);
+        const vo = Math.min(0.85, dgr * 0.5 * (0.75 + 0.25 * Math.sin(time * 9)) + hitF * 0.6 + (night && outside ? 0.2 : 0)); if (Math.abs(vo - lastVig) > 0.02) { lastVig = vo; vig.style.opacity = vo; }
         if (dgr > 0.55 && now - tAlarm > 800) { tAlarm = now; sfx(110 + dgr * 60, 0.25, "sawtooth", 0.03, 70); }
         // autres joueurs
         for (const u in S.p || {}) {
@@ -672,20 +690,21 @@ export function createCandyClient(env) {
         setVM(sugar, syrup, candy);
         dome.position.set(pos.x, 0, pos.z);
         // HUD
-        const left = Math.max(0, Math.ceil((DUR - T) / 1000)), mm = Math.floor(left / 60), ss = ("0" + (left % 60)).slice(-2);
-        const hs = ph === "hub" ? pill(`${gemI(16)} ${my.g}`) + pill(`<span style="color:${cls[4]}">${cls[1]} ${cls[0]}</span>`) + pill(`Hub · ${nPl} joueur${nPl > 1 ? "s" : ""} dans le groupe`) + pill(isHost() ? "Marche sur la plateforme PLAY" : "Le chef de groupe lance la partie")
-          : pill(`${gemI(16)} ${my.g}`) + pill(`<span style="color:${cls[4]}">${cls[1]} ${cls[0]}</span>`) + pill(`💰 ${money} $`) + pill(T < 0 ? "Départ…" : `<span style="${left <= 20 ? "color:#ff6b6b" : ""}">⏱ ${mm}:${ss}</span>`) + pill(`Vendus ${sold}`) + pill(`Perdus ${lost}`) + (night ? pill("🌙 Nuit") : "");
+                const hs = ph === "hub" ? pill(`${gemI(16)} ${my.g}`) + pill(`<span style="color:${cls[4]}">${cls[1]} ${cls[0]}</span>`) + pill(`Hub · ${nPl} joueur${nPl > 1 ? "s" : ""} dans le groupe`) + pill(isHost() ? "Marche sur la plateforme PLAY" : "Le chef de groupe lance la partie")
+          : pill(`${gemI(16)} ${my.g}`) + pill(`<span style="color:${cls[4]}">${cls[1]} ${cls[0]}</span>`) + pill(`💰 ${money} $`) + pill(T < 0 ? "Départ…" : `<span style="${night ? "color:#c9b8ff" : dusk ? "color:#ffb36b" : ""}">${nfv > 0.5 ? "🌙" : "☀️"} ${clockTxt(Tc)}</span> · Jour ${dayN}`) + pill(`Vendus ${sold}`) + pill(`Perdus ${lost}`) + (night ? pill("🌙 Nuit : reste à l'abri") : dusk ? pill("🌅 Le soir tombe") : "");
         if (hs !== lastHud) { hud.innerHTML = hs; lastHud = hs; }
-        const cs = ph === "play" && T < DUR ? `Sac ${sugar + syrup + candy}/${cap}<br>${capHtml(sugar, syrup, candy, cap)}` : ""; if (cs !== lastCap) { capEl.innerHTML = cs; lastCap = cs; }
+        const cs = ph === "play" ? `Sac ${sugar + syrup + candy}/${cap}<br>${capHtml(sugar, syrup, candy, cap)}` : ""; if (cs !== lastCap) { capEl.innerHTML = cs; lastCap = cs; }
         let hint = "", tgt = null;
-        if (ph === "play" && T >= 0 && T < DUR) {
+        if (ph === "play" && T >= 0) {
           const tot = sugar + syrup + candy;
           if (inPile && tot >= cap) hint = "Sac plein !"; else if (inPile && pileN < 1) hint = "Tas vide… il se remplit doucement"; else if (inPile) hint = facing ? (touchy ? "Touche pour prendre du sucre" : "Clique pour prendre du sucre") : "Regarde le tas de sucre"; else if (inCaul && sugar > 0) hint = "Cuisson du sirop…"; else if (inMach && syrup > 0) hint = "Moulage des bonbons…"; else if (inServe && candy > 0) hint = act.length ? "Service !" : "Aucun client pour l'instant"; else if (tot === 0) hint = night ? "🌙 Nuit : prudence dehors, le sucre est derrière la porte du fond" : "Sors par la porte du fond pour chercher du sucre";
           else if (sugar > 0) hint = "Fais cuire le sucre au chaudron"; else if (syrup > 0) hint = "Apporte le sirop à la machine"; else hint = "Sers les clients au comptoir";
           tgt = tot === 0 ? PILE : sugar > 0 ? CAUL : syrup > 0 ? MACH : { x: 0, z: 7 };
           if (tot < cap && sugar === 0 && syrup === 0 && candy > 0 && act.length === 0) tgt = PILE;
         } else if (ph === "hub" && isHost()) { hint = "Marche sur PLAY pour commencer"; tgt = HUBPAD; }
-        if (night && nearD < 18 && pos.z < WALLZ) hint = "⚠️ Anomalie ! Cours te mettre à l'abri dans la cuisine";
+        if (night && outside && nearD < 18) hint = "⚠️ Anomalie ! Cours te mettre à l'abri dans la cuisine";
+        if (outside && (night || dusk)) tgt = { x: 0, z: WALLZ };   // dehors la nuit / au crépuscule : la flèche montre la porte de la cuisine
+        { const al = outside && night && nearD < 24 ? `RUN INSIDE!<div style="font-size:18px">Rentre dans la cuisine !</div>` : outside && dusk ? `<span style="color:#ffb36b">🌅 Le soir tombe</span><div style="font-size:18px;color:#fff">Rentre avant la nuit !</div>` : outside && night ? `<span style="font-size:26px">🌙 Nuit : les anomalies rôdent</span>` : ""; if (al !== lastAl) { alertEl.innerHTML = al; lastAl = al; } alertEl.style.opacity = al ? 0.78 + 0.22 * Math.sin(time * 8) : 0; }
         if (tgt && ph === "play") { if (tgt.z < WALLZ - 1 && pos.z > WALLZ + 1) tgt = { x: 0, z: WALLZ }; else if (tgt.z > WALLZ + 1 && pos.z < WALLZ - 1) tgt = { x: 0, z: WALLZ }; }   // la flèche passe par la porte
         if (hint !== lastHint) { hintEl.textContent = hint; lastHint = hint; }
         if (tgt) { const vx = tgt.x - pos.x, vz = tgt.z - pos.z, dd = Math.hypot(vx, vz), a = Math.atan2(vx * cy - vz * sy, vx * -sy + vz * -cy); arrow.style.display = dd > 4.5 ? "block" : "none"; arrow.firstChild.style.transform = `rotate(${a}rad)`; arrow.lastChild.textContent = Math.round(dd) + " m"; } else arrow.style.display = "none";
@@ -697,12 +716,11 @@ export function createCandyClient(env) {
           if (bs !== lastBig) { big.innerHTML = bs; lastBig = bs; }
         }
         else if (T < 1200) { lastBig = ""; big.textContent = "Vendez des bonbons !"; }
-        else if (T < DUR) { const nT = T - NIGHT0, msg = nT >= 0 && nT < 3500 ? "🌙 La nuit tombe…<div style=\"font-size:22px\">Des anomalies rôdent dehors : le sucre est dangereux !</div>" : ""; if (msg !== lastBig || (!msg && big.firstChild)) { big.innerHTML = msg; lastBig = msg; } }
-        else if (!ended) {
-          ended = true; sugar = syrup = candy = 0; upPan.style.display = "none"; unlock();
-          big.innerHTML = `<div>Manche terminée</div><div style="font-size:24px">${myTot} $ gagnés · ${sold} bonbons vendus (équipe) · ${lost} clients perdus</div><div style="font-size:26px">+${earned} ${gemI(24)}</div>`;
-          if (isHost()) { const b = document.createElement("button"); b.textContent = "Retour au hub"; b.style.cssText = "pointer-events:auto;font:800 18px sans-serif;padding:10px 20px;border-radius:12px;border:0;background:#ff4f8b;color:#fff"; b.onclick = back; big.appendChild(b); endTimer = setTimeout(back, 30000); timers.push(endTimer); }
-          else { const p = document.createElement("div"); p.style.fontSize = "18px"; p.textContent = "Le chef de groupe te ramène au hub…"; big.appendChild(p); }
+        else {
+          const nT = Tc - DAYMS; let msg = "";
+          if (nT >= 0 && nT < 3500) msg = `🌙 La nuit tombe…<div style="font-size:22px">Des anomalies rôdent dehors : reste dans la cuisine !</div>`;
+          else if (dayN > 1 && Tc < 3500) msg = `☀️ Jour ${dayN}<div style="font-size:22px">Le soleil se lève : les anomalies ont disparu</div>`;
+          if (msg !== lastBig || (!msg && big.firstChild)) { big.innerHTML = msg; lastBig = msg; }
         }
         renderer.clear(); renderer.render(scene, cam); renderer.clearDepth(); renderer.render(vmScene, vcam);
       };

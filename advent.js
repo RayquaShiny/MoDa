@@ -198,7 +198,7 @@ export function createAdvent(env) {
   }
   async function chooseRoleDeco(value) {
     const m = getMe(); if (!m || (value === "owner" && !m.owner) || (value === "tester" && !m.tester)) return;
-    try { await update(path("advent"), { roleDeco: value || null, sel: null }); }
+    try { await update(path("advent"), { roleDeco: value || null, col: null }); }
     catch { toast("Impossible de changer cette décoration"); }
   }
   function renderRoleDeco() {
@@ -206,7 +206,7 @@ export function createAdvent(env) {
     const allowed = !!(m && (m.owner || m.tester));
     root.textContent = ""; root.hidden = !allowed; if (heading) heading.hidden = !allowed; if (!allowed) return;
     const role = m.owner ? "owner" : "tester", title = m.owner ? "🌈 Owner" : "🔨 Testeur";
-    const active = cl.roleDeco === role && !curBadge();
+    const active = cl.roleDeco === role;
     const tiles = [
       tile("🚫", "Aucun", !cl.roleDeco ? "sel" : "", () => chooseRoleDeco(""), "Aucune décoration de rôle"),
       tile(m.owner ? "🌈" : "🔨", title, active ? "sel" : "", () => chooseRoleDeco(role), title)
@@ -234,12 +234,12 @@ export function createAdvent(env) {
     const pv = h("div", m.name + (m.owner ? " ★" : m.tester ? " 🔨" : "") + (b ? " " + b : "")); pv.className = "bdprev"; if (c) pv.style.color = c;
     const ph = h("div", "Aperçu de ton pseudo"); ph.className = "hint"; ph.style.textAlign = "center"; root.append(pv, ph);
     // Badges
-    const bt = [tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; update(path("advent"), { sel: null, roleDeco: null }).catch(() => toast("Impossible de changer ce badge")); }, "Aucun badge")];
+    const bt = [tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; update(path("advent"), { sel: null }).catch(() => toast("Impossible de changer ce badge")); }, "Aucun badge")];
     REWARDS.forEach(r => r.items.filter(i => i.k === "badge").forEach(i => {
       const st = state(r.d), on = st === "got";
       if (!shown(r.d)) { bt.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Badge de la case ${r.d}`)); return; }
       bt.push(tile(i.e, on ? (b === i.e ? "Équipé" : "Choisir") : st === "can" ? `Case ${r.d} 🎁` : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (b === i.e ? " sel" : ""),
-        on ? () => { tBadge = ""; update(path("advent"), { sel: i.e, roleDeco: null }).catch(() => toast("Impossible de changer ce badge")); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
+        on ? () => { tBadge = ""; update(path("advent"), { sel: i.e }).catch(() => toast("Impossible de changer ce badge")); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
     }));
     section(root, `🏅 Badge (${badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
     // Couleurs

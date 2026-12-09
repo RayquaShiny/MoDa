@@ -196,10 +196,10 @@ setTimeout(()=>{if(!auth.currentUser)unboot()},5000);
 const transient=e=>!navigator.onLine||/offline|network|timeout|unavailable/i.test((e&&(e.message||e.code))||"");
 async function run(u){
   const my=++seq;let hold=false;
-  // Nettoyer immédiatement l'ancien compte : ses abonnements Firebase et son interface ne doivent pas rester visibles.
-  const accountChanged = !!me && me.uid !== (u && u.uid);
+  // Invalider immédiatement tous les traitements et abonnements de l'ancien compte.
+  const accountChanged=!!me&&me.uid!==(u&&u.uid);
   presUn.forEach(f=>{try{f()}catch{}});presUn=[];
-  if(accountChanged || !u){
+  if(accountChanged||!u){
     if(code){leaveLobby().catch(()=>{});}else local();
     adv.stop();stopStats();stopMaintenance();stopTester();
     me=null;applyNeon();$("adm").hidden=true;$("who").textContent="";
@@ -208,52 +208,59 @@ async function run(u){
     setBusy(!!u);
     if(u){$("bootmsg").textContent="Chargement du compte…";$("boot").classList.remove("off");}
   }
-  // Les comptes owner ne passent jamais par les contrôles de bannissement IP/appareil.
-  const isOwnerLogin=!!(u&&ownerOf(u));
-  if(!isOwnerLogin){
-    if(await checkDeviceBan()){showIPDenied();return}
-    if(await checkVisitorIP()){showIPDenied();return}
-  }
-  if(ipDenied)return;
+  // Une déconnexion ne doit jamais attendre les contrôles IP/appareil.
   if(!u){setBusy(false);show("auth");return unboot()}
-  try{if((await get(R(`deletedUsers/${u.uid}`))).exists()){await purgeSelf(u);return}}catch{}   // compte supprimé par un owner
+  // Chaque attente est suivie d'un contrôle : une ancienne connexion ne peut plus
+  // reprendre la main si Firebase a déjà signalé un autre compte.
+  const isOwnerLogin=!!ownerOf(u);
+  if(!isOwnerLogin){
+    if(await checkDeviceBan()){if(my!==seq)return;showIPDenied();return}
+    if(my!==seq||auth.currentUser?.uid!==u.uid)return;
+    if(await checkVisitorIP()){if(my!==seq)return;showIPDenied();return}
+    if(my!==seq||auth.currentUser?.uid!==u.uid)return;
+  }
+  if(ipDenied||my!==seq||auth.currentUser?.uid!==u.uid)return;
+  try{
+    if((await get(R(`deletedUsers/${u.uid}`))).exists()){if(my!==seq)return;await purgeSelf(u);return}
+    if(my!==seq||auth.currentUser?.uid!==u.uid)return;
+  }catch(e){if(my!==seq)return}
   setBusy(true);
   try{
     const own=ownerOf(u);
-    // profil et statut owner lus en parallèle : ouverture plus rapide
     const[name,ow,te0]=await Promise.all([ensureProfile(u),get(R(`owners/${u.uid}`)).then(x=>x.exists()),get(R(`testers/${u.uid}`)).then(x=>x.exists()).catch(()=>false)]);
-    if(my!==seq)return;
+    if(my!==seq||auth.currentUser?.uid!==u.uid)return;
     let isOwner=ow;
-    if(own){await ensureOwner(u,own).catch(()=>{});isOwner=(await get(R(`owners/${u.uid}`))).exists();if(my!==seq)return}
+    if(own){await ensureOwner(u,own).catch(()=>{});if(my!==seq||auth.currentUser?.uid!==u.uid)return;isOwner=(await get(R(`owners/${u.uid}`))).exists();if(my!==seq||auth.currentUser?.uid!==u.uid)return}
+    // Contrôle final juste avant de rattacher les données et listeners au compte.
+    if(my!==seq||auth.currentUser?.uid!==u.uid)return;
     me={uid:u.uid,name,owner:isOwner,tester:!isOwner&&te0};adv.start();
-    if(!own&&!isOwner&&u.email&&(u.providerData||[]).some(p=>p.providerId==="password"))set(R(`loginMail/${name.toLowerCase()}`),u.email.toLowerCase()).catch(()=>{}); // permet de se connecter avec le pseudo
+    if(!own&&!isOwner&&u.email&&(u.providerData||[]).some(p=>p.providerId==="password"))set(R(`loginMail/${name.toLowerCase()}`),u.email.toLowerCase()).catch(()=>{});
     set(R("clientIps/"+u.uid+"/lastConnectedAt"),serverTimestamp()).catch(()=>{});
     if(deviceId)set(R("clientDevices/"+u.uid+"/"+deviceId),{updatedAt:serverTimestamp()}).catch(()=>{});
-    if(deviceId)presUn.push(onValue(R("deviceBans/"+deviceId),snap=>{if(snap.exists())showIPDenied()}));
-    if(visitorIP){if(visitorIPHash)set(R("clientIps/"+u.uid+"/"+visitorIPHash),{ip:visitorIP,updatedAt:serverTimestamp()}).catch(()=>{});if(visitorIPHash)presUn.push(onValue(R("ipBanHashes/"+visitorIPHash),s=>{if(s.exists())showIPDenied()}));}
+    if(deviceId)presUn.push(onValue(R("deviceBans/"+deviceId),snap=>{if(auth.currentUser?.uid===u.uid&&snap.exists())showIPDenied()}));
+    if(visitorIP){if(visitorIPHash)set(R("clientIps/"+u.uid+"/"+visitorIPHash),{ip:visitorIP,updatedAt:serverTimestamp()}).catch(()=>{});if(visitorIPHash)presUn.push(onValue(R("ipBanHashes/"+visitorIPHash),s=>{if(auth.currentUser?.uid===u.uid&&s.exists())showIPDenied()}));}
     $("adm").hidden=!isOwner;$("sw").setAttribute("aria-checked",String(adm&&isOwner));
     $("who").textContent=name+(isOwner?" ★":me.tester?" 🔨":"");roleClass($("who"),isOwner,me.tester);$("out").hidden=false;$("net").hidden=true;resetAuthForm();showHome();
     let was=false,nt;
     presUn.push(onValue(R(".info/connected"),x=>{
+      if(auth.currentUser?.uid!==u.uid)return;
       clearTimeout(nt);
       if(x.val()){
         const presenceRef=R(`presence/${u.uid}`);
-        // Enregistrer d'abord le nettoyage côté serveur, puis annoncer la présence.
-        // Cela évite qu'une fermeture rapide arrive avant l'enregistrement onDisconnect.
-        onDisconnect(presenceRef).set(false).then(()=>set(presenceRef,true)).catch(e=>{
+        onDisconnect(presenceRef).set(false).then(()=>{if(auth.currentUser?.uid===u.uid)return set(presenceRef,true)}).catch(e=>{
           console.warn("Presence onDisconnect",e);
-          set(presenceRef,true).catch(()=>{});
+          if(auth.currentUser?.uid===u.uid)set(presenceRef,true).catch(()=>{});
         });
-        if(code&&lobby)onDisconnect(R(lobby.host===u.uid&&!SRV(lobby.game)?`lobbies/${code}`:`lobbies/${code}/players/${u.uid}`)).remove(); // ré-armé après une coupure
+        if(code&&lobby)onDisconnect(R(lobby.host===u.uid&&!SRV(lobby.game)?`lobbies/${code}`:`lobbies/${code}/players/${u.uid}`)).remove();
         $("net").hidden=true;if(was)toast("Reconnecté ✅");was=true;
-      }else if(was)nt=setTimeout(()=>{$("net").hidden=false},1200);
+      }else if(was)nt=setTimeout(()=>{if(auth.currentUser?.uid===u.uid)$("net").hidden=false},1200);
     }));
     watchSocial();watchMaintenance();watchTester();resumeAfterUpdate();
   }catch(e){
-    if(my!==seq)return;
-    if(transient(e)){ // hors ligne : on garde la session et on réessaie, sans repasser par l'écran de connexion
+    if(my!==seq||auth.currentUser?.uid!==u.uid)return;
+    if(transient(e)){
       hold=true;$("bootmsg").textContent="Hors ligne : reconnexion…";$("boot").classList.remove("off");
-      setTimeout(()=>{const c=auth.currentUser;if(c&&!me)run(c)},4000);return;
+      setTimeout(()=>{const c=auth.currentUser;if(c&&c.uid===u.uid&&!me)run(c)},4000);return;
     }
     err(e);signOut(auth).catch(()=>{});
   }finally{if(my===seq){setBusy(false);if(!hold)unboot()}}

@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="295";
+const VER="296";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2123,12 +2123,12 @@ const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
-function homeTab(x){placePerso();if(adv.isOver()){if(x==="badge")x=true;else if(x==="adv")x=false}const set=x===true,an=x==="ann",av=x==="adv",bd=x==="badge";$("tbGames").setAttribute("aria-selected",String(!set&&!an&&!av&&!bd));$("tbAnn").setAttribute("aria-selected",String(an));$("tbAdv").setAttribute("aria-selected",String(av));$("tbBadge").setAttribute("aria-selected",String(bd));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an||av||bd;$("hAnn").hidden=!an;$("hAdv").hidden=!av;$("hBadge").hidden=!bd;$("hSet").hidden=!set;if(set)micUI();if(an){annRender();annSeen()}if(av)adv.open();else adv.close();if(bd||(set&&adv.isOver()))adv.openBadges();else adv.closeBadges();syncSide()}
+function homeTab(x){placePerso();if(adv.isOver()){if(x==="badge")x=true;else if(x==="adv")x=false}const set=x===true,an=x==="ann",av=x==="adv",bd=x==="badge";$("tbGames").setAttribute("aria-selected",String(!set&&!an&&!av&&!bd));$("tbAnn").setAttribute("aria-selected",String(an));$("tbAdv").setAttribute("aria-selected",String(av));$("tbBadge").setAttribute("aria-selected",String(bd));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an||av||bd;$("hAnn").hidden=!an;$("hAdv").hidden=!av;$("hBadge").hidden=!bd;$("hSet").hidden=!set;if(set){micUI();adv.openRoleDeco()}else adv.closeRoleDeco();if(an){annRender();annSeen()}if(av)adv.open();else adv.close();if(bd||(set&&adv.isOver()))adv.openBadges();else adv.closeBadges();syncSide()}
 $("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbAdv").onclick=()=>homeTab("adv");$("tbBadge").onclick=()=>homeTab("badge");$("tbSet").onclick=()=>homeTab(true);
 // Après l'avent (25 décembre, minuit Paris) : l'onglet 🎄 Avent disparaît, et « Personnalisation » aussi (son contenu passe dans Settings)
 let persoIn=false;
 function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=over;
-  $("tbBadge").hidden=over;$("tbAdv").hidden=over;$("setPersoH").hidden=!over;$("setPersoPlaceholderH").hidden=over;$("setPersoPlaceholder").hidden=over;$("setPerso").hidden=!over;   // fin de l'avent : plus d'onglet 🎄 Avent ni 🎨 Personnalisation
+  $("tbBadge").hidden=over;$("tbAdv").hidden=over;$("setPersoH").hidden=!over;$("setPerso").hidden=!over;   // fin de l'avent : plus d'onglet 🎄 Avent ni 🎨 Personnalisation
   (over?$("setPerso"):$("badgeSlot")).append($("badgeBox"));
   if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
 placePerso();setInterval(placePerso,20000);
@@ -2490,7 +2490,7 @@ function watchTester(){
  stopTester();if(!me||me.owner)return;
  unTe=onValue(R(`testers/${me.uid}`),s=>{
   const t=s.exists();if(!me||me.owner||me.tester===t)return;
-  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");roleClass($("who"),!!me.owner,t);adv.refreshBadge();
+  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");roleClass($("who"),false,false);adv.refreshBadge();adv.refreshRoleDeco();
   paintMaintenance();annRender();if(code&&lobby&&cur==="lobby")renderLobby();
   if(code&&lobby&&isMaintained(lobby.game)){toast(maintMsg(lobby.game));leaveLobby()}
   toast(t?"🔨 Tu es maintenant testeur":"Tu n'es plus testeur");

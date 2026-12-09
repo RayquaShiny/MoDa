@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="292"/>
+<meta name="moda-v" content="294"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -458,6 +458,15 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
 #home>.tabs>.tab[hidden]{display:none}
 #home>.tabs>#tbBadge{flex:2.1 1 0;overflow-wrap:normal;hyphens:auto;font-size:clamp(9px,2.3vw,12px)}
 #setPerso{min-width:0;max-width:100%}
+
+/* Rôles : pseudo animé OWNER / TESTEUR */
+.role-owner,.role-tester{font-weight:900;display:inline-block}
+.role-owner{background:linear-gradient(90deg,#ff3b6b,#ffb52e,#f8f34a,#36e6a5,#35bfff,#a66bff,#ff3bba,#ff3b6b);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:ownerRainbow 4s linear infinite;filter:drop-shadow(0 0 5px #c46bff66)}
+.role-tester{background:linear-gradient(100deg,#67e8f9,#8b7bff,#e18bff,#67e8f9);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:testerGlow 3.8s ease-in-out infinite;filter:drop-shadow(0 0 4px #7c83ff66)}
+@keyframes ownerRainbow{to{background-position:300% 0}}
+@keyframes testerGlow{0%,100%{background-position:0 50%;filter:drop-shadow(0 0 3px #67e8f966)}50%{background-position:100% 50%;filter:drop-shadow(0 0 7px #b58affaa)}}
+@media(prefers-reduced-motion:reduce){.role-owner,.role-tester{animation:none}}
+
 </style>
 <script>
 /* Thème de saison : hémisphère nord, saisons météorologiques (déc-fév hiver, mars-mai printemps, juin-août été, sept-nov automne) */
@@ -687,5 +696,5 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
 <div id="toast" role="status"></div>
 <script>setTimeout(function(){var b=document.getElementById("boot");if(b)b.className="off"},8000)</script>
 <script src="i18n.js"></script>
-<script type="module" src="app.js?v=278"></script>
+<script type="module" src="app.js?v=294"></script>
 </body></html>

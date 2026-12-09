@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="292";
+const VER="293";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2127,7 +2127,7 @@ $("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$(
 // Après l'avent (25 décembre, minuit Paris) : l'onglet 🎄 Avent disparaît, et « Personnalisation » aussi (son contenu passe dans Settings)
 let persoIn=false;
 function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=over;
-  $("tbBadge").hidden=over;$("tbAdv").hidden=over;$("setPersoH").hidden=!over;$("setPerso").hidden=!over;   // fin de l'avent : plus d'onglet 🎄 Avent ni 🎨 Personnalisation
+  $("tbBadge").hidden=over;$("tbAdv").hidden=over;$("setPersoH").hidden=!over;$("setPersoPlaceholderH").hidden=over;$("setPersoPlaceholder").hidden=over;$("setPerso").hidden=!over;   // fin de l'avent : plus d'onglet 🎄 Avent ni 🎨 Personnalisation
   (over?$("setPerso"):$("badgeSlot")).append($("badgeBox"));
   if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
 placePerso();setInterval(placePerso,20000);

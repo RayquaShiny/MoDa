@@ -550,6 +550,35 @@ export function createCandyClient(env) {
         u.aL = lim(-0.58, 1.5, 0.17, 0.7, col); u.aR = lim(0.58, 1.5, 0.17, 0.7, col); u.lL = lim(-0.2, 0.55, 0.22, 0.55, 0x3a3f66); u.lR = lim(0.2, 0.55, 0.22, 0.55, 0x3a3f66);
         if (hat) add(new THREE.ConeGeometry(0.38, 0.65, 12), mt(hat), 0, 2.58, 0); u.ph = 0; return g;
       };
+      const mkCandyCar = (col) => {
+        const g = new THREE.Group(), u = g.userData;
+        const mat = (color, extra = {}) => new THREE.MeshLambertMaterial(Object.assign({ color }, extra));
+        const add = (geo, material, x, y, z) => { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+        add(new THREE.BoxGeometry(2.35, 0.72, 4.15), mat(col), 0, 0.72, 0);
+        add(new THREE.BoxGeometry(1.72, 0.72, 2.05), mat(0x26334c), 0, 1.28, -0.22);
+        add(new THREE.BoxGeometry(1.55, 0.48, 0.08), mat(0x9de8ff, { transparent: true, opacity: 0.72 }), 0, 1.35, 0.83);
+        add(new THREE.BoxGeometry(1.55, 0.42, 0.07), mat(0x9de8ff, { transparent: true, opacity: 0.65 }), 0, 1.35, -1.27);
+        add(new THREE.BoxGeometry(2.42, 0.16, 0.18), mat(0x20283b), 0, 0.48, 2.08);
+        add(new THREE.BoxGeometry(2.42, 0.16, 0.18), mat(0x20283b), 0, 0.48, -2.08);
+        for (const x of [-0.82, 0.82]) {
+          add(new THREE.BoxGeometry(0.42, 0.22, 0.1), mat(0xfff0a0), x, 0.86, 2.1);
+          add(new THREE.BoxGeometry(0.42, 0.22, 0.1), mat(0xff3d5a), x, 0.86, -2.1);
+        }
+        u.wheels = [];
+        for (const x of [-1.2, 1.2]) for (const z of [-1.35, 1.35]) {
+          const w = add(new THREE.CylinderGeometry(0.43, 0.43, 0.22, 14), mat(0x20212a), x, 0.43, z);
+          w.rotation.z = Math.PI / 2; u.wheels.push(w);
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.235, 12), mat(0xb9c5d8));
+          hub.rotation.z = Math.PI / 2; hub.position.copy(w.position); hub.castShadow = true; g.add(hub);
+        }
+        u.head = add(new THREE.SphereGeometry(0.29, 14, 10), mat(0xffd9b3), 0, 1.38, 0.55);
+        const eyes = mat(0x222233);
+        add(new THREE.SphereGeometry(0.035, 8, 6), eyes, -0.1, 1.42, 0.8);
+        add(new THREE.SphereGeometry(0.035, 8, 6), eyes, 0.1, 1.42, 0.8);
+        u.aL = u.aR = u.lL = u.lR = new THREE.Object3D();
+        u.ph = 0;
+        return g;
+      };
       const swing = (u, ph, a) => { u.lL.rotation.x = Math.sin(ph) * a; u.lR.rotation.x = -Math.sin(ph) * a; u.aL.rotation.x = -Math.sin(ph) * a; u.aR.rotation.x = Math.sin(ph) * a; };
       const others = {}, custs = {}, hAn = [], anM = [];
       const anB = new THREE.MeshBasicMaterial({ color: 0x2b1646 }), anE = new THREE.MeshBasicMaterial({ color: 0xff1a2e }), anW = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -683,9 +712,9 @@ export function createCandyClient(env) {
         // clients
         act.slice(0, 7).forEach((a, k) => {
           shown[a.i] = 1; let o = custs[a.i];
-          if (!o) { const col = new THREE.Color().setHSL(hash(a.i + 99), 0.6, 0.6), g = mkPerson(col, 0), l = label("", "#ffe14d", 2.8); g.position.set(-9 + k * 3.2, 0, 26); l.position.y = 3.35; g.add(l); gameG.add(g); const bg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 0.08), new THREE.MeshBasicMaterial({ color: 0x1a1a2e })), fl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.13, 0.1), new THREE.MeshBasicMaterial({ color: 0x4cc34f })); bg.position.y = fl.position.y = 2.85; g.add(bg, fl); o = custs[a.i] = { g, l, fl, ph: 0 }; }
+          if (!o) { const col = new THREE.Color().setHSL(hash(a.i + 99), 0.6, 0.6), g = mkCandyCar(col), l = label("", "#ffe14d", 2.8); g.position.set(-9 + k * 3.2, 0, 26); l.position.y = 3.35; g.add(l); gameG.add(g); const bg = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 0.08), new THREE.MeshBasicMaterial({ color: 0x1a1a2e })), fl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.13, 0.1), new THREE.MeshBasicMaterial({ color: 0x4cc34f })); bg.position.y = fl.position.y = 2.85; g.add(bg, fl); o = custs[a.i] = { g, l, fl, ph: 0 }; }
           const nx = -9 + k * 3.2, dz = CUSTZ - o.g.position.z; o.g.position.x += (nx - o.g.position.x) * Math.min(1, dt * 4); o.g.position.z += dz * Math.min(1, dt * 3);
-          const moving = Math.abs(dz) > 0.25 || Math.abs(nx - o.g.position.x) > 0.25; if (moving) { o.ph += dt * 9; swing(o.g.userData, o.ph, 0.6); } else swing(o.g.userData, 0, 0);
+          const moving = Math.abs(dz) > 0.25 || Math.abs(nx - o.g.position.x) > 0.25; if (moving) { o.ph += dt * 9; swing(o.g.userData, o.ph, 0.6); if (o.g.userData.wheels) o.g.userData.wheels.forEach((w) => { w.rotation.x += dt * 9; }); } else swing(o.g.userData, 0, 0);
           o.g.position.y = moving ? Math.abs(Math.sin(o.ph)) * 0.08 : 0; o.g.rotation.y = Math.PI; setLabel(o.l, "🍬x" + a.rem);
           const fr = Math.max(0, 1 - (T - ARR[a.i]) / PAT); o.g.userData.head.material.color.setHSL(0.09 * fr + 0.01 * (1 - fr), 0.5, 0.75);
           o.fl.scale.x = Math.max(0.01, fr); o.fl.position.x = -(1 - fr) * 0.7; o.fl.material.color.setHSL(fr * 0.33, 0.8, 0.5);

@@ -12,6 +12,19 @@ const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.mi
 const PILE = { x: 0, z: -15, r: 5 }, MACH = { x: 0, z: -4, r: 3.2 };
 const BOUND = { x0: -15, x1: 15, z0: -19, z1: 7.2 };
 const CUSTZ = 12.2, HOR = 0xcfeeff;
+const CAUL = { x: -6.5, z: -9.5, r: 3 };   // chaudron : le sucre y cuit en sirop avant la machine
+// Classes (comme Sell Fries) : tirées dans le hub contre des gemmes, gardées sur le compte : [nom, emoji, rareté, poids, couleur, bonus]
+const CLS = [
+  ["Apprenti", "🍭", "Commun", 40, "#cfd8e3", { p: 1 }],
+  ["Sprinter", "👟", "Commun", 25, "#cfd8e3", { v: 2 }],
+  ["Costaud", "💪", "Rare", 15, "#4da3ff", { b: 2 }],
+  ["Chimiste", "⚗️", "Rare", 10, "#4da3ff", { m: 2 }],
+  ["Marchand", "💼", "Épique", 7, "#c084fc", { money: 2, v: 1 }],
+  ["Confiseur Tycoon", "👑", "Mythique", 3, "#ffb020", { money: 3, b: 1, m: 1, p: 1 }]
+];
+const ROLLC = 10;   // prix d'un tirage de classe (gemmes)
+const rollIdx = () => { let r = Math.random() * 100, a = 0; for (let i = 0; i < CLS.length; i++) { a += CLS[i][3]; if (r < a) return i; } return 0; };
+const bonusTxt = (b) => Object.keys(b).map((k) => ({ b: "sac", v: "vitesse", p: "ramassage", m: "machine", money: "gains" }[k] + " +" + b[k])).join(" · ");
 
 let threeP = null;
 function loadThree() {
@@ -68,7 +81,7 @@ export function createCandyClient(env) {
     lockEl.style.cssText = `position:absolute;left:0;right:0;bottom:44px;text-align:center;pointer-events:none;font:800 14px ${FONT};color:#fff;text-shadow:0 2px 6px #000d;display:none`;
     lockEl.textContent = "🖱️ Clique pour regarder autour · Échap pour libérer la souris";
     root.appendChild(lockEl);
-    env.$("ghelp").textContent = "Vue à la première personne. Souris : clique pour regarder (Échap pour libérer) · ZQSD/WASD ou flèches : marcher · U : améliorations · B : boutique (hub). Mobile : joystick à gauche, glisse à droite pour regarder. Hub : marche sur la plateforme PLAY (chef de groupe) pour choisir Solo, Duo, Trio ou Squad. En partie : ramasse du sucre au tas du fond du jardin, passe à la machine pour le transformer en bonbons, puis sers les clients au comptoir. Chaque client servi (par n'importe qui) rapporte de l'argent à tout le monde, mais chacun a sa propre cagnotte pour acheter ses améliorations, qui disparaissent après la partie. Tu gagnes aussi des gemmes rouges, gardées sur ton compte : dépense-les dans la Boutique du hub pour des améliorations permanentes.";
+    env.$("ghelp").textContent = "Vue à la première personne. Souris : clique pour regarder (Échap pour libérer) · ZQSD/WASD ou flèches : marcher · U : améliorations · B : boutique (hub). Mobile : joystick à gauche, glisse à droite pour regarder. Hub : marche sur la plateforme PLAY (chef de groupe) pour choisir Solo, Duo, Trio ou Squad. En partie : ramasse du sucre au tas du fond du jardin, fais cuire le sucre au chaudron (sirop), moule-le en bonbons à la machine, puis sers les clients au comptoir. Dans le hub, marche sur le cercle CLASSES (ou touche C) pour tirer une classe contre des gemmes (Commun → Mythique) : elle te donne des bonus à chaque manche, et tu peux garder une classe en stockage pour l'échanger ensuite. Chaque client servi (par n'importe qui) rapporte de l'argent à tout le monde, mais chacun a sa propre cagnotte pour acheter ses améliorations, qui disparaissent après la partie. Tu gagnes aussi des gemmes rouges, gardées sur ton compte : dépense-les dans la Boutique du hub pour des améliorations permanentes.";
 
     subs.push(env.onValue(env.R(`games/${c}/state`), (s) => { const v = s.val(); if (v) { S.phase = v.phase || "hub"; S.t0 = v.t0 || 0; S.sz = v.sz || 4; S.m = v.m || 0; S.tot = v.tot || 0; S.c = v.c || {}; S.u = v.u || {}; } else { S.phase = "hub"; if (isHost()) env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); } gotState = true; }));
     subs.push(env.onValue(env.R(`games/${c}/p`), (s) => { S.p = s.val() || {}; }));
@@ -78,7 +91,7 @@ export function createCandyClient(env) {
     const clampP = () => { pitch = Math.max(-1.35, Math.min(1.35, pitch)); };
     const kd = (e) => {
       if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); keys.add(k);
-      if (k === "u" && S.phase === "play") upBtn.click(); else if (k === "b" && S.phase === "hub") shBtn.click();
+      if (k === "u" && S.phase === "play") upBtn.click(); else if (k === "b" && S.phase === "hub") shBtn.click(); else if (k === "c" && S.phase === "hub") openCl();
     };
     const ku = (e) => keys.delete(e.key.toLowerCase());
     addEventListener("keydown", kd); addEventListener("keyup", ku);
@@ -109,8 +122,8 @@ export function createCandyClient(env) {
 
     const isHost = () => ((env.getLobby() || {}).host === me.uid);
     let gotState = false, lastUp = 0, hostSeen = false, earned = 0, money = 0, myTot = 0, seenInit = false; const bu = {}, seen = {};   // argent et améliorations de la manche : à moi seul, jamais partagés
-    const my = { g: 0, u: {} };
-    subs.push(env.onValue(env.R(`users/${me.uid}/candy`), (s) => { const v = s.val() || {}; my.g = v.g || 0; my.u = v.u || {}; }));
+    const my = { g: 0, u: {}, cls: 0, st: -1, pd: -1 };   // cls : classe équipée · st : classe en stockage · pd : tirage en attente de décision
+    subs.push(env.onValue(env.R(`users/${me.uid}/candy`), (s) => { const v = s.val() || {}; my.g = v.g || 0; my.u = v.u || {}; my.cls = v.cls || 0; my.st = v.st == null ? -1 : v.st; my.pd = v.pd == null ? -1 : v.pd; }));
     const btnCss = `border:0;border-radius:10px;font:800 15px ${FONT};color:#fff;padding:10px;cursor:pointer;pointer-events:auto`;
     const newPan = document.createElement("div");
     newPan.setAttribute("data-ui", "1");
@@ -138,8 +151,8 @@ export function createCandyClient(env) {
     shPan.setAttribute("data-ui", "1");
     shPan.style.cssText = `position:absolute;right:8px;top:100px;width:min(92%,320px);max-height:calc(100% - 120px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-sizing:border-box;background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:10px;color:#fff;font:800 14px ${FONT};display:none;z-index:4`;
     root.appendChild(shPan);
-    const panelOpen = () => newPan.style.display !== "none" || upPan.style.display === "block" || shPan.style.display === "block";
-    const closePanels = () => { newPan.style.display = "none"; upPan.style.display = "none"; shPan.style.display = "none"; };
+    const panelOpen = () => newPan.style.display !== "none" || clPan.style.display === "block" || upPan.style.display === "block" || shPan.style.display === "block";
+    const closePanels = () => { clPan.style.display = "none"; newPan.style.display = "none"; upPan.style.display = "none"; shPan.style.display = "none"; };
     const renderUp = () => {
       upPan.replaceChildren(); const t = document.createElement("div"); t.textContent = "Améliorations de la manche (ton argent : " + money + " $)"; t.style.marginBottom = "8px"; upPan.appendChild(t);
       UPG.forEach(([k, name, base]) => {
@@ -196,6 +209,67 @@ export function createCandyClient(env) {
       });
     };
     shBtn.onclick = () => { if (shPan.style.display === "block") shPan.style.display = "none"; else { unlock(); renderShop(); shPan.style.display = "block"; } };
+
+    // ---------- classes : tirage dans le hub contre des gemmes ----------
+    const clBtn = document.createElement("button");
+    clBtn.setAttribute("data-ui", "1");
+    clBtn.textContent = "Classes (C)"; clBtn.style.cssText = btnCss + ";position:absolute;right:140px;top:58px;background:#f59e42;z-index:4";
+    root.appendChild(clBtn);
+    const clPan = document.createElement("div");
+    clPan.setAttribute("data-ui", "1");
+    clPan.style.cssText = `position:absolute;left:50%;top:100px;transform:translateX(-50%);width:min(92%,340px);max-height:calc(100% - 120px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-sizing:border-box;background:#16204aee;border:3px solid #0a1030;border-radius:14px;padding:12px;color:#fff;font:800 14px ${FONT};display:none;z-index:4;text-align:center`;
+    root.appendChild(clPan);
+    let rolling = false;
+    const clCard = (c, title) => `<div style="margin:6px 0;padding:10px;border-radius:12px;border:3px solid ${c[4]};background:#0a1030"><div style="font-size:12px;opacity:.8">${title}</div><div style="font-size:30px">${c[1]}</div><div style="font-size:18px;color:${c[4]}">${c[0]}</div><div style="font-size:12px;color:${c[4]}">${c[2]}</div><div style="font-size:12px;font-weight:600;opacity:.85">${bonusTxt(c[5])}</div></div>`;
+    const clBt = (id, txt, col, dis) => `<button data-act="${id}" style="${btnCss};flex:1;background:${dis ? "#555" : col};padding:8px 4px;font-size:13px">${txt}</button>`;
+    const renderCl = (spin) => {
+      const cur = CLS[my.cls] || CLS[0], st = CLS[my.st], pd = CLS[my.pd], can = !rolling && my.pd < 0 && my.g >= ROLLC;
+      clPan.innerHTML = `<div>Classes · ${gemI(16)} ${my.g}</div>` + (spin ? clCard(spin, "Tirage en cours…") : pd ? clCard(pd, "Nouvelle classe ! Que veux-tu en faire ?") : "") +
+        (pd && !spin ? `<div style="display:flex;gap:6px;margin-bottom:4px">${clBt("eq", "Équiper", "#4cc34f")}${clBt("sto", "Stocker", "#2f7ff0")}${clBt("del", "Jeter", "#e5484d")}</div><div style="font-weight:600;font-size:11px;opacity:.8">Équiper : ta classe actuelle passe en stockage · Stocker : la nouvelle va en stockage (l'ancien stock est perdu)</div>` : "") +
+        clCard(cur, "Classe équipée") +
+        (st ? `<button data-act="sw" style="${btnCss};width:100%;background:${rolling ? "#555" : "#9b6bff"}">⇅ Intervertir équipée / stockage</button>` + clCard(st, "Stockage") : `<div style="margin:6px 0;padding:10px;border-radius:12px;border:2px dashed #ffffff55;font-size:12px;opacity:.8">Stockage vide</div>`) +
+        `<button data-roll style="${btnCss};width:100%;background:${can ? "#e11d48" : "#6b3a45"}">${rolling ? "Tirage…" : pd ? "Décide d'abord de ta nouvelle classe" : "Tirer une classe · " + ROLLC + gemI(14)}</button>` +
+        `<div style="text-align:left;font-size:12px;font-weight:600;margin-top:8px">` + CLS.map((c) => `<div style="color:${c[4]}">${c[1]} ${c[0]} · ${c[2]} · ${c[3]} %</div>`).join("") + `</div>`;
+      const b = clPan.querySelector("[data-roll]"); if (b) b.onclick = doRoll;
+      clPan.querySelectorAll("[data-act]").forEach((x) => x.onclick = () => clAct(x.dataset.act));
+    };
+    const clTx = async (fn) => {   // transaction sur mon compte : solde, classe, stockage et tirage en attente restent cohérents
+      const tx = await env.runTransaction(env.R(`users/${me.uid}/candy`), (v) => { v = v || { g: 0, u: {} }; return fn(v); });
+      const sv = (tx.snapshot && tx.snapshot.val()) || {}; my.g = Number(sv.g) || 0; my.cls = sv.cls || 0; my.st = sv.st == null ? -1 : sv.st; my.pd = sv.pd == null ? -1 : sv.pd;
+      return tx.committed;
+    };
+    const clAct = async (a) => {
+      if (rolling) return;
+      try {
+        const ok = await clTx((v) => {
+          const pd = v.pd == null ? -1 : v.pd, st = v.st == null ? -1 : v.st, cl = v.cls || 0;
+          if (a === "eq" && pd >= 0) { v.st = cl; v.cls = pd; v.pd = -1; }
+          else if (a === "sto" && pd >= 0) { v.st = pd; v.pd = -1; }
+          else if (a === "del" && pd >= 0) { v.pd = -1; }
+          else if (a === "sw" && st >= 0) { v.st = cl; v.cls = st; }
+          else return;
+          return v;
+        });
+        if (ok) sfx(660, 0.1, "triangle", 0.05, 990);
+      } catch (e) { console.error("Sell Candy - classe :", e); env.toast("Erreur sauvegarde : " + ((e && e.message) || e)); }
+      renderCl();
+    };
+    const doRoll = async () => {
+      if (rolling || my.pd >= 0) return;
+      if (my.g < ROLLC) return env.toast("Pas assez de gemmes (" + ROLLC + " nécessaires)");
+      rolling = true; const idx = rollIdx(); renderCl(CLS[0]);
+      try {
+        const ok = await clTx((v) => { const g = Number(v.g) || 0; if (g < ROLLC || (v.pd != null && v.pd >= 0)) return; v.g = g - ROLLC; v.pd = idx; return v; });
+        if (!ok) { rolling = false; env.toast("Tirage impossible (gemmes ou classe en attente)"); renderCl(); return; }
+        let n = 0; const iv = setInterval(() => {
+          if (dead) return clearInterval(iv);
+          if (++n < 16) { renderCl(CLS[Math.floor(Math.random() * CLS.length)]); sfx(400 + n * 30, 0.05, "square", 0.03); }
+          else { clearInterval(iv); rolling = false; renderCl(); sfx(660, 0.12, "triangle", 0.06, 990); later(() => sfx(990, 0.25, "triangle", 0.06, 1320), 110); }
+        }, 100); timers.push(iv);
+      } catch (e) { rolling = false; console.error("Sell Candy - tirage de classe :", e); env.toast("Erreur sauvegarde : " + ((e && e.message) || e)); renderCl(); }
+    };
+    const openCl = () => { unlock(); closePanels(); renderCl(); clPan.style.display = "block"; };
+    clBtn.onclick = () => { if (clPan.style.display === "block") clPan.style.display = "none"; else openCl(); };
     const openNew = () => {
       unlock();
       const fo = !!((env.getLobby() || {}).opts || {}).fo; newPan.querySelector("[data-fo]").textContent = "Friends only : " + (fo ? "oui" : "non");
@@ -335,18 +409,24 @@ export function createCandyClient(env) {
         for (let i = 0; i < 16; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: i & 1 ? 0xfff0a0 : 0xffc2e0 })); b.position.set(-7.2 + i * 0.96, 4.5, 12.05); gameG.add(b); }
         const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.1), new THREE.MeshBasicMaterial({ map: ctex(1024, 240, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, "#ff4f8b"); gr.addColorStop(1, "#ff9a3d"); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.strokeStyle = "#fff"; g.lineWidth = 14; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = "#fff"; g.font = "900 130px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "#0007"; g.shadowBlur = 12; g.fillText("🍬 SELL CANDY 🍬", w / 2, h / 2 + 6); }) })); sg.position.set(0, 7.2, 9.7); gameG.add(sg);
         const sg2 = sg.clone(); sg2.rotation.y = Math.PI; sg2.position.z = 9.55; gameG.add(sg2); }
-      addLab("SUCRE", PILE.x, 6.4, PILE.z, 4.5); addLab("MACHINE", MACH.x, 5.9, MACH.z, 4.5);
+      const caul = new THREE.Group(); caul.position.set(CAUL.x, 0, CAUL.z); gameG.add(caul);
+      for (const a of [0.8, 2.4, 4.0, 5.5]) box(0.25, 0.8, 0.25, 0x3a3f5c, Math.cos(a) * 1.1, 0.4, Math.sin(a) * 1.1, caul);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.9, 12), new THREE.MeshBasicMaterial({ color: 0xff7a1a })); flame.position.y = 0.55; caul.add(flame);
+      mesh(new THREE.CylinderGeometry(1.7, 1.35, 1.4, 24), 0x2a2f4a, 0, 1.5, 0, caul); mesh(new THREE.TorusGeometry(1.7, 0.14, 8, 28), 0x59608a, 0, 2.2, 0, caul).rotation.x = Math.PI / 2;
+      const syrupTop = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.06, 24), new THREE.MeshBasicMaterial({ color: 0xffa530 })); syrupTop.position.y = 1.95; caul.add(syrupTop);
+      const bubbles = []; for (let i = 0; i < 8; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd36b })); b.userData = { t: i / 8, x: Math.cos(i * 2.4) * 1.0, z: Math.sin(i * 2.4) * 1.0 }; gameG.add(b); bubbles.push(b); }
+      addLab("CHAUDRON", CAUL.x, 5.0, CAUL.z, 4.5); addLab("SUCRE", PILE.x, 6.4, PILE.z, 4.5); addLab("MACHINE", MACH.x, 5.9, MACH.z, 4.5);
       // zones au sol
       const zoneMat = (cl) => new THREE.MeshBasicMaterial({ color: cl, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       const ringZ = (r0, r1, x, z, cl) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 56), zoneMat(cl)); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.05, z); gameG.add(m); return m; };
-      const zPile = ringZ(4.5, 5, PILE.x, PILE.z, 0xffffff), zMach = ringZ(2.9, 3.2, MACH.x, MACH.z, 0x7ee8fa);
+      const zCaul = ringZ(2.7, 3, CAUL.x, CAUL.z, 0xffa530), zPile = ringZ(4.5, 5, PILE.x, PILE.z, 0xffffff), zMach = ringZ(2.9, 3.2, MACH.x, MACH.z, 0x7ee8fa);
       const zServe = new THREE.Mesh(new THREE.PlaneGeometry(16, 2.6), zoneMat(0xff4f8b)); zServe.rotation.x = -Math.PI / 2; zServe.position.set(0, 0.05, 5.9); gameG.add(zServe);
 
       // ================= HUB =================
       P = hubG;
       { const hT = checker("#7cc4ff", "#69b6f5", [30, 30]); const hf = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshLambertMaterial({ map: hT })); hf.rotation.x = -Math.PI / 2; hf.receiveShadow = true; hubG.add(hf); }
       box(40, 0.03, 0.4, 0xf2c230, 0, 0.02, 7); box(40, 0.03, 0.4, 0xf2c230, 0, 0.02, 9);
-      [[-9, "CLASSEMENT", "bientôt|disponible", "#6a5cff", "#35c7e8"], [0, "SELL CANDY", "Marche sur PLAY|pour lancer|une partie", "#ff4f8b", "#ff9a3d"], [9, "MANCHES", "bientôt|disponible", "#2c9fd0", "#4cc34f"]].forEach(([x, t, sub, c1, c2]) => {
+      [[-9, "CLASSES", "Marche sur le cercle|pour tirer une|classe (gemmes)", "#ffb020", "#ff4f8b"], [0, "SELL CANDY", "Marche sur PLAY|pour lancer|une partie", "#ff4f8b", "#ff9a3d"], [9, "MANCHES", "bientôt|disponible", "#2c9fd0", "#4cc34f"]].forEach(([x, t, sub, c1, c2]) => {
         box(4.6, 5.4, 0.4, 0x1d2a44, x, 4.2, -10.4); box(0.4, 2.2, 0.4, 0x667, x - 1.7, 1.1, -10.4); box(0.4, 2.2, 0.4, 0x667, x + 1.7, 1.1, -10.4);
         const pl = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 5.1), new THREE.MeshBasicMaterial({ map: signTex(t, sub, c1, c2) })); pl.position.set(x, 4.2, -10.18); hubG.add(pl); });
       for (const [x, z, h, i] of [[-12, -7, 6, 0], [12, -7, 6, 1], [-12.5, 6, 5, 2], [12.5, 5, 7, 3]]) lolli(x, z, h, LC[i], i);
@@ -355,6 +435,7 @@ export function createCandyClient(env) {
       const rim = new THREE.Mesh(new THREE.TorusGeometry(HUBPAD.r + 0.1, 0.18, 8, 48), new THREE.MeshBasicMaterial({ color: 0x22d3ee })); rim.rotation.x = Math.PI / 2; rim.position.set(HUBPAD.x, 0.3, HUBPAD.z); hubG.add(rim);
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(HUBPAD.r * 0.9, HUBPAD.r * 0.9, 10, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); beam.position.set(HUBPAD.x, 5.3, HUBPAD.z); hubG.add(beam);
       addLab("PLAY", HUBPAD.x, 6.4, HUBPAD.z, 5);
+      const clRing = new THREE.Mesh(new THREE.RingGeometry(2.1, 2.6, 40), new THREE.MeshBasicMaterial({ color: 0xffb020, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })); clRing.rotation.x = -Math.PI / 2; clRing.position.set(-9, 0.06, -6.5); hubG.add(clRing); addLab("CLASSES", -9, 2.6, -6.5, 4);
       P = gameG; hubG.visible = true; gameG.visible = false;
 
       // ----- personnages (clients et autres joueurs) -----
@@ -381,35 +462,36 @@ export function createCandyClient(env) {
         const cm = new THREE.MeshLambertMaterial({ color: 0xffffff }), bm = new THREE.MeshLambertMaterial({ color: 0xff3d8b });
         for (let i = 0; i < NSLOT; i++) { const g = new THREE.Group(), cb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), cm), bl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), bm.clone()); g.add(cb, bl); g.position.set(((i % 7) - 3) * 0.12, 0.09, (Math.floor(i / 7) - 1.5) * 0.12); g.visible = false; tray.add(g); items.push({ g, cb, bl }); }
         vm.userData.tray = tray; }
-      let vS = -1, vK = -1; const CC2 = [0xff3d8b, 0x7ee8fa, 0xffd166, 0xb28bff, 0x7dff9a];
-      const setVM = (s, k) => { if (s === vS && k === vK) return; vS = s; vK = k; items.forEach((it, i) => { if (i < s) { it.g.visible = true; it.cb.visible = true; it.bl.visible = false; } else if (i < s + k) { it.g.visible = true; it.cb.visible = false; it.bl.visible = true; it.bl.material.color.setHex(CC2[i % 5]); } else it.g.visible = false; }); };
+      let vS = -1, vK = -1, vY = -1; const CC2 = [0xff3d8b, 0x7ee8fa, 0xffd166, 0xb28bff, 0x7dff9a];
+      const setVM = (s, y, k) => { if (s === vS && k === vK && y === vY) return; vS = s; vK = k; vY = y; items.forEach((it, i) => { if (i < s) { it.g.visible = true; it.cb.visible = true; it.bl.visible = false; } else if (i < s + y) { it.g.visible = true; it.cb.visible = false; it.bl.visible = true; it.bl.material.color.setHex(0xffa530); } else if (i < s + y + k) { it.g.visible = true; it.cb.visible = false; it.bl.visible = true; it.bl.material.color.setHex(CC2[i % 5]); } else it.g.visible = false; }); };
 
       // ----- particules et textes flottants -----
       const parts = [], floats = [], pgeo = new THREE.BoxGeometry(0.16, 0.16, 0.16), pm = {};
       const burst = (x, y, z, col, n, sp, up) => { const m0 = pm[col] || (pm[col] = new THREE.MeshBasicMaterial({ color: col })); for (let i = 0; i < n && parts.length < 160; i++) { const m = new THREE.Mesh(pgeo, m0); m.position.set(x, y, z); scene.add(m); parts.push({ m, vx: (Math.random() - 0.5) * sp, vy: Math.random() * sp * 0.6 + (up || 2), vz: (Math.random() - 0.5) * sp, life: 0.7 + Math.random() * 0.4, max: 1 }); } };
       const floatText = (txt, col, x, y, z, sc) => { const s = label(txt, col, sc || 3); s.position.set(x, y, z); scene.add(s); floats.push({ s, life: 1.2 }); };
 
-      const pos = { x: 0, z: 5 }, vel = { x: 0, z: 0 }; let sugar = 0, candy = 0, lastSend = 0, tPile = 0, tMach = 0, tServe = 0, last = performance.now(), ended = false, lastPh = null, padLatch = true, checked = false, endTimer = 0, time = 0, bob = 0, kickY = 0, kickZ = 0, lastYaw = 0, yawV = 0, lastHud = "", lastCap = "", lastHint = "";
-      const lv = (k) => (bu[k] || 0) + (my.u[k] || 0);   // niveau de la manche (argent) + niveau permanent (boutique, gemmes)
+      const pos = { x: 0, z: 5 }, vel = { x: 0, z: 0 }; let sugar = 0, syrup = 0, candy = 0, cls = CLS[0], lastBig = "", clLatch = true, tCaul = 0, lastSend = 0, tPile = 0, tMach = 0, tServe = 0, last = performance.now(), ended = false, lastPh = null, padLatch = true, checked = false, endTimer = 0, time = 0, bob = 0, kickY = 0, kickZ = 0, lastYaw = 0, yawV = 0, lastHud = "", lastCap = "", lastHint = "";
+      const lv = (k) => (bu[k] || 0) + (my.u[k] || 0) + (cls[5][k] || 0);   // niveau de la manche (argent) + niveau permanent (boutique, gemmes)
       const setPhase = (ph) => {
-        lastPh = ph; hubG.visible = ph === "hub"; gameG.visible = ph === "play"; ended = false; sugar = candy = 0; earned = 0; money = 0; myTot = 0; seenInit = false; for (const k in bu) delete bu[k]; for (const k in seen) delete seen[k];
+        lastPh = ph; hubG.visible = ph === "hub"; gameG.visible = ph === "play"; ended = false; sugar = syrup = candy = 0; earned = 0; money = 0; myTot = 0; seenInit = false; for (const k in bu) delete bu[k]; for (const k in seen) delete seen[k];
         for (const k in custs) { gameG.remove(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
-        big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; vel.x = vel.z = 0; yaw = pitch = 0; padLatch = true; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none";
+        big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; vel.x = vel.z = 0; yaw = pitch = 0; padLatch = true; clLatch = true; clBtn.style.display = ph === "hub" ? "block" : "none"; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none";
       };
       const back = () => { if (!dead && isHost()) env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); };   // tout est remis à zéro : rien n'est gardé d'une partie à l'autre
       const solid = (ph) => {   // le sucre et la machine sont solides
         if (ph !== "play") return;
         let dx = pos.x - PILE.x, dz = pos.z - PILE.z, d = Math.hypot(dx, dz); if (d < 3.7) { if (d < 0.01) { dx = 0; dz = 1; d = 1; } pos.x = PILE.x + dx / d * 3.7; pos.z = PILE.z + dz / d * 3.7; }
+        { const cx = pos.x - CAUL.x, cz = pos.z - CAUL.z, cd = Math.hypot(cx, cz); if (cd < 1.9) { const k = cd < 0.01 ? 0 : 1 / cd; pos.x = CAUL.x + (cd < 0.01 ? 1.9 : cx * k * 1.9); pos.z = CAUL.z + (cd < 0.01 ? 0 : cz * k * 1.9); } }
         const hx = 2.6, hz = 2.1, ex = pos.x - MACH.x, ez = pos.z - MACH.z; if (Math.abs(ex) < hx && Math.abs(ez) < hz) { if (hx - Math.abs(ex) < hz - Math.abs(ez)) pos.x = MACH.x + (ex < 0 ? -hx : hx); else pos.z = MACH.z + (ez < 0 ? -hz : hz); }
       };
       const dAng = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
-      const capHtml = (s, k, cap) => { let h = ""; for (let i = 0; i < cap; i++) h += `<i style="display:inline-block;width:17px;height:17px;border-radius:${i < s ? "4px" : "50%"};background:${i < s ? "#fff" : i < s + k ? "#ff3d8b" : "#ffffff33"};margin:0 2px;box-shadow:inset 0 -3px 0 #0004"></i>`; return h; };
+      const capHtml = (s, y, k, cap) => { let h = ""; for (let i = 0; i < cap; i++) h += `<i style="display:inline-block;width:17px;height:17px;border-radius:${i < s ? "4px" : "50%"};background:${i < s ? "#fff" : i < s + y ? "#ffa530" : i < s + y + k ? "#ff3d8b" : "#ffffff33"};margin:0 2px;box-shadow:inset 0 -3px 0 #0004"></i>`; return h; };
       const pill = (h) => `<span style="background:#0008;padding:5px 12px;border-radius:999px">${h}</span>`;
 
       const frame = (nowP) => {
         if (dead) return; raf = requestAnimationFrame(frame);
         const dt = Math.min(0.05, (nowP - last) / 1000); last = nowP; time += dt;
-        const ph = S.phase; if (ph !== lastPh) setPhase(ph);
+        cls = CLS[my.cls] || CLS[0]; const ph = S.phase; if (ph !== lastPh) setPhase(ph);
         const now = Date.now(), T = ph === "play" ? now - S.t0 : -1, play = ph === "play" && T >= 0 && T < DUR;
         const lob = env.getLobby() || {}, pl = lob.players || {}; hostSeen = lob.host === me.uid; const nPl = Object.keys(pl).length;
         if (!checked && gotState) {   // vérifications à l'arrivée : partie complète / réservée aux amis
@@ -440,13 +522,14 @@ export function createCandyClient(env) {
           if (rem > 0) { if (T >= ARR[i] + PAT) lost++; else act.push({ i, rem }); }
         }
         if (ph === "play" && gotState) seenInit = true;
-        const inPile = Math.hypot(pos.x - PILE.x, pos.z - PILE.z) < PILE.r, inMach = Math.hypot(pos.x - MACH.x, pos.z - MACH.z) < MACH.r, inServe = pos.z > 4.6 && Math.abs(pos.x) < 8;
+        const inCaul = Math.hypot(pos.x - CAUL.x, pos.z - CAUL.z) < CAUL.r, inPile = Math.hypot(pos.x - PILE.x, pos.z - PILE.z) < PILE.r, inMach = Math.hypot(pos.x - MACH.x, pos.z - MACH.z) < MACH.r, inServe = pos.z > 4.6 && Math.abs(pos.x) < 8;
         if (play) {
-          if (inPile && sugar + candy < cap && now - tPile > 200 / (1 + 0.3 * lv("p"))) {
+          if (inPile && sugar + syrup + candy < cap && now - tPile > 200 / (1 + 0.3 * lv("p"))) {
             sugar++; tPile = now; kickY = 0.05; sfx(480 + sugar * 45, 0.07, "triangle", 0.05);
             const fx = -Math.sin(yaw), fz = -Math.cos(yaw); burst(pos.x + fx * 1.3, 1.1, pos.z + fz * 1.3, 0xffffff, 4, 2, 1.5);
           }
-          if (inMach && sugar > 0 && now - tMach > 330 / (1 + 0.35 * lv("m"))) { sugar--; candy++; tMach = now; kickY = 0.04; sfx(320, 0.14, "square", 0.035, 640); burst(MACH.x, 1.3, MACH.z + 2.4, CC2[candy % 5], 7, 3.5, 3); }
+          if (inCaul && sugar > 0 && now - tCaul > 300 / (1 + 0.35 * lv("m"))) { sugar--; syrup++; tCaul = now; kickY = 0.04; sfx(200, 0.16, "sawtooth", 0.03, 330); burst(CAUL.x, 2.2, CAUL.z, 0xffa530, 5, 2.5, 3); }
+          if (inMach && syrup > 0 && now - tMach > 330 / (1 + 0.35 * lv("m"))) { syrup--; candy++; tMach = now; kickY = 0.04; sfx(320, 0.14, "square", 0.035, 640); burst(MACH.x, 1.3, MACH.z + 2.4, CC2[candy % 5], 7, 3.5, 3); }
           if (inServe && candy > 0 && act.length && now - tServe > 320) {
             const f = act[0], frac = 1 - (T - ARR[f.i]) / PAT;
             tServe = now; candy--; f.rem--; kickZ = -0.3; kickY = 0.02;
@@ -454,6 +537,9 @@ export function createCandyClient(env) {
             const base = 1 + (frac > 0.6 ? 1 : 0), n = Math.floor(base * (1 + 0.25 * (my.u.g || 0)) + Math.random());   // gemmes : plus si on sert vite
             if (n > 0) { earned += n; my.g += n; pop("+" + n + " " + gemI(26), "#ff8aa5"); env.update(env.R(`users/${me.uid}/candy`), { g: env.increment(n) }).catch(() => { }); }
           }
+        }
+        if (ph === "hub") {   // cercle CLASSES
+          if (Math.hypot(pos.x + 9, pos.z + 6.5) >= 2.6) clLatch = false; else if (!clLatch) { clLatch = true; openCl(); }
         }
         if (ph === "hub") {   // plateforme PLAY : le chef de groupe choisit le mode
           if (Math.hypot(pos.x - HUBPAD.x, pos.z - HUBPAD.z) >= HUBPAD.r) padLatch = false;
@@ -464,7 +550,7 @@ export function createCandyClient(env) {
         gears.forEach((g, i) => g.rotateY(dt * (mAct ? 5 : 0.6) * (i ? -1 : 1))); beltT.offset.y -= dt * (mAct ? 1.4 : 0.15);
         mlights.forEach((l, i) => l.material.color.setHex(mAct ? [0xff4f4f, 0x4fff7a, 0x4fc3ff][(Math.floor(time * 8) + i) % 3] : [0xff4f4f, 0x4fff7a, 0x4fc3ff][i]));
         sparks.forEach((s) => { const u = s.userData; u.a += dt * u.sp; s.position.set(Math.cos(u.a) * u.r, u.y + Math.sin(time * 2 + u.a) * 0.4, Math.sin(u.a) * u.r); s.rotation.y += dt * 3; s.rotation.x += dt * 2; });
-        const pulse = 0.22 + 0.12 * Math.sin(time * 3.2); zPile.material.opacity = inPile ? 0.55 : pulse; zMach.material.opacity = inMach ? 0.6 : pulse; zServe.material.opacity = inServe ? 0.5 : pulse * 0.8;
+        const pulse = 0.22 + 0.12 * Math.sin(time * 3.2); zCaul.material.opacity = inCaul ? 0.6 : pulse; const cA = now - tCaul < 450; syrupTop.position.y = 1.95 + Math.sin(time * (cA ? 14 : 3)) * (cA ? 0.05 : 0.015); bubbles.forEach((b, i) => { const u = b.userData; u.t = (u.t + dt * (cA ? 1.6 : 0.5)) % 1; b.position.set(CAUL.x + u.x * (0.6 + u.t * 0.2), 2 + u.t * (cA ? 1.2 : 0.5), CAUL.z + u.z * (0.6 + u.t * 0.2)); b.scale.setScalar(Math.max(0.01, 1 - u.t)); }); flame.scale.y = 1 + Math.sin(time * 18) * 0.2; zPile.material.opacity = inPile ? 0.55 : pulse; zMach.material.opacity = inMach ? 0.6 : pulse; zServe.material.opacity = inServe ? 0.5 : pulse * 0.8;
         rim.rotation.z += dt; beam.material.opacity = 0.18 + 0.07 * Math.sin(time * 2); clouds.rotation.y += dt * 0.004;
         // clients
         act.slice(0, 7).forEach((a, k) => {
@@ -486,10 +572,10 @@ export function createCandyClient(env) {
           const ty = p.r != null ? p.r + Math.PI : (mv > 0.05 ? Math.atan2(dx, dz) : o.g.rotation.y); o.g.rotation.y += dAng(o.g.rotation.y, ty) * Math.min(1, dt * 10);
           o.g.position.x += dx * Math.min(1, dt * 8); o.g.position.z += dz * Math.min(1, dt * 8);
           if (mv > 0.04) { o.ph += dt * 10; swing(o.g.userData, o.ph, 0.7); } else swing(o.g.userData, 0, 0);
-          setLabel(o.k, (p.s ? p.s + "s " : "") + (p.k ? p.k + "b" : "") || " ");
+          setLabel(o.k, (p.s ? p.s + "s " : "") + (p.y ? p.y + "🍯 " : "") + (p.k ? p.k + "b" : "") || " ");
         }
         for (const u in others) if (!pl[u] || !(S.p && S.p[u])) { scene.remove(others[u].g); killLabel(others[u].l); killLabel(others[u].k); delete others[u]; }
-        if (now - lastSend > 130) { lastSend = now; env.set(env.R(`games/${c}/p/${me.uid}`), { x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), r: +yaw.toFixed(2), s: sugar, k: candy }).catch(() => { }); }
+        if (now - lastSend > 130) { lastSend = now; env.set(env.R(`games/${c}/p/${me.uid}`), { x: +pos.x.toFixed(2), z: +pos.z.toFixed(2), r: +yaw.toFixed(2), s: sugar, y: syrup, k: candy }).catch(() => { }); }
         // particules / textes flottants
         for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt; p.vy -= 9 * dt; p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.m.scale.setScalar(Math.max(0.01, p.life / 0.9)); if (p.life <= 0 || p.m.position.y < 0) { scene.remove(p.m); parts.splice(i, 1); } }
         for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i]; f.life -= dt; f.s.position.y += dt * 1.6; f.s.material.opacity = Math.min(1, f.life / 0.5); if (f.life <= 0) { scene.remove(f.s); killLabel(f.s); floats.splice(i, 1); } }
@@ -499,31 +585,35 @@ export function createCandyClient(env) {
         cam.position.set(pos.x, 1.7 + Math.sin(bob * 2) * 0.05 * bobA, pos.z); cam.rotation.set(pitch, yaw, Math.sin(bob) * 0.006 * bobA);
         kickY *= Math.pow(0.001, dt); kickZ *= Math.pow(0.001, dt);
         vm.position.set(Math.sin(bob) * 0.012 * bobA, Math.sin(bob * 2) * 0.014 * bobA - kickY, kickZ); vm.rotation.set(Math.max(-0.3, Math.min(0.3, -pitch * 0.15)), 0, Math.max(-0.08, Math.min(0.08, yawV * 0.02)));
-        setVM(sugar, candy);
+        setVM(sugar, syrup, candy);
         dome.position.set(pos.x, 0, pos.z);
         // HUD
         const left = Math.max(0, Math.ceil((DUR - T) / 1000)), mm = Math.floor(left / 60), ss = ("0" + (left % 60)).slice(-2);
-        const hs = ph === "hub" ? pill(`${gemI(16)} ${my.g}`) + pill(`Hub · ${nPl} joueur${nPl > 1 ? "s" : ""} dans le groupe`) + pill(isHost() ? "Marche sur la plateforme PLAY" : "Le chef de groupe lance la partie")
-          : pill(`${gemI(16)} ${my.g}`) + pill(`💰 ${money} $`) + pill(T < 0 ? "Départ…" : `<span style="${left <= 20 ? "color:#ff6b6b" : ""}">⏱ ${mm}:${ss}</span>`) + pill(`Vendus ${sold}`) + pill(`Perdus ${lost}`);
+        const hs = ph === "hub" ? pill(`${gemI(16)} ${my.g}`) + pill(`<span style="color:${cls[4]}">${cls[1]} ${cls[0]}</span>`) + pill(`Hub · ${nPl} joueur${nPl > 1 ? "s" : ""} dans le groupe`) + pill(isHost() ? "Marche sur la plateforme PLAY" : "Le chef de groupe lance la partie")
+          : pill(`${gemI(16)} ${my.g}`) + pill(`<span style="color:${cls[4]}">${cls[1]} ${cls[0]}</span>`) + pill(`💰 ${money} $`) + pill(T < 0 ? "Départ…" : `<span style="${left <= 20 ? "color:#ff6b6b" : ""}">⏱ ${mm}:${ss}</span>`) + pill(`Vendus ${sold}`) + pill(`Perdus ${lost}`);
         if (hs !== lastHud) { hud.innerHTML = hs; lastHud = hs; }
-        const cs = ph === "play" && T < DUR ? `Sac ${sugar + candy}/${cap}<br>${capHtml(sugar, candy, cap)}` : ""; if (cs !== lastCap) { capEl.innerHTML = cs; lastCap = cs; }
+        const cs = ph === "play" && T < DUR ? `Sac ${sugar + syrup + candy}/${cap}<br>${capHtml(sugar, syrup, candy, cap)}` : ""; if (cs !== lastCap) { capEl.innerHTML = cs; lastCap = cs; }
         let hint = "", tgt = null;
         if (ph === "play" && T >= 0 && T < DUR) {
-          if (inPile && sugar + candy >= cap) hint = "Sac plein !"; else if (inPile) hint = "Ramassage du sucre…"; else if (inMach && sugar > 0) hint = "Transformation en bonbons…"; else if (inServe && candy > 0) hint = act.length ? "Service !" : "Aucun client pour l'instant"; else if (sugar + candy === 0) hint = "Va chercher du sucre au fond du jardin";
-          else if (sugar > 0 && candy === 0) hint = "Apporte le sucre à la machine"; else if (candy > 0 && sugar === 0) hint = "Sers les clients au comptoir"; else hint = "Machine ou comptoir ?";
-          tgt = sugar + candy === 0 ? PILE : sugar > 0 ? MACH : { x: 0, z: 7 };
-          if (sugar + candy < cap && sugar === 0 && candy > 0 && act.length === 0) tgt = PILE;
+          const tot = sugar + syrup + candy;
+          if (inPile && tot >= cap) hint = "Sac plein !"; else if (inPile) hint = "Ramassage du sucre…"; else if (inCaul && sugar > 0) hint = "Cuisson du sirop…"; else if (inMach && syrup > 0) hint = "Moulage des bonbons…"; else if (inServe && candy > 0) hint = act.length ? "Service !" : "Aucun client pour l'instant"; else if (tot === 0) hint = "Va chercher du sucre au fond du jardin";
+          else if (sugar > 0) hint = "Fais cuire le sucre au chaudron"; else if (syrup > 0) hint = "Apporte le sirop à la machine"; else hint = "Sers les clients au comptoir";
+          tgt = tot === 0 ? PILE : sugar > 0 ? CAUL : syrup > 0 ? MACH : { x: 0, z: 7 };
+          if (tot < cap && sugar === 0 && syrup === 0 && candy > 0 && act.length === 0) tgt = PILE;
         } else if (ph === "hub" && isHost()) { hint = "Marche sur PLAY pour commencer"; tgt = HUBPAD; }
         if (hint !== lastHint) { hintEl.textContent = hint; lastHint = hint; }
         if (tgt) { const vx = tgt.x - pos.x, vz = tgt.z - pos.z, dd = Math.hypot(vx, vz), a = Math.atan2(vx * cy - vz * sy, vx * -sy + vz * -cy); arrow.style.display = dd > 4.5 ? "block" : "none"; arrow.firstChild.style.transform = `rotate(${a}rad)`; arrow.lastChild.textContent = Math.round(dd) + " m"; } else arrow.style.display = "none";
         lockEl.style.display = !touchy && !document.pointerLockElement && !panelOpen() ? "block" : "none";
         if (upPan.style.display === "block" && now - lastUp > 300) { lastUp = now; renderUp(); }
         if (ph === "hub") { if (big.textContent) big.textContent = ""; }
-        else if (T < 0) big.textContent = Math.ceil(-T / 1000) + "";
-        else if (T < 1200) big.textContent = "Vendez des bonbons !";
+        else if (T < 0) {
+          const c0 = cls, bs = Math.ceil(-T / 1000) + `<div style="font-size:34px;color:${c0[4]}">${c0[1]} ${c0[0]}</div><div style="font-size:18px;color:${c0[4]}">${c0[2]} · ${bonusTxt(c0[5])}</div>`;
+          if (bs !== lastBig) { big.innerHTML = bs; lastBig = bs; }
+        }
+        else if (T < 1200) { lastBig = ""; big.textContent = "Vendez des bonbons !"; }
         else if (T < DUR) big.textContent = "";
         else if (!ended) {
-          ended = true; sugar = candy = 0; upPan.style.display = "none"; unlock();
+          ended = true; sugar = syrup = candy = 0; upPan.style.display = "none"; unlock();
           big.innerHTML = `<div>Manche terminée</div><div style="font-size:24px">${myTot} $ gagnés · ${sold} bonbons vendus (équipe) · ${lost} clients perdus</div><div style="font-size:26px">+${earned} ${gemI(24)}</div>`;
           if (isHost()) { const b = document.createElement("button"); b.textContent = "Retour au hub"; b.style.cssText = "pointer-events:auto;font:800 18px sans-serif;padding:10px 20px;border-radius:12px;border:0;background:#ff4f8b;color:#fff"; b.onclick = back; big.appendChild(b); endTimer = setTimeout(back, 30000); timers.push(endTimer); }
           else { const p = document.createElement("div"); p.style.fontSize = "18px"; p.textContent = "Le chef de groupe te ramène au hub…"; big.appendChild(p); }

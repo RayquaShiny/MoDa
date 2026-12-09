@@ -385,8 +385,8 @@ export function createCandyClient(env) {
     function init() {
       const THREE = window.THREE;
       const renderer = new THREE.WebGLRenderer({ antialias: !touchy });
-      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchy ? 1.5 : 2));
-      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.outputEncoding = THREE.sRGBEncoding; renderer.autoClear = false;
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchy ? 1 : 1.5));
+      renderer.shadowMap.enabled = !touchy; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.outputEncoding = THREE.sRGBEncoding; renderer.autoClear = false;
       root.insertBefore(renderer.domElement, hud); renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
       const scene = new THREE.Scene(); scene.background = new THREE.Color(HOR); scene.fog = new THREE.Fog(HOR, 42, 120);
       const cam = new THREE.PerspectiveCamera(72, 1, 0.1, 420); cam.rotation.order = "YXZ";
@@ -396,7 +396,7 @@ export function createCandyClient(env) {
       size(); addEventListener("resize", size); const ro = window.ResizeObserver ? new ResizeObserver(size) : null; if (ro) ro.observe(root);
       const hemi = new THREE.HemisphereLight(0xffffff, 0x9bc48a, 0.85); scene.add(hemi);
       const dayC = new THREE.Color(HOR), duskC = new THREE.Color(0xff9a6b), nightC = new THREE.Color(0x0a1030), tmpC = new THREE.Color();
-      const sun = new THREE.DirectionalLight(0xfff3d6, 0.8); sun.position.set(14, 34, 14); sun.target.position.set(0, 0, -14); sun.castShadow = true;
+      const sun = new THREE.DirectionalLight(0xfff3d6, 0.8); sun.position.set(14, 34, 14); sun.target.position.set(0, 0, -14); sun.castShadow = !touchy;
       sun.shadow.mapSize.set(touchy ? 1024 : 2048, touchy ? 1024 : 2048); { const s = sun.shadow.camera; s.left = -55; s.right = 55; s.top = 55; s.bottom = -55; s.near = 5; s.far = 100; } sun.shadow.bias = -0.0006;
       scene.add(sun, sun.target);
 

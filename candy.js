@@ -204,7 +204,6 @@ export function createCandyClient(env) {
       { k: "m", icon: "⚙️", title: "Machines rapides", desc: "Chaudron et machine accélérés" },
       { k: "money", icon: "💰", title: "Pourboires", desc: "Gagne plus d'argent par vente" }
     ];
-    let perkOfferDay = 1, perkOfferOptions = [];
     const panelOpen = () => perkPan.style.display === "flex" || newPan.style.display !== "none" || clPan.style.display === "block" || upPan.style.display === "block" || shPan.style.display === "block";
     const closePanels = () => { perkPan.style.display = "none"; clPan.style.display = "none"; newPan.style.display = "none"; upPan.style.display = "none"; shPan.style.display = "none"; };
     const openMorningBonus = (day) => {
@@ -620,7 +619,7 @@ export function createCandyClient(env) {
         let ix = jx + ((keys.has("d") || keys.has("arrowright")) ? 1 : 0) - ((keys.has("q") || keys.has("a") || keys.has("arrowleft")) ? 1 : 0);
         let iz = jz + ((keys.has("s") || keys.has("arrowdown")) ? 1 : 0) - ((keys.has("z") || keys.has("w") || keys.has("arrowup")) ? 1 : 0);
         const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
-        const B = ph === "hub" ? HB : BOUND, spd = 8 * (1 + 0.12 * lv("v")), canMove = (ph === "hub" || T >= -LEAD) && now >= stun;
+        const B = ph === "hub" ? HB : BOUND, spd = 8 * (1 + 0.12 * lv("v")), canMove = (ph === "hub" || T >= -LEAD) && now >= stun && !panelOpen();
         const sy = Math.sin(yaw), cy = Math.cos(yaw); let tx = 0, tz = 0; if (canMove && il > 0.05) { tx = (ix * cy + iz * sy) * spd; tz = (-ix * sy + iz * cy) * spd; }
         const sm = Math.min(1, dt * 14); vel.x += (tx - vel.x) * sm; vel.z += (tz - vel.z) * sm;
         pos.x = Math.max(B.x0, Math.min(B.x1, pos.x + vel.x * dt)); pos.z = Math.max(B.z0, Math.min(B.z1, pos.z + vel.z * dt)); solid(ph);

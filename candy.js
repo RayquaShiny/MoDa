@@ -418,7 +418,9 @@ export function createCandyClient(env) {
         const cvs = document.createElement("canvas"); cvs.width = 512; cvs.height = 128; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cvs), transparent: true, depthTest: false }));
         sp.scale.set(sc || 4, (sc || 4) * 0.25, 1); sp.renderOrder = 5; sp.userData = { cvs, col: col || "#fff", txt: null }; setLabel(sp, txt); return sp;
       };
-      const killLabel = (sp) => { sp.material.map.dispose(); sp.material.dispose(); };
+      const killLabel = (sp) => { if (!sp) return; if (sp.material && sp.material.map) sp.material.map.dispose(); if (sp.material) sp.material.dispose(); };
+      // Libère aussi les ressources GPU des véhicules clients retirés de la scène.
+      const disposeGroup = (group) => { if (!group) return; const geometries = new Set(), materials = new Set(); group.traverse((o) => { if (o.geometry) geometries.add(o.geometry); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => materials.add(m)); }); geometries.forEach((g) => g.dispose()); materials.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); };
       const addLab = (txt, x, y, z, sc) => { const s = label(txt, "#fff", sc); s.position.set(x, y, z); P.add(s); return s; };
       const signTex = (t, sub, c1, c2) => ctex(512, 640, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.strokeStyle = "#fff"; g.lineWidth = 14; g.strokeRect(18, 18, w - 36, h - 36); g.fillStyle = "#fff"; g.textAlign = "center"; g.shadowColor = "#0008"; g.shadowBlur = 10; g.font = "900 78px sans-serif"; t.split(" ").forEach((wd, i, a) => g.fillText(wd, w / 2, h / 2 - (a.length - 1) * 45 + i * 90 - 30)); g.font = "700 38px sans-serif"; sub.split("|").forEach((l, i) => g.fillText(l, w / 2, h - 170 + i * 46)); });
 
@@ -643,7 +645,7 @@ export function createCandyClient(env) {
         const g = new THREE.Group(), u = g.userData;
         const mat = (color, roughness = 0.35, metalness = 0.05, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness, metalness }, extra));
         const paint = mat(col, 0.24, 0.12), trim = mat(0x253047, 0.5), glass = mat(0x9de8ff, 0.16, 0.08, { transparent: true, opacity: 0.76 }), chrome = mat(0xdce6f2, 0.22, 0.72), rubber = mat(0x171b25, 0.88), candy = mat(0xffe08a, 0.22);
-        const add = (geo, material, x, y, z, parent = g) => { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
+        const add = (geo, material, x, y, z, parent = g) => { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = false; o.receiveShadow = false; parent.add(o); return o; };
         // Carrosserie arrondie visuellement, bas de caisse, capot et coffre.
         add(new THREE.BoxGeometry(2.35, 0.66, 4.1), paint, 0, 0.72, 0);
         add(new THREE.BoxGeometry(2.18, 0.2, 1.12), mat(col, 0.28, 0.1), 0, 1.08, 1.42);
@@ -768,7 +770,7 @@ export function createCandyClient(env) {
       const lv = (k) => (bu[k] || 0) + (my.u[k] || 0) + (cls[5][k] || 0) + (morning[k] || 0);   // améliorations achetées + bonus permanents + choix du matin
       const setPhase = (ph) => {
         lastPh = ph; hubG.visible = ph === "hub"; gameG.visible = ph === "play"; ended = false; sugar = syrup = candy = 0; earned = 0; money = 0; myTot = 0; seenInit = false; for (const k in bu) delete bu[k]; for (const k in seen) delete seen[k];
-        for (const k in custs) { gameG.remove(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
+        for (const k in custs) { gameG.remove(custs[k].g); disposeGroup(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
         big.textContent = ""; closePanels(); clearTimeout(endTimer); pos.x = 0; pos.z = ph === "hub" ? 2 : 5; vel.x = vel.z = 0; yaw = pitch = 0; padLatch = true; clLatch = true; hAn.length = 0; while (anM.length) { const m = anM.pop(); gameG.remove(m.g); killLabel(m.l); } hitF = invul = stun = 0; clBtn.style.display = ph === "hub" ? "block" : "none"; upBtn.style.display = ph === "play" ? "block" : "none"; shBtn.style.display = ph === "hub" ? "block" : "none"; quitBtn.style.display = ph === "play" ? "block" : "none"; quitBtn.textContent = isHost() ? "Retour au hub" : "Quitter"; lastHint = lastCap = lastHud = ""; perkPan.style.display = "none"; if (ph === "hub") { morning = {}; morningDay = 1; perkOfferDay = 1; perkSubKey = ""; }
       };
       const back = () => { if (!dead && isHost()) { env.remove(env.R(`games/${c}/an`)).catch(() => { }); env.set(env.R(`games/${c}/state`), { phase: "hub", m: 0, tot: 0 }).catch(() => { }); } };   // tout est remis à zéro : rien n'est gardé d'une partie à l'autre
@@ -874,7 +876,7 @@ export function createCandyClient(env) {
           const fr = Math.max(0, 1 - (T - ARR[a.i]) / PAT); o.g.userData.head.material.color.setHSL(0.09 * fr + 0.01 * (1 - fr), 0.5, 0.75);
           o.fl.scale.x = Math.max(0.01, fr); o.fl.position.x = -(1 - fr) * 0.7; o.fl.material.color.setHSL(fr * 0.33, 0.8, 0.5);
         });
-        for (const k in custs) if (!shown[k]) { gameG.remove(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
+        for (const k in custs) if (!shown[k]) { gameG.remove(custs[k].g); disposeGroup(custs[k].g); killLabel(custs[k].l); delete custs[k]; }
         served.forEach((sv) => { const o = custs[sv.i], x = o ? o.g.position.x : 0, z = o ? o.g.position.z : CUSTZ; floatText("+" + sv.g + " $", "#7dff9a", x, 3.8, z, 3); burst(x, 2.4, z, 0xffd166, 8, 3, 3); if (seenInit) { sfx(880, 0.09, "square", 0.04); later(() => sfx(1320, 0.18, "square", 0.04), 90); } });
         // anomalies de la nuit : le chef de groupe les simule, tout le monde les voit, les dégâts sont locaux
         if (night && isHost()) {

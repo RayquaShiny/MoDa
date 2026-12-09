@@ -67,7 +67,7 @@ export function itemText(it) {
 
 export function createAdvent(env) {
   const { R, get, update, onValue, increment, runTransaction, $, h, toast, getMe, beep } = env;
-  let tSnow = false, tBadge = "", tCol = "", tFx = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", lastFx = "", panelOn = false, panelB = false, msg = "";
+  let tSnow = false, tBadge = "", tCol = "", tFx = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", lastFx = "", panelOn = false, panelB = false, panelR = false, msg = "";
   const now = () => Date.now() + off;
   const isOpen = d => now() >= openAt(d) && now() < openAt(d + 1);
   const has = d => !!cl["d" + d];
@@ -137,10 +137,15 @@ export function createAdvent(env) {
     const n = (window.innerWidth < 700) ? 14 : 26;
     for (let i = 0; i < n; i++) { const f = document.createElement("i"); f.textContent = FX[fx].c; f.style.cssText = `left:${Math.random() * 100}%;font-size:${10 + Math.random() * 14}px;animation-duration:${8 + Math.random() * 10}s;animation-delay:${-Math.random() * 14}s;color:#dff3ff`; box.append(f); }
   }
+  function applyRoleDeco() {
+    const w = $("who"), m = getMe(); if (!w || !m) return;
+    const d = m.owner && cl.roleDeco === "owner" ? "owner" : m.tester && cl.roleDeco === "tester" ? "tester" : "";
+    w.classList.toggle("role-owner", d === "owner"); w.classList.toggle("role-tester", d === "tester");
+  }
   function applyBadge() {
     const w = $("who"); if (!w || !getMe()) return;
     let t = w.textContent; if (lastBadge && t.endsWith(" " + lastBadge)) t = t.slice(0, -(lastBadge.length + 1));
-    const b = curBadge(); lastBadge = b; w.textContent = t + (b ? " " + b : ""); w.style.color = curCol();
+    const b = curBadge(); lastBadge = b; w.textContent = t + (b ? " " + b : ""); w.style.color = curCol(); applyRoleDeco();
   }
 
   // ----- affichage -----
@@ -191,6 +196,23 @@ export function createAdvent(env) {
     if (hint) { const p = h("div", hint); p.className = "hint"; root.append(p); }
     const g = h("div"); g.className = "bdgrid"; tiles.forEach(x => g.append(x)); root.append(g);
   }
+  async function chooseRoleDeco(value) {
+    const m = getMe(); if (!m || (value === "owner" && !m.owner) || (value === "tester" && !m.tester)) return;
+    try { await update(path("advent"), { roleDeco: value || null, sel: null }); }
+    catch { toast("Impossible de changer cette décoration"); }
+  }
+  function renderRoleDeco() {
+    const root = $("setRoleDeco"), heading = $("setRoleDecoH"), m = getMe(); if (!root) return;
+    const allowed = !!(m && (m.owner || m.tester));
+    root.textContent = ""; root.hidden = !allowed; if (heading) heading.hidden = !allowed; if (!allowed) return;
+    const role = m.owner ? "owner" : "tester", title = m.owner ? "🌈 Owner" : "🔨 Testeur";
+    const active = cl.roleDeco === role && !curBadge();
+    const tiles = [
+      tile("🚫", "Aucun", !cl.roleDeco ? "sel" : "", () => chooseRoleDeco(""), "Aucune décoration de rôle"),
+      tile(m.owner ? "🌈" : "🔨", title, active ? "sel" : "", () => chooseRoleDeco(role), title)
+    ];
+    section(root, "✨ Décorations de rôle", "Ces décorations remplacent le badge de Noël lorsqu'elles sont équipées.", tiles);
+  }
   function renderBadges() {
     const root = $("badgeBox"); if (!root || !getMe()) return;
     root.textContent = "";
@@ -212,12 +234,12 @@ export function createAdvent(env) {
     const pv = h("div", m.name + (m.owner ? " ★" : m.tester ? " 🔨" : "") + (b ? " " + b : "")); pv.className = "bdprev"; if (c) pv.style.color = c;
     const ph = h("div", "Aperçu de ton pseudo"); ph.className = "hint"; ph.style.textAlign = "center"; root.append(pv, ph);
     // Badges
-    const bt = [tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; setPref("sel", ""); }, "Aucun badge")];
+    const bt = [tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; update(path("advent"), { sel: null, roleDeco: null }).catch(() => toast("Impossible de changer ce badge")); }, "Aucun badge")];
     REWARDS.forEach(r => r.items.filter(i => i.k === "badge").forEach(i => {
       const st = state(r.d), on = st === "got";
       if (!shown(r.d)) { bt.push(tile("❓", `Case ${r.d}`, "lock", () => { }, `Badge de la case ${r.d}`)); return; }
       bt.push(tile(i.e, on ? (b === i.e ? "Équipé" : "Choisir") : st === "can" ? `Case ${r.d} 🎁` : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (b === i.e ? " sel" : ""),
-        on ? () => { tBadge = ""; setPref("sel", i.e); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
+        on ? () => { tBadge = ""; update(path("advent"), { sel: i.e, roleDeco: null }).catch(() => toast("Impossible de changer ce badge")); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
     }));
     section(root, `🏅 Badge (${badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
     // Couleurs
@@ -270,21 +292,24 @@ export function createAdvent(env) {
     root.append(g, detail());
     const hn = h("div", "🎨 Badges, couleurs de pseudo et neige : onglet « Personnalisation »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
   }
-  function loop() { clearInterval(tk); tk = setInterval(() => { dot(); if (panelOn) render(); if (panelB) renderBadges(); }, 1000); }
+  function loop() { clearInterval(tk); tk = setInterval(() => { dot(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }, 1000); }
 
   return {
     start() {
       if (started) return; started = true; cl = {};
-      un.push(onValue(R(".info/serverTimeOffset"), s => { off = +s.val() || 0; dot(); if (panelOn) render(); if (panelB) renderBadges(); }));
-      un.push(onValue(path("advent"), s => { cl = s.val() || {}; dot(); applySnow(); applyBadge(); if (panelOn) render(); if (panelB) renderBadges(); }, () => { }));
+      un.push(onValue(R(".info/serverTimeOffset"), s => { off = +s.val() || 0; dot(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }));
+      un.push(onValue(path("advent"), s => { cl = s.val() || {}; dot(); applySnow(); applyBadge(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }, () => { }));
       loop();
     },
-    stop() { started = false; panelOn = false; panelB = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; lastBadge = ""; lastFx = ""; tSnow = false; tBadge = ""; tCol = ""; tFx = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; const w = $("who"); if (w) w.style.color = ""; },
+    stop() { started = false; panelOn = false; panelB = false; panelR = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; lastBadge = ""; lastFx = ""; tSnow = false; tBadge = ""; tCol = ""; tFx = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; const w = $("who"); if (w) w.style.color = ""; },
     open() { panelOn = true; if (!sel) { const f = REWARDS.find(r => isOpen(r.d) && !has(r.d)); if (f) sel = f.d; } render(); },
     close() { panelOn = false; },
     openBadges() { panelB = true; renderBadges(); },
     closeBadges() { panelB = false; },
+    openRoleDeco() { panelR = true; renderRoleDeco(); },
+    closeRoleDeco() { panelR = false; },
     refreshBadge: applyBadge,
+    refreshRoleDeco: applyRoleDeco,
     isOver: () => now() >= openAt(25)   // l'avent est fini le 25 décembre à minuit (Paris) : la personnalisation passe dans Settings
   };
 }

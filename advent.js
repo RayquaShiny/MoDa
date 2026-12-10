@@ -180,19 +180,35 @@ export function createAdvent(env) {
       {label:"NON, plus tard",cls:"xmas-no",fn:()=>{const shade=$("xmasChoice");if(shade)shade.remove();toast("Pas de souci ! STA II est débloqué et tu pourras le lancer plus tard.");}}
     ]);
   }
-  function welcome() {
-    christmasThemeTick(); if (!christmasDay()) return;
-    if (testMode()) { if (testWelcomeShown || $("xmasWelcome")) return; testWelcomeShown = true; }
+  function welcome(force = false) {
+    const m = getMe();
+    const ownerPreview = !!(m && m.owner && (force || testMode()));
+    if (!ownerPreview && !christmasDay()) return;
+    if (ownerPreview) { if (testWelcomeShown || $("xmasWelcome")) return; testWelcomeShown = true; }
     else {
-      const welcomeKey="moda.xmas.welcome.2026."+(getMe()&&getMe().uid||"guest");
+      const welcomeKey="moda.xmas.welcome.2026."+(m&&m.uid||"guest");
       let seen=false; try { seen=localStorage.getItem(welcomeKey)==="1"; } catch {}
       if (seen || $("xmasWelcome")) return;
       try { localStorage.setItem(welcomeKey,"1"); } catch {}
     }
     const shade=h("div"); shade.id="xmasWelcome"; shade.className="xmas-shade xmas-welcome";
     const card=h("div"); card.className="xmas-choice xmas-greeting";
-    card.append(h("div","🎅🏻 ✨ 🎄"),h("div","JOYEUX NOËL"),h("p","Un cadeau spécial t’attend dans le calendrier de l’Avent !"));
-    const go=h("button","Découvrir mon cadeau 🎁",()=>{shade.remove();if(typeof env.openAdvent==="function")env.openAdvent();else $("tbAdv").click();const target=$("tbAdv"),rect=target.getBoundingClientRect(),arrow=h("div","👇");arrow.id="xmasArrow";arrow.style.left=(rect.left+rect.width/2-24)+"px";arrow.style.top=Math.max(70,rect.top-58)+"px";arrow.style.right="auto";document.body.append(arrow);arrow.setAttribute("aria-hidden","true");arrow.classList.add("xmas-arrow-pulse");setTimeout(()=>arrow.remove(),20000);});go.className="xmas-yes";go.type="button";card.append(go);
+    card.append(h("div","🎅🏻 ✨ 🎄"),h("div","JOYEUX NOËL !"),h("p","Un cadeau spécial t’attend dans le calendrier de l’Avent !"));
+    const go=h("button","Montrer l’onglet Avent 🎁",()=>{
+      shade.remove();
+      const target=$("tbAdv");
+      if (!target) return;
+      const rect=target.getBoundingClientRect();
+      const arrow=h("div","👇"); arrow.id="xmasArrow";
+      arrow.style.left=(rect.left+rect.width/2-24)+"px";
+      arrow.style.top=Math.max(70,rect.top-62)+"px"; arrow.style.right="auto";
+      document.body.append(arrow);
+      arrow.setAttribute("aria-hidden","true");
+      arrow.classList.add("xmas-arrow-pulse");
+      target.classList.add("xmas-tab-guide");
+      setTimeout(()=>{arrow.remove();target.classList.remove("xmas-tab-guide")},30000);
+    });
+    go.className="xmas-yes"; go.type="button"; card.append(go);
     shade.append(card); document.body.append(shade);
   }
 

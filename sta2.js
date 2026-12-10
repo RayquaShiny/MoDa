@@ -1,7 +1,7 @@
-/* MoDa : STA II (en préparation).
-   - Serveurs persistants STAII1, STAII2… (24 joueurs max chacun), comme STA I : on arrive directement dans le serveur, l'hôte = le plus ancien joueur (voir joinSta2 dans app.js).
-   - Tout le monde : compte à rebours jusqu'au début des vacances de Noël (jeudi 24 décembre 2026, après les cours).
-   - Owners : le vrai jeu (ville en 3D, vue à la troisième personne, mode histoire : chapitre 1 « Livraison urgente »).
+/* MoDa : STA II.
+   - Serveurs persistants STAII1, STAII2… (24 joueurs max chacun), comme STA I.
+   - La case 25 de l'Avent débloque le jeu complet le 25 décembre ; accès automatique pour tous le 26 décembre à 00 h 00 (Paris).
+   - Les owners conservent leur accès immédiat.
    Dessiné avec Three.js (chargé à la demande depuis cdnjs, mis en cache par sw.js, comme Highway Builder). */
 
 const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r126/three.min.js";
@@ -13,7 +13,7 @@ const loadThree = () => window.THREE ? Promise.resolve(window.THREE) : thP || (t
   document.head.appendChild(s);
 }));
 
-// Jeudi 24 décembre 2026 à 00 h 00 (heure de l'appareil) : début des vacances de Noël, identique pour les zones A, B et C
+// Déblocage automatique de STA II : 26 décembre 2026 à 00 h 00, heure de Paris
 const TARGET = Date.UTC(2026, 11, 26) - 3600000; // 26 décembre à 00 h 00, heure de Paris
 
 const CSS = `
@@ -113,9 +113,12 @@ export function createSta2Client(env) {
       : "STA II : ouvre la case 25 de l’Avent pour débloquer le jeu complet, ou attends le 26 décembre";
     if (unlocked) startGame(); else {
       startCountdown();
-      if (me && me.uid && env.get && env.R) env.get(env.R(`users/${me.uid}/advent/d25`)).then(snap => {
-        if (!stop && snap.val() === 1) { unlocked = true; startGame(); }
-      }).catch(() => {});
+      if (me && me.uid && env.onValue && env.R) {
+        const offUnlock = env.onValue(env.R(`users/${me.uid}/advent/d25`), snap => {
+          if (!stop && snap.val() === 1) { unlocked = true; startGame(); }
+        });
+        offList.push(offUnlock);
+      }
     }
 
     // ---------- compte à rebours (tous les joueurs) ----------
@@ -133,7 +136,7 @@ export function createSta2Client(env) {
       setH();
       const p2 = n => String(n).padStart(2, "0");
       const tick = () => {
-        if (Date.now() >= TARGET && !gameStarted) { gameStarted = true; clearInterval(timer); startGame(); return; }
+        if (Date.now() >= TARGET && !gameStarted) { clearInterval(timer); startGame(); return; }
         let diff = TARGET - Date.now();
         const over = diff <= 0; if (over) diff = 0;
         const sec = Math.floor(diff / 1000), d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;

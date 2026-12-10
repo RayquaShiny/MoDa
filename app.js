@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="309";
+const VER="310";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2151,7 +2151,33 @@ function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=o
   if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
 placePerso();setInterval(placePerso,20000);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
-function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}const welcomeTry=()=>{if(me&&me.owner){adv.welcome(true);return}if(me)adv.welcome()};requestAnimationFrame(()=>setTimeout(welcomeTry,700));setTimeout(welcomeTry,1800)}
+function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}
+ const welcomeTry=()=>{
+   if(!me)return;
+   if(me.owner){
+     try{adv.welcome(true)}catch(e){console.error("Noël Owner preview",e)}
+     setTimeout(()=>{
+       if(!me||!me.owner||document.getElementById("xmasWelcome"))return;
+       // Secours indépendant d'advent.js : le test Owner doit rester visible même si le module Avent échoue.
+       const shade=document.createElement("div");shade.id="xmasWelcome";shade.className="xmas-shade xmas-welcome";
+       const card=document.createElement("div");card.className="xmas-choice xmas-greeting";
+       const title=document.createElement("div");title.textContent="🎅🏻 ✨ 🎄";
+       const heading=document.createElement("div");heading.textContent="JOYEUX NOËL !";
+       const msg=document.createElement("p");msg.textContent="Un cadeau spécial t’attend dans le calendrier de l’Avent !";
+       const btn=document.createElement("button");btn.type="button";btn.className="xmas-yes";btn.textContent="Montrer l’onglet Avent 🎁";
+       btn.addEventListener("click",()=>{
+         shade.remove();const target=document.getElementById("tbAdv");if(!target)return;
+         const rect=target.getBoundingClientRect();const arrow=document.createElement("div");arrow.id="xmasArrow";arrow.textContent="👇";
+         arrow.style.left=(rect.left+rect.width/2-24)+"px";arrow.style.top=Math.max(70,rect.top-62)+"px";arrow.style.right="auto";
+         document.body.append(arrow);arrow.classList.add("xmas-arrow-pulse");target.classList.add("xmas-tab-guide");
+         setTimeout(()=>{arrow.remove();target.classList.remove("xmas-tab-guide")},30000);
+       });
+       card.append(title,heading,msg,btn);shade.append(card);document.body.append(shade);
+     },500);
+   }else{try{adv.welcome()}catch(e){console.error("Noël welcome",e)}}
+ };
+ requestAnimationFrame(()=>setTimeout(welcomeTry,700));setTimeout(welcomeTry,1800)
+}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}
   $("sw").setAttribute("aria-checked",String(adm));applyNeon();if(cur==="home"||cur==="stats")showHome()};
 let stD={};

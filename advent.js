@@ -220,8 +220,8 @@ export function createAdvent(env) {
     const r = REWARDS[d - 1], op = isOpen(d), got = has(d);
     const b = h("button", null, () => { sel = d; msg = ""; render(); }); b.type = "button";
     b.className = "advd" + (got ? " ok" : op ? " can" : " lock") + (sel === d ? " sel" : "");
-    b.append(h("span", String(d)), h("small", d === 25 ? "🚧" : got ? r.e : op ? "🎁" : "🔒"));
-    b.setAttribute("aria-label", d === 25 ? "Case 25 — Arrive bientôt" : `Case ${d}`); return b;
+    b.append(h("span", String(d)), h("small", got ? r.e : op ? "🎁" : "🔒"));
+    b.setAttribute("aria-label", `Case ${d}`); return b;
   }
   function detail() {
     const box = h("div"); box.className = "advcard";
@@ -354,10 +354,12 @@ export function createAdvent(env) {
     if (before) {   // avant décembre, aucune case 25 visible
       const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 24; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
     }
-    const g = h("div"); g.className = "advg";
-    for (let d = 1; d <= 24; d++) g.append(door(d));
-    // La case 25 reste dans la grille : visible en aperçu Owner, puis le 25 décembre pour tous.
-    if (christmasDay()) g.append(door(25));
+    if (christmasDay()) {
+      const special=h("button","🎁"); special.type="button"; special.className="adv25"; special.setAttribute("aria-label","Ouvrir la case 25 et débloquer STA II");
+      special.append(h("strong","25"),h("span","🎮"),h("b",has(25)?"STA II débloqué !":"Ton cadeau de Noël"),h("small",has(25)?"Clique pour lancer STA II":"Clique pour découvrir ton cadeau"));
+      special.onclick=askSta2; root.append(special); return;
+    }
+    const g = h("div"); g.className = "advg"; for (let d = 1; d <= 24; d++) g.append(door(d));
     root.append(g, detail());
     const hn = h("div", "🎨 Badges, couleurs de pseudo et neige : onglet « Personnalisation »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
   }

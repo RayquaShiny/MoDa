@@ -351,15 +351,17 @@ export function createAdvent(env) {
       head.firstChild.className = "advt"; head.lastChild.className = "hint";
     }
     root.append(head);
-    if (before) {   // avant décembre, aucune case 25 visible
+    if (before && !testMode()) {   // avant décembre, les comptes classiques ne voient pas encore la case 25
       const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 24; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
     }
+    const g = h("div"); g.className = before ? "advg advblur" : "advg";
+    for (let d = 1; d <= 24; d++) g.append(door(d));
     if (christmasDay()) {
-      const special=h("button","🎁"); special.type="button"; special.className="adv25"; special.setAttribute("aria-label","Ouvrir la case 25 et débloquer STA II");
-      special.append(h("strong","25"),h("span","🎮"),h("b",has(25)?"STA II débloqué !":"Ton cadeau de Noël"),h("small",has(25)?"Clique pour lancer STA II":"Clique pour découvrir ton cadeau"));
-      special.onclick=askSta2; root.append(special); return;
+      const special = h("button", null, () => { sel = 25; msg = ""; render(); });
+      special.type = "button"; special.className = "adv25"; special.setAttribute("aria-label", "Case 25 — Arrive bientôt");
+      special.append(h("strong", "25"), h("span", "🚧"), h("b", "Arrive bientôt…"), h("small", "Nouveau contenu prochainement"));
+      g.append(special);
     }
-    const g = h("div"); g.className = "advg"; for (let d = 1; d <= 24; d++) g.append(door(d));
     root.append(g, detail());
     const hn = h("div", "🎨 Badges, couleurs de pseudo et neige : onglet « Personnalisation »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
   }

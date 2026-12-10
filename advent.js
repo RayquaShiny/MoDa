@@ -71,9 +71,11 @@ export function createAdvent(env) {
   const { R, get, update, onValue, increment, runTransaction, $, h, toast, getMe, beep } = env;
   let tSnow = false, tBadge = "", tCol = "", tFx = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", lastFx = "", panelOn = false, panelB = false, panelR = false, msg = "";
   const now = () => Date.now() + off;
-  const christmasDay = () => now() >= openAt(25) && now() < openAt(26);
-  let christmasTheme = false, previousSeason = null;
-  const isOpen = d => now() >= openAt(d) && now() < openAt(d + 1);
+  // Mode de test temporaire : les owners voient Noël à chaque connexion, sans écriture Firebase.
+  const testMode = () => !!(getMe() && getMe().owner);
+  const christmasDay = () => testMode() || (now() >= openAt(25) && now() < openAt(26));
+  let christmasTheme = false, previousSeason = null, testWelcomeShown = false;
+  const isOpen = d => (testMode() && d === 25) || (now() >= openAt(d) && now() < openAt(d + 1));
   const has = d => !!cl["d" + d];
   const path = (...a) => R(`users/${getMe().uid}/${a.join("/")}`);
 
@@ -107,6 +109,7 @@ export function createAdvent(env) {
 
   async function claim(d) {
     const m = getMe(), r = REWARDS[d - 1]; if (!m || !r) return;
+    if (testMode() && d === 25) { msg = "🎁 Aperçu owner : STA II sera débloqué après validation le jour de Noël. Aucun changement n'a été enregistré."; toast(msg); return true; }
     if (!isOpen(d)) { toast(now() < openAt(d) ? "Cette case n'est pas encore ouverte." : "Cette case était disponible uniquement le jour indiqué."); return; }
     let tx; try { tx = await runTransaction(path("advent", "d" + d), v => v ? undefined : 1); } catch { toast("Connexion impossible, réessaie"); return; }
     if (!tx.committed) { toast("Déjà récupéré 🎁"); return false; }
@@ -179,10 +182,13 @@ export function createAdvent(env) {
   }
   function welcome() {
     christmasThemeTick(); if (!christmasDay()) return;
-    const welcomeKey="moda.xmas.welcome.2026."+(getMe()&&getMe().uid||"guest");
-    let seen=false; try { seen=localStorage.getItem(welcomeKey)==="1"; } catch {}
-    if (seen || $("xmasWelcome")) return;
-    try { localStorage.setItem(welcomeKey,"1"); } catch {}
+    if (testMode()) { if (testWelcomeShown || $("xmasWelcome")) return; testWelcomeShown = true; }
+    else {
+      const welcomeKey="moda.xmas.welcome.2026."+(getMe()&&getMe().uid||"guest");
+      let seen=false; try { seen=localStorage.getItem(welcomeKey)==="1"; } catch {}
+      if (seen || $("xmasWelcome")) return;
+      try { localStorage.setItem(welcomeKey,"1"); } catch {}
+    }
     const shade=h("div"); shade.id="xmasWelcome"; shade.className="xmas-shade xmas-welcome";
     const card=h("div"); card.className="xmas-choice xmas-greeting";
     card.append(h("div","🎅🏻 ✨ 🎄"),h("div","JOYEUX NOËL"),h("p","Un cadeau spécial t’attend dans le calendrier de l’Avent !"));

@@ -192,7 +192,7 @@ export function createAdvent(env) {
       shade.remove();
       const target=$("tbAdv");
       if (!target) return;
-      const arrow=h("div","👇"); arrow.id="xmasArrow"; arrow.style.right="auto";
+      const previousArrow=$("xmasArrow"); if(previousArrow)previousArrow.remove(); const arrow=h("div","👇"); arrow.id="xmasArrow"; arrow.style.right="auto";
       const placeArrow=()=>{
         const rect=target.getBoundingClientRect(),pointsUp=rect.top<110;
         arrow.textContent=pointsUp?"👆":"👇";

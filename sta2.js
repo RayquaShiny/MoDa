@@ -14,7 +14,7 @@ const loadThree = () => window.THREE ? Promise.resolve(window.THREE) : thP || (t
 }));
 
 // Jeudi 24 décembre 2026 à 00 h 00 (heure de l'appareil) : début des vacances de Noël, identique pour les zones A, B et C
-const TARGET = new Date(2026, 11, 24, 0, 0, 0).getTime();
+const TARGET = Date.UTC(2026, 11, 26) - 3600000; // 26 décembre à 00 h 00, heure de Paris
 
 const CSS = `
 body[data-g=sta2] #cv,body[data-g=sta2] #pad,body[data-g=sta2] #gctl,body[data-g=sta2] #score{display:none!important}
@@ -88,9 +88,13 @@ export function createSta2Client(env) {
   const $ = env.$;
   let cleanup = null;
 
-  function enter() {
+  async function enter() {
     const me = env.getMe();
     const owner = !!(me && me.owner);
+    let unlocked = owner || Date.now() >= TARGET;
+    if (!unlocked && me && me.uid && env.get && env.R) {
+      try { const snap = await env.get(env.R(`users/${me.uid}/advent/d25`)); unlocked = snap.val() === 1; } catch { }
+    }
     const gw = $("gw");
     if (!document.getElementById("s2style")) { const st = document.createElement("style"); st.id = "s2style"; st.textContent = CSS; document.head.appendChild(st); }
     const box = document.createElement("div"); box.id = "s2box"; gw.insertBefore(box, gw.firstChild);
@@ -107,16 +111,16 @@ export function createSta2Client(env) {
       try { rendererRef && rendererRef.dispose(); } catch { }
       box.remove();
     };
-    $("ghelp").textContent = owner
-      ? "STA II · histoire (aperçu owner) : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire"
-      : "STA II arrive bientôt : le compte à rebours indique le début des vacances de Noël";
-    if (owner) startGame(); else startCountdown();
+    $("ghelp").textContent = unlocked
+      ? "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire"
+      : "STA II : ouvre la case 25 de l’Avent pour débloquer le jeu complet, ou attends le 26 décembre";
+    if (unlocked) startGame(); else startCountdown();
 
     // ---------- compte à rebours (tous les joueurs) ----------
     function startCountdown() {
-      box.innerHTML = '<div class="s2cd"><div class="s2t">STA II</div><div class="s2s" id="s2msg">Le prochain jeu arrive avec les vacances de Noël</div>' +
+      box.innerHTML = '<div class="s2cd"><div class="s2t">STA II</div><div class="s2s" id="s2msg">STA II complet se débloque automatiquement le 26 décembre à 00 h 00</div>' +
         '<div class="s2n"><div><b id="s2d">--</b><span>jours</span></div><div><b id="s2h">--</b><span>heures</span></div><div><b id="s2m">--</b><span>minutes</span></div><div><b id="s2s2">--</b><span>secondes</span></div></div>' +
-        '<div class="s2f">🎄 Début des vacances : jeudi 24 décembre 2026</div></div>';
+        '<div class="s2f">🎁 Déblocage automatique : samedi 26 décembre 2026 à 00 h 00</div></div>';
       const cd = box.firstChild; box.appendChild(srv); srv.classList.add("cd");
       for (let i = 0; i < 16; i++) {   // quelques flocons (animation CSS : aucun coût JavaScript)
         const f = document.createElement("i"); f.className = "s2snow";
@@ -126,7 +130,9 @@ export function createSta2Client(env) {
       const setH = () => { const h = box.clientHeight || 400; box.style.setProperty("--bh", h + "px"); box.querySelectorAll(".s2snow").forEach(f => f.style.setProperty("--bh", h + "px")); };
       setH();
       const p2 = n => String(n).padStart(2, "0");
+      let gameStarted = false;
       const tick = () => {
+        if (Date.now() >= TARGET && !gameStarted) { gameStarted = true; clearInterval(timer); startGame(); return; }
         let diff = TARGET - Date.now();
         const over = diff <= 0; if (over) diff = 0;
         const sec = Math.floor(diff / 1000), d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
@@ -139,7 +145,7 @@ export function createSta2Client(env) {
       const onRs = () => setH(); window.addEventListener("resize", onRs); offList.push(() => window.removeEventListener("resize", onRs));
     }
 
-    // ---------- le vrai jeu (owners) : plaque grise + personnage en 3D ----------
+    // ---------- le vrai jeu complet : plaque grise + personnage en 3D ----------
     function startGame() {
       box.innerHTML = '<div class="s2load">Chargement de STA II…</div>';
       loadThree().then(THREE => { if (!stop) run(THREE); }).catch(() => {

@@ -1,6 +1,6 @@
 /* MoDa : STA II (en préparation).
    - Serveurs persistants STAII1, STAII2… (24 joueurs max chacun), comme STA I : on arrive directement dans le serveur, l'hôte = le plus ancien joueur (voir joinSta2 dans app.js).
-   - Tout le monde : compte à rebours jusqu'au début des vacances de Noël (samedi 19 décembre 2026, après les cours).
+   - Tout le monde : compte à rebours jusqu'au début des vacances de Noël (jeudi 24 décembre 2026, après les cours).
    - Owners : le vrai jeu (ville en 3D, vue à la troisième personne, mode histoire : chapitre 1 « Livraison urgente »).
    Dessiné avec Three.js (chargé à la demande depuis cdnjs, mis en cache par sw.js, comme Highway Builder). */
 
@@ -13,8 +13,8 @@ const loadThree = () => window.THREE ? Promise.resolve(window.THREE) : thP || (t
   document.head.appendChild(s);
 }));
 
-// Samedi 19 décembre 2026 à 00 h 00 (heure de l'appareil) : début des vacances de Noël, identique pour les zones A, B et C
-const TARGET = new Date(2026, 11, 19, 0, 0, 0).getTime();
+// Jeudi 24 décembre 2026 à 00 h 00 (heure de l'appareil) : début des vacances de Noël, identique pour les zones A, B et C
+const TARGET = new Date(2026, 11, 24, 0, 0, 0).getTime();
 
 const CSS = `
 body[data-g=sta2] #cv,body[data-g=sta2] #pad,body[data-g=sta2] #gctl,body[data-g=sta2] #score{display:none!important}
@@ -116,7 +116,7 @@ export function createSta2Client(env) {
     function startCountdown() {
       box.innerHTML = '<div class="s2cd"><div class="s2t">STA II</div><div class="s2s" id="s2msg">Le prochain jeu arrive avec les vacances de Noël</div>' +
         '<div class="s2n"><div><b id="s2d">--</b><span>jours</span></div><div><b id="s2h">--</b><span>heures</span></div><div><b id="s2m">--</b><span>minutes</span></div><div><b id="s2s2">--</b><span>secondes</span></div></div>' +
-        '<div class="s2f">🎄 Début des vacances : samedi 19 décembre 2026</div></div>';
+        '<div class="s2f">🎄 Début des vacances : jeudi 24 décembre 2026</div></div>';
       const cd = box.firstChild; box.appendChild(srv); srv.classList.add("cd");
       for (let i = 0; i < 16; i++) {   // quelques flocons (animation CSS : aucun coût JavaScript)
         const f = document.createElement("i"); f.className = "s2snow";

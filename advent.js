@@ -1,5 +1,5 @@
 /* MoDa : calendrier de l'avent 🎄
-   - 24 cases (1er → 24 décembre 2026). La case N s'ouvre à minuit, heure de Paris, le N décembre.
+   - 25 cases (1er → 25 décembre 2026). La case N s'ouvre à minuit, heure de Paris, le N décembre.
    - L'heure vient du serveur Firebase (.info/serverTimeOffset) : changer l'heure de son téléphone ne débloque rien.
    - Chaque case est disponible uniquement pendant sa journée (minuit à minuit, heure de Paris). Une case non récupérée se reverrouille définitivement le lendemain. Progression : users/<uid>/advent = { d1:1, d5:1, … , sel:"🎄" }
    - Récompenses : pièces Mine Simulator / Fish, œufs et pets de Noël (Mine Simulator), badges à côté du pseudo, neige sur l'accueil.
@@ -38,7 +38,8 @@ export const REWARDS = [
   { d: 21, e: "👑", n: "Pseudo doré",               items: [{ k: "color", c: "#ffd23f", n: "Or" }] },
   { d: 22, e: "⭐", n: "Badge Étoile + Bonhomme",   items: [{ k: "badge", e: "⭐" }, { k: "pet", p: PET.bonhomme }] },
   { d: 23, e: "💎", n: "Trésor du mineur",          items: [{ k: "badge", e: "🧦" }, { k: "egg", i: 2 }, { k: "coin", n: 30 }] },
-  { d: 24, e: "🎅", n: "Grand final du Père Noël",  items: [{ k: "pet", p: PET.pere }, { k: "badge", e: "🎅" }, { k: "snowfx", s: "gift" }, { k: "fish", v: 300 }] }
+  { d: 24, e: "🎅", n: "Grand final du Père Noël",  items: [{ k: "pet", p: PET.pere }, { k: "badge", e: "🎅" }, { k: "snowfx", s: "gift" }, { k: "fish", v: 300 }] },
+  { d: 25, e: "🎮", n: "Déblocage de STA II", items: [{ k: "sta2" }] }
 ];
 // Tirage au sort de la case « Cadeau mystère »
 const MYSTERY = [{ k: "coin", n: 6 }, { k: "coin", n: 10 }, { k: "tool", n: 4 }, { k: "bag", n: 3 }, { k: "fish", v: 150 }, { k: "egg", i: 0 }, { k: "egg", i: 1 }];
@@ -52,6 +53,7 @@ export function itemText(it) {
   switch (it.k) {
     case "snow": return "❄️ Neige sur l'accueil (réglable dans 🎨 Personnalisation)";
     case "snowfx": return `✨ Style de neige : ${FX[it.s].n} (🎨 Personnalisation)`;
+    case "sta2": return "🎮 STA II complet débloqué : accès immédiat au jeu !";
     case "coin": return `⛏️ Mine Simulator : environ ${it.n} améliorations d'outil en pièces`;
     case "tool": return `⛏️ Mine Simulator : +${it.n} niveaux d'outil`;
     case "bag": return `🎒 Mine Simulator : +${it.n} niveaux de sac`;
@@ -96,6 +98,7 @@ export function createAdvent(env) {
       case "color": return `🎨 Couleur « ${it.n} » débloquée : 🎨 Personnalisation`;
       case "snow": return "❄️ Neige débloquée : règle-la dans 🎨 Personnalisation";
       case "snowfx": return `✨ Style de neige « ${FX[it.s].n} » débloqué : 🎨 Personnalisation`;
+      case "sta2": return "🎮 STA II complet est maintenant débloqué pour ton compte !";
     }
     return "";
   }
@@ -284,12 +287,12 @@ export function createAdvent(env) {
       head.firstChild.className = "advt"; head.lastChild.className = "advcd";
     } else {
       const n = REWARDS.filter(r => has(r.d)).length, av = REWARDS.filter(r => isOpen(r.d) && !has(r.d)).length;
-      head.append(h("div", `🎄 ${n} / 24 cadeaux récupérés`), h("div", av ? `🎁 ${av} case${av > 1 ? "s" : ""} à ouvrir !` : "Reviens demain à minuit pour la prochaine case."));
+      head.append(h("div", `🎄 ${n} / 25 cadeaux récupérés`), h("div", av ? `🎁 ${av} case${av > 1 ? "s" : ""} à ouvrir !` : "Reviens demain à minuit pour la prochaine case."));
       head.firstChild.className = "advt"; head.lastChild.className = "hint";
     }
     root.append(head);
     if (before) {   // toutes les catégories de comptes voient uniquement le calendrier verrouillé avant son ouverture
-      const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 24; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
+      const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 25; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
     }
     const g = h("div"); g.className = "advg"; for (let d = 1; d <= 24; d++) g.append(door(d));
     root.append(g, detail());
@@ -313,6 +316,6 @@ export function createAdvent(env) {
     closeRoleDeco() { panelR = false; },
     refreshBadge: applyBadge,
     refreshRoleDeco: applyRoleDeco,
-    isOver: () => now() >= openAt(25)   // l'avent est fini le 25 décembre à minuit (Paris) : la personnalisation passe dans Settings
+    isOver: () => now() >= openAt(26)   // l'avent est fini le 25 décembre à minuit (Paris) : la personnalisation passe dans Settings
   };
 }

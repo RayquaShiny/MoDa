@@ -71,6 +71,8 @@ export function createAdvent(env) {
   const { R, get, update, onValue, increment, runTransaction, $, h, toast, getMe, beep } = env;
   let tSnow = false, tBadge = "", tCol = "", tFx = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", lastFx = "", panelOn = false, panelB = false, panelR = false, msg = "";
   const now = () => Date.now() + off;
+  const christmasDay = () => now() >= openAt(25) && now() < openAt(26);
+  let christmasTheme = false, previousSeason = null;
   const isOpen = d => now() >= openAt(d) && now() < openAt(d + 1);
   const has = d => !!cl["d" + d];
   const path = (...a) => R(`users/${getMe().uid}/${a.join("/")}`);
@@ -107,7 +109,7 @@ export function createAdvent(env) {
     const m = getMe(), r = REWARDS[d - 1]; if (!m || !r) return;
     if (!isOpen(d)) { toast(now() < openAt(d) ? "Cette case n'est pas encore ouverte." : "Cette case était disponible uniquement le jour indiqué."); return; }
     let tx; try { tx = await runTransaction(path("advent", "d" + d), v => v ? undefined : 1); } catch { toast("Connexion impossible, réessaie"); return; }
-    if (!tx.committed) { toast("Déjà récupéré 🎁"); return; }
+    if (!tx.committed) { toast("Déjà récupéré 🎁"); return false; }
     try {
       const out = []; for (const it of r.items) { try { out.push(await give(it)); } catch (e) { console.error("[MoDa Avent] élément de récompense en échec", { day: d, item: it, error: e }); throw e; } }
       msg = "🎁 " + out.join(" · ");
@@ -117,8 +119,9 @@ export function createAdvent(env) {
       try { await update(path("advent"), { ["d" + d]: null }); } catch (rollbackError) { console.error("[MoDa Avent] rollback impossible", rollbackError); }
       console.error(`[MoDa Avent] échec récompense case ${d}`, e);
       toast("Récompense non enregistrée" + (e && e.code ? ` (${e.code})` : "") + " — réessaie");
+      render(); return false;
     }
-    render();
+    render(); return true;
   }
 
   // ----- neige et badge -----
@@ -151,6 +154,41 @@ export function createAdvent(env) {
     const b = curBadge(); lastBadge = b; w.textContent = t + (b ? " " + b : ""); w.style.color = curCol(); applyRoleDeco();
   }
 
+  // ----- Noël : accueil animé et déblocage de STA II -----
+  function christmasThemeTick() {
+    const active = christmasDay();
+    if (active && !christmasTheme) { previousSeason = document.documentElement.getAttribute("data-season"); document.documentElement.setAttribute("data-season", "winter"); document.documentElement.setAttribute("data-xmas", "1"); christmasTheme = true; }
+    if (!active && christmasTheme) { if (previousSeason == null) document.documentElement.removeAttribute("data-season"); else document.documentElement.setAttribute("data-season", previousSeason); document.documentElement.removeAttribute("data-xmas"); christmasTheme = false; const old = $("xmasWelcome"); if (old) old.remove(); const arrow = $("xmasArrow"); if (arrow) arrow.remove(); }
+  }
+  function xmasModal(title, message, buttons) {
+    const old = $("xmasChoice"); if (old) old.remove();
+    const shade = h("div"); shade.id = "xmasChoice"; shade.className = "xmas-shade";
+    const card = h("div"); card.className = "xmas-choice";
+    const close = h("button", "✕", () => shade.remove()); close.className = "xmas-close"; close.setAttribute("aria-label", "Fermer");
+    card.append(close, h("div", "🎄✨🎁"), h("h2", title), h("p", message));
+    const row = h("div"); row.className = "xmas-actions"; buttons.forEach(({label, cls, fn}) => { const b=h("button",label,fn); b.className=cls||""; b.type="button"; row.append(b); });
+    card.append(row); shade.append(card); document.body.append(shade); return shade;
+  }
+  async function askSta2() {
+    if (!christmasDay()) { render(); return; }
+    if (!has(25)) { const ok = await claim(25); if (!ok) return; }
+    xmasModal("🎮 STA II débloqué !", "Veux-tu lancer le jeu complet maintenant ? Si tu réponds NON, STA II restera débloqué et tu pourras le lancer plus tard.", [
+      {label:"OUI, lancer STA II",cls:"xmas-yes",fn:()=>{ const shade=$("xmasChoice"); if(shade)shade.remove(); if(typeof env.launchSta2==="function")env.launchSta2(); }},
+      {label:"NON, plus tard",cls:"xmas-no",fn:()=>{const shade=$("xmasChoice");if(shade)shade.remove();toast("Pas de souci ! STA II est débloqué et tu pourras le lancer plus tard.");}}
+    ]);
+  }
+  function welcome() {
+    christmasThemeTick(); if (!christmasDay()) return;
+    let seen=false; try { seen=localStorage.getItem("moda.xmas.welcome.2026")==="1"; } catch {}
+    if (seen || $("xmasWelcome")) return;
+    try { localStorage.setItem("moda.xmas.welcome.2026","1"); } catch {}
+    const shade=h("div"); shade.id="xmasWelcome"; shade.className="xmas-shade xmas-welcome";
+    const card=h("div"); card.className="xmas-choice xmas-greeting";
+    card.append(h("div","🎅🏻 ✨ 🎄"),h("div","JOYEUX NOËL"),h("p","Un cadeau spécial t’attend dans le calendrier de l’Avent !"));
+    const go=h("button","Découvrir mon cadeau 🎁",()=>{shade.remove();const arrow=h("div","👇");arrow.id="xmasArrow";document.body.append(arrow);setTimeout(()=>arrow.remove(),12000);$("tbAdv").click();});go.className="xmas-yes";go.type="button";card.append(go);
+    shade.append(card); document.body.append(shade);
+  }
+
   // ----- affichage -----
   function dot() {
     const el = $("advDot"); if (!el) return;
@@ -159,7 +197,7 @@ export function createAdvent(env) {
   }
   function door(d) {
     const r = REWARDS[d - 1], op = isOpen(d), got = has(d);
-    const b = h("button", null, () => { sel = d; msg = ""; render(); }); b.type = "button";
+    const b = h("button", null, () => { sel = d; msg = ""; if (d === 25) askSta2(); else render(); }); b.type = "button";
     b.className = "advd" + (got ? " ok" : op ? " can" : " lock") + (sel === d ? " sel" : "");
     b.append(h("span", String(d)), h("small", got ? r.e : op ? "🎁" : "🔒"));
     b.setAttribute("aria-label", `Case ${d}`); return b;
@@ -291,24 +329,30 @@ export function createAdvent(env) {
       head.firstChild.className = "advt"; head.lastChild.className = "hint";
     }
     root.append(head);
-    if (before) {   // toutes les catégories de comptes voient uniquement le calendrier verrouillé avant son ouverture
-      const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 25; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
+    if (before) {   // avant décembre, aucune case 25 visible
+      const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 24; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
     }
-    const g = h("div"); g.className = "advg"; for (let d = 1; d <= 25; d++) g.append(door(d));
+    if (christmasDay()) {
+      const special=h("button","🎁"); special.type="button"; special.className="adv25"; special.setAttribute("aria-label","Ouvrir la case 25 et débloquer STA II");
+      special.append(h("strong","25"),h("span","🎮"),h("b",has(25)?"STA II débloqué !":"Ton cadeau de Noël"),h("small",has(25)?"Clique pour lancer STA II":"Clique pour découvrir ton cadeau"));
+      special.onclick=askSta2; root.append(special); return;
+    }
+    const g = h("div"); g.className = "advg"; for (let d = 1; d <= 24; d++) g.append(door(d));
     root.append(g, detail());
     const hn = h("div", "🎨 Badges, couleurs de pseudo et neige : onglet « Personnalisation »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
   }
-  function loop() { clearInterval(tk); tk = setInterval(() => { dot(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }, 1000); }
+  function loop() { clearInterval(tk); tk = setInterval(() => { christmasThemeTick(); dot(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }, 1000); }
 
   return {
     start() {
       if (started) return; started = true; cl = {};
       un.push(onValue(R(".info/serverTimeOffset"), s => { off = +s.val() || 0; dot(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }));
       un.push(onValue(path("advent"), s => { cl = s.val() || {}; dot(); applySnow(); applyBadge(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }, () => { }));
-      loop();
+      loop(); christmasThemeTick();
     },
     stop() { started = false; panelOn = false; panelB = false; panelR = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; lastBadge = ""; lastFx = ""; tSnow = false; tBadge = ""; tCol = ""; tFx = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; const w = $("who"); if (w) w.style.color = ""; },
     open() { panelOn = true; if (!sel) { const f = REWARDS.find(r => isOpen(r.d) && !has(r.d)); if (f) sel = f.d; } render(); },
+    welcome,
     close() { panelOn = false; },
     openBadges() { panelB = true; renderBadges(); },
     closeBadges() { panelB = false; },

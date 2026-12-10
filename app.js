@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="311";
+const VER="312";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2137,7 +2137,7 @@ $("annSend").onclick=async()=>{
 function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.classList.toggle("neon",on);
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",on?"#050204":(window.__season?window.__season.tc:"#14102b"))}
 // ---------- Calendrier de l'avent (advent.js) : onglet 🎄 Avent, 24 cases, ouverture le 1er décembre 2026 à minuit (Paris) ----------
-const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,launchSta2:()=>joinSta2(),openAdvent:()=>{if(cur!=="home"){stopStats();show("home")}homeTab("adv")}});
+const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,launchSta2:()=>joinSta2(),openGames:()=>new Promise(resolve=>{if(cur!=="home"){stopStats();show("home")}homeTab(false);requestAnimationFrame(()=>{const target=$("tsta2");if(target&&target.scrollIntoView)target.scrollIntoView({behavior:"smooth",block:"end"});setTimeout(resolve,650)})}),openAdvent:()=>{if(cur!=="home"){stopStats();show("home")}homeTab("adv")}});
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}

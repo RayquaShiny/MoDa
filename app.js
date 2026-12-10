@@ -200,6 +200,7 @@ async function run(u){
   const accountChanged=!!me&&me.uid!==(u&&u.uid);
   presUn.forEach(f=>{try{f()}catch{}});presUn=[];
   if(accountChanged||!u){
+    clearXmasGuide();
     if(code){leaveLobby().catch(()=>{});}else local();
     adv.stop();stopStats();stopMaintenance();stopTester();
     me=null;applyNeon();$("adm").hidden=true;$("who").textContent="";
@@ -2151,6 +2152,9 @@ function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=o
   if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
 placePerso();setInterval(placePerso,20000);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
+let xmasGuideCleanup=null;
+function clearXmasGuide(){if(xmasGuideCleanup){xmasGuideCleanup();xmasGuideCleanup=null}const arrow=document.getElementById("xmasArrow");if(arrow)arrow.remove();const target=document.getElementById("tbAdv");if(target)target.classList.remove("xmas-tab-guide");const welcome=document.getElementById("xmasWelcome");if(welcome)welcome.remove()}
+window.__clearMoDaXmasGuide=clearXmasGuide;
 function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}
  const welcomeTry=()=>{
    if(!me)return;
@@ -2167,7 +2171,7 @@ function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats")
        const btn=document.createElement("button");btn.type="button";btn.className="xmas-yes";btn.textContent="Montrer l’onglet Avent 🎁";
        btn.addEventListener("click",()=>{
          shade.remove();const target=document.getElementById("tbAdv");if(!target)return;
-         const previousArrow=document.getElementById("xmasArrow");if(previousArrow)previousArrow.remove();const arrow=document.createElement("div");arrow.id="xmasArrow";arrow.style.right="auto";
+         window.__clearMoDaXmasGuide?.();const arrow=document.createElement("div");arrow.id="xmasArrow";arrow.style.right="auto";
          const placeArrow=()=>{
            const rect=target.getBoundingClientRect(),pointsUp=rect.top<110;
            arrow.textContent=pointsUp?"👆":"👇";
@@ -2177,7 +2181,7 @@ function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats")
          document.body.append(arrow);placeArrow();
          arrow.classList.add("xmas-arrow-pulse");target.classList.add("xmas-tab-guide");
          window.addEventListener("scroll",placeArrow,{passive:true});window.addEventListener("resize",placeArrow);
-         setTimeout(()=>{window.removeEventListener("scroll",placeArrow);window.removeEventListener("resize",placeArrow);arrow.remove();target.classList.remove("xmas-tab-guide")},30000);
+         const timer=setTimeout(()=>{if(xmasGuideCleanup===cleanup)xmasGuideCleanup=null;cleanup()},30000);const cleanup=()=>{clearTimeout(timer);window.removeEventListener("scroll",placeArrow);window.removeEventListener("resize",placeArrow);arrow.remove();target.classList.remove("xmas-tab-guide")};xmasGuideCleanup=cleanup;
        });
        card.append(title,heading,msg,btn);shade.append(card);document.body.append(shade);
      },500);

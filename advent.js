@@ -179,13 +179,14 @@ export function createAdvent(env) {
   }
   function welcome() {
     christmasThemeTick(); if (!christmasDay()) return;
-    let seen=false; try { seen=localStorage.getItem("moda.xmas.welcome.2026")==="1"; } catch {}
+    const welcomeKey="moda.xmas.welcome.2026."+(getMe()&&getMe().uid||"guest");
+    let seen=false; try { seen=localStorage.getItem(welcomeKey)==="1"; } catch {}
     if (seen || $("xmasWelcome")) return;
-    try { localStorage.setItem("moda.xmas.welcome.2026","1"); } catch {}
+    try { localStorage.setItem(welcomeKey,"1"); } catch {}
     const shade=h("div"); shade.id="xmasWelcome"; shade.className="xmas-shade xmas-welcome";
     const card=h("div"); card.className="xmas-choice xmas-greeting";
     card.append(h("div","🎅🏻 ✨ 🎄"),h("div","JOYEUX NOËL"),h("p","Un cadeau spécial t’attend dans le calendrier de l’Avent !"));
-    const go=h("button","Découvrir mon cadeau 🎁",()=>{shade.remove();const arrow=h("div","👇");arrow.id="xmasArrow";document.body.append(arrow);setTimeout(()=>arrow.remove(),12000);$("tbAdv").click();});go.className="xmas-yes";go.type="button";card.append(go);
+    const go=h("button","Découvrir mon cadeau 🎁",()=>{shade.remove();const arrow=h("div","👇");arrow.id="xmasArrow";document.body.append(arrow);setTimeout(()=>arrow.remove(),12000);if(typeof env.openAdvent==="function")env.openAdvent();else $("tbAdv").click();});go.className="xmas-yes";go.type="button";card.append(go);
     shade.append(card); document.body.append(shade);
   }
 

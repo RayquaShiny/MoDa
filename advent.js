@@ -294,7 +294,7 @@ export function createAdvent(env) {
     if (before) {   // toutes les catégories de comptes voient uniquement le calendrier verrouillé avant son ouverture
       const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 25; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
     }
-    const g = h("div"); g.className = "advg"; for (let d = 1; d <= 24; d++) g.append(door(d));
+    const g = h("div"); g.className = "advg"; for (let d = 1; d <= 25; d++) g.append(door(d));
     root.append(g, detail());
     const hn = h("div", "🎨 Badges, couleurs de pseudo et neige : onglet « Personnalisation »."); hn.className = "hint"; hn.style.textAlign = "center"; hn.style.marginTop = "10px"; root.append(hn);
   }
@@ -316,6 +316,6 @@ export function createAdvent(env) {
     closeRoleDeco() { panelR = false; },
     refreshBadge: applyBadge,
     refreshRoleDeco: applyRoleDeco,
-    isOver: () => now() >= openAt(26)   // l'avent est fini le 25 décembre à minuit (Paris) : la personnalisation passe dans Settings
+    isOver: () => now() >= openAt(26)   // l'avent est fini le 26 décembre à minuit (Paris) : la personnalisation passe dans Settings
   };
 }

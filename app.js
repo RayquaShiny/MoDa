@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="313";
+const VER="314";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2167,7 +2167,7 @@ function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats")
        const btn=document.createElement("button");btn.type="button";btn.className="xmas-yes";btn.textContent="Montrer l’onglet Avent 🎁";
        btn.addEventListener("click",()=>{
          shade.remove();const target=document.getElementById("tbAdv");if(!target)return;
-         const arrow=document.createElement("div");arrow.id="xmasArrow";arrow.style.right="auto";
+         const previousArrow=document.getElementById("xmasArrow");if(previousArrow)previousArrow.remove();const arrow=document.createElement("div");arrow.id="xmasArrow";arrow.style.right="auto";
          const placeArrow=()=>{
            const rect=target.getBoundingClientRect(),pointsUp=rect.top<110;
            arrow.textContent=pointsUp?"👆":"👇";
@@ -2183,7 +2183,7 @@ function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats")
      },500);
    }else{try{adv.welcome()}catch(e){console.error("Noël welcome",e)}}
  };
- requestAnimationFrame(()=>setTimeout(welcomeTry,700));setTimeout(welcomeTry,1800)
+ if(!window.__modaXmasWelcomeScheduled){window.__modaXmasWelcomeScheduled=true;requestAnimationFrame(()=>setTimeout(welcomeTry,700))}
 }
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}
   $("sw").setAttribute("aria-checked",String(adm));applyNeon();if(cur==="home"||cur==="stats")showHome()};

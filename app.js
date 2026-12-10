@@ -2151,7 +2151,7 @@ function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=o
   if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
 placePerso();setInterval(placePerso,20000);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
-function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}adv.welcome()}
+function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}requestAnimationFrame(()=>setTimeout(()=>adv.welcome(),350))}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}
   $("sw").setAttribute("aria-checked",String(adm));applyNeon();if(cur==="home"||cur==="stats")showHome()};
 let stD={};

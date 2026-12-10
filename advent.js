@@ -192,7 +192,7 @@ export function createAdvent(env) {
     const shade=h("div"); shade.id="xmasWelcome"; shade.className="xmas-shade xmas-welcome";
     const card=h("div"); card.className="xmas-choice xmas-greeting";
     card.append(h("div","🎅🏻 ✨ 🎄"),h("div","JOYEUX NOËL"),h("p","Un cadeau spécial t’attend dans le calendrier de l’Avent !"));
-    const go=h("button","Découvrir mon cadeau 🎁",()=>{shade.remove();if(typeof env.openAdvent==="function")env.openAdvent();else $("tbAdv").click();const target=$("tbAdv"),rect=target.getBoundingClientRect(),arrow=h("div","👇");arrow.id="xmasArrow";arrow.style.left=(rect.left+rect.width/2-24)+"px";arrow.style.top=Math.max(70,rect.top-58)+"px";arrow.style.right="auto";document.body.append(arrow);setTimeout(()=>arrow.remove(),12000);});go.className="xmas-yes";go.type="button";card.append(go);
+    const go=h("button","Découvrir mon cadeau 🎁",()=>{shade.remove();if(typeof env.openAdvent==="function")env.openAdvent();else $("tbAdv").click();const target=$("tbAdv"),rect=target.getBoundingClientRect(),arrow=h("div","👇");arrow.id="xmasArrow";arrow.style.left=(rect.left+rect.width/2-24)+"px";arrow.style.top=Math.max(70,rect.top-58)+"px";arrow.style.right="auto";document.body.append(arrow);arrow.setAttribute("aria-hidden","true");arrow.classList.add("xmas-arrow-pulse");setTimeout(()=>arrow.remove(),20000);});go.className="xmas-yes";go.type="button";card.append(go);
     shade.append(card); document.body.append(shade);
   }
 

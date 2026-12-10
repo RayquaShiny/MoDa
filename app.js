@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="310";
+const VER="311";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2167,10 +2167,17 @@ function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats")
        const btn=document.createElement("button");btn.type="button";btn.className="xmas-yes";btn.textContent="Montrer l’onglet Avent 🎁";
        btn.addEventListener("click",()=>{
          shade.remove();const target=document.getElementById("tbAdv");if(!target)return;
-         const rect=target.getBoundingClientRect();const arrow=document.createElement("div");arrow.id="xmasArrow";arrow.textContent="👇";
-         arrow.style.left=(rect.left+rect.width/2-24)+"px";arrow.style.top=Math.max(70,rect.top-62)+"px";arrow.style.right="auto";
-         document.body.append(arrow);arrow.classList.add("xmas-arrow-pulse");target.classList.add("xmas-tab-guide");
-         setTimeout(()=>{arrow.remove();target.classList.remove("xmas-tab-guide")},30000);
+         const arrow=document.createElement("div");arrow.id="xmasArrow";arrow.style.right="auto";
+         const placeArrow=()=>{
+           const rect=target.getBoundingClientRect(),pointsUp=rect.top<110;
+           arrow.textContent=pointsUp?"👆":"👇";
+           arrow.style.left=(rect.left+rect.width/2-24)+"px";
+           arrow.style.top=(pointsUp?Math.min(window.innerHeight-58,rect.bottom+4):Math.max(70,rect.top-62))+"px";
+         };
+         document.body.append(arrow);placeArrow();
+         arrow.classList.add("xmas-arrow-pulse");target.classList.add("xmas-tab-guide");
+         window.addEventListener("scroll",placeArrow,{passive:true});window.addEventListener("resize",placeArrow);
+         setTimeout(()=>{window.removeEventListener("scroll",placeArrow);window.removeEventListener("resize",placeArrow);arrow.remove();target.classList.remove("xmas-tab-guide")},30000);
        });
        card.append(title,heading,msg,btn);shade.append(card);document.body.append(shade);
      },500);

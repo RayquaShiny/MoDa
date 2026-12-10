@@ -70,13 +70,14 @@ export function itemText(it) {
 export function createAdvent(env) {
   const { R, get, update, onValue, increment, runTransaction, $, h, toast, getMe, beep } = env;
   let tSnow = false, tBadge = "", tCol = "", tFx = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", lastFx = "", panelOn = false, panelB = false, panelR = false, msg = "";
+  const testClaims = new Set();
   const now = () => Date.now() + off;
   // Mode de test temporaire : les owners voient Noël à chaque connexion, sans écriture Firebase.
   const testMode = () => !!(getMe() && getMe().owner);
   const christmasDay = () => testMode() || (now() >= openAt(25) && now() < openAt(26));
   let christmasTheme = false, previousSeason = null, testWelcomeShown = false;
   const isOpen = d => (testMode() && d === 25) || (now() >= openAt(d) && now() < openAt(d + 1));
-  const has = d => !!cl["d" + d];
+  const has = d => !!cl["d" + d] || (testMode() && testClaims.has(d));
   const path = (...a) => R(`users/${getMe().uid}/${a.join("/")}`);
 
   // ----- petits utilitaires de sauvegarde (les jeux relisent leur sauvegarde à chaque entrée) -----
@@ -109,7 +110,8 @@ export function createAdvent(env) {
 
   async function claim(d) {
     const m = getMe(), r = REWARDS[d - 1]; if (!m || !r) return;
-    if (testMode() && d === 25) { msg = "🎁 Aperçu owner : STA II sera débloqué après validation le jour de Noël. Aucun changement n'a été enregistré."; toast(msg); return true; }
+    if (has(d)) { toast("Déjà récupéré 🎁"); return false; }
+    if (testMode() && d === 25) { testClaims.add(25); msg = "🎁 Case récupérée pour le test. Aucun changement n'a été enregistré."; toast(msg); render(); return true; }
     if (!isOpen(d)) { toast(now() < openAt(d) ? "Cette case n'est pas encore ouverte." : "Cette case était disponible uniquement le jour indiqué."); return; }
     let tx; try { tx = await runTransaction(path("advent", "d" + d), v => v ? undefined : 1); } catch { toast("Connexion impossible, réessaie"); return; }
     if (!tx.committed) { toast("Déjà récupéré 🎁"); return false; }
@@ -174,10 +176,17 @@ export function createAdvent(env) {
   }
   async function askSta2() {
     if (!christmasDay()) { render(); return; }
-    if (!has(25)) { const ok = await claim(25); if (!ok) return; }
-    xmasModal("🎮 STA II débloqué !", "Veux-tu lancer le jeu complet maintenant ? Si tu réponds NON, STA II restera débloqué et tu pourras le lancer plus tard.", [
-      {label:"OUI, lancer STA II",cls:"xmas-yes",fn:()=>{ const shade=$("xmasChoice"); if(shade)shade.remove(); if(typeof env.launchSta2==="function")env.launchSta2(); }},
-      {label:"NON, plus tard",cls:"xmas-no",fn:()=>{const shade=$("xmasChoice");if(shade)shade.remove();toast("Pas de souci ! STA II est débloqué et tu pourras le lancer plus tard.");}}
+    if (has(25)) { sel = 25; msg = ""; render(); toast("Cette case a déjà été récupérée 🎁"); return; }
+    const ok = await claim(25); if (!ok) return;
+    const goGames = launch => {
+      const shade = $("xmasChoice"); if (shade) shade.remove();
+      const finish = () => { if (launch && typeof env.launchSta2 === "function") env.launchSta2(); };
+      if (typeof env.openGames === "function") Promise.resolve(env.openGames()).then(finish).catch(finish);
+      else finish();
+    };
+    xmasModal("🎮 STA II débloqué !", "Veux-tu lancer le jeu complet maintenant ? Si tu réponds NON, tu arriveras quand même tout en bas de l’onglet Jeux, sans lancer STA II.", [
+      {label:"OUI, lancer STA II",cls:"xmas-yes",fn:()=>goGames(true)},
+      {label:"NON, plus tard",cls:"xmas-no",fn:()=>{goGames(false);toast("Case récupérée ! Tu peux lancer STA II quand tu le souhaites.");}}
     ]);
   }
   function welcome(force = false) {
@@ -224,7 +233,7 @@ export function createAdvent(env) {
   }
   function door(d) {
     const r = REWARDS[d - 1], op = isOpen(d), got = has(d);
-    const b = h("button", null, () => { sel = d; msg = ""; if (d === 25) askSta2(); else render(); }); b.type = "button";
+    const b = h("button", null, () => { sel = d; msg = ""; if (d === 25 && !has(25)) askSta2(); else render(); }); b.type = "button";
     b.className = "advd" + (got ? " ok" : op ? " can" : " lock") + (sel === d ? " sel" : "");
     b.append(h("span", String(d)), h("small", got ? r.e : op ? "🎁" : "🔒"));
     b.setAttribute("aria-label", `Case ${d}`); return b;

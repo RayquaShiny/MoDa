@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="316";
+const VER="317";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -2158,34 +2158,7 @@ window.__clearMoDaXmasGuide=clearXmasGuide;
 function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}
  const welcomeTry=()=>{
    if(!me)return;
-   if(me.owner){
-     try{adv.welcome(true)}catch(e){console.error("Noël Owner preview",e)}
-     setTimeout(()=>{
-       if(!me||!me.owner||document.getElementById("xmasWelcome"))return;
-       // Secours indépendant d'advent.js : le test Owner doit rester visible même si le module Avent échoue.
-       const shade=document.createElement("div");shade.id="xmasWelcome";shade.className="xmas-shade xmas-welcome";
-       const card=document.createElement("div");card.className="xmas-choice xmas-greeting";
-       const title=document.createElement("div");title.textContent="🎅🏻 ✨ 🎄";
-       const heading=document.createElement("div");heading.textContent="JOYEUX NOËL !";
-       const msg=document.createElement("p");msg.textContent="Un cadeau spécial t’attend dans le calendrier de l’Avent !";
-       const btn=document.createElement("button");btn.type="button";btn.className="xmas-yes";btn.textContent="Montrer l’onglet Avent 🎁";
-       btn.addEventListener("click",()=>{
-         shade.remove();const target=document.getElementById("tbAdv");if(!target)return;
-         window.__clearMoDaXmasGuide?.();const arrow=document.createElement("div");arrow.id="xmasArrow";arrow.style.right="auto";
-         const placeArrow=()=>{
-           const rect=target.getBoundingClientRect(),pointsUp=rect.top<110;
-           arrow.textContent=pointsUp?"👆":"👇";
-           arrow.style.left=(rect.left+rect.width/2-24)+"px";
-           arrow.style.top=(pointsUp?Math.min(window.innerHeight-58,rect.bottom+4):Math.max(70,rect.top-62))+"px";
-         };
-         document.body.append(arrow);placeArrow();
-         arrow.classList.add("xmas-arrow-pulse");target.classList.add("xmas-tab-guide");
-         window.addEventListener("scroll",placeArrow,{passive:true});window.addEventListener("resize",placeArrow);
-         const timer=setTimeout(()=>{if(xmasGuideCleanup===cleanup)xmasGuideCleanup=null;cleanup()},30000);const cleanup=()=>{clearTimeout(timer);window.removeEventListener("scroll",placeArrow);window.removeEventListener("resize",placeArrow);arrow.remove();target.classList.remove("xmas-tab-guide")};xmasGuideCleanup=cleanup;
-       });
-       card.append(title,heading,msg,btn);shade.append(card);document.body.append(shade);
-     },500);
-   }else{try{adv.welcome()}catch(e){console.error("Noël welcome",e)}}
+   try{adv.welcome()}catch(e){console.error("Noël welcome",e)}
  };
  if(!window.__modaXmasWelcomeScheduled){window.__modaXmasWelcomeScheduled=true;requestAnimationFrame(()=>setTimeout(welcomeTry,700))}
 }

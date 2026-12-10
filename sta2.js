@@ -138,7 +138,7 @@ export function createSta2Client(env) {
         const sec = Math.floor(diff / 1000), d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
         const set = (id, v) => { const el = cd.querySelector("#" + id); if (el && el.textContent !== v) el.textContent = v; };
         set("s2d", String(d)); set("s2h", p2(h)); set("s2m", p2(m)); set("s2s2", p2(s));
-        const msg = cd.querySelector("#s2msg"), t = over ? "🎉 Les vacances de Noël ont commencé ! STA II arrive très bientôt." : "Le prochain jeu arrive avec les vacances de Noël";
+        const msg = cd.querySelector("#s2msg"), t = over ? "🎉 STA II est maintenant disponible pour tout le monde !" : "STA II complet se débloque automatiquement le 26 décembre à 00 h 00";
         if (msg && msg.textContent !== t) msg.textContent = t;
       };
       tick(); timer = setInterval(tick, 1000);

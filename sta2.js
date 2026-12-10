@@ -88,17 +88,14 @@ export function createSta2Client(env) {
   const $ = env.$;
   let cleanup = null;
 
-  async function enter() {
+  function enter() {
     const me = env.getMe();
     const owner = !!(me && me.owner);
     let unlocked = owner || Date.now() >= TARGET;
-    if (!unlocked && me && me.uid && env.get && env.R) {
-      try { const snap = await env.get(env.R(`users/${me.uid}/advent/d25`)); unlocked = snap.val() === 1; } catch { }
-    }
     const gw = $("gw");
     if (!document.getElementById("s2style")) { const st = document.createElement("style"); st.id = "s2style"; st.textContent = CSS; document.head.appendChild(st); }
     const box = document.createElement("div"); box.id = "s2box"; gw.insertBefore(box, gw.firstChild);
-    let stop = false, raf = 0, timer = 0, rendererRef = null;
+    let stop = false, raf = 0, timer = 0, rendererRef = null, gameStarted = false;
     const offList = [];
     const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); offList.push(() => t.removeEventListener(ev, fn, o)); };
     // étiquette du serveur (« Serveur STAII1 · 3 joueurs »), mise à jour régulièrement
@@ -114,7 +111,12 @@ export function createSta2Client(env) {
     $("ghelp").textContent = unlocked
       ? "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire"
       : "STA II : ouvre la case 25 de l’Avent pour débloquer le jeu complet, ou attends le 26 décembre";
-    if (unlocked) startGame(); else startCountdown();
+    if (unlocked) startGame(); else {
+      startCountdown();
+      if (me && me.uid && env.get && env.R) env.get(env.R(`users/${me.uid}/advent/d25`)).then(snap => {
+        if (!stop && snap.val() === 1) { unlocked = true; startGame(); }
+      }).catch(() => {});
+    }
 
     // ---------- compte à rebours (tous les joueurs) ----------
     function startCountdown() {
@@ -130,7 +132,6 @@ export function createSta2Client(env) {
       const setH = () => { const h = box.clientHeight || 400; box.style.setProperty("--bh", h + "px"); box.querySelectorAll(".s2snow").forEach(f => f.style.setProperty("--bh", h + "px")); };
       setH();
       const p2 = n => String(n).padStart(2, "0");
-      let gameStarted = false;
       const tick = () => {
         if (Date.now() >= TARGET && !gameStarted) { gameStarted = true; clearInterval(timer); startGame(); return; }
         let diff = TARGET - Date.now();
@@ -147,6 +148,8 @@ export function createSta2Client(env) {
 
     // ---------- le vrai jeu complet : plaque grise + personnage en 3D ----------
     function startGame() {
+      if (gameStarted || stop) return;
+      gameStarted = true; clearInterval(timer);
       box.innerHTML = '<div class="s2load">Chargement de STA II…</div>';
       loadThree().then(THREE => { if (!stop) run(THREE); }).catch(() => {
         const l = box.querySelector(".s2load"); if (l) l.textContent = "⚠️ Impossible de charger la 3D : vérifie ta connexion puis relance le jeu.";

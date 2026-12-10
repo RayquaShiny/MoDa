@@ -39,7 +39,7 @@ export const REWARDS = [
   { d: 22, e: "⭐", n: "Badge Étoile + Bonhomme",   items: [{ k: "badge", e: "⭐" }, { k: "pet", p: PET.bonhomme }] },
   { d: 23, e: "💎", n: "Trésor du mineur",          items: [{ k: "badge", e: "🧦" }, { k: "egg", i: 2 }, { k: "coin", n: 30 }] },
   { d: 24, e: "🎅", n: "Grand final du Père Noël",  items: [{ k: "pet", p: PET.pere }, { k: "badge", e: "🎅" }, { k: "snowfx", s: "gift" }, { k: "fish", v: 300 }] },
-  { d: 25, e: "🎮", n: "Déblocage de STA II", items: [{ k: "sta2" }] }
+  { d: 25, e: "🚧", n: "Arrive bientôt…", items: [] }
 ];
 // Tirage au sort de la case « Cadeau mystère »
 const MYSTERY = [{ k: "coin", n: 6 }, { k: "coin", n: 10 }, { k: "tool", n: 4 }, { k: "bag", n: 3 }, { k: "fish", v: 150 }, { k: "egg", i: 0 }, { k: "egg", i: 1 }];
@@ -77,7 +77,7 @@ export function createAdvent(env) {
   const christmasDay = () => testMode() || (now() >= openAt(25) && now() < openAt(26));
   let christmasTheme = false, previousSeason = null, testWelcomeShown = false;
   const isOpen = d => (testMode() && d === 25) || (now() >= openAt(d) && now() < openAt(d + 1));
-  const has = d => !!cl["d" + d] || (testMode() && testClaims.has(d));
+  const has = d => d !== 25 && (!!cl["d" + d] || (testMode() && testClaims.has(d)));
   const path = (...a) => R(`users/${getMe().uid}/${a.join("/")}`);
 
   // ----- petits utilitaires de sauvegarde (les jeux relisent leur sauvegarde à chaque entrée) -----
@@ -174,21 +174,6 @@ export function createAdvent(env) {
     const row = h("div"); row.className = "xmas-actions"; buttons.forEach(({label, cls, fn}) => { const b=h("button",label,fn); b.className=cls||""; b.type="button"; row.append(b); });
     card.append(row); shade.append(card); document.body.append(shade); return shade;
   }
-  async function askSta2() {
-    if (!christmasDay()) { render(); return; }
-    if (has(25)) { sel = 25; msg = ""; render(); toast("Cette case a déjà été récupérée 🎁"); return; }
-    const ok = await claim(25); if (!ok) return;
-    const goGames = launch => {
-      const shade = $("xmasChoice"); if (shade) shade.remove();
-      const finish = () => { if (launch && typeof env.launchSta2 === "function") env.launchSta2(); };
-      if (typeof env.openGames === "function") Promise.resolve(env.openGames()).then(finish).catch(finish);
-      else finish();
-    };
-    xmasModal("🎮 STA II débloqué !", "Veux-tu lancer le jeu complet maintenant ? Si tu réponds NON, tu arriveras quand même tout en bas de l’onglet Jeux, sans lancer STA II.", [
-      {label:"OUI, lancer STA II",cls:"xmas-yes",fn:()=>goGames(true)},
-      {label:"NON, plus tard",cls:"xmas-no",fn:()=>{goGames(false);toast("Case récupérée ! Tu peux lancer STA II quand tu le souhaites.");}}
-    ]);
-  }
   function welcome(force = false) {
     const m = getMe();
     const ownerPreview = !!(m && m.owner && (force || testMode()));
@@ -233,7 +218,7 @@ export function createAdvent(env) {
   }
   function door(d) {
     const r = REWARDS[d - 1], op = isOpen(d), got = has(d);
-    const b = h("button", null, () => { sel = d; msg = ""; if (d === 25 && !has(25)) askSta2(); else render(); }); b.type = "button";
+    const b = h("button", null, () => { sel = d; msg = ""; render(); }); b.type = "button";
     b.className = "advd" + (got ? " ok" : op ? " can" : " lock") + (sel === d ? " sel" : "");
     b.append(h("span", String(d)), h("small", got ? r.e : op ? "🎁" : "🔒"));
     b.setAttribute("aria-label", `Case ${d}`); return b;
@@ -243,6 +228,7 @@ export function createAdvent(env) {
     if (!sel) { box.append(h("div", "Touche une case pour voir ta récompense 🎄")); return box; }
     const r = REWARDS[sel - 1], op = isOpen(sel), got = has(sel);
     box.append(h("div", `Case ${sel} · ${dayName(sel)}`)); box.lastChild.className = "hint";
+    if (sel === 25) { box.append(h("div", "🚧"), h("b", "Arrive bientôt…"), h("div", "Un nouveau contenu arrive prochainement sur MoDa !")); box.lastChild.className = "hint"; return box; }
     if (!op && !got) {
       const expired = now() >= openAt(sel + 1);
       box.append(h("div", "🔒"), h("b", expired ? "Case refermée" : "Récompense surprise !"),

@@ -340,7 +340,7 @@ export function createAdvent(env) {
   function render() {
     const root = $("advBox"); if (!root || !getMe()) return;
     root.textContent = "";
-    const before = now() < openAt(1);
+    const before = now() < openAt(1) && !testMode();
     const head = h("div"); head.className = "advhd";
     if (before) {
       head.append(h("div", "🎄 Le calendrier de l'avent ouvre bientôt !"), h("div", fmtCd(openAt(1) - now())));

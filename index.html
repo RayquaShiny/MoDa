@@ -5,7 +5,7 @@
 <meta name="theme-color" content="var(--bg)">
 <!-- ⚠️ À CONSERVER À CHAQUE MISE À JOUR : à chaque nouvelle version (chaque modification), la version affichée doit faire +1.
      Changer le numéro aux 3 endroits, toujours identique : ce <meta name="moda-v">, `const VER` dans app.js, et `VERSION` dans sw.js. Si la mise à jour touche STA I (n'importe laquelle), ajouter aussi une entrée « Quoi de neuf » en haut de `NEWS` dans sta.js. -->
-<meta name="moda-v" content="302"/>
+<meta name="moda-v" content="303"/>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -466,6 +466,38 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
 @keyframes ownerRainbow{to{background-position:300% 0}}
 @keyframes testerGlow{0%,100%{background-position:0 50%;filter:drop-shadow(0 0 3px #67e8f966)}50%{background-position:100% 50%;filter:drop-shadow(0 0 7px #b58affaa)}}
 @media(prefers-reduced-motion:reduce){.role-owner,.role-tester{animation:none}}
+
+
+/* Palette rouge, vert et or réservée au 25 décembre (retirée automatiquement à minuit). */
+html[data-xmas="1"]{--bg:#102b25;--bg2:#1d4938;--card:#173d32;--s1:#245342;--s2:#386b4f;--deep:#0b211c;--ink:#fff8e9;--mute:#d4c49b;--a:#f5d477;--b:#e34b58;--on-a:#2b1d00;--on-b:#fff;--edge:#e8c66c}
+html[data-xmas="1"] header{background:linear-gradient(115deg,#10251f,#174c37 60%,#5a1d2c)}
+/* ===== Événement de Noël du 25 décembre ===== */
+.xmas-shade{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 20%,#fff4 0,transparent 55%),#071326df;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);animation:xmasFade .35s ease both}
+.xmas-choice{position:relative;width:min(520px,100%);padding:30px 24px;text-align:center;border:2px solid #e8c66c;border-radius:26px;background:linear-gradient(145deg,#173e35,#102b29 58%,#351c25);color:#fff8e8;box-shadow:0 24px 80px #0009,0 0 35px #f4c95d33;animation:xmasPop .55s cubic-bezier(.2,.8,.2,1) both}
+.xmas-choice h2{font-size:clamp(25px,6vw,38px);color:#ffe49a;text-shadow:0 3px 18px #f6c95d55}
+.xmas-choice p{font-size:16px;line-height:1.55;color:#fff4dc;margin:12px 0 22px}
+.xmas-choice>div:first-child{font-size:30px;margin-bottom:8px}
+.xmas-close{position:absolute;right:10px;top:10px;padding:5px 10px!important;background:#ffffff20!important;color:white}
+.xmas-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.xmas-yes,.xmas-no{padding:12px 18px!important;border-radius:14px!important;font-weight:800!important}
+.xmas-yes{background:linear-gradient(135deg,#d73548,#a71935)!important;color:white!important;border:1px solid #ffb1a9!important}
+.xmas-no{background:#ffffff18!important;color:#fff4dc!important;border:1px solid #ffffff44!important}
+.xmas-greeting{padding:42px 24px;background:radial-gradient(ellipse at 50% 0,#e5b64a55,transparent 55%),linear-gradient(145deg,#174b3b,#102c2b 60%,#681e31)}
+.xmas-greeting>div:nth-child(2){font:800 clamp(38px,10vw,64px)/1.05 'Bricolage Grotesque',sans-serif;letter-spacing:1px;color:#ffe7a0;text-shadow:0 5px 0 #9e682c,0 0 32px #ffdc7a99;animation:xmasGlow 1.8s ease-in-out infinite alternate}
+.xmas-greeting p{font-size:18px}
+#xmasArrow{position:fixed;z-index:9999;top:108px;right:18%;font-size:54px;filter:drop-shadow(0 5px 8px #0009);animation:xmasPoint .7s ease-in-out infinite alternate;pointer-events:none}
+.adv25{width:min(440px,100%);min-height:300px;margin:22px auto!important;padding:26px!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:3px solid #f4d17c!important;border-radius:28px!important;background:radial-gradient(circle at 50% 20%,#ffe8a755,transparent 45%),linear-gradient(145deg,#1d6048,#12352f 60%,#7b2035)!important;color:#fff8e8!important;box-shadow:0 16px 42px #0006,0 0 35px #ffd36a55!important;animation:xmasCase 2s ease-in-out infinite}
+.adv25 strong{font:800 44px 'Bricolage Grotesque';color:#ffe49a;text-shadow:0 3px 12px #0008}
+.adv25 span{font-size:72px;line-height:1.2}
+.adv25 b{font:800 25px 'Bricolage Grotesque';color:#ffe49a}
+.adv25 small{font-size:14px;color:#fff4dc}
+@keyframes xmasFade{from{opacity:0}to{opacity:1}}
+@keyframes xmasPop{from{opacity:0;transform:translateY(18px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes xmasGlow{to{filter:brightness(1.3);transform:scale(1.025)}}
+@keyframes xmasPoint{to{transform:translateY(12px)}}
+@keyframes xmasCase{50%{box-shadow:0 18px 48px #0007,0 0 48px #ffd36a88;transform:translateY(-3px)}}
+@media(max-width:600px){#xmasArrow{top:128px;right:8%;font-size:46px}.adv25{min-height:260px}}
+@media(prefers-reduced-motion:reduce){.xmas-shade,.xmas-choice,.xmas-greeting>div:nth-child(2),#xmasArrow,.adv25{animation:none!important}}
 
 </style>
 <script>

@@ -198,15 +198,19 @@ export function createAdvent(env) {
       shade.remove();
       const target=$("tbAdv");
       if (!target) return;
-      const rect=target.getBoundingClientRect();
-      const arrow=h("div","👇"); arrow.id="xmasArrow";
-      arrow.style.left=(rect.left+rect.width/2-24)+"px";
-      arrow.style.top=Math.max(70,rect.top-62)+"px"; arrow.style.right="auto";
-      document.body.append(arrow);
+      const arrow=h("div","👇"); arrow.id="xmasArrow"; arrow.style.right="auto";
+      const placeArrow=()=>{
+        const rect=target.getBoundingClientRect(),pointsUp=rect.top<110;
+        arrow.textContent=pointsUp?"👆":"👇";
+        arrow.style.left=(rect.left+rect.width/2-24)+"px";
+        arrow.style.top=(pointsUp?Math.min(window.innerHeight-58,rect.bottom+4):Math.max(70,rect.top-62))+"px";
+      };
+      document.body.append(arrow); placeArrow();
       arrow.setAttribute("aria-hidden","true");
       arrow.classList.add("xmas-arrow-pulse");
       target.classList.add("xmas-tab-guide");
-      setTimeout(()=>{arrow.remove();target.classList.remove("xmas-tab-guide")},30000);
+      window.addEventListener("scroll",placeArrow,{passive:true}); window.addEventListener("resize",placeArrow);
+      setTimeout(()=>{window.removeEventListener("scroll",placeArrow);window.removeEventListener("resize",placeArrow);arrow.remove();target.classList.remove("xmas-tab-guide")},30000);
     });
     go.className="xmas-yes"; go.type="button"; card.append(go);
     shade.append(card); document.body.append(shade);

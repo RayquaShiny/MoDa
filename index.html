@@ -433,7 +433,9 @@ html.neon .adl{border-top-color:#ff1f4b33}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}#snow i{position:absolute;top:-24px;font-style:normal;opacity:.85;animation:snowf linear infinite}
 @keyframes snowf{to{transform:translate(40px,112vh) rotate(180deg)}}@media(prefers-reduced-motion:reduce){#snow{display:none}}
 /* ---- Noël (25 décembre) : thème, message de bienvenue, case 25 ---- */
-html[data-xmas]{--a:#ff4d6d;--edge:#ffd23f}
+html[data-xmas][data-season]{--bg:#0f2a1c;--bg2:#4a0f1c;--card:#1c3a2a;--s1:#27503a;--s2:#356a4b;--deep:#08170f;--ink:#fff7ee;--mute:#cfe0c8;--a:#ff4d5e;--b:#ffd23f;--on-a:#fff;--on-b:#2b1a00;--edge:#ffd23f}
+html[data-xmas] header{border-bottom:5px solid transparent;border-image:repeating-linear-gradient(45deg,#d62839 0 12px,#fff 12px 24px) 1}
+html[data-xmas] header .logo::before{content:"🎄 "}
 html[data-xmas] header .logo{text-shadow:0 0 18px #ffd23f88,0 3px 16px #ff4d6d66}
 html[data-xmas] #tbAdv{background:linear-gradient(135deg,#c0172f,#ff4d6d);color:#fff}
 .xmas-shade{position:fixed;inset:0;z-index:200;background:#020a1ccc;display:flex;align-items:center;justify-content:center;padding:18px;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
@@ -452,7 +454,8 @@ html[data-xmas] #tbAdv{background:linear-gradient(135deg,#c0172f,#ff4d6d);color:
 .adv25{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;padding:28px 16px;border:0;border-radius:22px;color:#fff;text-align:center;background:linear-gradient(135deg,#a50f26,#ff4d6d 55%,#ffb347);box-shadow:0 12px 34px #ff4d6d55,inset 0 0 0 2px #ffffff55;cursor:pointer}
 .adv25 strong{font:800 clamp(52px,16vw,84px)/1 'Bricolage Grotesque',sans-serif;text-shadow:0 4px 18px #0006}
 .adv25 span{font-size:40px}.adv25 b{font-size:clamp(17px,4.6vw,22px)}.adv25 small{opacity:.9;font-size:13px}
-@media(prefers-reduced-motion:no-preference){.adv25{animation:xmasbob 1.2s ease-in-out infinite alternate}}
+@media(prefers-reduced-motion:no-preference){.adv25{animation:xmasbob 1.2s ease-in-out infinite alternate}.adv25.adv25-in{animation:adv25in .9s cubic-bezier(.2,.9,.3,1.2) backwards,xmasbob 1.2s ease-in-out .9s infinite alternate}}
+@keyframes adv25in{from{opacity:0;transform:scale(.25) rotate(-10deg)}60%{transform:scale(1.07)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.xmas-arrow-pulse,.xmas-tab-guide{animation:none}}
 html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f4b88}
 

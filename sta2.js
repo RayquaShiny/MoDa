@@ -29,7 +29,7 @@ body.gm #s2box{border-radius:0}
 .s2credit{position:absolute;right:8px;bottom:3px;font-size:9px;line-height:1.2;opacity:.7;text-shadow:0 1px 3px #000;pointer-events:none}\n.s2tip{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:2px 12px;border-radius:10px;background:#0a1424b0;border:1px solid #ffffff2a;font-size:clamp(10px,1.8vw,13px);white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
 #s2joy{position:absolute;left:18px;bottom:26px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,#ffffff1a 0,#0006 72%);border:2px solid #ffffff77;box-shadow:0 6px 20px #0005,inset 0 0 18px #0006;pointer-events:auto;touch-action:none;display:none}
 #s2knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9d6e6);box-shadow:0 4px 12px #0007;transform:translate(-50%,-50%);pointer-events:none}
-.s2load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;font-weight:800;font-size:clamp(16px,3vw,24px);background:#0b1634}
+.s2load{white-space:pre-line;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;font-weight:800;font-size:clamp(16px,3vw,24px);background:#0b1634}
 .s2cd{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2.4vw,18px);text-align:center;padding:12px}
 .s2t{font-weight:800;font-size:clamp(34px,9vw,84px);line-height:1;letter-spacing:.02em;background:linear-gradient(180deg,#fff,#ffd978);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 14px #ffb70055)}
 .s2s{font-size:clamp(13px,2.6vw,22px);opacity:.92}
@@ -47,7 +47,6 @@ body.gm #s2box{border-radius:0}
 .s2arr{position:absolute;left:50%;top:10px;width:46px;height:46px;margin-left:-23px;border-radius:50%;background:#10192db8;border:1px solid #ffffff44;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .s2arr i{display:block;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:20px solid #ffd24a;filter:drop-shadow(0 0 4px #ffb700aa)}
 .s2mon{position:absolute;right:10px;top:42px;padding:3px 10px;border-radius:10px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(11px,2vw,14px);pointer-events:none}
-.s2rst{position:absolute;right:10px;top:74px;width:30px;height:30px;padding:0;border-radius:50%;background:#10192db0;border:1px solid #ffffff44;color:#fff;font-size:16px;line-height:1;cursor:pointer;pointer-events:auto}
 .s2spd{position:absolute;right:48px;top:76px;padding:3px 10px;border-radius:10px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(11px,2vw,14px);font-variant-numeric:tabular-nums;display:none;pointer-events:none}
 .s2act{position:absolute;right:16px;bottom:34px;display:none;padding:12px 20px;border-radius:999px;border:0;background:#ffd24a;color:#1b1b1b;font-weight:800;font-size:clamp(13px,2.4vw,17px);box-shadow:0 6px 20px #0006;pointer-events:auto;cursor:pointer}
 .s2dlg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:min(94%,660px);padding:12px 18px 14px;border-radius:16px;background:#0a1424ee;border:1px solid #ffffff55;display:none;pointer-events:auto;cursor:pointer;box-shadow:0 10px 30px #0008}
@@ -89,6 +88,7 @@ export function createSta2Client(env) {
   let cleanup = null;
 
   function enter() {
+    if (cleanup) { try { cleanup(); } catch { } cleanup = null; }   // jamais deux parties en même temps (sinon fuite de contextes WebGL et de boucles)
     const me = env.getMe();
     const owner = !!(me && me.owner);
     const nowS = () => (env.serverNow ? env.serverNow() : Date.now());   // heure du serveur Firebase (changer l'heure du téléphone ne débloque rien)
@@ -106,7 +106,7 @@ export function createSta2Client(env) {
     cleanup = () => {
       stop = true; cancelAnimationFrame(raf); clearInterval(timer);
       offList.forEach(f => { try { f(); } catch { } });
-      try { rendererRef && rendererRef.dispose(); } catch { }
+      try { if (rendererRef) { rendererRef.dispose(); rendererRef.forceContextLoss(); } } catch { }
       box.remove();
     };
     $("ghelp").textContent = unlocked
@@ -154,6 +154,7 @@ export function createSta2Client(env) {
     function startGame() {
       if (gameStarted || stop) return;
       gameStarted = true; clearInterval(timer);
+      $("ghelp").textContent = "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire";
       box.innerHTML = '<div class="s2load">Chargement de STA II…</div>';
       loadThree().then(THREE => { if (!stop) run(THREE); }).catch(() => {
         const l = box.querySelector(".s2load"); if (l) l.textContent = "⚠️ Impossible de charger la 3D : vérifie ta connexion puis relance le jeu.";
@@ -169,11 +170,10 @@ export function createSta2Client(env) {
       loadingGate.className = "s2load";
       loadingGate.textContent = "Chargement des personnages 3D…\nVeuillez patienter avant d’entrer dans STA II.";
       box.appendChild(loadingGate);
-      ui.innerHTML = '<div class="s2tag">🛠️ STA II · histoire (aperçu owner)</div>' +
+      ui.innerHTML = '<div class="s2tag">🛠️ STA II · histoire</div>' +
         '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><em id="s2qd"></em></div>' +
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
-        '<button class="s2rst" id="s2rst" title="Recommencer l\'histoire">↺</button>' +
-        '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
+                '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
         '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>';
@@ -859,7 +859,7 @@ export function createSta2Client(env) {
       const hud = () => {
         setT(q("s2qt"), "📦 Livraison urgente"); setT(q("s2qo"), QO[story.step]);
         setT(q("s2qd"), story.step === 4 ? "La suite arrive bientôt…" : "");
-        setT(q("s2mon"), "💵 " + story.money + " $"); pack.visible = story.step === 2;
+        setT(q("s2mon"), "💵 " + story.money + " $"); pack.visible = story.step === 2; saveStory();
       };
       const ban = q("s2ban");
       const banner = (a, b) => { ban.firstChild.textContent = a; ban.lastChild.textContent = b; ban.classList.remove("on"); void ban.offsetWidth; ban.classList.add("on"); };
@@ -892,11 +892,10 @@ export function createSta2Client(env) {
         tw() { say([["Réceptionniste", "Un colis pour la Tour Mercier ? Donnez, je préviens monsieur Mercier tout de suite."], ["", "Tu poses le colis sur le comptoir. Retourne voir Marco pour ta récompense."]], () => go(3)); }
       };
       const tgt = () => story.step === 1 ? POS.wh : story.step === 2 ? POS.tw : story.step === 4 ? null : POS.marco;
-      let near = null; const actB = q("s2act");
-      const doAct = () => { if (dlg) return next(); if (drv) return exitCar(); if (near) ACT[near](); };
+      let near = null, nearKey = null; const actB = q("s2act");
+      const doAct = () => { if (deadT > 0) return; if (dlg) return next(); if (drv) return exitCar(); if (near) ACT[near](); };
       on(actB, "click", e => { e.preventDefault(); doAct(); });
       on(dEl, "click", () => next());
-      on(q("s2rst"), "click", () => { if (window.confirm("Recommencer l'histoire depuis le début ?")) { dlg = null; dEl.style.display = "none"; ui.classList.remove("dlgOn"); story = { step: 0, money: 0 }; saveStory(); hud(); banner("CHAPITRE 1", "Livraison urgente"); } });
       hud(); if (story.step === 0) setTimeout(() => { if (!stop) banner("CHAPITRE 1", "Livraison urgente"); }, 600);
 
       // ---------- commandes ----------
@@ -909,7 +908,7 @@ export function createSta2Client(env) {
         else if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { e.preventDefault(); doAct(); }
       });
       on(window, "keyup", e => { keys[e.code] = false; });
-      on(window, "blur", () => { for (const k in keys) keys[k] = false; lookId = -1; joyId = -1; joy.x = joy.y = 0; });
+      on(window, "blur", () => { fireDown = false; fireEdge = false; for (const k in keys) keys[k] = false; lookId = -1; joyId = -1; joy.x = joy.y = 0; });
 
       let lookId = -1, lx = 0, ly = 0;
       on(canvas, "contextmenu", e => e.preventDefault());
@@ -1241,6 +1240,7 @@ export function createSta2Client(env) {
       const addW = (x) => { heat = Math.min(5, heat + x); lost = 0; calmT = 0; };   // comme STA I : chaque délit ajoute de la « chaleur », les étoiles = chaleur arrondie
       const die = (kind) => {
         if (deadT > 0) return; deadT = 3.4; deadKind = kind; fireDown = false;
+        if (dlg) { dlg = null; dEl.style.display = "none"; ui.classList.remove("dlgOn"); }
         banner(kind === "bust" ? "🚔 BUSTED" : "💀 WASTED", kind === "bust" ? "Armes confisquées · −20 % d'argent" : "−10 % d'argent"); if (drv) exitCar();
       };
       const hurt = (n) => { if (deadT > 0) return; hp -= n * (drv ? 0.6 : 1); hurtT = 0.35; if (hp <= 0) { hp = 0; die("dead"); } };
@@ -1317,6 +1317,7 @@ export function createSta2Client(env) {
       };
       [[3.5, 3.5, 1], [0, -31, 2], [31, 14, 3], [-31, 28, 4], [28, -28, 5], [-28, -3, 5]].forEach(p => mkPick(p[0], p[1], p[2]));
       const take = (p) => {
+        if (p.t === 5 && hp >= 100) return;   // pleine santé : on laisse la trousse
         p.ten = 45; p.g.visible = false;
         if (p.t === 5) { hp = Math.min(100, hp + 50); return note("❤️ +50 santé"); }
         const w = WP[p.t]; if (!own[p.t]) { own[p.t] = true; ammo[p.t] = w.am; if (cur === 0) selW(p.t); note(w.ic + " " + w.n + " ramassé"); } else { ammo[p.t] = Math.min(ammo[p.t] + w.am, w.am * 3); note("+ munitions"); }
@@ -1569,8 +1570,9 @@ export function createSta2Client(env) {
         if (!drv) { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }
         if (!drv && tg && story.step === 1) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
         if (!drv && tg && story.step === 2) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
-        if (cand !== near) {
-          near = cand;
+        const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
+        if (cand !== near || nk !== nearKey) {
+          near = cand; nearKey = nk;
           if (near) { setT(actB, (coarse ? "" : "E · ") + (near === "marco" ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 

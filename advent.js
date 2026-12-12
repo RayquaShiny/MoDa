@@ -72,7 +72,7 @@ export function createAdvent(env) {
   let pv = false, pvGot = false, welcomed = false, undo = [], tSnow = false, tBadge = "", tCol = "", tFx = "", off = 0, cl = {}, un = [], tk = 0, sel = 0, started = false, lastBadge = "", lastFx = "", panelOn = false, panelB = false, panelR = false, msg = "";
   const now = () => Date.now() + off;
   const christmasDay = () => pv || (now() >= openAt(25) && now() < openAt(26));
-  let christmasTheme = false, previousSeason = null;
+  let christmasTheme = false, previousSeason = null, prevTc = null, xPhase = 0, xBuilt = false, xTimer = 0;
   const has25 = () => has(25) || pvGot;
   const isOpen = d => now() >= openAt(d) && now() < openAt(d + 1);
   const has = d => !!cl["d" + d];
@@ -142,7 +142,7 @@ export function createAdvent(env) {
   const curFx = () => tFx || (fxUnlocked().includes(cl.fx) ? cl.fx : "flake");
   function applySnow() {
     const box = $("snow"); if (!box) return;
-    const on = (has(1) || tSnow) && snowOn() && !matchMedia("(prefers-reduced-motion:reduce)").matches;
+    const on = (has(1) || tSnow || christmasDay()) && snowOn() && !matchMedia("(prefers-reduced-motion:reduce)").matches;
     if (!on) { box.textContent = ""; lastFx = ""; return; }
     const fx = curFx(); if (box.childElementCount && lastFx === fx) return;
     box.textContent = ""; lastFx = fx;
@@ -162,14 +162,14 @@ export function createAdvent(env) {
 
   // ----- Noël : accueil animé et déblocage de STA II -----
   function setSeasonSafe(k) { if (window.__setSeason) window.__setSeason(k); else if (k) document.documentElement.setAttribute("data-season", k); else document.documentElement.removeAttribute("data-season"); }
-  function clearXmasUI() { const old = $("xmasWelcome"); if (old) old.remove(); const ch = $("xmasChoice"); if (ch) ch.remove(); const arrow = $("xmasArrow"); if (arrow) arrow.remove(); if (window.__clearMoDaXmasGuide) window.__clearMoDaXmasGuide(); }
+  function clearXmasUI() { const old = document.getElementById("xmasWelcome"); if (old) old.remove(); const ch = document.getElementById("xmasChoice"); if (ch) ch.remove(); const arrow = document.getElementById("xmasArrow"); if (arrow) arrow.remove(); if (window.__clearMoDaXmasGuide) window.__clearMoDaXmasGuide(); }
   function christmasThemeTick() {
     const active = christmasDay();
-    if (active && !christmasTheme) { previousSeason = window.__seasonCur ? window.__seasonCur() : document.documentElement.getAttribute("data-season"); setSeasonSafe("winter"); document.documentElement.setAttribute("data-xmas", "1"); christmasTheme = true; }
-    if (!active && christmasTheme) { setSeasonSafe(previousSeason); document.documentElement.removeAttribute("data-xmas"); christmasTheme = false; clearXmasUI(); }
+    if (active && !christmasTheme) { previousSeason = window.__seasonCur ? window.__seasonCur() : document.documentElement.getAttribute("data-season"); setSeasonSafe("winter"); document.documentElement.setAttribute("data-xmas", "1"); christmasTheme = true; const tc = document.querySelector('meta[name="theme-color"]'); if (tc) { prevTc = tc.getAttribute("content"); tc.setAttribute("content", "#4a0f1c"); } applySnow(); }
+    if (!active && christmasTheme) { setSeasonSafe(previousSeason); document.documentElement.removeAttribute("data-xmas"); christmasTheme = false; const tc = document.querySelector('meta[name="theme-color"]'); if (tc && prevTc != null && !window.__setSeason) tc.setAttribute("content", prevTc); clearXmasUI(); applySnow(); }
   }
   function xmasModal(title, message, buttons) {
-    const old = $("xmasChoice"); if (old) old.remove();
+    const old = document.getElementById("xmasChoice"); if (old) old.remove();
     const shade = h("div"); shade.id = "xmasChoice"; shade.className = "xmas-shade";
     const card = h("div"); card.className = "xmas-choice";
     const close = h("button", "✕", () => shade.remove()); close.className = "xmas-close"; close.setAttribute("aria-label", "Fermer");
@@ -182,7 +182,7 @@ export function createAdvent(env) {
     if (!christmasDay()) return;
     const welcomeKey="moda.xmas.welcome.2026."+(m&&m.uid||"guest");
     let seen=false; try { seen=localStorage.getItem(welcomeKey)==="1"; } catch {}
-    if ((seen && !force) || $("xmasWelcome")) return;
+    if ((seen && !force) || document.getElementById("xmasWelcome")) return;
     if (!force) { try { localStorage.setItem(welcomeKey,"1"); } catch {} }
     const shade=h("div"); shade.id="xmasWelcome"; shade.className="xmas-shade xmas-welcome";
     const card=h("div"); card.className="xmas-choice xmas-greeting";
@@ -191,7 +191,8 @@ export function createAdvent(env) {
       shade.remove();
       const target=$("tbAdv");
       if (!target) return;
-      window.__clearMoDaXmasGuide?.(); const arrow=h("div","👇"); arrow.id="xmasArrow"; arrow.style.right="auto";
+      window.__clearMoDaXmasGuide?.(); try { target.scrollIntoView({ block: "nearest", inline: "center" }); } catch {}
+      const arrow=h("div","👇"); arrow.id="xmasArrow"; arrow.style.right="auto";
       const placeArrow=()=>{
         const rect=target.getBoundingClientRect(),pointsUp=rect.top<110;
         arrow.textContent=pointsUp?"👆":"👇";
@@ -227,6 +228,7 @@ export function createAdvent(env) {
     pv = on; pvGot = false;
     christmasThemeTick(); dot();
     if (on) { welcome(true); try { window.__placePerso && window.__placePerso(); } catch { } } else clearXmasUI();
+    clearTimeout(xTimer); xPhase = 0; xBuilt = false; const bx = $("advBox"); if (bx) delete bx.dataset.x25;
     if (panelOn) render();
     return pv;
   }
@@ -360,6 +362,12 @@ export function createAdvent(env) {
   }
   function render() {
     const root = $("advBox"); if (!root || !getMe()) return;
+    const sig25 = () => (has25() ? 1 : 0) + "" + (pv ? 1 : 0);
+    if (christmasDay()) {   // pendant l'animation, ou quand rien n'a changé, on ne reconstruit pas (sinon ça clignote et le clic est perdu)
+      if (xPhase === 1 && xBuilt) return;
+      if (xPhase === 2 && root.dataset.x25 === sig25() && root.querySelector(".adv25")) return;
+    }
+    const firstBuild = !root.dataset.x25; delete root.dataset.x25;
     root.textContent = "";
     const before = !pv && now() < openAt(1);
     const head = h("div"); head.className = "advhd";
@@ -376,9 +384,22 @@ export function createAdvent(env) {
       const g = h("div"); g.className = "advg advblur"; for (let d = 1; d <= 24; d++) g.append(door(d)); root.append(g); root.append(detail()); return;
     }
     if (christmasDay()) {
-      const special=h("button",null); special.type="button"; special.className="adv25"; special.setAttribute("aria-label","Ouvrir la case 25 et débloquer STA II");
-      special.append(h("strong","25"),h("span","🎮"),h("b",has25()?"STA II débloqué !":"Ton cadeau de Noël"),h("small",has25()?"Clique pour lancer STA II":"Clique pour découvrir ton cadeau"));
-      special.onclick=askSta2; root.append(special);
+      if (xPhase === 0) { let reduced = false; try { reduced = matchMedia("(prefers-reduced-motion:reduce)").matches; } catch { } xPhase = reduced ? 2 : 1; }
+      if (xPhase === 1) {   // les 24 cases s'envolent une par une, puis la 25 apparaît
+        const grid = h("div"); grid.className = "advg"; grid.style.pointerEvents = "none";
+        for (let d = 1; d <= 24; d++) grid.append(door(d));
+        root.append(grid); xBuilt = true;
+        const doors = Array.from(grid.children), order = doors.map((_, i) => i).sort(() => Math.random() - 0.5), STEP = 70, DUR = 450;
+        requestAnimationFrame(() => requestAnimationFrame(() => order.forEach((idx, n) => {
+          const e = doors[idx]; e.style.transition = `opacity ${DUR}ms ease, transform ${DUR}ms ease`; e.style.transitionDelay = (n * STEP) + "ms";
+          e.style.opacity = "0"; e.style.transform = "scale(.2) rotate(30deg)";
+        })));
+        clearTimeout(xTimer); xTimer = setTimeout(() => { xPhase = 2; xBuilt = false; if (panelOn) render(); }, 24 * STEP + DUR + 300);
+        return;
+      }
+      const special = h("button", null); special.type = "button"; special.className = "adv25" + (firstBuild ? " adv25-in" : ""); special.setAttribute("aria-label", "Ouvrir la case 25 et débloquer STA II");
+      special.append(h("strong", "25"), h("span", "🎮"), h("b", has25() ? "STA II débloqué !" : "Ton cadeau de Noël"), h("small", has25() ? "Clique pour lancer STA II" : "Clique pour découvrir ton cadeau"));
+      special.onclick = askSta2; root.append(special); root.dataset.x25 = sig25();
       if (pv) { const t = h("div", "🧪 Aperçu owner : rien n'est enregistré."); t.className = "hint"; t.style.cssText = "text-align:center;margin-top:8px"; const stop = h("button", "⏹️ Arrêter l'aperçu", () => { previewXmas(false); const b = $("thXmas"); if (b) b.textContent = "🎄 Tester le 25 décembre"; render(); }); stop.type = "button"; stop.className = "alt mini"; stop.style.marginTop = "6px"; root.append(t, stop); }
       return;
     }
@@ -395,13 +416,13 @@ export function createAdvent(env) {
       un.push(onValue(path("advent"), s => { cl = s.val() || {}; dot(); applySnow(); applyBadge(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }, () => { }));
       loop(); christmasThemeTick();
     },
-    stop() { started = false; welcomed = false; pv = false; pvGot = false; if (christmasTheme) { setSeasonSafe(previousSeason); document.documentElement.removeAttribute("data-xmas"); christmasTheme = false; } clearXmasUI(); panelOn = false; panelB = false; panelR = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; lastBadge = ""; lastFx = ""; tSnow = false; tBadge = ""; tCol = ""; tFx = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; const w = $("who"); if (w) w.style.color = ""; },
-    open() { panelOn = true; if (!sel) { const f = REWARDS.find(r => isOpen(r.d) && !has(r.d)); if (f) sel = f.d; } render(); },
+    stop() { started = false; welcomed = false; clearTimeout(xTimer); xPhase = 0; xBuilt = false; pv = false; pvGot = false; if (christmasTheme) { setSeasonSafe(previousSeason); document.documentElement.removeAttribute("data-xmas"); christmasTheme = false; } clearXmasUI(); panelOn = false; panelB = false; panelR = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; lastBadge = ""; lastFx = ""; tSnow = false; tBadge = ""; tCol = ""; tFx = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; const w = $("who"); if (w) w.style.color = ""; },
+    open() { panelOn = true; clearTimeout(xTimer); xPhase = 0; xBuilt = false; const bx = $("advBox"); if (bx) delete bx.dataset.x25; if (!sel) { const f = REWARDS.find(r => isOpen(r.d) && !has(r.d)); if (f) sel = f.d; } render(); },
     welcome,
     previewXmas,
     isPreview: () => pv,
     serverNow: now,
-    close() { panelOn = false; },
+    close() { panelOn = false; clearTimeout(xTimer); xPhase = 0; xBuilt = false; },
     openBadges() { panelB = true; renderBadges(); },
     closeBadges() { panelB = false; },
     openRoleDeco() { panelR = true; renderRoleDeco(); },

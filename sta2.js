@@ -61,6 +61,7 @@ body.gm #s2box{border-radius:0}
 .s2ban.on{animation:s2ban 3.6s ease forwards}
 @keyframes s2ban{0%{opacity:0;transform:translateY(10px)}12%,78%{opacity:1;transform:none}100%{opacity:0}}
 #s2vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,#0000 55%,#00061c66 100%);pointer-events:none}
+#s2uw{position:absolute;inset:0;background:radial-gradient(ellipse at center,#1d7fa0aa 0%,#04283f 100%);opacity:0;pointer-events:none}#s2air{position:absolute;left:50%;top:22%;transform:translateX(-50%);padding:8px 16px;border-radius:12px;background:#000a;color:#bff;font:700 18px system-ui,sans-serif;display:none;pointer-events:none;text-align:center;white-space:nowrap}
 #s2dmg{position:absolute;inset:0;background:radial-gradient(ellipse at center,#0000 35%,#ff1a1ad0 100%);opacity:0;pointer-events:none;transition:opacity .3s}
 .s2tag,.s2srv,.s2q,.s2mon,.s2tip{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);background:linear-gradient(160deg,#1a2a4acc,#0a1424d0);box-shadow:0 4px 14px #0005}
 .s2t,.s2ban span,.s2st{font-family:'Pricedown Bl',Impact,'Bricolage Grotesque',sans-serif}
@@ -338,6 +339,16 @@ export function createSta2Client(env) {
       foam.rotation.x = -Math.PI / 2; foam.position.y = -0.5; scene.add(foam);
       const shallow = new THREE.Mesh(new THREE.ShapeGeometry(rrect(ISL + 12, 29)), new THREE.MeshBasicMaterial({ color: 0x6fd0e0, transparent: true, opacity: 0.22, depthWrite: false }));
       shallow.rotation.x = -Math.PI / 2; shallow.position.y = -0.53; scene.add(shallow);
+      // la mer : on peut y nager ; en voiture on coule. Limite large autour de l'île pour le joueur et les voitures
+      const SEAL = ISL + 46;
+      const inSea = (x, z, m) => { const h = ISL + 7, r = 26, ax = Math.abs(x) - (h - r), az = Math.abs(z) - (h - r); return Math.hypot(Math.max(ax, 0), Math.max(az, 0)) + Math.min(Math.max(ax, az), 0) - r > (m || 0); };
+      const clampSea = (o, mg) => {
+        o = o || P; const R = 40, L = SEAL - (mg || 0.6);
+        o.x = Math.max(-L, Math.min(L, o.x)); o.z = Math.max(-L, Math.min(L, o.z));
+        const cx = Math.max(-(L - R), Math.min(L - R, o.x)), cz = Math.max(-(L - R), Math.min(L - R, o.z));
+        const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz);
+        if (d > R) { o.x = cx + dx / d * R; o.z = cz + dz / d * R; }
+      };
       // limite de déplacement : rectangle arrondi (on reste sur l'île)
       const clampIsland = (o, mg) => {
         o = o || P; const R = 22, L = ISL - (mg || 0.6);
@@ -1275,6 +1286,7 @@ export function createSta2Client(env) {
       const carSpecs = [[-26, -42, 0, 0xc0392b], [2, -14, Math.PI, 0x2f6fd6], [30, 14, 0, 0xeeeeee], [-2, 42, Math.PI, 0xf1c40f],
         [-42, 26, Math.PI / 2, 0x22262c], [14, 2, -Math.PI / 2, 0x2e9e5b], [-14, -30, Math.PI / 2, 0x8e44ad], [55.5, -14, 0, 0xe67e22]];
       const cars = carSpecs.map(([x, z, h, col]) => { const c = makeCar(col); const o = { x, z, h, v: 0, steer: 0, m: c }; c.g.position.set(x, 0, z); c.g.rotation.y = h; return o; });
+      cars.forEach((c, i) => { c.home = [carSpecs[i][0], carSpecs[i][1], carSpecs[i][2]]; });
       // Le modèle GLB partagé est cloné par voiture ; chaque clone reçoit sa propre peinture.
       characterModelsReady.then(() => {
         if (stop || !THREE.GLTFLoader) return;
@@ -1287,9 +1299,10 @@ export function createSta2Client(env) {
         }, undefined, err => console.warn("[STA II] Modèle de voiture GLB indisponible, voitures de secours conservées.", err));
       });
       let drv = null, nearCar = -1;
+      let swimming = false, pY = 0, air = 10;
       hud();
       const syncCar = (c, dt) => {
-        c.m.g.position.set(c.x, 0, c.z); c.m.g.rotation.y = c.h;
+        c.m.g.position.set(c.x, -(c.sink || 0), c.z); c.m.g.rotation.y = c.h;
         const sa = -c.steer * 0.5; c.m.w.fl.p.rotation.y = sa; c.m.w.fr.p.rotation.y = sa;
         const sp = c.v * dt / 0.38; for (const k in c.m.w) c.m.w[k].spin.rotation.x += sp;
       };
@@ -1328,10 +1341,10 @@ export function createSta2Client(env) {
           }
           if (ox || oz) { c.x += ox; c.z += oz; hit = true; }
         }
-        const cx0 = c.x, cz0 = c.z; clampIsland(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
+        const cx0 = c.x, cz0 = c.z; (c === drv ? clampSea : clampIsland)(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
         if (hit) c.v *= Math.max(0, 1 - dt * 6);
       };
-      const enterCar = (c) => { if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
+      const enterCar = (c) => { if (c.sink) return; if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
       const exitCar = () => {
         const c = drv, sx = Math.sin(c.h), sz = Math.cos(c.h), rx2 = -sz, rz2 = sx;
         const tries = [[rx2, rz2], [-rx2, -rz2], [-sx, -sz], [sx, sz]];
@@ -1342,7 +1355,8 @@ export function createSta2Client(env) {
         }
         if (!best) best = [c.x + rx2 * 2.2, c.z + rz2 * 2.2];
         P.x = best[0]; P.z = best[1]; P.ry = c.h; P.vx = P.vz = 0; c.v = 0; c.steer = 0; drv = null; near = null; player.visible = true;
-        clampIsland(); resolve(); clampIsland();
+        pY = -Math.min(c.sink || 0, 40);
+        clampSea(); resolve(); clampSea();
       };
       // ---------- collisions (cercle contre rectangles) ----------
       const resolve = () => {
@@ -1369,9 +1383,10 @@ export function createSta2Client(env) {
       let hp = 100, heat = 0, wanted = 0, cur = 0, cool = 0, lost = 0, deadT = 0, deadKind = "", bust = 0, calmT = 0, spawnT = 2, aimT = 0, fireDown = false, fireEdge = false, hurtT = 0, noteT = 0, nearCop = false;
       const vD = new THREE.Vector3(), v3 = new THREE.Vector3();
       ui.insertAdjacentHTML("afterbegin", '<div id="s2vig"></div><div id="s2dmg"></div>');
-      ui.insertAdjacentHTML("beforeend", '<div id="s2xh"></div><div class="s2note" id="s2note"></div><canvas id="s2rad" width="140" height="140"></canvas>' +
+      ui.insertAdjacentHTML("beforeend", '<div id="s2uw"></div><div id="s2air"></div><div id="s2xh"></div><div class="s2note" id="s2note"></div><canvas id="s2rad" width="140" height="140"></canvas>' +
         '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button>');
       const xh = q("s2xh"), noteEl = q("s2note"), dmgEl = q("s2dmg"), stEl = q("s2st"), hpf = q("s2hpf"), hpn = q("s2hpn"), hpBar = hpf.parentNode, wpEl = q("s2wp"), rad = q("s2rad"), rc = rad.getContext("2d"), fireB = q("s2fire");
+      const uwEl = q("s2uw"), airEl = q("s2air");
       const note = (t) => { noteEl.textContent = t; noteEl.style.opacity = 1; noteT = 2.4; };
       if (coarse) { fireB.style.display = "block"; q("s2swp").style.display = "block"; }
 
@@ -1526,12 +1541,31 @@ export function createSta2Client(env) {
         driveCar(c, jx, jy, dt);
       };
 
+      // --- voitures dans l'eau : elles coulent très profond ---
+      const recycleCar = (c) => {
+        c.sink = 0; c.sv = 0; c.v = 0; c.steer = 0;
+        if (c.home) { c.x = c.home[0]; c.z = c.home[1]; c.h = c.home[2]; syncCar(c, 0); }
+        else if (pcars.includes(c)) park(c);
+      };
+      const startSink = (c) => {
+        c.sink = 0.01; c.sv = 0;
+        if (c === drv) { air = 10; note("🌊 La voiture coule ! Sors vite !"); }
+        try { puff(c.x, 0.3, c.z, 2.4, 0.3); } catch { }
+      };
+      const sinkTick = (dt) => {
+        for (const c of cars) {
+          if (!c.sink) continue;
+          c.sv = Math.min(9, c.sv + 7 * dt); c.sink += c.sv * dt; c.v *= Math.max(0, 1 - dt * 2.5);
+          c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt; clampSea(c, 3);
+          if (c !== drv) { syncCar(c, 0); if (c.sink > 40) recycleCar(c); }
+        }
+      };
       // --- état du joueur : recherche, dégâts, mort, arrestation ---
       const addW = (x) => { heat = Math.min(5, heat + x); lost = 0; calmT = 0; };   // comme STA I : chaque délit ajoute de la « chaleur », les étoiles = chaleur arrondie
       const die = (kind) => {
         if (deadT > 0) return; deadT = 3.4; deadKind = kind; fireDown = false;
         if (dlg) { dlg = null; dEl.style.display = "none"; ui.classList.remove("dlgOn"); }
-        banner(kind === "bust" ? "🚔 BUSTED" : "💀 WASTED", kind === "bust" ? "Armes confisquées · −20 % d'argent" : "−10 % d'argent"); if (drv) exitCar();
+        banner(kind === "bust" ? "🚔 BUSTED" : kind === "drown" ? "🌊 NOYÉ" : "💀 WASTED", kind === "bust" ? "Armes confisquées · −20 % d'argent" : "−10 % d'argent"); if (drv) exitCar();
       };
       const hurt = (n) => { if (deadT > 0) return; hp -= n * (drv ? 0.6 : 1); hurtT = 0.35; if (hp <= 0) { hp = 0; die("dead"); } };
       const calm = (all) => {
@@ -1540,7 +1574,7 @@ export function createSta2Client(env) {
       };
       const respawn = () => {
         const b = deadKind === "bust", sp = b ? [14, -3.4] : [-42, 25.5];
-        P.x = sp[0]; P.z = sp[1]; P.vx = P.vz = 0; P.ry = 0; hp = 100; wanted = 0; heat = 0; lost = 0; bust = 0;
+        P.x = sp[0]; P.z = sp[1]; P.vx = P.vz = 0; P.ry = 0; pY = 0; air = 10; swimming = false; hp = 100; wanted = 0; heat = 0; lost = 0; bust = 0;
         if (b) { for (let i = 1; i < 5; i++) { own[i] = false; ammo[i] = 0; } selW(0); }
         story.money = Math.round(story.money * (b ? 0.8 : 0.9)); saveStory(); hud(); calm(true); player.rotation.x = 0; clampIsland();
       };
@@ -1743,7 +1777,7 @@ export function createSta2Client(env) {
         else if (story.step === 13 && drv === cars[0] && deadT <= 0 && Math.hypot(cars[0].x - POS.wh.x, cars[0].z - POS.wh.z) < 7) { story.money += 2000; go(14); banner("🏁 Chapitre 4 terminé", "+2 000 $"); setTimeout(() => pushMsg("m4"), 6000); }
         else if (story.step === 13 && deadT <= 0) setT(q("s2qo"), objective());
         const w = WP[cur]; if (!fireDown) fireEdge = false;
-        if (fireDown && cool <= 0 && !drv && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
+        if (fireDown && cool <= 0 && !drv && !swimming && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
         if (deadT > 0) { deadT -= dt; if (deadT <= 0) respawn(); }
         player.rotation.x = deadT > 0 ? -1.45 : 0;
         for (const p of picks) { if (p.ten > 0) { p.ten -= dt; p.g.visible = p.ten <= 0; } p.it.rotation.y += dt * 1.8; p.it.position.y = 1.1 + Math.sin(tm * 2 + p.x) * 0.12; if (p.g.visible && !drv && deadT <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < 1.5) take(p); }
@@ -1806,20 +1840,23 @@ export function createSta2Client(env) {
         let jy = joy.y + ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0);
         const m = Math.hypot(jx, jy); if (m > 1) { jx /= m; jy /= m; }
         if (m < 0.12 || dlg || deadT > 0) { jx = jy = 0; }
+        sinkTick(dt);
         if (drv) {
-          driveCar(drv, jx, jy, dt); syncCar(drv, dt);
+          if (!drv.sink) { driveCar(drv, jx, jy, dt); if (inSea(drv.x, drv.z, 0.5)) startSink(drv); } else drv.steer *= Math.max(0, 1 - dt * 3);
+          syncCar(drv, dt);
           P.x = drv.x; P.z = drv.z; P.vx = P.vz = 0;
           if (lookId < 0 && drv.v > 1.5) yaw += ang(yaw, drv.h + Math.PI) * Math.min(1, dt * 2.2 * Math.min(1, drv.v / 10));   // la caméra se replace derrière
           const kmh = Math.round(Math.abs(drv.v) * 3.6) + " km/h"; setT(spd, kmh);
         }
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         if (!drv) {
-        const tx = (fx * jy + rx * jx) * SPEED, tz = (fz * jy + rz * jx) * SPEED, k = Math.min(1, dt * 12);
+        swimming = inSea(P.x, P.z, 0.5);
+        const SP = swimming ? SPEED * 0.45 : SPEED, tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
         P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
         P.x += P.vx * dt; P.z += P.vz * dt;
-        clampIsland();
+        clampSea();
         resolve();
-        clampIsland();
+        clampSea();
         const sp = Math.hypot(P.vx, P.vz);
         if (aimT > 0) P.ry += ang(P.ry, Math.atan2(fx, fz)) * Math.min(1, dt * 14); else if (sp > 0.3) P.ry += ang(P.ry, Math.atan2(P.vx, P.vz)) * Math.min(1, dt * 12);
         P.ph += sp * dt * 1.6;
@@ -1840,7 +1877,13 @@ export function createSta2Client(env) {
         }
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
-        player.position.set(P.x, 0.15 + Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED), P.z); player.rotation.y = P.ry;
+        { const tY = swimming ? -1.25 : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
+        player.position.set(P.x, 0.15 + pY + (swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z); player.rotation.y = P.ry;
+        }
+        {   // l'air : sous l'eau (voiture qui coule, ou plongé profond) on a ~10 s
+          const uw = (drv && drv.sink > 0.3) || (!drv && pY < -3);
+          if (uw && deadT <= 0) { air -= dt; if (air <= 0) { air = 0; die("drown"); } } else if (deadT <= 0) air = Math.min(10, air + dt * 5);
+          if (uw && deadT <= 0) { airEl.style.display = "block"; airEl.textContent = "🫧 Air : " + Math.ceil(air) + " s" + (drv ? " — SORS DE LA VOITURE !" : ""); } else airEl.style.display = "none";
         }
         fight(dt);
         updateCharacterModels(dt);
@@ -1863,7 +1906,7 @@ export function createSta2Client(env) {
         } else arr.style.display = "none";
         let cand = null, cd = 3.4;
         if (drv) cand = "exit";
-        else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd) { cand = "car"; cd = dd; nearCar = i; } }
+        else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd && !cars[i].sink) { cand = "car"; cd = dd; nearCar = i; } }
         spd.style.display = drv ? "block" : "none";
         { const tt = drv ? "ZQSD / flèches : conduire · E : sortir" : "ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer";
           if (tip.textContent !== tt) { tip.textContent = tt; tip.style.opacity = 1; clearTimeout(tipTm); tipTm = setTimeout(() => { tip.style.opacity = 0; }, 8000); } }
@@ -1883,22 +1926,24 @@ export function createSta2Client(env) {
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
         // instantanément contre un obstacle (jamais de traversée) et se rallonge en douceur
         const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
+        const camOff = drv ? -(drv.sink || 0) : (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
         const solid = (qx, qy, qz, m) => {
-          if (qy < 0.3) return true;
+          if (qy < 0.3 + dep) return true;
           for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - m && qx < b.x1 + m && qz > b.z0 - m && qz < b.z1 + m) return true;
           return false;
         };
         let sh = drv ? 0 : 0.55;
         while (sh > 0.05 && solid(P.x + rx * sh, 1.55, P.z + rz * sh, 0.2)) sh -= 0.1;
         if (sh < 0.05) sh = 0;
-        const ox = P.x + rx * sh, oy = drv ? 2.1 : 1.6, oz = P.z + rz * sh, DD = drv ? 7.5 : DIST;
+        const ox = P.x + rx * sh, oy = (drv ? 2.1 : 1.6) + camOff, oz = P.z + rz * sh, DD = drv ? 7.5 : DIST;
         let want = DD;
         for (let t = 0.3; t <= DD; t += 0.2) {
           if (solid(ox + dx * t, oy + dy * t, oz + dz * t, 0.3)) { want = Math.max(0.5, t - 0.35); break; }
         }
         if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * 3);
-        cam.position.set(ox + dx * camD, Math.max(0.35, oy + dy * camD), oz + dz * camD);
-        cam.lookAt(ox, drv ? 1.3 : 1.6, oz);
+        cam.position.set(ox + dx * camD, Math.max(0.35 + dep, oy + dy * camD), oz + dz * camD);
+        cam.lookAt(ox, (drv ? 1.3 : 1.6) + camOff, oz);
+        uwEl.style.opacity = cam.position.y < -0.55 ? Math.min(0.92, 0.4 + (-0.55 - cam.position.y) / 30) : 0;
         player.visible = !drv && camD > 1.0;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         sky.position.set(cam.position.x, 0, cam.position.z);

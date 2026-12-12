@@ -91,7 +91,8 @@ export function createSta2Client(env) {
   function enter() {
     const me = env.getMe();
     const owner = !!(me && me.owner);
-    let unlocked = owner || Date.now() >= TARGET;
+    const nowS = () => (env.serverNow ? env.serverNow() : Date.now());   // heure du serveur Firebase (changer l'heure du téléphone ne débloque rien)
+    let unlocked = owner || nowS() >= TARGET;
     const gw = $("gw");
     if (!document.getElementById("s2style")) { const st = document.createElement("style"); st.id = "s2style"; st.textContent = CSS; document.head.appendChild(st); }
     const box = document.createElement("div"); box.id = "s2box"; gw.insertBefore(box, gw.firstChild);
@@ -136,8 +137,8 @@ export function createSta2Client(env) {
       setH();
       const p2 = n => String(n).padStart(2, "0");
       const tick = () => {
-        if (Date.now() >= TARGET && !gameStarted) { clearInterval(timer); startGame(); return; }
-        let diff = TARGET - Date.now();
+        if (nowS() >= TARGET && !gameStarted) { clearInterval(timer); startGame(); return; }
+        let diff = TARGET - nowS();
         const over = diff <= 0; if (over) diff = 0;
         const sec = Math.floor(diff / 1000), d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
         const set = (id, v) => { const el = cd.querySelector("#" + id); if (el && el.textContent !== v) el.textContent = v; };

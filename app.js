@@ -523,7 +523,7 @@ async function leaveLobby(){
 }
 // ---------- Mine Simulator (sim.js + simcore.js) : monde partagé, progression sauvegardée dans users/<uid>/sim ----------
 let sc=null;
-const simEnv=()=>({R,get,set,update,remove,onValue,increment,runTransaction,$,h,toast,beep,show,leave:leaveLobby,getMe:()=>me,getCode:()=>code,getLobby:()=>lobby,bots:withBots,played,audio:()=>{AC();return ac},muted:()=>mute,vpos:(m,o,r)=>voice&&voice.setPos(m,o,r)});
+const simEnv=()=>({R,get,set,update,remove,onValue,increment,runTransaction,$,h,toast,beep,show,leave:leaveLobby,getMe:()=>me,getCode:()=>code,getLobby:()=>lobby,bots:withBots,played,audio:()=>{AC();return ac},muted:()=>mute,vpos:(m,o,r)=>voice&&voice.setPos(m,o,r),serverNow:()=>adv.serverNow()});
 function enterSimGame(c){sc=sc||createSimClient(simEnv());return sc.enter(c)}
 // ---------- Fruit Forager (fruit.js + fruitcore.js) : monde partagé (5 joueurs max), progression sauvegardée dans users/<uid>/fruit ----------
 let fc=null;
@@ -2136,20 +2136,20 @@ $("annSend").onclick=async()=>{
 // ---------- Owners : interrupteur + statistiques ----------
 function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.classList.toggle("neon",on);
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",on?"#050204":(window.__season?window.__season.tc:"#14102b"))}
-// ---------- Calendrier de l'avent (advent.js) : onglet 🎄 Avent, 24 cases, ouverture le 1er décembre 2026 à minuit (Paris) ----------
-const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me});
+// ---------- Calendrier de l'avent (advent.js) : onglet 🎄 Avent, 24 cases + la case 25 de Noël (STA II), ouverture le 1er décembre 2026 à minuit (Paris) ----------
+const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,openSta2:()=>joinSta2()});
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
 function homeTab(x){placePerso();if(adv.isOver()){if(x==="badge")x=true;else if(x==="adv")x=false}const set=x===true,an=x==="ann",av=x==="adv",bd=x==="badge";$("tbGames").setAttribute("aria-selected",String(!set&&!an&&!av&&!bd));$("tbAnn").setAttribute("aria-selected",String(an));$("tbAdv").setAttribute("aria-selected",String(av));$("tbBadge").setAttribute("aria-selected",String(bd));$("tbSet").setAttribute("aria-selected",String(set));$("hGames").hidden=set||an||av||bd;$("hAnn").hidden=!an;$("hAdv").hidden=!av;$("hBadge").hidden=!bd;$("hSet").hidden=!set;if(set){micUI();adv.openRoleDeco()}else adv.closeRoleDeco();if(an){annRender();annSeen()}if(av)adv.open();else adv.close();if(bd||(set&&adv.isOver()))adv.openBadges();else adv.closeBadges();syncSide()}
 $("tbGames").onclick=()=>homeTab(false);$("tbAnn").onclick=()=>homeTab("ann");$("tbAdv").onclick=()=>homeTab("adv");$("tbBadge").onclick=()=>homeTab("badge");$("tbSet").onclick=()=>homeTab(true);
-// Après l'avent (25 décembre, minuit Paris) : l'onglet 🎄 Avent disparaît, et « Personnalisation » aussi (son contenu passe dans Settings)
+// Après l'avent (26 décembre à minuit, Paris) : l'onglet 🎄 Avent disparaît, et « Personnalisation » aussi (son contenu passe dans Settings)
 let persoIn=false;
 function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=over;
   $("tbBadge").hidden=over;$("tbAdv").hidden=over;$("setPersoH").hidden=!over;$("setPerso").hidden=!over;   // fin de l'avent : plus d'onglet 🎄 Avent ni 🎨 Personnalisation
   (over?$("setPerso"):$("badgeSlot")).append($("badgeBox"));
   if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
-placePerso();setInterval(placePerso,20000);
+window.__placePerso=placePerso;placePerso();setInterval(placePerso,20000);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
 function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}
@@ -2571,7 +2571,12 @@ function renderThemes(){
     const b=h("button","Tester");b.type="button";b.className="alt mini";
     b.onclick=()=>{window.__setSeason(k);adm=false;try{localStorage.setItem("moda.stats","0")}catch{}$("sw").setAttribute("aria-checked","false");applyNeon();showHome();toast(`Aperçu : ${S[k].n} (jusqu'au rechargement)`)};
     n.append(ic,nm,b);c.append(m,n);return c}))}
-$("thAuto").onclick=()=>{window.__setSeason(null);applyNeon();renderThemes();toast("Thème automatique rétabli")};
+$("thXmas").onclick=()=>{   // aperçu owner de ce qui arrive le 25 décembre : thème, message de bienvenue, case 25 (rien n'est enregistré)
+  const on=!adv.isPreview();if(adv.previewXmas(on)===null)return toast("Réservé aux owners");
+  $("thXmas").textContent=on?"⏹️ Arrêter l'aperçu du 25 décembre":"🎄 Tester le 25 décembre";
+  if(on){adm=false;try{localStorage.setItem("moda.stats","0")}catch{}$("sw").setAttribute("aria-checked","false");applyNeon();showHome();toast("🎄 Aperçu du 25 décembre : regarde l'onglet Avent (rien n'est enregistré)")}
+  else{renderThemes();toast("Aperçu du 25 décembre arrêté")}};
+$("thAuto").onclick=()=>{if(adv.isPreview()){adv.previewXmas(false);$("thXmas").textContent="🎄 Tester le 25 décembre"}window.__setSeason(null);applyNeon();renderThemes();toast("Thème automatique rétabli")};
 
 function renderMaintenanceAdmin(){
  const root=$("adMaintenance");if(!root||!me||!me.owner)return;

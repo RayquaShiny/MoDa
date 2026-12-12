@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="325";
+const VER="326";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -560,6 +560,7 @@ async function stashResume(){   // sauvegarde (attend Firebase, 3 s max), puis n
   const c=code,g=lobby.game,host=lobby.host===me.uid&&!SRV(g);
   try{
     if(g==="sta"&&staC&&staC.save)await within(staC.save());
+    else if(g==="sta2"&&s2&&s2.save)await within(s2.save());
     else if(cur==="game"&&(g==="sim"||g==="fruit")){
       const cl=g==="sim"?sc:fc;
       if(cl&&cl.save)await within(cl.save());

@@ -160,7 +160,7 @@ body.gm #s2box{border-radius:0}
 
 export function createSta2Client(env) {
   const $ = env.$;
-  let cleanup = null;
+  let cleanup = null, saver = null;
 
   function enter() {
     if (cleanup) { try { cleanup(); } catch { } cleanup = null; }   // jamais deux parties en même temps (sinon fuite de contextes WebGL et de boucles)
@@ -657,6 +657,7 @@ export function createSta2Client(env) {
       // Modèles GLB hébergés directement dans le dépôt MoDa (licence CC BY 4.0).
       // Les chemins relatifs évitent les erreurs réseau du serveur externe.
       // Le personnage procédural reste le secours si un fichier ne peut pas être chargé.
+      let progressLoaded = Promise.resolve();
       const GLB = { mixer: null, acts: null, w: null };
       const MODEL_BASE = "./";
       const CHARACTER_MODELS = {
@@ -906,7 +907,7 @@ export function createSta2Client(env) {
           modelDiag("ÉCHEC : " + detail + "\nLes personnages de secours restent actifs.");
           console.error("[STA II] Chargement des personnages 3D échoué :", err);
         }
-      })().then(() => {
+      })().then(() => progressLoaded).then(() => {
         if (stop) return;
         modelsReady = true;
         loadingGate.remove();
@@ -931,24 +932,62 @@ export function createSta2Client(env) {
 
       // ================= mode histoire : chapitre 1, une seule quête =================
       const BK = { i: 3, j: 3 };
-      const POS = { bk: { x: cc(BK.i), z: cc(BK.j) - 10.4 }, vince: { x: VINCE.x, z: VINCE.z }, marco: { x: MARCO.x, z: MARCO.z }, wh: { x: cc(WH.i), z: cc(WH.j) + 10.4 }, tw: { x: cc(TW.i) + 10.4, z: cc(TW.j) } };
+      const POS = { bk: { x: cc(BK.i), z: cc(BK.j) - 10.4 }, vince: { x: VINCE.x, z: VINCE.z }, marco: { x: MARCO.x, z: MARCO.z }, wh: { x: cc(WH.i), z: cc(WH.j) + 10.4 }, tw: { x: cc(TW.i) + 10.4, z: cc(TW.j) }, hosp: { x: cc(0), z: cc(2) + 10.4 }, pd: { x: cc(2), z: cc(1) + 10.4 } };
       const SKEY = "moda.sta2.story." + ((me && me.uid) || "x");
-      let story = { step: 0, money: 0, phone: false, msgs: [] };
-      try { const v = JSON.parse(localStorage.getItem(SKEY) || "null"); if (v && typeof v.step === "number") story = { step: Math.max(0, Math.min(10, v.step | 0)), money: +v.money || 0, phone: !!v.phone || (v.step | 0) >= 5, msgs: Array.isArray(v.msgs) ? v.msgs.filter(m => m && (m.id === "m1" || m.id === "m2" || m.id === "m3")).map(m => ({ id: m.id, read: !!m.read })) : [] }; } catch { }
-      const saveStory = () => { try { localStorage.setItem(SKEY, JSON.stringify(story)); } catch { } };
-      const chTitle = () => story.step <= 3 ? "📦 Livraison urgente" : story.step <= 6 ? "📞 Premier contact" : "🏦 Le casse";
+      const MAXSTEP = 22, MSGIDS = ["m1", "m2", "m3", "m4", "m5"];
+      const normStory = v => {
+        const msgs = (Array.isArray(v.msgs) ? v.msgs : Object.values(v.msgs || {})).filter(m => m && MSGIDS.includes(m.id)).map(m => ({ id: m.id, read: !!m.read }));
+        let step = Math.max(0, Math.min(MAXSTEP, +v.step | 0));
+        if (step === 10 && msgs.some(m => m.id === "m3" && m.read)) step = 11;   // anciennes sauvegardes : le message de Marco est déjà lu
+        return { step, money: +v.money || 0, phone: !!v.phone || step >= 5, msgs };
+      };
+      let story = { step: 0, money: 0, phone: false, msgs: [] }, saved = null;
+      try { const v = JSON.parse(localStorage.getItem(SKEY) || "null"); if (v && typeof v.step === "number") { saved = v; story = normStory(v); } } catch { }
+      let extra = saved ? { own: saved.own, ammo: saved.ammo, px: saved.px, pz: saved.pz } : null;
+      const restorePos = e => { if (e && Number.isFinite(+e.px) && Number.isFinite(+e.pz) && Math.abs(+e.px) < ISL - 1 && Math.abs(+e.pz) < ISL - 1) { P.x = +e.px; P.z = +e.pz; } };
+      restorePos(extra);
+      const getExtra = () => { try { return { own: own.slice(), ammo: ammo.slice() }; } catch { return extra ? { own: extra.own, ammo: extra.ammo } : {}; } };
+      const payload = () => { const e = getExtra(); return { step: story.step, money: story.money, phone: story.phone, msgs: story.msgs.map(m => ({ id: m.id, read: !!m.read })), own: e.own || null, ammo: e.ammo || null, px: Math.round(P.x * 10) / 10, pz: Math.round(P.z * 10) / 10, t: Date.now() }; };
+      const uid = me && me.uid;
+      let dbT = 0;
+      const saveDb = () => {
+        clearTimeout(dbT);
+        if (!uid || !env.set || !env.R) return Promise.resolve();
+        return Promise.resolve(env.set(env.R("users/" + uid + "/sta2"), payload())).catch(e => { console.warn("[STA II] sauvegarde en ligne refusée (règles Firebase ?)", e); });
+      };
+      const saveNow = () => { try { localStorage.setItem(SKEY, JSON.stringify(payload())); } catch { } return saveDb(); };
+      const saveStory = () => { try { localStorage.setItem(SKEY, JSON.stringify(payload())); } catch { } clearTimeout(dbT); dbT = setTimeout(saveDb, 1500); };
+      saver = saveNow;
+      { const id = setInterval(() => { if (!stop && modelsReady) saveStory(); }, 20000); offList.push(() => clearInterval(id)); }
+      on(window, "pagehide", () => { saveNow(); });
+      on(document, "visibilitychange", () => { if (document.hidden) saveNow(); });
+      offList.push(() => { saveNow(); });
+      // la progression est aussi stockée sur le compte : on reprend au bon endroit même depuis un autre appareil
+      if (uid && env.get && env.R) {
+        const better = (a, b) => a.step > b.step || (a.step === b.step && (+a.t || 0) > (+b.t || 0));
+        progressLoaded = Promise.race([env.get(env.R("users/" + uid + "/sta2")), new Promise((_, ko) => setTimeout(ko, 6000))]).then(snap => {
+          const v = snap && snap.val && snap.val();
+          if (stop || !v || typeof v.step !== "number") return;
+          if (better(v, { step: story.step, t: saved ? +saved.t || 0 : 0 })) { story = normStory(v); extra = { own: v.own, ammo: v.ammo, px: v.px, pz: v.pz }; restorePos(extra); applyExtra(); hud(); }
+        }).catch(() => { });
+      }
+      const chTitle = () => story.step <= 3 ? "📦 Livraison urgente" : story.step <= 6 ? "📞 Premier contact" : story.step <= 10 ? "🏦 Le casse" : story.step <= 14 ? "🚗 Voiture de collection" : story.step <= 18 ? "🏥 Le témoin" : "🗂️ Dossier brûlant";
+      const ENDMSG = { 10: ["m3", "Marco"], 14: ["m4", "Vince"], 18: ["m5", "Marco"] };
       const objective = () => {
         const s = story.step;
         if (s === 4) return !story.phone ? "Parle à Marco" : story.msgs.length ? "Lis le message de Marco sur ton téléphone (T)" : "Ton téléphone va sonner…";
         if (s === 6) return story.msgs.some(m => m.id === "m2") ? "Lis le message de Vince sur ton téléphone (T)" : "Ton téléphone va sonner…";
-        return ["Parle à Marco", "Récupère le colis à l'entrepôt", "Livre le colis à la Tour Mercier", "Retourne voir Marco", "", "Retrouve Vince au parc de l'est", "", "Vole la sacoche à la banque", "Sème la police (0 étoile)", "Rapporte la sacoche à Vince, au parc", "Quête terminée ✔"][s];
+        const e = ENDMSG[s]; if (e) return story.msgs.some(m => m.id === e[0]) ? "Lis le message de " + e[1] + " sur ton téléphone (T)" : "Ton téléphone va sonner…";
+        if (s === 13) return drv === cars[0] ? "Livre la voiture rouge à l'entrepôt" : "Remonte dans la voiture rouge";
+        return ["Parle à Marco", "Récupère le colis à l'entrepôt", "Livre le colis à la Tour Mercier", "Retourne voir Marco", "", "Retrouve Vince au parc de l'est", "", "Vole la sacoche à la banque", "Sème la police (0 étoile)", "Rapporte la sacoche à Vince, au parc", "",
+          "Parle à Marco", "Vole la voiture rouge", "", "", "Va voir le témoin à l'hôpital", "Sème la police (0 étoile)", "Retrouve Vince au parc de l'est", "", "Vole le dossier au commissariat", "Sème la police (0 étoile)", "Rapporte le dossier à Marco", "Saison terminée ✔"][s];
       };
       const setT = (el, t) => { if (el.textContent !== t) el.textContent = t; };
       let lastMoney = null, lastDots = "";
-      const CHS = [[0, 3], [4, 6], [7, 10]];
+      const CHS = [[0, 3], [4, 6], [7, 10], [11, 14], [15, 18], [19, 22]], CEND = [99, 99, 10, 14, 18, 22];
       const hud = () => {
         setT(q("s2qt"), chTitle()); setT(q("s2qo"), objective());
-        setT(q("s2qd"), story.step === 10 ? "La suite arrive bientôt…" : "");
+        setT(q("s2qd"), story.step === 22 ? "La suite arrive bientôt…" : "");
         setT(q("s2mon"), "$" + story.money.toLocaleString("fr-FR"));
         { const mon = q("s2mon"), qdE = q("s2qd"); qdE.className = "";
           if (lastMoney !== null && story.money !== lastMoney) {
@@ -957,9 +996,9 @@ export function createSta2Client(env) {
             const pp = document.createElement("div"); pp.className = "s2pop" + (d < 0 ? " neg" : ""); pp.textContent = (d > 0 ? "+" : "−") + Math.abs(d).toLocaleString("fr-FR") + " $"; ui.appendChild(pp); setTimeout(() => pp.remove(), 1700);
           }
           lastMoney = story.money;
-          const c = story.step <= 3 ? 0 : story.step <= 6 ? 1 : 2, a = CHS[c][0], n = CHS[c][1] - a + 1, cur = story.step - a;
-          let dots = ""; for (let i = 0; i < n; i++) dots += '<i class="' + (story.step >= 10 || i < cur ? "d" : i === cur ? "c" : "") + '"></i>';
-          if (dots !== lastDots) { lastDots = dots; q("s2qp").innerHTML = dots; } } pack.visible = story.step === 2 || story.step === 8 || story.step === 9;
+          const c = story.step <= 3 ? 0 : story.step <= 6 ? 1 : story.step <= 10 ? 2 : story.step <= 14 ? 3 : story.step <= 18 ? 4 : 5, a = CHS[c][0], n = CHS[c][1] - a + 1, cur = story.step - a;
+          let dots = ""; for (let i = 0; i < n; i++) dots += '<i class="' + (story.step >= CEND[c] || i < cur ? "d" : i === cur ? "c" : "") + '"></i>';
+          if (dots !== lastDots) { lastDots = dots; q("s2qp").innerHTML = dots; } } pack.visible = story.step === 2 || story.step === 8 || story.step === 9 || story.step === 20 || story.step === 21;
         const u = story.msgs.filter(m => !m.read).length;
         phb.style.display = story.phone ? "block" : "none"; setT(phBadge, u ? String(u) : ""); phb.classList.toggle("ring", u > 0 && !phOpen);
         vc.g.visible = vl.visible = story.step >= 5; saveStory();
@@ -995,6 +1034,16 @@ export function createSta2Client(env) {
           else if (!story.phone) givePhone();
           else if (s === 4) say([["Marco", "Regarde ton téléphone : je viens de t'écrire."]]);
           else if (s === 5) say([["Marco", "Vince t'attend au parc de l'est. Suis la flèche, il n'aime pas attendre."]]);
+          else if (s === 11) say([["Marco", "Te voilà. Ce que tu as fait à la banque a fait du bruit… et attiré des clients."],
+            ["Marco", "Un collectionneur veut une voiture précise : la rouge, garée près de la rue de l'ouest. Il paie très cher."],
+            ["Marco", "Vole-la et conduis-la jusqu'à l'entrepôt. Si la police te voit, ne t'arrête pas."],
+            ["Marco", "Elle est sur ta carte. Fais vite, et ne l'abîme pas trop !"]], () => go(12));
+          else if (s === 12 || s === 13) say([["Marco", "La voiture rouge, à l'entrepôt. Qu'est-ce que tu attends ?"]]);
+          else if (s === 21) say([["Marco", "Tu as le dossier ? Donne !"], ["", "Marco feuillette les pages, un sourire aux lèvres, puis les glisse dans un briquet… et les brûle."],
+            ["Marco", "Plus aucune preuve contre nous. Voilà ta part : 5 000 $. Tu as été parfait."],
+            ["Marco", "On a fait du chemin, toi et moi. Reste dans le coin : la suite sera encore plus grosse."]],
+            () => { story.money += 5000; go(22); banner("🏁 Chapitre 6 terminé", "+5 000 $"); });
+          else if (s === 22) say([["Marco", "Profite de ton argent. Je te recontacte dès que j'ai du nouveau."]]);
           else say([["Marco", "Reviens me voir plus tard, je prépare la suite…"]]);
         },
         bk() {
@@ -1004,17 +1053,38 @@ export function createSta2Client(env) {
         vince() {
           if (story.step === 9) return say([["Vince", "Tu l'as ! Et tu as semé les flics ? Impressionnant."], ["Vince", "Voilà tes 1 500 $, tu les as largement mérités."], ["Vince", "Marco avait raison sur toi. Je te recontacte bientôt."]],
             () => { story.money += 1500; go(10); banner("🏁 Chapitre 3 terminé", "+1 500 $"); setTimeout(() => pushMsg("m3"), 5000); });
+          if (story.step === 17) return say([["Vince", "Alors ? Le témoin ?"], ["", "Tu lui racontes la scène. Vince hoche la tête, rassuré."],
+            ["Vince", "Parfait, il ne dira rien. Voilà 2 500 $. Marco aura sûrement besoin de toi pour la suite."]],
+            () => { story.money += 2500; go(18); banner("🏁 Chapitre 5 terminé", "+2 500 $"); setTimeout(() => pushMsg("m5"), 5000); });
+          if (story.step === 15 || story.step === 16) return say([["Vince", "Le témoin d'abord ! Il est à l'hôpital, suis la flèche."]]);
           if (story.step !== 5) return say([["Vince", story.step === 8 ? "Qu'est-ce que tu fais là ? Sème les flics d'abord !" : "Pas encore de boulot pour toi. Je t'écris dès que ça bouge."]]);
           say([["Vince", "Toi, tu dois être le nouveau. Marco m'a parlé de toi."],
             ["Vince", "Je n'ai rien sous la main pour l'instant, mais ça ne va pas tarder. Prends ça pour le dérangement."],
             ["Vince", "Je t'ai ajouté à mon répertoire, et toi au tien. Garde ton téléphone chargé."]],
             () => { story.money += 300; go(6); banner("🏁 Chapitre 2 terminé", "+300 $"); setTimeout(() => pushMsg("m2"), 5000); });
         },
+        hosp() {
+          say([["", "Tu entres dans la chambre. Le témoin du braquage est là, un bandage sur le bras."], ["Témoin", "Qui… qui êtes-vous ? Je n'ai rien vu, je vous le jure !"],
+            ["", "Tu te penches vers lui. Il pâlit et promet de tout oublier. Mais une infirmière a tout vu et appelle la police !"]],
+            () => { heat = Math.max(heat, 3); go(16); banner("ALARME", "Sème la police"); });
+        },
+        pd() {
+          say([["", "Tu te faufiles dans le commissariat par la porte de derrière. La salle des preuves est au bout du couloir."], ["", "Tu attrapes le dossier marqué « Banque » et… l'alarme générale retentit !"]],
+            () => { heat = Math.max(heat, 4); go(20); banner("ALERTE GÉNÉRALE", "Sème la police"); });
+        },
         car() { if (nearCar >= 0) enterCar(cars[nearCar]); },
         wh() { say([["", "Tu entres dans l'entrepôt et attrapes le colis posé sur l'établi. Il est plus lourd que prévu…"], ["", "Direction la Tour Mercier !"]], () => go(2)); },
         tw() { say([["Réceptionniste", "Un colis pour la Tour Mercier ? Donnez, je préviens monsieur Mercier tout de suite."], ["", "Tu poses le colis sur le comptoir. Retourne voir Marco pour ta récompense."]], () => go(3)); }
       };
-      const tgt = () => { const s = story.step; return s === 1 ? POS.wh : s === 2 ? POS.tw : s === 5 || s === 9 ? POS.vince : s === 7 ? POS.bk : (s === 4 && story.phone) || s === 6 || s === 8 || s === 10 ? null : POS.marco; };
+      const tgt = () => {
+        const s = story.step;
+        if (s === 1) return POS.wh; if (s === 2) return POS.tw; if (s === 5 || s === 9 || s === 17) return POS.vince; if (s === 7) return POS.bk;
+        if (s === 12) return { x: cars[0].x, z: cars[0].z };
+        if (s === 13) return drv === cars[0] ? POS.wh : { x: cars[0].x, z: cars[0].z };
+        if (s === 15) return POS.hosp; if (s === 19) return POS.pd;
+        if (s === 0 || s === 3 || s === 11 || s === 21 || (s === 4 && !story.phone)) return POS.marco;
+        return null;
+      };
       let near = null, nearKey = null; const actB = q("s2act");
       const doAct = () => { if (deadT > 0) return; if (dlg) return next(); if (drv) return exitCar(); if (near) ACT[near](); };
       // Les boutons réagissent dès le toucher (pointerdown) et non au « click » : un click est perdu dès qu'un 2e doigt est posé
@@ -1027,7 +1097,9 @@ export function createSta2Client(env) {
       const MSGS = {
         m1: { from: "Marco", t: "C'est Marco. Beau boulot pour la livraison. J'ai un autre contact pour toi : Vince. Il t'attend au parc de l'est, au milieu des allées. Ne le fais pas attendre." },
         m2: { from: "Vince", t: "C'est Vince. J'ai du boulot, et du gros : le gardien de la banque oublie toujours la porte de service. Va prendre la sacoche, sème les flics et ramène-la-moi au parc. 1 500 $ pour toi." },
-        m3: { from: "Marco", t: "J'ai entendu parler de ton coup à la banque. Tu m'impressionnes. Reste joignable : la suite sera encore plus grosse." }
+        m3: { from: "Marco", t: "J'ai entendu parler de ton coup à la banque. Tu m'impressionnes. Passe me voir : j'ai un vrai boulot pour toi, et il roule." },
+        m4: { from: "Vince", t: "C'est Vince. Marco m'a dit pour la voiture, joli travail. Autre problème : un témoin du braquage est à l'hôpital. Va le voir et fais-lui comprendre de se taire. Je te paie 2 500 $." },
+        m5: { from: "Marco", t: "Vince m'a dit pour l'hôpital. Dernière chose : la police garde un dossier sur nous au commissariat. Va le récupérer, sème-les et ramène-le moi. 5 000 $ à la clé." }
       };
       const CALLS = {
         marco: ["« Je n'ai pas le temps de causer. Regarde tes messages. »", "« Pas au téléphone, c'est trop risqué. Je t'écris. »"],
@@ -1078,11 +1150,14 @@ export function createSta2Client(env) {
       };
       const openMsgs = () => {
         phView = "msgs"; phRender();
-        const hadM1 = story.msgs.some(m => m.id === "m1" && !m.read), hadM2 = story.msgs.some(m => m.id === "m2" && !m.read);
+        const hadM1 = story.msgs.some(m => m.id === "m1" && !m.read), hadM2 = story.msgs.some(m => m.id === "m2" && !m.read), hadM3 = story.msgs.some(m => m.id === "m3" && !m.read), hadM4 = story.msgs.some(m => m.id === "m4" && !m.read), hadM5 = story.msgs.some(m => m.id === "m5" && !m.read);
         story.msgs.forEach(m => { m.read = true; setTimeout(() => { m.fresh = false; }, 4000); });
         saveStory(); hud();
         if (hadM1 && story.step === 4) { go(5); banner("CHAPITRE 2", "Premier contact"); }
         if (hadM2 && story.step === 6) { go(7); banner("CHAPITRE 3", "Le casse"); }
+        if (hadM3 && story.step === 10) { go(11); banner("CHAPITRE 4", "Voiture de collection"); }
+        if (hadM4 && story.step === 14) { go(15); banner("CHAPITRE 5", "Le témoin"); }
+        if (hadM5 && story.step === 18) { go(19); banner("CHAPITRE 6", "Dossier brûlant"); }
       };
       tap(phEl, e => {
         const b = e.target.closest("[data-ph]"); if (!b) return;
@@ -1099,9 +1174,11 @@ export function createSta2Client(env) {
       if (story.phone && story.step === 4 && !story.msgs.some(m => m.id === "m1")) setTimeout(() => pushMsg("m1"), 4000);
       if (story.step >= 6 && !story.msgs.some(m => m.id === "m2")) setTimeout(() => pushMsg("m2"), 4000);
       if (story.step === 6 && story.msgs.some(m => m.id === "m2" && m.read)) story.step = 7;   // ancienne sauvegarde : message déjà lu
-      if (story.step >= 10 && !story.msgs.some(m => m.id === "m3")) setTimeout(() => pushMsg("m3"), 4000);
+      if (story.step === 10 && !story.msgs.some(m => m.id === "m3")) setTimeout(() => pushMsg("m3"), 4000);
+      if (story.step === 14 && !story.msgs.some(m => m.id === "m4")) setTimeout(() => pushMsg("m4"), 4000);
+      if (story.step === 18 && !story.msgs.some(m => m.id === "m5")) setTimeout(() => pushMsg("m5"), 4000);
 
-      hud(); if (story.step === 0) setTimeout(() => { if (!stop) banner("CHAPITRE 1", "Livraison urgente"); }, 600);
+      if (story.step === 0) setTimeout(() => { if (!stop) banner("CHAPITRE 1", "Livraison urgente"); }, 600);
 
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
@@ -1210,6 +1287,7 @@ export function createSta2Client(env) {
         }, undefined, err => console.warn("[STA II] Modèle de voiture GLB indisponible, voitures de secours conservées.", err));
       });
       let drv = null, nearCar = -1;
+      hud();
       const syncCar = (c, dt) => {
         c.m.g.position.set(c.x, 0, c.z); c.m.g.rotation.y = c.h;
         const sa = -c.steer * 0.5; c.m.w.fl.p.rotation.y = sa; c.m.w.fr.p.rotation.y = sa;
@@ -1379,6 +1457,12 @@ export function createSta2Client(env) {
       const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i && !(j === 1 && playerColt); }); if (playerColt) playerColt.visible = i === 1; };
       const cyc = (d) => { let i = cur; for (let n = 0; n < 5; n++) { i = (i + d + 5) % 5; if (own[i]) return selW(i); } };
       selW(0);
+      const applyExtra = () => {
+        if (!extra) return;
+        for (let i = 1; i < 5; i++) { own[i] = !!(extra.own && extra.own[i]); ammo[i] = own[i] ? Math.max(0, +(extra.ammo && extra.ammo[i]) || 0) : 0; }
+        for (let i = 4; i >= 0; i--) if (own[i]) { selW(i); break; }
+      };
+      applyExtra();
 
       // --- effets : traînées de balles, éclairs de bouche ---
       const fx = [], tGeo = new THREE.BoxGeometry(0.035, 0.035, 1), tMat = new THREE.MeshBasicMaterial({ color: 0xffe9a0, fog: false }), cMat = new THREE.MeshBasicMaterial({ color: 0xff9a70, fog: false });
@@ -1527,6 +1611,7 @@ export function createSta2Client(env) {
         p.ten = 45; p.g.visible = false;
         if (p.t === 5) { hp = Math.min(100, hp + 50); return note("❤️ +50 santé"); }
         const w = WP[p.t]; if (!own[p.t]) { own[p.t] = true; ammo[p.t] = w.am; if (cur === 0) selW(p.t); note(w.ic + " " + w.n + " ramassé"); } else { ammo[p.t] = Math.min(ammo[p.t] + w.am, w.am * 3); note("+ munitions"); }
+        saveStory();
       };
 
       // --- policiers : comportement ---
@@ -1652,6 +1737,11 @@ export function createSta2Client(env) {
         let cl = false; for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 25) cl = true; for (const c of pcars) if (c.on && c.ai && Math.hypot(c.x - P.x, c.z - P.z) < 25) cl = true;
         heat = Math.max(0, heat - dt * (cl ? 0.02 : 0.09)); wanted = Math.ceil(heat - 1e-6);
         if (story.step === 8 && wanted === 0 && deadT <= 0) { go(9); banner("POLICE SEMÉE", "Rejoins Vince au parc"); }
+        else if (story.step === 16 && wanted === 0 && deadT <= 0) { go(17); banner("POLICE SEMÉE", "Rejoins Vince au parc"); }
+        else if (story.step === 20 && wanted === 0 && deadT <= 0) { go(21); banner("POLICE SEMÉE", "Rapporte le dossier à Marco"); }
+        else if (story.step === 12 && drv === cars[0] && deadT <= 0) { heat = Math.max(heat, 2); lost = 0; calmT = 0; go(13); banner("VOITURE VOLÉE", "Livre-la à l'entrepôt"); }
+        else if (story.step === 13 && drv === cars[0] && deadT <= 0 && Math.hypot(cars[0].x - POS.wh.x, cars[0].z - POS.wh.z) < 7) { story.money += 2000; go(14); banner("🏁 Chapitre 4 terminé", "+2 000 $"); setTimeout(() => pushMsg("m4"), 6000); }
+        else if (story.step === 13 && deadT <= 0) setT(q("s2qo"), objective());
         const w = WP[cur]; if (!fireDown) fireEdge = false;
         if (fireDown && cool <= 0 && !drv && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
         if (deadT > 0) { deadT -= dt; if (deadT <= 0) respawn(); }
@@ -1782,10 +1872,12 @@ export function createSta2Client(env) {
         if (!drv && tg && story.step === 7) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "bk"; cd = dd; } }
         if (!drv && tg && story.step === 1) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
         if (!drv && tg && story.step === 2) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
+        if (!drv && tg && story.step === 15) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "hosp"; cd = dd; } }
+        if (!drv && tg && story.step === 19) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "pd"; cd = dd; } }
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince") ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Récupérer le colis" : near === "bk" ? "Voler la sacoche" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince") ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Récupérer le colis" : near === "bk" ? "Voler la sacoche" : near === "hosp" ? "Voir le témoin" : near === "pd" ? "Voler le dossier" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
@@ -1817,5 +1909,5 @@ export function createSta2Client(env) {
     return () => { if (cleanup) { cleanup(); cleanup = null; } };
   }
 
-  return { enter, save: () => Promise.resolve() };
+  return { enter, save: () => (saver ? saver() : Promise.resolve()) };
 }

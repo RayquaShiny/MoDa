@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="317";
+const VER="318";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -200,7 +200,6 @@ async function run(u){
   const accountChanged=!!me&&me.uid!==(u&&u.uid);
   presUn.forEach(f=>{try{f()}catch{}});presUn=[];
   if(accountChanged||!u){
-    clearXmasGuide();
     if(code){leaveLobby().catch(()=>{});}else local();
     adv.stop();stopStats();stopMaintenance();stopTester();
     me=null;applyNeon();$("adm").hidden=true;$("who").textContent="";
@@ -2138,7 +2137,7 @@ $("annSend").onclick=async()=>{
 function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.classList.toggle("neon",on);
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",on?"#050204":(window.__season?window.__season.tc:"#14102b"))}
 // ---------- Calendrier de l'avent (advent.js) : onglet 🎄 Avent, 24 cases, ouverture le 1er décembre 2026 à minuit (Paris) ----------
-const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,launchSta2:()=>joinSta2(),openGames:()=>new Promise(resolve=>{if(cur!=="home"){stopStats();show("home")}homeTab(false);requestAnimationFrame(()=>{const target=$("tsta2");if(target&&target.scrollIntoView)target.scrollIntoView({behavior:"smooth",block:"end"});setTimeout(resolve,650)})}),openAdvent:()=>{if(cur!=="home"){stopStats();show("home")}homeTab("adv")}});
+const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me});
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
@@ -2152,16 +2151,7 @@ function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=o
   if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
 placePerso();setInterval(placePerso,20000);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
-let xmasGuideCleanup=null;
-function clearXmasGuide(){if(xmasGuideCleanup){xmasGuideCleanup();xmasGuideCleanup=null}const arrow=document.getElementById("xmasArrow");if(arrow)arrow.remove();const target=document.getElementById("tbAdv");if(target)target.classList.remove("xmas-tab-guide");const welcome=document.getElementById("xmasWelcome");if(welcome)welcome.remove()}
-window.__clearMoDaXmasGuide=clearXmasGuide;
-function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}
- const welcomeTry=()=>{
-   if(!me)return;
-   try{adv.welcome()}catch(e){console.error("Noël welcome",e)}
- };
- if(!window.__modaXmasWelcomeScheduled){window.__modaXmasWelcomeScheduled=true;requestAnimationFrame(()=>setTimeout(welcomeTry,700))}
-}
+function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}
   $("sw").setAttribute("aria-checked",String(adm));applyNeon();if(cur==="home"||cur==="stats")showHome()};
 let stD={};

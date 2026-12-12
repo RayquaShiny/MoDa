@@ -131,6 +131,7 @@ export function createAdvent(env) {
   }
 
   // ----- neige et badge -----
+  const snowUnlocked = () => has(1) || tSnow || cosm("snowfx").length > 0;   // un style de neige gagné (case 12, 24…) débloque aussi la neige, même sans la case 1
   function snowOn() { try { return localStorage.getItem("moda.snow") !== "0"; } catch { return true; } }
   // ----- cadeaux cosmétiques : tout est déduit des cases récupérées, la sélection est dans users/<uid>/advent { sel, col, fx } -----
   const cosm = k => REWARDS.filter(r => has(r.d)).flatMap(r => r.items.filter(i => i.k === k));
@@ -142,7 +143,7 @@ export function createAdvent(env) {
   const curFx = () => tFx || (fxUnlocked().includes(cl.fx) ? cl.fx : "flake");
   function applySnow() {
     const box = $("snow"); if (!box) return;
-    const on = (has(1) || tSnow || christmasDay()) && snowOn() && !matchMedia("(prefers-reduced-motion:reduce)").matches;
+    const on = (snowUnlocked() || christmasDay()) && snowOn() && !matchMedia("(prefers-reduced-motion:reduce)").matches;
     if (!on) { box.textContent = ""; lastFx = ""; return; }
     const fx = curFx(); if (box.childElementCount && lastFx === fx) return;
     box.textContent = ""; lastFx = fx;
@@ -342,7 +343,7 @@ export function createAdvent(env) {
     }));
     section(root, "🎨 Couleur du pseudo", "Visible en haut de l'écran.", ct);
     // Neige
-    const snow = has(1) || tSnow, fx = curFx();
+    const snow = snowUnlocked(), fx = curFx();
     const sh = h("h3", "❄️ Neige"); sh.className = "gh"; root.append(sh);
     if (!snow) {
       const p = h("div", shown(1) ? "Récupère la case 1 dans l'onglet 🎄 Avent pour débloquer la neige." : (now() >= openAt(25) ? "La neige était un cadeau du calendrier de l'avent, qui est terminé." : "La neige arrive avec la case 1 du calendrier.")); p.className = "hint"; root.append(p);

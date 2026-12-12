@@ -62,7 +62,7 @@ body.gm #s2box{border-radius:0}
 @keyframes s2ban{0%{opacity:0;transform:translateY(10px)}12%,78%{opacity:1;transform:none}100%{opacity:0}}
 #s2vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,#0000 55%,#00061c66 100%);pointer-events:none}
 #s2dmg{position:absolute;inset:0;background:radial-gradient(ellipse at center,#0000 35%,#ff1a1ad0 100%);opacity:0;pointer-events:none;transition:opacity .3s}
-.s2tag,.s2srv,.s2q,.s2mon,.s2tip{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);background:linear-gradient(160deg,#1a2a4acc,#0a1424d0)!important;box-shadow:0 4px 14px #0005}
+.s2tag,.s2srv,.s2q,.s2mon,.s2tip{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);background:linear-gradient(160deg,#1a2a4acc,#0a1424d0);box-shadow:0 4px 14px #0005}
 .s2t,.s2ban span,.s2st{font-family:'Pricedown Bl',Impact,'Bricolage Grotesque',sans-serif}
 .s2ban span{letter-spacing:.06em;text-shadow:0 4px 0 #0009,0 0 24px #000}
 .s2hp{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:min(50%,300px);display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
@@ -112,6 +112,50 @@ body.gm #s2box{border-radius:0}
 #s2notif.on{animation:s2nt 4.2s ease forwards}
 @keyframes s2nt{0%{transform:translate(-50%,-80px)}8%,85%{transform:translate(-50%,0)}100%{transform:translate(-50%,-80px)}}
 #s2ui.dlgOn #s2phb,#s2ui.dlgOn #s2ph{display:none!important}
+/* ---- HUD v2 ---- */
+#s2ui{--hud:linear-gradient(160deg,#16233fd9,#08101fe0);--gold:#ffd24a}
+.s2tag,.s2srv,.s2q,.s2mon,.s2spd,.s2wp,.s2tip{background:var(--hud)}
+.s2tag{padding:4px 12px 4px 10px;border-radius:10px;font-family:'Pricedown Bl',Impact,sans-serif;font-weight:400;letter-spacing:.08em;font-size:clamp(14px,2.6vw,20px);display:flex;align-items:center;gap:7px}
+.s2tag:before{content:"";width:4px;height:1.1em;border-radius:2px;background:var(--gold);box-shadow:0 0 8px #ffb300aa}
+.s2q{top:46px;max-width:min(64%,320px);padding:8px 12px 9px 14px;border-radius:12px;gap:3px;border-left:3px solid var(--gold)}
+.s2q:before{content:"MISSION";font-size:9px;letter-spacing:.2em;color:#ffffff99;font-weight:800}
+.s2q b{font-size:clamp(12px,2.2vw,15px)}
+#s2qo{font-size:clamp(12px,2.2vw,15px);font-weight:700;line-height:1.25}
+#s2qp{display:flex;gap:4px;margin:3px 0 1px}
+#s2qp i{width:16px;height:4px;border-radius:2px;background:#ffffff33}
+#s2qp i.d{background:var(--gold)}
+#s2qp i.c{background:#fff;animation:s2pls 1.2s ease-in-out infinite}
+@keyframes s2pls{50%{opacity:.35}}
+.s2q em.dist{align-self:flex-start;padding:1px 9px;border-radius:8px;background:#ffffff1c;font-weight:800;color:#ffe9a8;opacity:1}
+.s2q em.dist:before{content:"📍 ";font-size:.9em}
+.s2mon{padding:4px 12px;border-radius:10px;color:#9be37a;font-family:'Pricedown Bl',Impact,sans-serif;font-weight:400;font-size:clamp(15px,2.8vw,22px);letter-spacing:.04em;text-shadow:0 0 12px #5fd13a66,0 2px 3px #000}
+.s2mon.up{animation:s2mup .6s}
+.s2mon.dn{animation:s2mup .6s;color:#ff7a7a}
+@keyframes s2mup{30%{transform:scale(1.18);filter:brightness(1.4)}}
+.s2pop{position:absolute;right:14px;top:74px;font-family:'Pricedown Bl',Impact,sans-serif;color:#9be37a;font-size:clamp(14px,2.6vw,20px);text-shadow:0 2px 4px #000;pointer-events:none;animation:s2pop 1.6s ease forwards}
+.s2pop.neg{color:#ff7a7a}
+@keyframes s2pop{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-14px)}}
+#s2rad{border-color:#ffffff99;box-shadow:0 0 0 3px #0a1424cc,0 6px 18px #000a}
+.s2spd{right:10px;top:calc(120px + clamp(86px,19vw,140px));width:clamp(86px,19vw,140px);box-sizing:border-box;text-align:center;padding:4px 6px;border-radius:12px;font-family:'Pricedown Bl',Impact,sans-serif;font-weight:400;font-size:clamp(18px,3.6vw,28px)}
+.s2hp{width:min(52%,320px);bottom:30px}
+.s2bar{position:relative;height:16px;border-radius:9px;background:#000a;border:1px solid #ffffff66}
+.s2bar i{background:linear-gradient(90deg,#c62832,#ff6a4f)}
+.s2bar b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;letter-spacing:.06em;text-shadow:0 1px 2px #000}
+.s2bar.low{animation:s2low .8s ease-in-out infinite}
+@keyframes s2low{50%{box-shadow:0 0 14px #ff2a2aaa}}
+.s2wp{padding:3px 14px;border-radius:999px;font-size:clamp(11px,2vw,14px)}
+.s2act{border-radius:14px;background:linear-gradient(180deg,#ffe07a,#ffbf2a);box-shadow:0 6px 20px #0007,0 0 0 3px #ffffff55;animation:s2actp 1.4s ease-in-out infinite}
+@keyframes s2actp{50%{transform:scale(1.05)}}
+.s2dlg{border-radius:14px;border-left:4px solid var(--gold);background:linear-gradient(160deg,#122040f2,#070d1bf5)}
+.s2dlg b{display:inline-block;padding:1px 10px;border-radius:8px;background:#ffd97826;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(11px,2vw,13px)}
+.s2tip{transition:opacity .6s}
+#s2phb{left:calc(50% + min(26%,160px) + 10px);top:auto;bottom:38px}
+/* ---- police Pricedown (pricedown.otf, déclarée dans index.html) sur tout le HUD ; le téléphone garde la police système, sauf son horloge ---- */
+.s2q,.s2srv,.s2wp,.s2act,.s2dlg,.s2tip,.s2note,#s2notif,.s2s,.s2f,.s2n span,.s2n b,.s2load,.s2spd{font-family:'Pricedown Bl',Impact,'Bricolage Grotesque',sans-serif}
+.s2q b,.s2dlg b{font-weight:400;letter-spacing:.08em}
+#s2qo,.s2dlg p,.s2act,.s2wp,.s2srv,.s2tip,#s2notif{font-weight:400;letter-spacing:.03em}
+.s2dlg p{font-size:clamp(14px,2.6vw,20px);line-height:1.3}
+#s2qo{font-size:clamp(13px,2.4vw,17px)}
 `;
 
 export function createSta2Client(env) {
@@ -201,8 +245,8 @@ export function createSta2Client(env) {
       loadingGate.className = "s2load";
       loadingGate.textContent = "Chargement des personnages 3D…\nVeuillez patienter avant d’entrer dans STA II.";
       box.appendChild(loadingGate);
-      ui.innerHTML = '<div class="s2tag">🛠️ STA II · histoire</div>' +
-        '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><em id="s2qd"></em></div>' +
+      ui.innerHTML = '<div class="s2tag">STA II</div>' +
+        '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><div id="s2qp"></div><em id="s2qd"></em></div>' +
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
                 '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
         '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
@@ -900,10 +944,22 @@ export function createSta2Client(env) {
         return ["Parle à Marco", "Récupère le colis à l'entrepôt", "Livre le colis à la Tour Mercier", "Retourne voir Marco", "", "Retrouve Vince au parc de l'est", "", "Vole la sacoche à la banque", "Sème la police (0 étoile)", "Rapporte la sacoche à Vince, au parc", "Quête terminée ✔"][s];
       };
       const setT = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+      let lastMoney = null, lastDots = "";
+      const CHS = [[0, 3], [4, 6], [7, 10]];
       const hud = () => {
         setT(q("s2qt"), chTitle()); setT(q("s2qo"), objective());
         setT(q("s2qd"), story.step === 10 ? "La suite arrive bientôt…" : "");
-        setT(q("s2mon"), "💵 " + story.money + " $"); pack.visible = story.step === 2 || story.step === 8 || story.step === 9;
+        setT(q("s2mon"), "$" + story.money.toLocaleString("fr-FR"));
+        { const mon = q("s2mon"), qdE = q("s2qd"); qdE.className = "";
+          if (lastMoney !== null && story.money !== lastMoney) {
+            const d = story.money - lastMoney;
+            mon.classList.remove("up", "dn"); void mon.offsetWidth; mon.classList.add(d > 0 ? "up" : "dn");
+            const pp = document.createElement("div"); pp.className = "s2pop" + (d < 0 ? " neg" : ""); pp.textContent = (d > 0 ? "+" : "−") + Math.abs(d).toLocaleString("fr-FR") + " $"; ui.appendChild(pp); setTimeout(() => pp.remove(), 1700);
+          }
+          lastMoney = story.money;
+          const c = story.step <= 3 ? 0 : story.step <= 6 ? 1 : 2, a = CHS[c][0], n = CHS[c][1] - a + 1, cur = story.step - a;
+          let dots = ""; for (let i = 0; i < n; i++) dots += '<i class="' + (story.step >= 10 || i < cur ? "d" : i === cur ? "c" : "") + '"></i>';
+          if (dots !== lastDots) { lastDots = dots; q("s2qp").innerHTML = dots; } } pack.visible = story.step === 2 || story.step === 8 || story.step === 9;
         const u = story.msgs.filter(m => !m.read).length;
         phb.style.display = story.phone ? "block" : "none"; setT(phBadge, u ? String(u) : ""); phb.classList.toggle("ring", u > 0 && !phOpen);
         vc.g.visible = vl.visible = story.step >= 5; saveStory();
@@ -1236,8 +1292,8 @@ export function createSta2Client(env) {
       const vD = new THREE.Vector3(), v3 = new THREE.Vector3();
       ui.insertAdjacentHTML("afterbegin", '<div id="s2vig"></div><div id="s2dmg"></div>');
       ui.insertAdjacentHTML("beforeend", '<div id="s2xh"></div><div class="s2note" id="s2note"></div><canvas id="s2rad" width="140" height="140"></canvas>' +
-        '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button>');
-      const xh = q("s2xh"), noteEl = q("s2note"), dmgEl = q("s2dmg"), stEl = q("s2st"), hpf = q("s2hpf"), wpEl = q("s2wp"), rad = q("s2rad"), rc = rad.getContext("2d"), fireB = q("s2fire");
+        '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button>');
+      const xh = q("s2xh"), noteEl = q("s2note"), dmgEl = q("s2dmg"), stEl = q("s2st"), hpf = q("s2hpf"), hpn = q("s2hpn"), hpBar = hpf.parentNode, wpEl = q("s2wp"), rad = q("s2rad"), rc = rad.getContext("2d"), fireB = q("s2fire");
       const note = (t) => { noteEl.textContent = t; noteEl.style.opacity = 1; noteT = 2.4; };
       if (coarse) { fireB.style.display = "block"; q("s2swp").style.display = "block"; }
 
@@ -1635,6 +1691,7 @@ export function createSta2Client(env) {
         dmgEl.style.opacity = hurtT > 0 ? 0.9 : hp < 30 ? 0.35 + 0.15 * Math.sin(tm * 6) : 0;
         const st = "★".repeat(wanted).replace(/★/g, "<b>★</b>") + "☆".repeat(5 - wanted); if (stEl.dataset.s !== st) { stEl.dataset.s = st; stEl.innerHTML = st; } stEl.classList.toggle("fl", wanted > 0 && lost > 0);
         const hw = Math.max(0, hp).toFixed(0) + "%"; if (hpf.style.width !== hw) hpf.style.width = hw;
+        setT(hpn, "♥ " + Math.max(0, Math.round(hp))); hpBar.classList.toggle("low", hp > 0 && hp < 30);
         setT(wpEl, cur === 0 ? "👊 Poings" : WP[cur].ic + " " + WP[cur].n + " · " + ammo[cur]);
         const xs = cur > 0 && !drv && deadT <= 0 && !dlg ? "block" : "none"; if (xh.style.display !== xs) xh.style.display = xs;
         if ((rdT -= dt) <= 0) { rdT = 0.05; radar(); }
@@ -1643,7 +1700,7 @@ export function createSta2Client(env) {
       // ---------- boucle ----------
       let last = performance.now(), W = 0, H = 0, tm = 0;
       const SPEED = 6.5, ang = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-      const arr = q("s2arr"), qd = q("s2qd"), spd = q("s2spd"), tip = ui.querySelector(".s2tip");
+      const arr = q("s2arr"), qd = q("s2qd"), spd = q("s2spd"), tip = ui.querySelector(".s2tip"); let tipTm = 0; offList.push(() => clearTimeout(tipTm));
       function frame(now) {
         if (stop) return;
         raf = requestAnimationFrame(frame);
@@ -1712,13 +1769,14 @@ export function createSta2Client(env) {
           mk.position.set(tg.x, 0.15, tg.z); ring.scale.setScalar(1 + 0.12 * Math.sin(tm * 4)); beamM.opacity = 0.2 + 0.07 * Math.sin(tm * 3);
           const ddx = tg.x - P.x, ddz = tg.z - P.z, rel = Math.atan2(ddx, ddz) - Math.atan2(fx, fz);
           arr.style.transform = "rotate(" + (-rel * 180 / Math.PI).toFixed(1) + "deg)"; arr.style.display = "";
-          setT(qd, Math.round(Math.hypot(ddx, ddz)) + " m");
+          if (qd.className !== "dist") qd.className = "dist"; setT(qd, Math.round(Math.hypot(ddx, ddz)) + " m");
         } else arr.style.display = "none";
         let cand = null, cd = 3.4;
         if (drv) cand = "exit";
         else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd) { cand = "car"; cd = dd; nearCar = i; } }
-        if (drv) { spd.style.display = "block"; setT(tip, "ZQSD / flèches : conduire · E : sortir"); }
-        else { spd.style.display = "none"; setT(tip, "ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer"); }
+        spd.style.display = drv ? "block" : "none";
+        { const tt = drv ? "ZQSD / flèches : conduire · E : sortir" : "ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer";
+          if (tip.textContent !== tt) { tip.textContent = tt; tip.style.opacity = 1; clearTimeout(tipTm); tipTm = setTimeout(() => { tip.style.opacity = 0; }, 8000); } }
         if (!drv) { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }
         if (!drv && story.step >= 5) { const dd = Math.hypot(P.x - VINCE.x, P.z - VINCE.z); if (dd < cd) { cand = "vince"; cd = dd; } }
         if (!drv && tg && story.step === 7) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "bk"; cd = dd; } }

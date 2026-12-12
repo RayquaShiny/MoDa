@@ -81,6 +81,37 @@ body.gm #s2box{border-radius:0}
 #s2fire{right:18px;bottom:96px;width:70px;height:70px;background:radial-gradient(circle at 35% 30%,#ff7a59,#b8242b);font-size:28px}
 #s2swp{right:98px;bottom:104px;width:48px;height:48px;background:radial-gradient(circle at 35% 30%,#6aa8ff,#2447a8);font-size:20px}
 #s2ui.dlgOn #s2fire,#s2ui.dlgOn #s2swp,#s2ui.dlgOn #s2xh,#s2ui.dlgOn .s2hp{display:none!important}
+#s2phb{position:absolute;left:10px;top:118px;width:44px;height:44px;border-radius:14px;border:1px solid #ffffff66;background:linear-gradient(160deg,#1a2a4aee,#0a1424ee);color:#fff;font-size:22px;display:none;pointer-events:auto;cursor:pointer;box-shadow:0 4px 14px #0006;padding:0}
+#s2phb.ring{animation:s2ring .5s ease-in-out infinite;border-color:#ffd24a}
+#s2phb i,.phapp i{position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#e5383b;font:800 11px/18px system-ui,sans-serif;text-align:center;font-style:normal;color:#fff}
+#s2phb i:empty{display:none}
+@keyframes s2ring{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}75%{transform:rotate(14deg)}}
+#s2ph{position:absolute;right:10px;bottom:10px;width:250px;height:480px;box-sizing:border-box;transform-origin:100% 100%;border-radius:34px;padding:9px;background:linear-gradient(145deg,#2b2f3a,#0b0d12);box-shadow:0 18px 50px #000a,inset 0 0 0 2px #ffffff22;display:none;pointer-events:auto;z-index:5;color:#fff;font-family:system-ui,sans-serif}
+.phs{position:relative;width:100%;height:100%;border-radius:26px;overflow:hidden;background:linear-gradient(170deg,#243b6b,#5b3a7a 60%,#d9695f);display:flex;flex-direction:column}
+.phn{position:absolute;left:50%;top:6px;width:60px;height:14px;margin-left:-30px;border-radius:8px;background:#000}
+.phb{display:flex;justify-content:space-between;padding:8px 18px 4px;font-size:12px;font-weight:800}
+#phbody{flex:1;overflow:auto;padding:6px 14px 10px}
+.phclk{text-align:center;margin:26px 0 22px;font-family:'Pricedown Bl',Impact,sans-serif;font-size:58px;line-height:1}
+.phclk small{display:block;font:600 13px system-ui,sans-serif;opacity:.85;margin-top:4px;text-transform:capitalize}
+.phapps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 6px}
+.phapp{position:relative;border:0;background:none;color:#fff;font:700 11px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;padding:0}
+.phapp span{width:54px;height:54px;border-radius:15px;display:flex;align-items:center;justify-content:center;font-size:27px;box-shadow:0 4px 12px #0005}
+.phapp i{right:6px;top:-4px}
+.pht{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;margin:6px 0 10px}
+.pht button{border:0;background:#ffffff2e;color:#fff;border-radius:10px;width:30px;height:30px;font-size:20px;line-height:1;cursor:pointer;padding:0}
+.phmsg{background:#ffffff26;border-radius:14px 14px 14px 4px;padding:8px 11px;margin-bottom:9px;font-size:13px;line-height:1.3}
+.phmsg b{display:block;color:#ffd978;font-size:12px;margin-bottom:2px}
+.phmsg.new{outline:2px solid #ffd24a}
+.phct{display:flex;align-items:center;justify-content:space-between;background:#ffffff1f;border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:14px}
+.phct small{opacity:.75;font-size:11px}
+.phct button{border:0;border-radius:999px;background:#34c759;color:#fff;font-weight:800;font-size:12px;padding:7px 12px;cursor:pointer}
+.phbar{height:30px;display:flex;align-items:center;justify-content:center}
+.phbar button{border:0;background:none;padding:8px 24px;cursor:pointer}
+.phbar button i{display:block;width:90px;height:5px;border-radius:3px;background:#fff;opacity:.85}
+#s2notif{position:absolute;left:50%;top:8px;transform:translate(-50%,-80px);padding:8px 16px;border-radius:14px;background:#0a1424f2;border:1px solid #ffd97888;font-weight:800;font-size:clamp(11px,2vw,15px);white-space:nowrap;pointer-events:none;z-index:6}
+#s2notif.on{animation:s2nt 4.2s ease forwards}
+@keyframes s2nt{0%{transform:translate(-50%,-80px)}8%,85%{transform:translate(-50%,0)}100%{transform:translate(-50%,-80px)}}
+#s2ui.dlgOn #s2phb,#s2ui.dlgOn #s2ph{display:none!important}
 `;
 
 export function createSta2Client(env) {
@@ -110,7 +141,7 @@ export function createSta2Client(env) {
       box.remove();
     };
     $("ghelp").textContent = unlocked
-      ? "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire"
+      ? "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone"
       : "STA II : ouvre la case 25 de l’Avent pour débloquer le jeu complet, ou attends le 26 décembre";
     if (unlocked) startGame(); else {
       startCountdown();
@@ -154,7 +185,7 @@ export function createSta2Client(env) {
     function startGame() {
       if (gameStarted || stop) return;
       gameStarted = true; clearInterval(timer);
-      $("ghelp").textContent = "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire";
+      $("ghelp").textContent = "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone";
       box.innerHTML = '<div class="s2load">Chargement de STA II…</div>';
       loadThree().then(THREE => { if (!stop) run(THREE); }).catch(() => {
         const l = box.querySelector(".s2load"); if (l) l.textContent = "⚠️ Impossible de charger la 3D : vérifie ta connexion puis relance le jeu.";
@@ -176,7 +207,9 @@ export function createSta2Client(env) {
                 '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
         '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
-        '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>';
+        '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>' +
+        '<button id="s2phb" aria-label="Téléphone (T)">📱<i></i></button><div id="s2notif"></div>' +
+        '<div id="s2ph"><div class="phs"><div class="phn"></div><div class="phb"><span id="phtime"></span><span>5G · 100 %</span></div><div id="phbody"></div><div class="phbar"><button data-ph="close" aria-label="Fermer"><i></i></button></div></div></div>';
       const q = id => ui.querySelector("#" + id);
       const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
 
@@ -839,6 +872,9 @@ export function createSta2Client(env) {
       const MARCO = { x: 5, z: 5 };
       const mc = makeChar({ shirt: 0x2e7d6b, pants: 0x3a3a46, skin: 0xc68642, hair: 0x1c1512, hairStyle: "short", beard: true, shades: true, belt: 0x6b4a2b, shoes: 0x3a2a1c }); registerCharacter(mc.g, "business-man", 1); mc.g.position.set(MARCO.x, 0.15, MARCO.z);
       const ml = label("MARCO", "#ffffff", 2.6); ml.position.set(MARCO.x, 2.6, MARCO.z); scene.add(ml);
+      const VINCE = { x: cc(3) + 2, z: cc(2) + 2 };   // au milieu du parc de l'est
+      const vc = makeChar({ shirt: 0xb5443a, pants: 0x2a2f45, skin: 0xe0ac69, hair: 0x2a1a10, hairStyle: "short", shoes: 0x222222 }); registerCharacter(vc.g, "construction-worker", 1); vc.g.position.set(VINCE.x, 0.15, VINCE.z); vc.g.rotation.y = Math.PI;
+      const vl = label("VINCE", "#ffffff", 2.6); vl.position.set(VINCE.x, 2.6, VINCE.z); scene.add(vl);
       const P = { x: 1, z: 1, ry: Math.PI / 4, vx: 0, vz: 0, ph: 0 };
 
       // marqueur d'objectif : faisceau + anneau au sol
@@ -849,17 +885,25 @@ export function createSta2Client(env) {
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.2; mk.add(ring); scene.add(mk);
 
       // ================= mode histoire : chapitre 1, une seule quête =================
-      const POS = { marco: { x: MARCO.x, z: MARCO.z }, wh: { x: cc(WH.i), z: cc(WH.j) + 10.4 }, tw: { x: cc(TW.i) + 10.4, z: cc(TW.j) } };
+      const POS = { vince: { x: VINCE.x, z: VINCE.z }, marco: { x: MARCO.x, z: MARCO.z }, wh: { x: cc(WH.i), z: cc(WH.j) + 10.4 }, tw: { x: cc(TW.i) + 10.4, z: cc(TW.j) } };
       const SKEY = "moda.sta2.story." + ((me && me.uid) || "x");
-      let story = { step: 0, money: 0 };
-      try { const v = JSON.parse(localStorage.getItem(SKEY) || "null"); if (v && typeof v.step === "number") story = { step: Math.max(0, Math.min(4, v.step | 0)), money: +v.money || 0 }; } catch { }
+      let story = { step: 0, money: 0, phone: false, msgs: [] };
+      try { const v = JSON.parse(localStorage.getItem(SKEY) || "null"); if (v && typeof v.step === "number") story = { step: Math.max(0, Math.min(6, v.step | 0)), money: +v.money || 0, phone: !!v.phone || (v.step | 0) >= 5, msgs: Array.isArray(v.msgs) ? v.msgs.filter(m => m && (m.id === "m1" || m.id === "m2")).map(m => ({ id: m.id, read: !!m.read })) : [] }; } catch { }
       const saveStory = () => { try { localStorage.setItem(SKEY, JSON.stringify(story)); } catch { } };
-      const QO = ["Parle à Marco", "Récupère le colis à l'entrepôt", "Livre le colis à la Tour Mercier", "Retourne voir Marco", "Quête terminée ✔"];
+      const chTitle = () => story.step <= 3 ? "📦 Livraison urgente" : "📞 Premier contact";
+      const objective = () => {
+        const s = story.step;
+        if (s === 4) return !story.phone ? "Parle à Marco" : story.msgs.length ? "Lis le message de Marco sur ton téléphone (T)" : "Ton téléphone va sonner…";
+        return ["Parle à Marco", "Récupère le colis à l'entrepôt", "Livre le colis à la Tour Mercier", "Retourne voir Marco", "", "Retrouve Vince au parc de l'est", "Quête terminée ✔"][s];
+      };
       const setT = (el, t) => { if (el.textContent !== t) el.textContent = t; };
       const hud = () => {
-        setT(q("s2qt"), "📦 Livraison urgente"); setT(q("s2qo"), QO[story.step]);
-        setT(q("s2qd"), story.step === 4 ? "La suite arrive bientôt…" : "");
-        setT(q("s2mon"), "💵 " + story.money + " $"); pack.visible = story.step === 2; saveStory();
+        setT(q("s2qt"), chTitle()); setT(q("s2qo"), objective());
+        setT(q("s2qd"), story.step === 6 ? "La suite arrive bientôt…" : "");
+        setT(q("s2mon"), "💵 " + story.money + " $"); pack.visible = story.step === 2;
+        const u = story.msgs.filter(m => !m.read).length;
+        phb.style.display = story.phone ? "block" : "none"; setT(phBadge, u ? String(u) : ""); phb.classList.toggle("ring", u > 0 && !phOpen);
+        vc.g.visible = vl.visible = story.step >= 5; saveStory();
       };
       const ban = q("s2ban");
       const banner = (a, b) => { ban.firstChild.textContent = a; ban.lastChild.textContent = b; ban.classList.remove("on"); void ban.offsetWidth; ban.classList.add("on"); };
@@ -872,6 +916,10 @@ export function createSta2Client(env) {
         const d = dlg.done; dlg = null; dEl.style.display = "none"; ui.classList.remove("dlgOn"); if (d) d();
       };
       const go = s => { story.step = s; saveStory(); hud(); };
+      const givePhone = () => say([["Marco", "Tiens, prends ça. Un téléphone neuf : mon numéro est déjà dedans."],
+        ["", "Marco te tend un téléphone."],
+        ["Marco", "Je t'écrirai quand j'aurai du boulot. Appuie sur T (ou sur l'icône 📱) pour l'ouvrir. Ne le perds pas."]],
+        () => { story.phone = true; go(4); banner("📱 Téléphone obtenu", coarse ? "Touche l'icône 📱" : "Appuie sur T"); setTimeout(() => pushMsg("m1"), 6000); });
       const ACT = {
         marco() {
           const s = story.step;
@@ -883,19 +931,104 @@ export function createSta2Client(env) {
           else if (s === 2) say([["Marco", "Tu l'as ? Parfait. Maintenant, direction la Tour Mercier, vite !"]]);
           else if (s === 3) say([["Marco", "Alors, tout s'est bien passé ? Je savais que je pouvais compter sur toi."],
             ["Marco", "Voilà tes 500 $. Tu les as bien mérités."],
-            ["Marco", "Garde l'oreille ouverte : j'aurai d'autres affaires pour toi très bientôt."]],
-            () => { story.money += 500; go(4); banner("🏁 Chapitre 1 terminé", "+500 $"); });
+            ["Marco", "Attends, avant que tu partes… j'ai quelque chose pour toi."]],
+            () => { story.money += 500; go(4); banner("🏁 Chapitre 1 terminé", "+500 $"); givePhone(); });
+          else if (!story.phone) givePhone();
+          else if (s === 4) say([["Marco", "Regarde ton téléphone : je viens de t'écrire."]]);
+          else if (s === 5) say([["Marco", "Vince t'attend au parc de l'est. Suis la flèche, il n'aime pas attendre."]]);
           else say([["Marco", "Reviens me voir plus tard, je prépare la suite…"]]);
+        },
+        vince() {
+          if (story.step !== 5) return say([["Vince", "Pas encore de boulot pour toi. Je t'écris dès que ça bouge."]]);
+          say([["Vince", "Toi, tu dois être le nouveau. Marco m'a parlé de toi."],
+            ["Vince", "Je n'ai rien sous la main pour l'instant, mais ça ne va pas tarder. Prends ça pour le dérangement."],
+            ["Vince", "Je t'ai ajouté à mon répertoire, et toi au tien. Garde ton téléphone chargé."]],
+            () => { story.money += 300; go(6); banner("🏁 Chapitre 2 terminé", "+300 $"); setTimeout(() => pushMsg("m2"), 5000); });
         },
         car() { if (nearCar >= 0) enterCar(cars[nearCar]); },
         wh() { say([["", "Tu entres dans l'entrepôt et attrapes le colis posé sur l'établi. Il est plus lourd que prévu…"], ["", "Direction la Tour Mercier !"]], () => go(2)); },
         tw() { say([["Réceptionniste", "Un colis pour la Tour Mercier ? Donnez, je préviens monsieur Mercier tout de suite."], ["", "Tu poses le colis sur le comptoir. Retourne voir Marco pour ta récompense."]], () => go(3)); }
       };
-      const tgt = () => story.step === 1 ? POS.wh : story.step === 2 ? POS.tw : story.step === 4 ? null : POS.marco;
+      const tgt = () => story.step === 1 ? POS.wh : story.step === 2 ? POS.tw : story.step === 5 ? POS.vince : (story.step === 4 && story.phone) || story.step === 6 ? null : POS.marco;
       let near = null, nearKey = null; const actB = q("s2act");
       const doAct = () => { if (deadT > 0) return; if (dlg) return next(); if (drv) return exitCar(); if (near) ACT[near](); };
       on(actB, "click", e => { e.preventDefault(); doAct(); });
       on(dEl, "click", () => next());
+      // ================= téléphone : donné par Marco à la fin du chapitre 1, puis chapitre 2 =================
+      const phb = q("s2phb"), phEl = q("s2ph"), phBody = q("phbody"), phTime = q("phtime"), phBadge = phb.querySelector("i");
+      const MSGS = {
+        m1: { from: "Marco", t: "C'est Marco. Beau boulot pour la livraison. J'ai un autre contact pour toi : Vince. Il t'attend au parc de l'est, au milieu des allées. Ne le fais pas attendre." },
+        m2: { from: "Vince", t: "Salut, c'est Vince. Content de t'avoir rencontré. Garde ton téléphone chargé : je t'écris dès que j'ai du boulot pour toi." }
+      };
+      const CALLS = {
+        marco: ["« Je n'ai pas le temps de causer. Regarde tes messages. »", "« Pas au téléphone, c'est trop risqué. Je t'écris. »"],
+        vince: ["« Pas encore de boulot, patience. Je t'écris quand ça bouge. »", "« Tu me rappelles plus tard, je suis occupé. »"]
+      };
+      const unread = () => story.msgs.filter(m => !m.read).length;
+      let phOpen = false, phView = "home", phCall = "";
+      const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+      const parisT = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+      const phScale = () => { const h = box.clientHeight || 400, w = box.clientWidth || 600; phEl.style.transform = "scale(" + Math.max(0.45, Math.min(1, (h - 20) / 480, (w - 20) / 250)).toFixed(3) + ")"; };
+      const phRender = () => {
+        const t = parisT(); setT(phTime, t);
+        let h = "";
+        if (phView === "home") {
+          const dt = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }), u = unread();
+          h = '<div class="phclk">' + t + '<small>' + dt + '</small></div><div class="phapps">' +
+            '<button class="phapp" data-ph="msgs"><span style="background:linear-gradient(160deg,#4cd964,#1f9d3a)">💬</span>Messages' + (u ? '<i>' + u + '</i>' : '') + '</button>' +
+            '<button class="phapp" data-ph="contacts"><span style="background:linear-gradient(160deg,#6aa8ff,#2447a8)">👤</span>Contacts</button>' +
+            '<button class="phapp" data-ph="missions"><span style="background:linear-gradient(160deg,#ffd24a,#d98a00)">📍</span>Mission</button></div>';
+        } else if (phView === "msgs") {
+          h = '<div class="pht"><button data-ph="home">‹</button>Messages</div>';
+          const list = story.msgs.slice().reverse();
+          h += list.length ? list.map(m => '<div class="phmsg' + (m.fresh ? ' new' : '') + '"><b>' + MSGS[m.id].from + '</b>' + esc(MSGS[m.id].t) + '</div>').join("") : '<div class="phmsg">Aucun message pour l\'instant.</div>';
+        } else if (phView === "contacts") {
+          h = '<div class="pht"><button data-ph="home">‹</button>Contacts</div>';
+          const cs = [["marco", "Marco", "Livraisons"]]; if (story.step >= 5) cs.push(["vince", "Vince", "Contact du parc"]);
+          h += cs.map(c => '<div class="phct"><div><b>' + c[1] + '</b><br><small>' + c[2] + '</small></div><button data-ph="call:' + c[0] + '">Appeler</button></div>').join("");
+          if (phCall) h += '<div class="phmsg">' + esc(phCall) + '</div>';
+        } else {
+          h = '<div class="pht"><button data-ph="home">‹</button>Mission</div><div class="phmsg"><b>' + esc(chTitle()) + '</b>' + esc(objective()) + '</div>';
+          if (story.step >= 6) h += '<div class="phmsg">La suite arrive bientôt…</div>';
+        }
+        phBody.innerHTML = h;
+      };
+      const phShow = v => {
+        if (!story.phone) v = false;
+        phOpen = v; phEl.style.display = v ? "block" : "none"; phb.classList.remove("ring");
+        if (v) { phView = "home"; phCall = ""; phScale(); phRender(); }
+        hud();
+      };
+      const togglePhone = () => { if (dlg || deadT > 0 || !story.phone) return; phShow(!phOpen); };
+      const pushMsg = id => {
+        if (stop || story.msgs.some(m => m.id === id)) return;
+        story.msgs.push({ id, read: false, fresh: true }); hud();
+        if (navigator.vibrate) { try { navigator.vibrate([120, 60, 120]); } catch { } }
+        const nt = q("s2notif"); nt.textContent = "📱 Nouveau message · " + MSGS[id].from; nt.classList.remove("on"); void nt.offsetWidth; nt.classList.add("on");
+        if (phOpen) phRender();
+      };
+      const openMsgs = () => {
+        phView = "msgs"; phRender();
+        const hadM1 = story.msgs.some(m => m.id === "m1" && !m.read);
+        story.msgs.forEach(m => { m.read = true; setTimeout(() => { m.fresh = false; }, 4000); });
+        saveStory(); hud();
+        if (hadM1 && story.step === 4) { go(5); banner("CHAPITRE 2", "Premier contact"); }
+      };
+      on(phEl, "click", e => {
+        const b = e.target.closest("[data-ph]"); if (!b) return; e.preventDefault();
+        const a = b.dataset.ph;
+        if (a === "close") return phShow(false);
+        if (a === "msgs") return openMsgs();
+        if (a.indexOf("call:") === 0) { const l = CALLS[a.slice(5)]; phCall = (a.slice(5) === "marco" ? "Marco" : "Vince") + " : " + l[Math.floor(Math.random() * l.length)]; return phRender(); }
+        phView = a; phCall = ""; phRender();
+      });
+      on(phb, "click", e => { e.preventDefault(); togglePhone(); });
+      on(window, "resize", phScale);
+      { const id = setInterval(() => { if (phOpen && phView === "home") phRender(); }, 5000); offList.push(() => clearInterval(id)); }
+      // si le joueur a quitté avant l'arrivée d'un message, il arrive à la reconnexion
+      if (story.phone && story.step === 4 && !story.msgs.some(m => m.id === "m1")) setTimeout(() => pushMsg("m1"), 4000);
+      if (story.step >= 6 && !story.msgs.some(m => m.id === "m2")) setTimeout(() => pushMsg("m2"), 4000);
+
       hud(); if (story.step === 0) setTimeout(() => { if (!stop) banner("CHAPITRE 1", "Livraison urgente"); }, 600);
 
       // ---------- commandes ----------
@@ -906,6 +1039,7 @@ export function createSta2Client(env) {
         if (typing(e)) return;
         if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code)) { keys[e.code] = true; e.preventDefault(); }
         else if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { e.preventDefault(); doAct(); }
+        else if (e.code === "KeyT" && !e.repeat) { e.preventDefault(); togglePhone(); }
       });
       on(window, "keyup", e => { keys[e.code] = false; });
       on(window, "blur", () => { fireDown = false; fireEdge = false; for (const k in keys) keys[k] = false; lookId = -1; joyId = -1; joy.x = joy.y = 0; });
@@ -1552,6 +1686,7 @@ export function createSta2Client(env) {
         const mdx = P.x - MARCO.x, mdz = P.z - MARCO.z;
         if (Math.hypot(mdx, mdz) < 10) mc.g.rotation.y += ang(mc.g.rotation.y, Math.atan2(mdx, mdz)) * Math.min(1, dt * 6);
         mc.g.position.y = 0.15 + Math.sin(tm * 2) * 0.015;
+        if (vc.g.visible) { const vdx = P.x - VINCE.x, vdz = P.z - VINCE.z; if (Math.hypot(vdx, vdz) < 10) vc.g.rotation.y += ang(vc.g.rotation.y, Math.atan2(vdx, vdz)) * Math.min(1, dt * 6); vc.g.position.y = 0.15 + Math.sin(tm * 2 + 1) * 0.015; }
 
         // objectif : marqueur, flèche, distance, bouton d'interaction
         const tg = tgt();
@@ -1568,12 +1703,13 @@ export function createSta2Client(env) {
         if (drv) { spd.style.display = "block"; setT(tip, "ZQSD / flèches : conduire · E : sortir"); }
         else { spd.style.display = "none"; setT(tip, "ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer"); }
         if (!drv) { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }
+        if (!drv && story.step >= 5) { const dd = Math.hypot(P.x - VINCE.x, P.z - VINCE.z); if (dd < cd) { cand = "vince"; cd = dd; } }
         if (!drv && tg && story.step === 1) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
         if (!drv && tg && story.step === 2) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + (near === "marco" ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince") ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Récupérer le colis" : "Livrer le colis")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

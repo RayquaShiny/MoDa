@@ -18,7 +18,7 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="327";
+const VER="329";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
 {const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
@@ -27,7 +27,7 @@ const h=(t,txt,fn)=>{const e=document.createElement(t);if(txt!=null)e.textConten
 const roleClass=(el,owner,tester)=>{el.classList.toggle("role-owner",!!owner);el.classList.toggle("role-tester",!owner&&!!tester);return el};
 const R=p=>ref(db,p);
 const TOUCH=matchMedia("(hover:none) and (pointer:coarse)").matches,LOW=TOUCH||(navigator.hardwareConcurrency||8)<=4; // écran tactile : mode plein écran + effets allégés
-const MoDaPerfFrame=(()=>{const last=new Map();return(id,now)=>{const prev=last.get(id)||0;if(now-prev<1000/60)return false;last.set(id,now);return true}})();window.MoDaPerfFrame=MoDaPerfFrame;
+const MoDaPerfFrame=(()=>{const last=new Map();return(id,now)=>{const prev=last.get(id)||0;if(now-prev<1000/60-1.5)return false;last.set(id,now);return true}})();window.MoDaPerfFrame=MoDaPerfFrame;
 const SRV=g=>g==="sta"||g==="fish"||g==="sta2";   // serveurs ouverts persistants (pas de lobby) : Sta I, Sta II, Feed & Grow: Fish
 const COLORS=["#ff4d6d","#3ee6c4","#ffd23f","#6c8cff","#ff9f1c","#c77dff","#80ed99","#f8f9fa","#ff7ab6","#00b4d8"];
 const VIEWS=["auth","home","stats","lobby","game"];

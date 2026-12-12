@@ -3,7 +3,7 @@
    - Mises à jour rapides : à chaque ouverture, index.html et app.js sont re-téléchargés en contournant
      tous les caches ; s'ils ont changé, la page est prévenue et se recharge (sans jamais couper une partie).
    - Les appels Firebase ne sont jamais mis en cache (aucune donnée de jeu n'est stockée ici). */
-const VERSION = 'moda-v327';
+const VERSION = 'moda-v329';
 const SHELL = 'shell-' + VERSION;
 const LIBS = 'libs-' + VERSION;
 const FILES = ['./', 'index.html', 'app.js', 'i18n.js', 'sim.js', 'simcore.js', 'sumo.js', 'barre.js', 'fruit.js', 'fruitcore.js', 'voice.js', 'amog.js', 'blockdash.js', 'fishgrow.js', 'highway.js', 'highwaycore.js', 'sta.js', 'sta2.js', 'advent.js', 'candy.js', 'pricedown.otf', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'casual-man.glb', 'casual-woman.glb', 'business-man.glb', 'business-woman.glb', 'construction-worker.glb', 'doctor.glb', 'runner-woman.glb', 'realistic-modern-car 2.glb', "./lowpoly_rigged_colt_1911%202.glb", 'smg.glb', 'shotgun.glb', 'assault-rifle.glb'];

@@ -261,8 +261,8 @@ export function createSta2Client(env) {
       const small = Math.min(window.innerWidth, window.innerHeight) < 600;
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small, powerPreference: "high-performance" });
       rendererRef = renderer;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2));
-      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.25 : 1.5));
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
       const scene = new THREE.Scene();
       const SKY = 0xcfe0ef;
       scene.background = new THREE.Color(SKY);
@@ -284,7 +284,7 @@ export function createSta2Client(env) {
       scene.add(new THREE.HemisphereLight(0xd4e6ff, 0x8f8068, 0.8));
       { const fill = new THREE.DirectionalLight(0xb8d0ff, 0.28); fill.position.set(18, 14, -16); scene.add(fill); }   // lumière froide de contre-jour : plus de volume dans les ombres
       const sun = new THREE.DirectionalLight(0xffe8c4, 1.2); sun.position.set(-14, 26, 12); sun.castShadow = true;
-      sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+      sun.shadow.mapSize.set(1024, 1024);
       Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 5, far: 90 });
       sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5;
       scene.add(sun, sun.target);
@@ -1333,7 +1333,7 @@ export function createSta2Client(env) {
           const px = c.x + Math.sin(c.h) * s, pz = c.z + Math.cos(c.h) * s;
           let [ox, oz] = circleVsBoxes(px, pz, CAR_R);
           for (const o of cars) {
-            if (o === c) continue;
+            if (o === c || Math.abs(o.x - c.x) > 7 || Math.abs(o.z - c.z) > 7) continue;
             for (const s2 of [CAR_OFF, -CAR_OFF]) {
               const qx = o.x + Math.sin(o.h) * s2, qz = o.z + Math.cos(o.h) * s2, dx = px + ox - qx, dz = pz + oz - qz, d = Math.hypot(dx, dz);
               if (d < CAR_R * 2 && d > 1e-6) { ox += dx / d * (CAR_R * 2 - d); oz += dz / d * (CAR_R * 2 - d); }
@@ -1822,7 +1822,7 @@ export function createSta2Client(env) {
       };
 
       // ---------- boucle ----------
-      let last = performance.now(), W = 0, H = 0, tm = 0;
+      let fAvg = 16.7, fT = 0, last = performance.now(), W = 0, H = 0, tm = 0;
       const SPEED = 6.5, ang = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
       const arr = q("s2arr"), qd = q("s2qd"), spd = q("s2spd"), tip = ui.querySelector(".s2tip"); let tipTm = 0; offList.push(() => clearTimeout(tipTm));
       function frame(now) {
@@ -1831,6 +1831,9 @@ export function createSta2Client(env) {
         if (!modelsReady) return;
         if (window.MoDaPerfFrame && !window.MoDaPerfFrame("sta2", now)) return;
         const dt = Math.min(0.1, (now - last) / 1000); last = now; tm += dt;
+        // résolution adaptative : si ça rame, on baisse la netteté par paliers
+        fAvg += (dt * 1000 - fAvg) * 0.05;
+        if ((fT += dt) > 3) { fT = 0; const pr = renderer.getPixelRatio(); if (fAvg > 24 && pr > 0.8) renderer.setPixelRatio(Math.max(0.8, pr - 0.2)); }
         waterTex.offset.set(tm * 0.004, tm * 0.0025); waterTex2.offset.set(-tm * 0.006, tm * 0.004); cloudG.rotation.y = tm * 0.004;
         foamMat.opacity = 0.22 + 0.12 * Math.sin(tm * 1.4); foam.scale.setScalar(1 + 0.006 * Math.sin(tm * 1.4));
         const w = canvas.clientWidth, h = canvas.clientHeight;

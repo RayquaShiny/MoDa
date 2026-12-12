@@ -263,6 +263,7 @@ export function createSta2Client(env) {
       rendererRef = renderer;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.25 : 1.5));
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+      renderer.shadowMap.autoUpdate = !small; let shTick = 0;
       const scene = new THREE.Scene();
       const SKY = 0xcfe0ef;
       scene.background = new THREE.Color(SKY);
@@ -757,7 +758,7 @@ export function createSta2Client(env) {
           modelDiagErrors.push("Bras du joueur : os UpperArm_R introuvable dans le rig.");
           console.warn("[STA II] Os du bras droit introuvable. Os disponibles :", (() => { const a=[]; model.traverse(o=>{if(o.isBone)a.push(o.name);}); return a; })());
         }
-        const actor = { mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
+        const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
         else modelActors.push(actor);
@@ -776,6 +777,10 @@ export function createSta2Client(env) {
       };
       const updateCharacterModels = dt => {
         for (const actor of modelActors) {
+          const o = actor.g.parent && actor.g.parent !== scene ? actor.g.parent : actor.g;
+          const near = (o.position.x - P.x) ** 2 + (o.position.z - P.z) ** 2 < 4900;
+          actor.model.visible = near;
+          if (!near || !actor.g.visible || !o.visible) continue;
           const sp = actor.speed || 0, f = Math.min(1, sp / 5.2);
           const target = { idle: sp < 0.25 ? 1 : 0, walk: sp >= 0.25 && f < 0.72 ? 1 : 0, run: f >= 0.72 ? 1 : 0 };
           const k = Math.min(1, dt * 8);
@@ -822,6 +827,7 @@ export function createSta2Client(env) {
           })));
           if (stop) return;
           modelTargets.forEach(attachCharacterModel);
+          loader.load("./swat.glb", gl => { if (stop) return; modelCache.police = gl; modelTargets.forEach(attachCharacterModel); }, undefined, () => {});   // absent : les policiers gardent leur apparence actuelle
           // Remplace uniquement le premier pistolet du joueur par le GLB ajouté à la racine du dépôt.
           // Les autres armes et les armes des PNJ restent inchangées.
           await new Promise(resolve => {
@@ -1512,7 +1518,7 @@ export function createSta2Client(env) {
         let k = cops.find(o => !o.on && !o.patrol);
         if (!k) { if (cops.length >= 11) return null;
           const c = makeChar({ shirt: 0x2a4a9a, pants: 0x16203a, skin: [0xf0bd98, 0xc68642, 0x8d5524][cops.length % 3], hair: 0x22160f, cap: 0x16203a, shades: true, belt: 0x000000, hairStyle: "short", long: true, tie: 0x0a0a0a, s: 1.02 });
-          k = { c, gp: holdGun(c, 1), gr: holdGun(c, 4), id: cops.length * 1.7, ph: 0, ry: 0 }; cops.push(k); }
+          k = { c, gp: holdGun(c, 1), gr: holdGun(c, 4), id: cops.length * 1.7, ph: 0, ry: 0 }; cops.push(k); registerCharacter(c.g, "police", 1); }
         Object.assign(k, { on: true, dead: false, hp: rifle ? 90 : 60, x, z, fall: 0, look: 0, los: false, sh: 1, patrol: !!patrol, rifle: !!rifle, hx: x, hz: z, nt: [x, z] });
         k.gp.visible = !rifle; k.gr.visible = !!rifle; k.c.g.visible = true; k.c.g.rotation.x = 0; k.c.g.position.set(x, 0.15, z); return k;
       };
@@ -1671,7 +1677,7 @@ export function createSta2Client(env) {
         } else if (k.patrol) face += Math.sin(tm * 0.4 + k.id) * dt * 0.8;
         k.ph += sp * dt * 1.6; const sw = Math.sin(k.ph) * Math.min(1, sp / 5) * 0.9;
         k.c.legL.rotation.x = sw; k.c.legR.rotation.x = -sw; k.c.armL.rotation.x = -sw; k.c.armR.rotation.x = atk ? -1.5 : -sw * 0.6 - 0.3;
-        if (g.userData.s2Actor) { g.userData.s2Actor.aimTarget = atk ? 1 : 0; g.userData.s2Actor.aimSupport = 0; }
+        if (g.userData.s2Actor) { g.userData.s2Actor.speed = sp; g.userData.s2Actor.aimTarget = atk ? 1 : 0; g.userData.s2Actor.aimSupport = 0; }
         k.ry += ang(k.ry, face) * Math.min(1, dt * 10); g.position.set(k.x, 0.15, k.z); g.rotation.y = k.ry;
       };
 
@@ -1818,7 +1824,7 @@ export function createSta2Client(env) {
         setT(hpn, "♥ " + Math.max(0, Math.round(hp))); hpBar.classList.toggle("low", hp > 0 && hp < 30);
         setT(wpEl, cur === 0 ? "👊 Poings" : WP[cur].ic + " " + WP[cur].n + " · " + ammo[cur]);
         const xs = cur > 0 && !drv && deadT <= 0 && !dlg ? "block" : "none"; if (xh.style.display !== xs) xh.style.display = xs;
-        if ((rdT -= dt) <= 0) { rdT = 0.05; radar(); }
+        if ((rdT -= dt) <= 0) { rdT = 0.1; radar(); }
       };
 
       // ---------- boucle ----------
@@ -1950,6 +1956,7 @@ export function createSta2Client(env) {
         player.visible = !drv && camD > 1.0;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         sky.position.set(cam.position.x, 0, cam.position.z);
+        if (small) renderer.shadowMap.needsUpdate = (shTick ^= 1) === 1;
         renderer.render(scene, cam);
       }
       raf = requestAnimationFrame(frame);

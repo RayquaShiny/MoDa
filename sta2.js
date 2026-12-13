@@ -363,6 +363,14 @@ export function createSta2Client(env) {
         const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz);
         if (d > R) { o.x = cx + dx / d * R; o.z = cz + dz / d * R; }
       };
+      // limite à terre pour les policiers, les passants et les voitures non pilotées : toute l'île, plage et haut-fond compris,
+      // jusqu'au bord de l'eau (même forme que inSea). Plus de mur invisible avant la plage.
+      const clampLand = (o, mg) => {
+        o = o || P; const m = mg || 0.6, R = 26 - m, ci = ISL + 7 - m - R;
+        const cx = Math.max(-ci, Math.min(ci, o.x)), cz = Math.max(-ci, Math.min(ci, o.z));
+        const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz);
+        if (d > R) { o.x = cx + dx / d * R; o.z = cz + dz / d * R; }
+      };
       // palmiers et rochers sur la plage
       { const palm = (x, z) => {
           const g = new THREE.Group(); g.position.set(x, 0, z);
@@ -966,7 +974,7 @@ export function createSta2Client(env) {
       let story = { step: 0, money: 0, phone: false, msgs: [] }, saved = null;
       try { const v = JSON.parse(localStorage.getItem(SKEY) || "null"); if (v && typeof v.step === "number") { saved = v; story = normStory(v); } } catch { }
       let extra = saved ? { own: saved.own, ammo: saved.ammo, px: saved.px, pz: saved.pz } : null;
-      const restorePos = e => { if (e && Number.isFinite(+e.px) && Number.isFinite(+e.pz) && Math.abs(+e.px) < ISL - 1 && Math.abs(+e.pz) < ISL - 1) { P.x = +e.px; P.z = +e.pz; } };
+      const restorePos = e => { if (e && Number.isFinite(+e.px) && Number.isFinite(+e.pz) && Math.abs(+e.px) < ISL + 6 && Math.abs(+e.pz) < ISL + 6) { P.x = +e.px; P.z = +e.pz; } };
       restorePos(extra);
       const getExtra = () => { try { return { own: own.slice(), ammo: ammo.slice() }; } catch { return extra ? { own: extra.own, ammo: extra.ammo } : {}; } };
       const payload = () => { const e = getExtra(); return { step: story.step, money: story.money, phone: story.phone, msgs: story.msgs.map(m => ({ id: m.id, read: !!m.read })), own: e.own || null, ammo: e.ammo || null, px: Math.round(P.x * 10) / 10, pz: Math.round(P.z * 10) / 10, t: Date.now() }; };
@@ -1313,7 +1321,7 @@ export function createSta2Client(env) {
       let swimming = false, pY = 0, air = 10;
       hud();
       const syncCar = (c, dt) => {
-        c.m.g.position.set(c.x, -(c.sink || 0), c.z); c.m.g.rotation.y = c.h;
+        c.m.g.rotation.order = "YXZ"; c.m.g.position.set(c.x, c.wy || 0, c.z); c.m.g.rotation.set(c.pt || 0, c.h, c.rl || 0);
         const sa = -c.steer * 0.5; c.m.w.fl.p.rotation.y = sa; c.m.w.fr.p.rotation.y = sa;
         const sp = c.v * dt / 0.38; for (const k in c.m.w) c.m.w[k].spin.rotation.x += sp;
       };
@@ -1352,21 +1360,21 @@ export function createSta2Client(env) {
           }
           if (ox || oz) { c.x += ox; c.z += oz; hit = true; }
         }
-        const cx0 = c.x, cz0 = c.z; (c === drv ? clampSea : clampIsland)(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
+        const cx0 = c.x, cz0 = c.z; (c === drv ? clampSea : clampLand)(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
         if (hit) c.v *= Math.max(0, 1 - dt * 6);
       };
-      const enterCar = (c) => { if (c.sink) return; if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
+      const enterCar = (c) => { if (c.sink || c.fl) return; if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
       const exitCar = () => {
         const c = drv, sx = Math.sin(c.h), sz = Math.cos(c.h), rx2 = -sz, rz2 = sx;
         const tries = [[rx2, rz2], [-rx2, -rz2], [-sx, -sz], [sx, sz]];
         let best = null;
         for (const [ux, uz] of tries) {
           const px = c.x + ux * 2.2, pz = c.z + uz * 2.2, [ox, oz] = circleVsBoxes(px, pz, RAD);
-          if (Math.abs(ox) + Math.abs(oz) < 1e-6 && Math.abs(px) < ISL - 1 && Math.abs(pz) < ISL - 1) { best = [px, pz]; break; }
+          if (Math.abs(ox) + Math.abs(oz) < 1e-6 && !inSea(px, pz, -1)) { best = [px, pz]; break; }
         }
         if (!best) best = [c.x + rx2 * 2.2, c.z + rz2 * 2.2];
         P.x = best[0]; P.z = best[1]; P.ry = c.h; P.vx = P.vz = 0; c.v = 0; c.steer = 0; drv = null; near = null; player.visible = true;
-        pY = -Math.min(c.sink || 0, 40);
+        pY = -Math.min((c.sink || 0) + (c.fy || 0), 40);
         clampSea(); resolve(); clampSea();
       };
       // ---------- collisions (cercle contre rectangles) ----------
@@ -1552,23 +1560,60 @@ export function createSta2Client(env) {
         driveCar(c, jx, jy, dt);
       };
 
-      // --- voitures dans l'eau : elles coulent très profond ---
+      // --- voitures dans l'eau : flottaison → envahissement → naufrage → épave ---
+      // 1) elle flotte FLOAT_T s (moteur noyé : peu de puissance, direction molle) : on peut encore reculer vers la rive ou sortir ;
+      // 2) l'eau envahit l'habitacle : elle s'enfonce lentement, le nez en avant ; 3) elle repose au fond, puis disparaît.
+      const FLOAT_T = 4, SEABED = 7, SINK_V = 2.6;
+      const resetWater = (c) => { c.fl = 0; c.wt = 0; c.fy = 0; c.sink = 0; c.sv = 0; c.rest = 0; c.pt = 0; c.rl = 0; c.wy = 0; };
       const recycleCar = (c) => {
-        c.sink = 0; c.sv = 0; c.v = 0; c.steer = 0;
-        if (c.home) { c.x = c.home[0]; c.z = c.home[1]; c.h = c.home[2]; syncCar(c, 0); }
-        else if (pcars.includes(c)) park(c);
+        resetWater(c); c.v = 0; c.steer = 0;
+        if (c.home) { c.x = c.home[0]; c.z = c.home[1]; c.h = c.home[2]; }
+        else if (pcars.includes(c)) { park(c); return; }
+        else { const sp = spawnPt(); c.x = sp[0]; c.z = sp[1]; c.h = 0; }   // voiture volée : retour dans une rue
+        syncCar(c, 0);
       };
-      const startSink = (c) => {
-        c.sink = 0.01; c.sv = 0;
-        if (c === drv) { air = 10; note("🌊 La voiture coule ! Sors vite !"); }
-        try { puff(c.x, 0.3, c.z, 2.4, 0.3); } catch { }
+      const splash = (c, power) => {
+        try {
+          for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; puff(c.x + Math.cos(a) * 1.6, 0.1, c.z + Math.sin(a) * 1.6, 1.4 + power, 0.55, 0xdff6ff); }
+          puff(c.x, 0.4, c.z, 3 + power * 1.5, 0.45, 0xffffff);
+        } catch { }
+      };
+      const startFloat = (c) => {
+        if (c.fl || c.sink) return;
+        const sp = Math.abs(c.v); c.fl = 1; c.wt = 0; c.fy = 0; c.sv = 0; c.rest = 0;
+        splash(c, Math.min(2, sp / 8)); c.v *= sp > 12 ? 0.5 : 0.75;
+        if (c === drv) { air = 10; note("🌊 Dans l'eau ! Recule vite ou sors (E)"); }
+      };
+      const endFloat = (c) => { resetWater(c); syncCar(c, 0); };
+      // conduite à flot : très peu de puissance, direction molle, forte résistance de l'eau
+      const floatCar = (c, jx, jy, dt) => {
+        const a = jy > 0.1 ? 6 * jy : jy < -0.1 ? 5 * jy : 0;
+        c.v += a * dt; c.v -= c.v * 1.5 * dt; c.v = clamp1(c.v, -4, 6);
+        c.steer += (jx - c.steer) * Math.min(1, dt * 3);
+        c.h -= (c.v / 2.7) * Math.tan(c.steer * 0.4) * dt;
+        c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt; clampSea(c, 3);
       };
       const sinkTick = (dt) => {
         for (const c of cars) {
-          if (!c.sink) continue;
-          c.sv = Math.min(9, c.sv + 7 * dt); c.sink += c.sv * dt; c.v *= Math.max(0, 1 - dt * 2.5);
-          c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt; clampSea(c, 3);
-          if (c !== drv) { syncCar(c, 0); if (c.sink > 40) recycleCar(c); }
+          if (!c.fl && !c.sink) continue;
+          const id = c.id0 || (c.id0 = Math.random() * 6);
+          if (c.fl) {   // elle flotte : elle se pose dans l'eau, tangue, puis le nez plonge un peu avant le naufrage
+            c.wt += dt; c.fy += (0.4 - c.fy) * Math.min(1, dt * 3);
+            const k = clamp1((c.wt - 2) / (FLOAT_T - 2), 0, 1);
+            c.pt = 0.035 * Math.sin(tm * 2.1 + id) + 0.22 * k; c.rl = 0.05 * Math.sin(tm * 1.6 + id);
+            if (c !== drv) { c.v *= Math.max(0, 1 - dt * 1.8); c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt; clampSea(c, 3); }
+            c.bub = (c.bub || 0) - dt;
+            if (c.bub <= 0 && Math.abs(c.v) > 1.2) { c.bub = 0.14; try { puff(c.x - Math.sin(c.h) * 1.8, 0.1, c.z - Math.cos(c.h) * 1.8, 1.2, 0.5, 0xeaffff); } catch { } }
+            if (c.wt >= FLOAT_T) { c.fl = 0; c.sink = 0.01; c.sv = 0; c.rest = 0; if (c === drv) note("💦 L'eau envahit la voiture ! Sors (E) !"); }
+          } else {   // elle coule : accélération douce jusqu'au fond, nez en avant, puis épave au fond
+            if (c.sink < SEABED) { c.sv = Math.min(SINK_V, c.sv + 1.3 * dt); c.sink = Math.min(SEABED, c.sink + c.sv * dt); }
+            else { c.sv = 0; c.rest += dt; }
+            c.pt += (0.5 - c.pt) * Math.min(1, dt * 1.2); c.rl += (0.18 - c.rl) * Math.min(1, dt * 1.2);
+            c.v *= Math.max(0, 1 - dt * 2.5); c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt; clampSea(c, 3);
+            if (c !== drv && c.rest > 3) { recycleCar(c); continue; }
+          }
+          c.wy = -(c.fy + c.sink) + (c.fl ? 0.05 * Math.sin(tm * 3 + id) : 0);
+          if (c !== drv) syncCar(c, 0);
         }
       };
       // --- état du joueur : recherche, dégâts, mort, arrestation ---
@@ -1677,7 +1722,7 @@ export function createSta2Client(env) {
           const rg = k.rifle ? 22 : 12; atk = k.los && d < (k.rifle ? 70 : 45);
           if (atk && d < rg) { sp = 2; const s = Math.sin(tm * 0.8 + k.id); k.x += -dz / d * s * sp * dt; k.z += dx / d * s * sp * dt; face = Math.atan2(dx, dz); }
           else { const mx = k.nt[0] - k.x, mz = k.nt[1] - k.z, md = Math.hypot(mx, mz) || 1; sp = 5.2; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; face = atk ? Math.atan2(dx, dz) : Math.atan2(mx, mz); }
-          const [ox, oz] = circleVsBoxes(k.x, k.z, RAD); k.x += ox; k.z += oz; clampIsland(k, 0.6);
+          const [ox, oz] = circleVsBoxes(k.x, k.z, RAD); k.x += ox; k.z += oz; clampLand(k, 1.2);
           if (atk) { k.sh -= dt; if (k.sh <= 0) { k.sh = (k.rifle ? 0.55 : 1.1) + Math.random() * 0.5; copShoot(k, d); } }
           if (d < 1.8 && !drv) nearCop = true;
           if (drv && Math.abs(drv.v) > 5 && Math.hypot(k.x - drv.x, k.z - drv.z) < 2.1) hitCop(k, 200);   // écrasé
@@ -1716,7 +1761,7 @@ export function createSta2Client(env) {
         let sp, face;
         if (k.flee > 0) { sp = 5; k.x -= dx / d * sp * dt; k.z -= dz / d * sp * dt; face = Math.atan2(-dx, -dz); if ((k.flee -= dt) <= 0) snapPed(k); }
         else { const t = perim(k.u + k.dir * 1.2), mx = k.bx + t[0] - k.x, mz = k.bz + t[1] - k.z, md = Math.hypot(mx, mz) || 1; sp = k.spd; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; if (md < 2) k.u += k.dir * sp * dt; face = Math.atan2(mx, mz); }
-        const [ox, oz] = circleVsBoxes(k.x, k.z, 0.35); k.x += ox; k.z += oz; clampIsland(k, 0.6);
+        const [ox, oz] = circleVsBoxes(k.x, k.z, 0.35); k.x += ox; k.z += oz; clampLand(k, 1.2);
         k.ph += sp * dt * 1.6; const sw = Math.sin(k.ph) * Math.min(1, sp / 4) * 0.8, c = k.c; if (g.userData.s2Actor) g.userData.s2Actor.speed = sp;
         c.legL.rotation.x = sw; c.legR.rotation.x = -sw; c.armL.rotation.x = -sw; c.armR.rotation.x = sw;
         k.ry += ang(k.ry, face) * Math.min(1, dt * 8); g.position.set(k.x, 0.15, k.z); g.rotation.y = k.ry;
@@ -1925,7 +1970,8 @@ export function createSta2Client(env) {
         if (m < 0.12 || dlg || deadT > 0) { jx = jy = 0; }
         sinkTick(dt);
         if (drv) {
-          if (!drv.sink) { driveCar(drv, jx, jy, dt); if (inSea(drv.x, drv.z, 0.5)) startSink(drv); } else drv.steer *= Math.max(0, 1 - dt * 3);
+          if (drv.fl) { floatCar(drv, jx, jy, dt); if (!inSea(drv.x, drv.z, 0.5)) endFloat(drv); }   // à flot : on peut encore regagner la rive
+          else if (!drv.sink) { driveCar(drv, jx, jy, dt); if (inSea(drv.x, drv.z, 0.5)) startFloat(drv); } else drv.steer *= Math.max(0, 1 - dt * 3);
           syncCar(drv, dt);
           P.x = drv.x; P.z = drv.z; P.vx = P.vz = 0;
           if (lookId < 0 && drv.v > 1.5) yaw += ang(yaw, drv.h + Math.PI) * Math.min(1, dt * 2.2 * Math.min(1, drv.v / 10));   // la caméra se replace derrière
@@ -1965,9 +2011,9 @@ export function createSta2Client(env) {
         player.position.set(P.x, 0.15 + pY + (swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z); player.rotation.y = P.ry;
         }
         {   // l'air : sous l'eau (voiture qui coule, ou plongé profond) on a ~10 s
-          const uw = (drv && drv.sink > 0.3) || (!drv && pY < -3);
+          const uw = (drv && drv.sink > 1.2) || (!drv && pY < -3);
           if (uw && deadT <= 0) { air -= dt; if (air <= 0) { air = 0; die("drown"); } } else if (deadT <= 0) air = Math.min(10, air + dt * 5);
-          if (uw && deadT <= 0) { airEl.style.display = "block"; airEl.textContent = "🫧 Air : " + Math.ceil(air) + " s" + (drv ? " — SORS DE LA VOITURE !" : ""); } else airEl.style.display = "none";
+          if (uw && deadT <= 0) { airEl.style.display = "block"; airEl.textContent = "🫧 Air : " + Math.ceil(air) + " s" + (drv ? " — SORS DE LA VOITURE (E) !" : ""); } else airEl.style.display = "none";
         }
         fight(dt);
         amb.update(dt, { player, pl, dead: deadT > 0, guns: myGuns.concat(playerColt), showGun: () => selW(cur), P, drv, swimming, cars, pcars, peds, wanted, shooting: alarmT > 0 });
@@ -1991,7 +2037,7 @@ export function createSta2Client(env) {
         } else arr.style.display = "none";
         let cand = null, cd = 3.4;
         if (drv) cand = "exit";
-        else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd && !cars[i].sink) { cand = "car"; cd = dd; nearCar = i; } }
+        else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd && !cars[i].sink && !cars[i].fl) { cand = "car"; cd = dd; nearCar = i; } }
         spd.style.display = drv ? "block" : "none";
         { const tt = drv ? "ZQSD / flèches : conduire · E : sortir" : "ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer";
           if (tip.textContent !== tt) { tip.textContent = tt; tip.style.opacity = 1; clearTimeout(tipTm); tipTm = setTimeout(() => { tip.style.opacity = 0; }, 8000); } }
@@ -2011,7 +2057,7 @@ export function createSta2Client(env) {
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
         // instantanément contre un obstacle (jamais de traversée) et se rallonge en douceur
         const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
-        const camOff = drv ? -(drv.sink || 0) : (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
+        const camOff = drv ? -((drv.sink || 0) + (drv.fy || 0)) : (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
         const solid = (qx, qy, qz, m) => {
           if (qy < 0.3 + dep) return true;
           for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - m && qx < b.x1 + m && qz > b.z0 - m && qz < b.z1 + m) return true;

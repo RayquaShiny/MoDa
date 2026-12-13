@@ -89,7 +89,7 @@ export function createAmbiance(THREE, env) {
   // ================= particules et traces (réserves fixes : la mémoire ne grossit jamais) =================
   const dot = (() => { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d"), r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, "#ffffffff"); r.addColorStop(1, "#ffffff00"); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
   const parts = [];
-  for (let i = 0; i < 90; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, transparent: true, depthWrite: false })); s.visible = false; scene.add(s); parts.push({ s, l: 0, L: 1, vx: 0, vy: 0, vz: 0, g: 0, size: 1, grow: 0, op: 1 }); }
+  for (let i = 0; i < 150; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, transparent: true, depthWrite: false })); s.visible = false; scene.add(s); parts.push({ s, l: 0, L: 1, vx: 0, vy: 0, vz: 0, g: 0, size: 1, grow: 0, op: 1 }); }
   let pi = 0;
   const emit = (x, y, z, col, size, life, vx, vy, vz, grav, grow, op) => {
     const p = parts[pi = (pi + 1) % parts.length];
@@ -106,7 +106,8 @@ export function createAmbiance(THREE, env) {
   };
   const flat = (w, h) => { const g = new THREE.PlaneGeometry(w, h); g.rotateX(-Math.PI / 2); return g; };
   const footprint = decals(80, flat(0.16, 0.34), 0x6b5a32, 0.45);
-  const skid = decals(240, flat(0.26, 0.75), 0x07080a, 0.55);
+  const skid = decals(240, flat(0.26, 0.75), 0x07080a, 0.22);
+  const wetStep = decals(50, flat(0.17, 0.36), 0x141c26, 0.38);   // empreintes mouillées en sortant de l'eau
   const hole = decals(60, new THREE.CircleGeometry(0.09, 8), 0x0c0c0e, 0.85);
   // douilles
   const shells = [];
@@ -161,6 +162,57 @@ export function createAmbiance(THREE, env) {
     const trail = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 60), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, fog: false, depthWrite: false })); trail.position.z = -36; plane.add(trail);
     scene.add(plane); }
   let planeX = -140;
+
+  // ================= petits détails (rien d'utile, tout pour le réalisme) =================
+  // crabes : ils trottinent de côté sur le sable et filent se cacher quand on approche
+  const crabs = [];
+  {
+    const bm = lm(0xd2562e), em = lm(0x15110e);
+    const mk = (w, h, d, m, x, y, z, g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
+    for (let i = 0; i < 7; i++) {
+      const g = new THREE.Group(); mk(0.2, 0.07, 0.14, bm, 0, 0.06, 0, g);
+      const claws = [-1, 1].map(sd => mk(0.07, 0.05, 0.09, bm, sd * 0.13, 0.08, 0.1, g));
+      for (const sd of [-1, 1]) mk(0.025, 0.05, 0.025, em, sd * 0.05, 0.12, 0.06, g);
+      const s4 = i % 4, rad = rand(HALF + 6, ISL + 1), along = rand(-HALF * 0.8, HALF * 0.8);
+      const x = s4 < 2 ? (s4 ? 1 : -1) * rad : along, z = s4 < 2 ? along : (s4 % 2 ? 1 : -1) * rad;
+      g.position.set(x, -0.04, z); scene.add(g);
+      crabs.push({ g, claws, x, z, mode: 0, t: rand(0, 2), sp: 0, dx: 0, dz: 1, ph: rand(0, 6) });
+    }
+  }
+  // bouches d'égout : un peu de vapeur s'en échappe
+  const vents = [];
+  {
+    const geo = new THREE.CircleGeometry(0.42, 14); geo.rotateX(-Math.PI / 2);
+    const ring = new THREE.RingGeometry(0.42, 0.55, 14); ring.rotateX(-Math.PI / 2);
+    const dm = new THREE.MeshBasicMaterial({ color: 0x1b1d20 }), rm = new THREE.MeshBasicMaterial({ color: 0x4a4e55 });
+    for (const [i, j, ox, oz] of [[1, 1, 1.2, -1], [3, 2, -1, 1.2], [2, 3, 1, 1], [1, 3, -1.2, -1], [3, 0, 1.2, 1.2]]) {
+      const x = (i - 2) * HALF / 2 + ox, z = (j - 2) * HALF / 2 + oz;
+      const a = new THREE.Mesh(geo, dm), b = new THREE.Mesh(ring, rm); a.position.set(x, 0.03, z); b.position.set(x, 0.035, z); scene.add(a); scene.add(b);
+      vents.push({ x, z, t: rand(0, 2) });
+    }
+  }
+  // papiers qui volent au gré des rafales
+  const litter = [];
+  {
+    const geo = new THREE.PlaneGeometry(0.28, 0.2), mat = new THREE.MeshLambertMaterial({ color: 0xf2efe6, side: THREE.DoubleSide });
+    for (let i = 0; i < 7; i++) { const s = new THREE.Mesh(geo, mat); scene.add(s); litter.push({ s, x: 9999, z: 9999, y: 0.2, ph: rand(0, 6), sx: rand(-0.3, 0.3), sz: rand(-0.3, 0.3) }); }
+  }
+  // poissons qui sautent au large
+  const fishes = [];
+  {
+    const m = lm(0x9fb7c8);
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Group(), b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), m); b.scale.set(0.45, 0.5, 1.4); g.add(b);
+      const t = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 4), m); t.rotation.x = -Math.PI / 2; t.position.z = -0.28; g.add(t);
+      g.rotation.order = "YXZ"; g.visible = false; scene.add(g); fishes.push({ g, on: false, x: 0, y: -0.5, z: 0, vx: 0, vy: 0, vz: 0 });
+    }
+  }
+  // reflets du soleil sur l'eau
+  const glints = [];
+  for (let i = 0; i < 18; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    s.scale.setScalar(0.5); s.visible = false; scene.add(s); glints.push({ s, l: 0, L: 1 });
+  }
 
   // ================= les passants parlent =================
   const texts = {}, bubbles = [];
@@ -263,7 +315,7 @@ export function createAmbiance(THREE, env) {
   };
 
   // ================= mise à jour =================
-  let lastX = null, lastZ = 0, stride = 0, foot = 1, wasSwim = false, ripT = 0, gullT = 4, chatT = 5, stepBy = 0, wasSunk = false;
+  let lastX = null, lastZ = 0, stride = 0, foot = 1, wasSwim = false, ripT = 0, gullT = 4, chatT = 5, stepBy = 0, wasSunk = false, wet = 0, bubT = 0, dogT = rand(15, 35), ambT = rand(70, 140), fishT = 6;
   const carMem = new WeakMap();
   const update = (dt, s) => {
     st = s; P = s.P; tm += dt; hornT -= dt;
@@ -279,19 +331,23 @@ export function createAmbiance(THREE, env) {
       stride += moved;
       if (stride > (swimming ? 0.9 : 1.15)) {
         stride = 0; foot = -foot;
-        if (swimming) { splash(P.x, P.z, 3); }
-        else if (sand) {
-          const a = Math.atan2(vx, vz);
-          footprint(P.x + Math.cos(a) * 0.15 * foot, -0.035, P.z - Math.sin(a) * 0.15 * foot, 0, a);
-          burst("lowpass", 700, 0.13, 0.1);
-          emit(P.x, 0.08, P.z, 0xe8d9a8, 0.3, 0.45, 0, 0.5, 0, 0, 1.2, 0.5);
-        } else burst("bandpass", 1500 + foot * 200, 0.07, 0.09);
+        if (swimming) { splash(P.x, P.z, 3); wet = 18; }
+        else {
+          const a = Math.atan2(vx, vz), px = P.x + Math.cos(a) * 0.15 * foot, pz = P.z - Math.sin(a) * 0.15 * foot;
+          if (wet > 0) {   // il sort de l'eau : empreintes mouillées, gouttes, petit « floc »
+            wet--; wetStep(px, sand ? -0.03 : 0.03, pz, 0, a);
+            emit(P.x + rand(-0.2, 0.2), 0.6, P.z + rand(-0.2, 0.2), 0xcfe9ff, 0.1, 0.45, 0, 0, 0, 9, 0, 0.85);
+            burst("lowpass", 900, 0.1, 0.1);
+          } else if (sand) footprint(px, -0.035, pz, 0, a);
+          if (sand) { burst("lowpass", 700, 0.13, 0.1); emit(P.x, 0.08, P.z, 0xe8d9a8, 0.3, 0.45, 0, 0.5, 0, 0, 1.2, 0.5); }
+          else burst("bandpass", 1500 + foot * 200, 0.07, 0.09);
+        }
       }
     }
     if (swimming && !wasSwim) splash(P.x, P.z, 18);
     wasSwim = swimming;
     if (swimming && (ripT -= dt) <= 0) { ripT = 0.6; ripple(P.x, P.z); }
-    const sunk = !!(drv && drv.sink > 0.15);
+    const sunk = !!(drv && (drv.fl || drv.sink > 0.15));
     if (sunk && !wasSunk) splash(drv.x, drv.z, 40);
     wasSunk = sunk;
 
@@ -306,18 +362,21 @@ export function createAmbiance(THREE, env) {
       const dec = dt > 0 ? (Math.abs(mem.v) - Math.abs(c.v)) / dt : 0;
       mem.v = c.v; mem.honk -= dt;
       if (dec > 7) mem.brake = 0.25; else mem.brake -= dt;
-      for (const l of mem.lamps) l.visible = mem.brake > 0 && !c.sink;
-      if (c.sink || Math.hypot(c.x - P.x, c.z - P.z) > 45) continue;
+      for (const l of mem.lamps) l.visible = mem.brake > 0 && !c.sink && !c.fl;
+      if (c.sink || c.fl || Math.hypot(c.x - P.x, c.z - P.z) > 45) continue;
       const fx = Math.sin(c.h), fz = Math.cos(c.h), rx = fz, rz = -fx, running = c === drv || c.civ || c.ai;
       if (running && (mem.smoke -= dt) <= 0) {
-        mem.smoke = Math.abs(c.v) < 2 ? 0.3 : 0.12;
-        emit(c.x - fx * 2.3 + rx * 0.6, 0.4, c.z - fz * 2.3 + rz * 0.6, 0xaab0b8, 0.25, 0.9, -fx * 0.6, 0.5, -fz * 0.6, 0, 1, 0.35);
+        mem.smoke = Math.abs(c.v) < 2 ? 0.5 : 0.3;
+        emit(c.x - fx * 2.3 + rx * 0.6, 0.4, c.z - fz * 2.3 + rz * 0.6, 0xaab0b8, 0.18, 0.5, -fx * 0.6, 0.4, -fz * 0.6, 0, 1, 0.12);
       }
       const speed = Math.abs(c.v), sliding = (speed > 11 && Math.abs(c.steer) > 0.55) || (mem.brake > 0 && speed > 9 && dec > 12);
+      if (speed > 4 && Math.max(Math.abs(c.x), Math.abs(c.z)) > HALF + 3 && !inSea(c.x, c.z, 0) && ((mem.dust = (mem.dust || 0) - dt) <= 0)) {   // la plage : ça soulève du sable
+        mem.dust = 0.12; emit(c.x - fx * 2, 0.15, c.z - fz * 2, 0xe3d3a0, 0.4, 0.55, rand(-0.4, 0.4), 0.8, rand(-0.4, 0.4), 0, 1.5, 0.22);
+      }
       if (sliding && !inSea(c.x, c.z, -3)) {
         const y = Math.max(Math.abs(c.x), Math.abs(c.z)) > HALF + 3 ? -0.03 : 0.04;
         for (const sd of [-0.9, 0.9]) skid(c.x - fx * 1.35 + rx * sd, y, c.z - fz * 1.35 + rz * sd, 0, c.h);
-        if (c === drv) { burst("bandpass", 2400, 0.09, 0.07); emit(c.x - fx * 1.6, 0.3, c.z - fz * 1.6, 0xd5d8dc, 0.6, 0.7, 0, 0.6, 0, 0, 2, 0.4); }
+        if (c === drv) { burst("bandpass", 2400, 0.09, 0.07); emit(c.x - fx * 1.6, 0.3, c.z - fz * 1.6, 0xd5d8dc, 0.45, 0.5, 0, 0.6, 0, 0, 2, 0.18); }
       }
     }
 
@@ -389,6 +448,67 @@ export function createAmbiance(THREE, env) {
     planeX += dt * 7; if (planeX > 190) planeX = -190;
     plane.position.set(planeX, 80, -110); plane.rotation.y = Math.PI / 2;
 
+    // petits détails : crabes, vapeur, papiers, poissons, reflets
+    for (const c of crabs) {
+      if (c.mode === 2) { if (Math.hypot(c.x - P.x, c.z - P.z) > 12 && (c.t -= dt) <= 0) { c.mode = 0; c.g.visible = true; c.t = rand(1, 3); c.sp = 0; } continue; }
+      const d = Math.hypot(c.x - P.x, c.z - P.z);
+      if (c.mode === 0 && d < (drv ? 9 : 4.5)) { c.mode = 1; c.t = rand(1.2, 2); const a = Math.atan2(c.x - P.x, c.z - P.z) + rand(-0.6, 0.6); c.dx = Math.sin(a); c.dz = Math.cos(a); c.sp = 3.4; }
+      else if ((c.t -= dt) <= 0) {
+        if (c.mode === 1) { c.mode = 2; c.g.visible = false; c.t = rand(4, 8); continue; }   // il file dans son trou
+        c.t = rand(0.6, 2.6); c.sp = Math.random() < 0.55 ? 0.5 : 0; const a = rand(0, 6.28); c.dx = Math.sin(a); c.dz = Math.cos(a);
+      }
+      c.x += c.dx * c.sp * dt; c.z += c.dz * c.sp * dt;
+      if (Math.abs(c.x) > Math.abs(c.z)) { c.x = (c.x < 0 ? -1 : 1) * clamp(Math.abs(c.x), HALF + 5, ISL + 2); c.z = clamp(c.z, -HALF * 0.85, HALF * 0.85); }
+      else { c.z = (c.z < 0 ? -1 : 1) * clamp(Math.abs(c.z), HALF + 5, ISL + 2); c.x = clamp(c.x, -HALF * 0.85, HALF * 0.85); }
+      c.g.position.set(c.x, -0.04 + (c.sp > 0 ? Math.abs(Math.sin(tm * 18 + c.ph)) * 0.025 : 0), c.z);
+      if (c.sp > 0) c.g.rotation.y = Math.atan2(c.dx, c.dz) + Math.PI / 2;   // il marche de côté
+      for (const cl of c.claws) cl.rotation.y = c.sp > 0 ? Math.sin(tm * 16 + c.ph) * 0.35 : 0;
+    }
+    for (const v of vents) {
+      if (Math.hypot(v.x - P.x, v.z - P.z) > 26) continue;
+      if ((v.t -= dt) <= 0) { v.t = rand(0.5, 0.9); emit(v.x + rand(-0.1, 0.1), 0.1, v.z + rand(-0.1, 0.1), 0xffffff, 0.45, 2.4, 0.5 + rand(0, 0.3), 1.1, 0.2, 0, 3, 0.22); }
+    }
+    for (const L of litter) {
+      const gust = 0.5 + 0.5 * Math.sin(tm * 0.35 + L.ph), sp = 0.6 + 3.2 * gust * gust;   // le vent souffle par rafales
+      L.x += (sp * 0.9 + L.sx) * dt; L.z += (sp * 0.35 + L.sz) * dt; L.y = 0.15 + gust * Math.abs(Math.sin(tm * 2.6 + L.ph)) * 0.9;
+      let bad = Math.hypot(L.x - P.x, L.z - P.z) > 38 || inSea(L.x, L.z, -2);
+      if (!bad) for (const b of boxes) if (L.x > b.x0 - 0.2 && L.x < b.x1 + 0.2 && L.z > b.z0 - 0.2 && L.z < b.z1 + 0.2) { bad = true; break; }
+      if (bad) { L.x = P.x - rand(10, 30); L.z = P.z + rand(-25, 25); }
+      L.s.visible = !inSea(L.x, L.z, -2);
+      L.s.position.set(L.x, L.y, L.z); L.s.rotation.set(tm * 3 * gust + L.ph, tm * 2 + L.ph, tm * 1.7 * gust);
+    }
+    if ((fishT -= dt) <= 0) {
+      fishT = rand(7, 16); const f = fishes.find(o => !o.on);
+      for (let n = 0; f && n < 8; n++) {
+        const x = P.x + rand(-26, 26), z = P.z + rand(-26, 26); if (!inSea(x, z, 3)) continue;
+        Object.assign(f, { on: true, x, z, y: -0.5, vx: rand(-1.6, 1.6), vz: rand(-1.6, 1.6), vy: rand(5, 7) }); f.g.visible = true; ripple(x, z); break;
+      }
+    }
+    for (const f of fishes) {
+      if (!f.on) continue;
+      f.vy -= 14 * dt; f.x += f.vx * dt; f.z += f.vz * dt; f.y += f.vy * dt;
+      f.g.position.set(f.x, f.y, f.z); f.g.rotation.y = Math.atan2(f.vx, f.vz); f.g.rotation.x = -clamp(Math.atan2(f.vy, Math.hypot(f.vx, f.vz) + 1), -1.2, 1.2);
+      if (f.y < -0.5 && f.vy < 0) {
+        f.on = false; f.g.visible = false;
+        for (let i = 0; i < 5; i++) emit(f.x, -0.4, f.z, 0xdff4ff, rand(0.12, 0.3), rand(0.4, 0.8), rand(-1, 1), rand(1.5, 3.5), rand(-1, 1), 10, 0, 0.9);
+        ripple(f.x, f.z); burst("lowpass", 1400, 0.3, 0.12 * near(f.x, f.z, 40));
+      }
+    }
+    if (Math.random() < dt * 12) {
+      const g = glints.find(o => o.l <= 0), x = P.x + rand(-30, 30), z = P.z + rand(-30, 30);
+      if (g && inSea(x, z, 2)) { g.s.position.set(x, -0.45, z); g.l = g.L = rand(0.5, 1.2); g.s.visible = true; }
+    }
+    for (const g of glints) {
+      if (g.l <= 0) continue;
+      if ((g.l -= dt) <= 0) { g.s.visible = false; continue; }
+      g.s.material.opacity = Math.sin(Math.PI * (1 - g.l / g.L)) * 0.9;
+    }
+    // bruits lointains : un chien qui aboie, parfois une ambulance
+    if ((dogT -= dt) <= 0) { dogT = rand(18, 50); for (let i = 0, n = 2 + (Math.random() * 3 | 0); i < n; i++) { burst("bandpass", 650, 0.1, 0.05, i * 0.28); tone("sawtooth", 420, 260, 0.11, 0.03, i * 0.28); } }
+    if ((ambT -= dt) <= 0) { ambT = rand(80, 160); if (wanted === 0) for (let k = 0; k < 6; k++) { tone("triangle", 880, 880, 0.35, 0.02, k * 0.7); tone("triangle", 660, 660, 0.35, 0.02, k * 0.7 + 0.35); } }
+    // voiture qui coule : glouglou ; sous l'eau, tout est étouffé
+    if (drv && drv.sink > 0.15 && (bubT -= dt) <= 0) { bubT = rand(0.15, 0.4); tone("sine", rand(250, 450), rand(600, 900), 0.12, 0.05); }
+
     // passants
     chatT -= dt;
     for (const k of peds) {
@@ -409,8 +529,9 @@ export function createAmbiance(THREE, env) {
     if (live()) {
       const edge = clamp(Math.max(Math.abs(P.x), Math.abs(P.z)) / ISL, 0, 1.2);
       set(sea.gain, (0.02 + 0.16 * edge * edge) * (0.75 + 0.25 * Math.sin(tm * 0.9)), 0.3);
-      const sp = drv && !drv.sink ? Math.abs(drv.v) : 0, rpm = 45 + (sp % 8) * 6 + sp * 2.2;   // « passages de vitesses »
-      set(engine.g.gain, drv && !drv.sink ? 0.05 + sp * 0.002 : 0, 0.08); set(engine.o1.frequency, rpm, 0.06); set(engine.o2.frequency, rpm / 2, 0.06); set(engine.lp.frequency, 300 + sp * 30);
+      const sp = drv && !drv.sink ? Math.abs(drv.v) : 0, flo = !!(drv && drv.fl), rpm = (45 + (sp % 8) * 6 + sp * 2.2) * (flo ? 0.8 + 0.5 * Math.random() : 1);   // à flot, le moteur tousse
+      set(master.gain, ((drv && drv.sink > 1.2) || s.player.position.y < -2.5) ? 0.22 : 0.7, 0.12);   // « passages de vitesses »
+      set(engine.g.gain, drv && !drv.sink ? (flo ? (Math.sin(tm * 21) > 0.2 ? 0.05 : 0.008) : 0.05 + sp * 0.002) : 0, 0.08); set(engine.o1.frequency, rpm, 0.06); set(engine.o2.frequency, rpm / 2, 0.06); set(engine.lp.frequency, 300 + sp * 30);
       let v = 0; if (wanted > 0) for (const c of pcars) if (c.on) v = Math.max(v, near(c.x, c.z, 70));
       set(siren.g.gain, v * 0.07); set(siren.o.frequency, Math.sin(tm * 3.4) > 0 ? 960 : 720, 0.02);
     }

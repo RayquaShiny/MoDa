@@ -138,7 +138,9 @@ body.gm #s2box{border-radius:0}
 .s2pop{position:absolute;right:14px;top:74px;font-family:'Pricedown Bl',Impact,sans-serif;color:#9be37a;font-size:clamp(14px,2.6vw,20px);text-shadow:0 2px 4px #000;pointer-events:none;animation:s2pop 1.6s ease forwards}
 .s2pop.neg{color:#ff7a7a}
 @keyframes s2pop{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-14px)}}
-#s2rad{border-color:#ffffff99;box-shadow:0 0 0 3px #0a1424cc,0 6px 18px #000a}
+#s2rad{border-color:#ffffff99;box-shadow:0 0 0 3px #0a1424cc,0 6px 18px #000a;pointer-events:auto;cursor:pointer;touch-action:none}
+#s2rad.big{left:50%;right:auto;top:50%;transform:translate(-50%,-50%);width:auto;height:88%;max-width:94%;border-radius:18px;z-index:5}
+#s2ui.dlgOn #s2rad.big{display:none}
 .s2spd{right:10px;top:calc(120px + clamp(86px,19vw,140px));width:clamp(86px,19vw,140px);box-sizing:border-box;text-align:center;padding:4px 6px;border-radius:12px;font-family:'Pricedown Bl',Impact,sans-serif;font-weight:400;font-size:clamp(18px,3.6vw,28px)}
 .s2hp{width:min(52%,320px);bottom:30px}
 .s2bar{position:relative;height:16px;border-radius:9px;background:#000a;border:1px solid #ffffff66}
@@ -189,7 +191,7 @@ export function createSta2Client(env) {
       box.remove();
     };
     $("ghelp").textContent = unlocked
-      ? "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone · H pour klaxonner · M pour le son"
+      ? "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone · H pour klaxonner · M pour le son · C pour la carte"
       : "STA II : ouvre la case 25 de l’Avent pour débloquer le jeu complet, ou attends le 26 décembre";
     if (unlocked) startGame(); else {
       startCountdown();
@@ -233,7 +235,7 @@ export function createSta2Client(env) {
     function startGame() {
       if (gameStarted || stop) return;
       gameStarted = true; clearInterval(timer);
-      $("ghelp").textContent = "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone · H pour klaxonner · M pour le son";
+      $("ghelp").textContent = "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone · H pour klaxonner · M pour le son · C pour la carte";
       box.innerHTML = '<div class="s2load">Chargement de STA II…</div>';
       loadThree().then(THREE => { if (!stop) run(THREE); }).catch(() => {
         const l = box.querySelector(".s2load"); if (l) l.textContent = "⚠️ Impossible de charger la 3D : vérifie ta connexion puis relance le jeu.";
@@ -1761,22 +1763,86 @@ export function createSta2Client(env) {
       // petits détails d'ambiance (sons, animaux, traces, bulles) : voir ambiance.js
       amb = createAmbiance(THREE, { scene, ui, on, boxes, inSea, typing, coarse, HALF, ISL, parks: [[cc(1), cc(1)], [cc(3), cc(2)]] });
 
-      // --- radar ---
-      const radar = () => {
-        const S = 140, sc = S / 2 / 46, cy = Math.cos(yaw), sy = Math.sin(yaw);
-        const rp = (x, z) => { const dx = x - P.x, dz = z - P.z; return [S / 2 + (dx * cy - dz * sy) * sc, S / 2 + (dx * sy + dz * cy) * sc]; };
-        const poly = (x0, z0, x1, z1, col) => { const a = rp(x0, z0), b = rp(x1, z0), c = rp(x1, z1), d = rp(x0, z1); rc.fillStyle = col; rc.beginPath(); rc.moveTo(a[0], a[1]); rc.lineTo(b[0], b[1]); rc.lineTo(c[0], c[1]); rc.lineTo(d[0], d[1]); rc.fill(); };
-        const dot = (x, z, col, r) => { const p = rp(x, z); rc.fillStyle = col; rc.beginPath(); rc.arc(p[0], p[1], r, 0, 6.3); rc.fill(); };
-        rc.save(); rc.clearRect(0, 0, S, S); rc.beginPath(); rc.arc(S / 2, S / 2, S / 2 - 1, 0, 6.3); rc.clip(); rc.fillStyle = "#1c5a8c"; rc.fillRect(0, 0, S, S);
-        poly(-ISL, -ISL, ISL, ISL, "#d9c993"); poly(-HALF - 3, -HALF - 3, HALF + 3, HALF + 3, "#3a3f47");
-        for (const b of boxes) if (b.x1 - b.x0 > 3) poly(b.x0, b.z0, b.x1, b.z1, b.h > 20 ? "#7c8fb0" : "#566784");
-        for (const p of picks) if (p.g.visible) dot(p.x, p.z, p.t === 5 ? "#5bff8a" : "#ffd24a", 3);
-        const tg2 = tgt(); if (tg2) dot(tg2.x, tg2.z, "#ffd24a", 4.5);
-        const fl = Math.sin(tm * 14) > 0;
-        for (const k of cops) if (k.on && !k.dead) dot(k.x, k.z, fl ? "#ff4a4a" : "#4a7bff", 3.2);
-        for (const c of pcars) if (c.on) { const p = rp(c.x, c.z); rc.fillStyle = fl ? "#ff4a4a" : "#4a7bff"; rc.fillRect(p[0] - 3.5, p[1] - 3.5, 7, 7); }
-        const a = P.ry - yaw; rc.fillStyle = "#fff"; rc.strokeStyle = "#000"; rc.beginPath(); rc.moveTo(S / 2 + Math.sin(a) * 8, S / 2 + Math.cos(a) * 8); rc.lineTo(S / 2 + Math.sin(a + 2.5) * 6, S / 2 + Math.cos(a + 2.5) * 6); rc.lineTo(S / 2 + Math.sin(a - 2.5) * 6, S / 2 + Math.cos(a - 2.5) * 6); rc.closePath(); rc.fill(); rc.stroke(); rc.restore();
+      // --- mini-carte : tourne avec la caméra ; un appui (ou C) ouvre la grande carte, nord en haut ---
+      const MW = 120, MK = 6;   // demi-largeur du monde dessiné, pixels par mètre du fond
+      let mapBg = null, mapBig = false;
+      const drawMapBg = () => {   // le décor ne bouge pas : dessiné une seule fois
+        const c = document.createElement("canvas"); c.width = c.height = MW * 2 * MK; const g = c.getContext("2d");
+        g.scale(MK, MK); g.translate(MW, MW);
+        const rr = (x, z, w, h, r, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(x + r, z); g.arcTo(x + w, z, x + w, z + h, r); g.arcTo(x + w, z + h, x, z + h, r); g.arcTo(x, z + h, x, z, r); g.arcTo(x, z, x + w, z, r); g.closePath(); g.fill(); };
+        const isle = (h, r, col) => rr(-h, -h, h * 2, h * 2, r, col);
+        g.fillStyle = "#2f79ad"; g.fillRect(-MW, -MW, MW * 2, MW * 2);
+        isle(ISL + 12, 29, "#57a9c9"); isle(ISL + 8, 27, "#e9f6f8"); isle(ISL + 7, 26, "#d8c48f"); isle(ISL + 4, 22, "#ecdcaa");
+        isle(HALF + 3, 12, "#565d68");
+        g.strokeStyle = "#e8cf5a"; g.lineWidth = 0.5; g.setLineDash([2, 2]);
+        for (const r of [-PITCH, 0, PITCH]) { g.beginPath(); g.moveTo(r, -HALF); g.lineTo(r, HALF); g.moveTo(-HALF, r); g.lineTo(HALF, r); g.stroke(); }
+        g.setLineDash([]);
+        for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
+          const x = cc(i), z = cc(j), park = (i === 1 && j === 1) || (i === 3 && j === 2);
+          rr(x - BLK / 2, z - BLK / 2, BLK, BLK, 1.5, park ? "#79b45c" : "#b9bec6");
+          if (park) { g.fillStyle = "#d9c490"; g.fillRect(x - 1.2, z - BLK / 2 + 1, 2.4, BLK - 2); g.fillRect(x - BLK / 2 + 1, z - 1.2, BLK - 2, 2.4); }
+        }
+        for (const b of boxes) {
+          const w = b.x1 - b.x0, h = b.z1 - b.z0;
+          if (w > 5) {   // immeuble : ombre portée + toit
+            rr(b.x0 + 1.4, b.z0 + 1.4, w, h, 1, "#00000055");
+            rr(b.x0, b.z0, w, h, 1, b.h > 20 ? "#5d6f95" : "#7b8499"); rr(b.x0 + 1.2, b.z0 + 1.2, w - 2.4, h - 2.4, 0.6, b.h > 20 ? "#7488b4" : "#959db1");
+          } else { const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2; g.fillStyle = b.h >= 4 ? "#3f8a41" : "#8b8d90"; g.beginPath(); g.arc(x, z, b.h >= 4 ? 1.5 : w / 2, 0, 7); g.fill(); }
+        }
+        return c;
       };
+      const places = () => [
+        ["M", POS.marco, "#2e9e7a", "Marco"], story.step >= 5 && ["V", POS.vince, "#c4493d", "Vince"],
+        ["E", POS.wh, "#d98a1c", "Entrepôt"], ["T", POS.tw, "#3f7fd6", "Tour Mercier"], ["$", POS.bk, "#c9a017", "Banque"],
+        ["+", POS.hosp, "#d63a3a", "Hôpital"], ["P", POS.pd, "#3456b0", "Commissariat"]].filter(Boolean);
+      const radar = () => {
+        const css = rad.clientWidth || 140, S = Math.round(css * Math.min(2, window.devicePixelRatio || 1));
+        if (rad.width !== S) rad.width = rad.height = S;
+        if (!mapBg) mapBg = drawMapBg();
+        const u = S / css;                                     // un « pixel écran » en pixels du canvas
+        const a = mapBig ? 0 : yaw, ca = Math.cos(a), sa = Math.sin(a);
+        const ox = mapBig ? 0 : P.x, oz = mapBig ? 0 : P.z;
+        const sc = mapBig ? S / 2 / 82 : S / 2 / (drv ? 58 : 40);   // en voiture on voit plus loin
+        const rp = (x, z) => { const dx = x - ox, dz = z - oz; return [S / 2 + (dx * ca - dz * sa) * sc, S / 2 + (dx * sa + dz * ca) * sc]; };
+        const dot = (x, z, col, r) => { const p = rp(x, z); rc.fillStyle = col; rc.strokeStyle = "#0a1424"; rc.lineWidth = 1.2 * u; rc.beginPath(); rc.arc(p[0], p[1], r * u, 0, 7); rc.fill(); rc.stroke(); };
+        const badge = (p, txt, col, r) => { rc.fillStyle = col; rc.strokeStyle = "#fff"; rc.lineWidth = 1.5 * u; rc.beginPath(); rc.arc(p[0], p[1], r * u, 0, 7); rc.fill(); rc.stroke(); rc.fillStyle = "#fff"; rc.font = "800 " + r * 1.35 * u + "px system-ui,sans-serif"; rc.textAlign = "center"; rc.textBaseline = "middle"; rc.fillText(txt, p[0], p[1] + 0.5 * u); };
+        // un point hors de la mini-carte est ramené sur le bord, pour qu'on sache où aller
+        const edge = (p, m) => { if (mapBig) return p; const dx = p[0] - S / 2, dy = p[1] - S / 2, d = Math.hypot(dx, dy), max = S / 2 - m * u; return d > max ? [S / 2 + dx / d * max, S / 2 + dy / d * max] : p; };
+        rc.save(); rc.clearRect(0, 0, S, S);
+        if (!mapBig) { rc.beginPath(); rc.arc(S / 2, S / 2, S / 2, 0, 7); rc.clip(); }
+        rc.fillStyle = "#2f79ad"; rc.fillRect(0, 0, S, S);
+        rc.save(); rc.translate(S / 2, S / 2); rc.rotate(a); rc.scale(sc, sc); rc.translate(-ox, -oz); rc.drawImage(mapBg, -MW, -MW, MW * 2, MW * 2); rc.restore();
+        // cône de vision de la caméra
+        const me2 = rp(P.x, P.z), look = Math.atan2(-Math.cos(yaw - a), -Math.sin(yaw - a));
+        const cone = rc.createRadialGradient(me2[0], me2[1], 0, me2[0], me2[1], 34 * u); cone.addColorStop(0, "#ffffff66"); cone.addColorStop(1, "#ffffff00");
+        rc.fillStyle = cone; rc.beginPath(); rc.moveTo(me2[0], me2[1]); rc.arc(me2[0], me2[1], 34 * u, look - 0.55, look + 0.55); rc.closePath(); rc.fill();
+        // véhicules, passants, objets
+        for (const c of cars) if (c !== drv && !c.sink) { const p = rp(c.x, c.z); rc.save(); rc.translate(p[0], p[1]); rc.rotate(a - c.h); rc.fillStyle = c.civ ? "#f4f6fa" : "#7fe0ff"; rc.strokeStyle = "#0a1424"; rc.lineWidth = u; const w = Math.max(3.5 * u, 1.9 * sc), l = Math.max(6.5 * u, 4.3 * sc); rc.fillRect(-w / 2, -l / 2, w, l); rc.strokeRect(-w / 2, -l / 2, w, l); rc.restore(); }
+        if (mapBig) for (const k of peds) if (!k.dead) dot(k.x, k.z, "#e8e8e8", 1.8);
+        for (const p of picks) if (p.g.visible) { const s = rp(p.x, p.z); badge(s, p.t === 5 ? "+" : "•", p.t === 5 ? "#22a852" : "#c08a10", 5); }
+        const fl = Math.sin(tm * 14) > 0;
+        for (const k of cops) if (k.on && !k.dead) dot(k.x, k.z, fl ? "#ff4a4a" : "#4a7bff", 3.4);
+        for (const c of pcars) if (c.on) dot(c.x, c.z, fl ? "#4a7bff" : "#ff4a4a", 4.8);
+        // lieux
+        const tg2 = tgt();
+        for (const [txt, pos, col, name] of places()) {
+          const p = rp(pos.x, pos.z); badge(p, txt, col, mapBig ? 8 : 6.5);
+          if (mapBig) { rc.font = "700 " + 10 * u + "px system-ui,sans-serif"; rc.lineWidth = 3 * u; rc.strokeStyle = "#0a1424"; rc.strokeText(name, p[0], p[1] + 15 * u); rc.fillStyle = "#fff"; rc.fillText(name, p[0], p[1] + 15 * u); }
+        }
+        if (tg2) {   // objectif : losange jaune qui pulse
+          const p = edge(rp(tg2.x, tg2.z), 9), r = (6.5 + Math.sin(tm * 5)) * u;
+          rc.fillStyle = "#ffd24a"; rc.strokeStyle = "#0a1424"; rc.lineWidth = 1.5 * u; rc.beginPath(); rc.moveTo(p[0], p[1] - r); rc.lineTo(p[0] + r, p[1]); rc.lineTo(p[0], p[1] + r); rc.lineTo(p[0] - r, p[1]); rc.closePath(); rc.fill(); rc.stroke();
+        }
+        // le joueur : flèche
+        const h = a - P.ry + Math.PI;
+        rc.save(); rc.translate(me2[0], me2[1]); rc.rotate(h); rc.scale(u, u); rc.fillStyle = "#fff"; rc.strokeStyle = "#0a1424"; rc.lineWidth = 1.8; rc.beginPath(); rc.moveTo(0, -9); rc.lineTo(6.5, 7); rc.lineTo(0, 3.5); rc.lineTo(-6.5, 7); rc.closePath(); rc.fill(); rc.stroke(); rc.restore();
+        // nord
+        badge(mapBig ? [S / 2, 14 * u] : [S / 2 + sa * (S / 2 - 10 * u), S / 2 - ca * (S / 2 - 10 * u)], "N", "#10192d", 7);
+        rc.restore();
+      };
+      const toggleMap = () => { mapBig = !mapBig; rad.classList.toggle("big", mapBig); radar(); };
+      tap(rad, toggleMap);
+      on(window, "keydown", e => { if (typing(e) || e.repeat) return; if (e.key === "c" || e.key === "C") toggleMap(); else if (e.key === "Escape" && mapBig) toggleMap(); });
 
       // --- mise à jour de tout le système à chaque image ---
       let rdT = 0, noteOk = true; setTimeout(() => { if (!stop && !own[1]) note("Cherche les armes : pastilles dorées 🔫"); }, 4500);
@@ -1832,7 +1898,7 @@ export function createSta2Client(env) {
         setT(hpn, "♥ " + Math.max(0, Math.round(hp))); hpBar.classList.toggle("low", hp > 0 && hp < 30);
         setT(wpEl, cur === 0 ? "👊 Poings" : WP[cur].ic + " " + WP[cur].n + " · " + ammo[cur]);
         const xs = cur > 0 && !drv && deadT <= 0 && !dlg ? "block" : "none"; if (xh.style.display !== xs) xh.style.display = xs;
-        if ((rdT -= dt) <= 0) { rdT = 0.1; radar(); }
+        if ((rdT -= dt) <= 0) { rdT = 0.05; radar(); }
       };
 
       // ---------- boucle ----------

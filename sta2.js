@@ -4,6 +4,8 @@
    - Les owners conservent leur accès immédiat.
    Dessiné avec Three.js (chargé à la demande depuis cdnjs, mis en cache par sw.js, comme Highway Builder). */
 
+import { createAmbiance } from "./ambiance.js";
+
 const THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r126/three.min.js";
 let thP = null;
 const loadThree = () => window.THREE ? Promise.resolve(window.THREE) : thP || (thP = new Promise((ok, ko) => {
@@ -161,7 +163,7 @@ body.gm #s2box{border-radius:0}
 
 export function createSta2Client(env) {
   const $ = env.$;
-  let cleanup = null, saver = null;
+  let cleanup = null, saver = null, amb = null;
 
   function enter() {
     if (cleanup) { try { cleanup(); } catch { } cleanup = null; }   // jamais deux parties en même temps (sinon fuite de contextes WebGL et de boucles)
@@ -182,11 +184,12 @@ export function createSta2Client(env) {
     cleanup = () => {
       stop = true; cancelAnimationFrame(raf); clearInterval(timer);
       offList.forEach(f => { try { f(); } catch { } });
+      if (amb) { amb.dispose(); amb = null; }
       try { if (rendererRef) { rendererRef.dispose(); rendererRef.forceContextLoss(); } } catch { }
       box.remove();
     };
     $("ghelp").textContent = unlocked
-      ? "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone"
+      ? "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone · H pour klaxonner · M pour le son"
       : "STA II : ouvre la case 25 de l’Avent pour débloquer le jeu complet, ou attends le 26 décembre";
     if (unlocked) startGame(); else {
       startCountdown();
@@ -230,7 +233,7 @@ export function createSta2Client(env) {
     function startGame() {
       if (gameStarted || stop) return;
       gameStarted = true; clearInterval(timer);
-      $("ghelp").textContent = "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone";
+      $("ghelp").textContent = "STA II · histoire : ZQSD / flèches pour te déplacer · glisse (ou clic maintenu) pour tourner la caméra · E pour parler / interagir / conduire · T pour le téléphone · H pour klaxonner · M pour le son";
       box.innerHTML = '<div class="s2load">Chargement de STA II…</div>';
       loadThree().then(THREE => { if (!stop) run(THREE); }).catch(() => {
         const l = box.querySelector(".s2load"); if (l) l.textContent = "⚠️ Impossible de charger la 3D : vérifie ta connexion puis relance le jeu.";
@@ -1617,9 +1620,11 @@ export function createSta2Client(env) {
             const px = cx - v3.x * tt, py = cy - v3.y * tt, pz = cz - v3.z * tt; if (px * px + py * py + pz * pz < 0.7) { t = tt; tgt = k; }
           }
           const ex = o.x + v3.x * t, ey = o.y + v3.y * t, ez = o.z + v3.z * t;
+          if (!tgt) amb.impact(ex, ey, ez);
           tracer(mx, my, mz, ex, ey, ez); puff(ex, ey, ez, 0.5, 0.18, tgt ? 0xff5030 : 0xffe0a0); if (tgt) hitCop(tgt, w.dmg);
         }
         puff(mx, my, mz, 1.1, 0.06);
+        amb.shot(cur, mx, my, mz, P.ry);
         addW(w.ht);   // chaque tir fait monter la chaleur (comme STA I) : sans délit, la police ne bouge pas
       };
       const setFire = (v) => { if (v && !fireDown) fireEdge = true; fireDown = v; };
@@ -1740,6 +1745,7 @@ export function createSta2Client(env) {
         if (!drv) chk(P.x, P.z); for (const k of peds) if (!k.dead) chk(k.x, k.z);
         c.bt = Math.max(0, (c.bt || 0) + (blk ? dt : -dt)); if (c.bt > 4) { c.ign = 3; c.bt = 0; } if (c.ign > 0) { c.ign -= dt; blk = false; }
         if (blk) jy = c.v > 1 ? -0.8 : 0;
+        if (blk && c.bt > 1.2) amb.honk(c);
         if (Math.abs(c.v) < 1 && jy > 0) c.stk += dt; else c.stk = Math.max(0, c.stk - dt);
         if (c.stk > 1.5) { c.rev = 1; c.stk = 0; } if (c.rev > 0) { c.rev -= dt; jy = -0.8; jx = -jx; }
         driveCar(c, jx, jy, dt);
@@ -1752,6 +1758,8 @@ export function createSta2Client(env) {
         note("Conducteur éjecté ! Remonte avec E"); addW(0.8);
       };
       for (let n = 0; n < 7; n++) mkTraffic();
+      // petits détails d'ambiance (sons, animaux, traces, bulles) : voir ambiance.js
+      amb = createAmbiance(THREE, { scene, ui, on, boxes, inSea, typing, coarse, HALF, ISL, parks: [[cc(1), cc(1)], [cc(3), cc(2)]] });
 
       // --- radar ---
       const radar = () => {
@@ -1876,6 +1884,7 @@ export function createSta2Client(env) {
           for (const n in GLB.w) { GLB.w[n] += (tg[n] - GLB.w[n]) * kk; if (GLB.acts[n]) GLB.acts[n].setEffectiveWeight(GLB.w[n]); }
           if (GLB.acts.walk) GLB.acts.walk.timeScale = Math.max(0.5, sp / 3.2);
           if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
+          amb.restore();
           GLB.mixer.update(dt);
           pl.armL.rotation.x = 0;
           if (GLB.actor) {
@@ -1895,6 +1904,7 @@ export function createSta2Client(env) {
           if (uw && deadT <= 0) { airEl.style.display = "block"; airEl.textContent = "🫧 Air : " + Math.ceil(air) + " s" + (drv ? " — SORS DE LA VOITURE !" : ""); } else airEl.style.display = "none";
         }
         fight(dt);
+        amb.update(dt, { player, pl, dead: deadT > 0, guns: myGuns.concat(playerColt), showGun: () => selW(cur), P, drv, swimming, cars, pcars, peds, wanted, shooting: alarmT > 0 });
         updateCharacterModels(dt);
         for (const c of cars) if (c !== drv && c.m.g.position.x !== c.x) syncCar(c, dt);
 

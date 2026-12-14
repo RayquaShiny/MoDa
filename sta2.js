@@ -399,11 +399,11 @@ export function createSta2Client(env) {
           for (let n = 0; n < 3; n++) { const co = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), mat(0x5a3e22)); co.position.set(tx + Math.cos(n * 2.1) * 0.3, ty - 0.4, Math.sin(n * 2.1) * 0.3); g.add(co); }
           scene.add(g); boxes.push({ x0: x - 0.4, x1: x + 0.4, z0: z - 0.4, z1: z + 0.4, h: 5 });
         };
-        const rock = (x, z, s) => { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), new THREE.MeshLambertMaterial({ color: [0x7b7d82, 0x8c8a84, 0x6c7076][(rnd() * 3) | 0], flatShading: true })); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2 }); };
+        const rock = (x, z, s, gold) => { const col = [0x7b7d82, 0x8c8a84, 0x6c7076][(rnd() * 3) | 0]; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), gold ? new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x4a3000, specular: 0xfff2b0, shininess: 70, flatShading: true }) : new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2 }); };
         for (let n = 0; n < 26; n++) {   // le long des 4 côtés de la plage
           const side = n % 4, t = (rnd() - 0.5) * (HALF * 2 - 8), off = HALF + 4.2 + rnd() * 3;
           const x = side < 2 ? t : (side === 2 ? off : -off), z = side < 2 ? (side === 0 ? off : -off) : t;
-          if (n % 3 === 0) rock(x, z, 0.7 + rnd() * 0.9); else palm(x, z);
+          if (n % 3 === 0) rock(x, z, 0.7 + rnd() * 0.9, n === 21); else palm(x, z);   // n° 21 : le rocher doré
         }
       }
 
@@ -1021,12 +1021,14 @@ export function createSta2Client(env) {
       const chTitle = () => story.step <= 3 ? "📦 Livraison urgente" : story.step <= 6 ? "📞 Premier contact" : story.step <= 10 ? "🏦 Le casse" : story.step <= 14 ? "🚗 Voiture de collection" : story.step <= 18 ? "🏥 Le témoin" : story.step <= 22 ? "🗂️ Dossier brûlant" : story.step <= 26 ? "🏃 Le coureur" : story.step <= 30 ? "💼 Les mallettes" : story.step <= 34 ? "🏁 Contre la montre" : story.step <= 38 ? "📦 Colis fragile" : "🏛️ Le coup final";
       const ENDMSG = { 10: ["m3", "Marco"], 14: ["m4", "Vince"], 18: ["m5", "Marco"], 22: ["m6", "Marco"], 26: ["m7", "Vince"], 30: ["m8", "Marco"], 34: ["m9", "Vince"], 38: ["m10", "Marco"] };
       let job = null;   // livraison express (petit boulot libre)
+      let side = null;  // quête secondaire en cours
       let runT = 0, caseGot = 0, race = null, cargo = null, RN = null; const cases = [];   // chapitres 7 à 10 : coureur, mallettes, course, colis fragile
       const CPS = [[28, 0], [56, -28], [28, -56], [-28, -56], [-56, 0], [-28, 28], [28, 28], [5, 5]];   // points de passage de la course (intersections)
       const RACE_T = 75, CARGO_T = 110, RUN_T = 80;
       let inside = null, busy = false;   // intérieur de bâtiment où l'on se trouve ; fondu enchaîné en cours
       const objective = () => {
         if (inside) return inside.taken ? "Sors du bâtiment" : inside.obj;
+        if (side) return side.q.pts[side.i].o;
         if (job) return "Livraison express : colis à la Tour Mercier";
         const s = story.step;
         if (s === 4) return !story.phone ? "Parle à Marco" : story.msgs.length ? "Lis le message de Marco sur ton téléphone (T)" : "Ton téléphone va sonner…";
@@ -1981,7 +1983,7 @@ export function createSta2Client(env) {
       const places = () => [
         ["M", POS.marco, "#2e9e7a", "Marco"], story.step >= 5 && ["V", POS.vince, "#c4493d", "Vince"],
         ["E", POS.wh, "#d98a1c", "Entrepôt"], ["T", POS.tw, "#3f7fd6", "Tour Mercier"], ["$", POS.bk, "#c9a017", "Banque"],
-        ["+", POS.hosp, "#d63a3a", "Hôpital"], ["P", POS.pd, "#3456b0", "Commissariat"], ["A", SHOP.gun, "#ff9a3c", "Ammu-Nation"], ["S", SHOP.spray, "#2db4a8", "Pay 'n' Spray"], ["F", SHOP.food, "#e8c547", "Fast-food"]].filter(Boolean);
+        ["+", POS.hosp, "#d63a3a", "Hôpital"], ["P", POS.pd, "#3456b0", "Commissariat"], ["A", SHOP.gun, "#ff9a3c", "Ammu-Nation"], ["S", SHOP.spray, "#2db4a8", "Pay 'n' Spray"], ["F", SHOP.food, "#e8c547", "Fast-food"], ...SQ.filter(d => d.c.g.visible).map(d => ["!", d.at, "#ffd24a", d.name])].filter(Boolean);
       const radar = () => {
         const css = rad.clientWidth || 140, S = Math.round(css * Math.min(2, window.devicePixelRatio || 1));
         if (rad.width !== S) rad.width = rad.height = S;
@@ -2045,7 +2047,7 @@ export function createSta2Client(env) {
             if (c.hp < 20) { if (c === drv && !c.warn) { c.warn = true; note("🔥 La voiture va exploser ! Sors (E) !"); } dmgCar(c, dt * 3); }
           }
         }
-        jobTick(dt); missionTick(dt);
+        jobTick(dt); sideTick(dt); missionTick(dt);
         if (shopOpen && (drv || deadT > 0 || wanted > 0 || Math.hypot(P.x - SHOP.gun.x, P.z - SHOP.gun.z) > 5)) closeShop();
         let cl = false; for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 25) cl = true; for (const c of pcars) if (c.on && c.ai && Math.hypot(c.x - P.x, c.z - P.z) < 25) cl = true;
         heat = Math.max(0, heat - dt * (cl ? 0.02 : 0.09)); wanted = Math.ceil(heat - 1e-6);
@@ -2103,7 +2105,7 @@ export function createSta2Client(env) {
       // ================= boutiques : l'argent sert enfin à quelque chose =================
       // Ammu-Nation (à pied) : armes, munitions, gilet · Pay 'n' Spray (en voiture) : efface la recherche et répare la voiture
       const SHOP = { gun: { x: -28, z: -14 }, spray: { x: 28, z: -42 }, food: { x: 0, z: -14 } };
-      const tgt = () => storyTgt() || (job ? POS.tw : null);
+      const tgt = () => !inside && side ? side.q.pts[side.i] : storyTgt() || (job ? POS.tw : null);
       for (const [k, col, txt] of [["gun", 0xff9a3c, "AMMU-NATION"], ["spray", 0x2db4a8, "PAY 'N' SPRAY"], ["food", 0xe8c547, "FAST-FOOD"]]) {
         const sp0 = SHOP[k], big = k === "spray";
         const ring = new THREE.Mesh(new THREE.RingGeometry(big ? 3 : 1.4, big ? 3.4 : 1.8, 36), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
@@ -2156,6 +2158,42 @@ export function createSta2Client(env) {
         job.t -= dt;
         if (job.t <= 0) { job = null; hud(); banner("⏱️ TROP TARD", "Livraison annulée"); }
         else if (Math.hypot(P.x - POS.tw.x, P.z - POS.tw.z) < 4.5) { const pay = 300 + Math.round(job.t * 2); job = null; story.money += pay; hud(); saveStory(); banner("📦 LIVRÉ", "+" + pay + " $"); }
+      };
+      // ================= quêtes secondaires =================
+      // Pour en ajouter une : un bloc dans SQ. pts = points à atteindre dans l'ordre, time = chrono (s), car = il faut être au volant.
+      const SQ = [
+        { id: "lea", name: "Léa", at: { x: -25, z: 3 }, model: "casual-woman", title: "Le sac oublié", pay: 400,
+          talk: ["Tu as une minute ? J'ai oublié mon sac au coin nord-ouest de la ville.", "Rapporte-le-moi et je te donne 400 $."],
+          pts: [{ x: -53, z: 53, o: "Récupère le sac de Léa" }, { x: -25, z: 3, o: "Rapporte le sac à Léa" }] },
+        { id: "sami", name: "Sami", at: { x: 3, z: 31 }, model: "casual-man", title: "Pizzas chaudes", pay: 600, time: 100,
+          talk: ["Mon livreur m'a lâché ! Trois pizzas à livrer avant qu'elles refroidissent.", "Tu as 100 secondes, 600 $ à la clé. Prends une voiture !"],
+          pts: [{ x: 28, z: 31, o: "Livre la pizza 1/3" }, { x: 53, z: 3, o: "Livre la pizza 2/3" }, { x: 28, z: -25, o: "Livre la pizza 3/3" }] },
+        { id: "karim", name: "Karim", at: { x: -53, z: -25 }, model: "construction-worker", title: "Il me faut une caisse", pay: 500, car: true,
+          talk: ["Je cherche une voiture, n'importe laquelle. Pas de questions sur la provenance.", "Amène-la ici, devant moi. 500 $."],
+          pts: [{ x: -53, z: -25, o: "Amène une voiture à Karim" }] }
+      ];
+      const QKEY = SKEY + ".side";
+      let sqDone = []; try { sqDone = JSON.parse(localStorage.getItem(QKEY) || "[]"); if (!Array.isArray(sqDone)) sqDone = []; } catch { sqDone = []; }
+      for (const d of SQ) {
+        d.c = makeChar(pedOpts()); registerCharacter(d.c.g, d.model, 1); d.c.g.position.set(d.at.x, 0.15, d.at.z); scene.add(d.c.g);
+        d.l = label("! " + d.name, "#ffd24a", 3); d.l.position.set(d.at.x, 2.7, d.at.z); scene.add(d.l);
+        d.c.g.visible = d.l.visible = !sqDone.includes(d.id);
+        ACT["q_" + d.id] = () => {
+          if (side || job) return note("Termine d'abord ta mission en cours");
+          if (wanted > 0) return note("Pas maintenant : la police te cherche !");
+          say(d.talk.map(t => [d.name, t]), () => { side = { q: d, i: 0, t: d.time || 0 }; hud(); banner("❗ QUÊTE SECONDAIRE", d.title); });
+        };
+      }
+      const sideTick = (dt) => {
+        if (!side || inside || dlg) return;
+        const d = side.q, p = d.pts[side.i];
+        if (deadT > 0) { side = null; hud(); return; }
+        if (d.time && (side.t -= dt) <= 0) { side = null; hud(); banner("⏱️ TROP TARD", "Retourne voir " + d.name); return; }
+        if (Math.hypot(P.x - p.x, P.z - p.z) > (d.car ? 6 : 4) || (d.car && !drv)) return;
+        if (++side.i < d.pts.length) { hud(); note("✔ Étape " + side.i + "/" + d.pts.length); return; }
+        side = null; sqDone.push(d.id); try { localStorage.setItem(QKEY, JSON.stringify(sqDone)); } catch { }
+        d.c.g.visible = d.l.visible = false;
+        story.money += d.pay; hud(); saveStory(); banner("✅ " + d.title.toUpperCase(), "+" + d.pay + " $");
       };
       ACT.spray = () => {
         const c = drv; if (!c) return;
@@ -2597,9 +2635,9 @@ export function createSta2Client(env) {
           mk.position.set(tg.x, 0.15, tg.z); ring.scale.setScalar(1 + 0.12 * Math.sin(tm * 4)); beamM.opacity = 0.2 + 0.07 * Math.sin(tm * 3);
           const ddx = tg.x - P.x, ddz = tg.z - P.z, rel = Math.atan2(ddx, ddz) - Math.atan2(fx, fz);
           arr.style.transform = "rotate(" + (-rel * 180 / Math.PI).toFixed(1) + "deg)"; arr.style.display = "";
-          if (qd.className !== "dist") qd.className = "dist"; setT(qd, Math.round(Math.hypot(ddx, ddz)) + " m" + (job ? " · " + Math.max(0, Math.ceil(job.t)) + " s" : ""));
+          if (qd.className !== "dist") qd.className = "dist"; setT(qd, Math.round(Math.hypot(ddx, ddz)) + " m" + (job ? " · " + Math.max(0, Math.ceil(job.t)) + " s" : side && side.q.time ? " · " + Math.max(0, Math.ceil(side.t)) + " s" : ""));
         } else arr.style.display = "none";
-        let cand = null, cd = 3.4;
+        let cand = null, cd = 3.4; const sg = storyTgt();
         if (drv) cand = "exit";
         else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd && !cars[i].sink && !cars[i].fl && !cars[i].dead) { cand = "car"; cd = dd; nearCar = i; } }
         spd.style.display = drv ? "block" : "none";
@@ -2608,20 +2646,21 @@ export function createSta2Client(env) {
           if (tip.textContent !== tt) { tip.textContent = tt; tip.style.opacity = 1; clearTimeout(tipTm); tipTm = setTimeout(() => { tip.style.opacity = 0; }, 8000); } }
         if (!drv) { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }
         if (!drv && story.step >= 5) { const dd = Math.hypot(P.x - VINCE.x, P.z - VINCE.z); if (dd < cd) { cand = "vince"; cd = dd; } }
-        if (!drv && tg && story.step === 7) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "bk"; cd = dd; } }
-        if (!drv && tg && (story.step === 1 || story.step === 35)) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
-        if (!drv && tg && (story.step === 2 || story.step === 39)) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
-        if (!drv && tg && story.step === 15) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "hosp"; cd = dd; } }
-        if (!drv && tg && story.step === 19) { const dd = Math.hypot(P.x - tg.x, P.z - tg.z); if (dd < cd) { cand = "pd"; cd = dd; } }
+        if (!drv && sg && story.step === 7) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "bk"; cd = dd; } }
+        if (!drv && sg && (story.step === 1 || story.step === 35)) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
+        if (!drv && sg && (story.step === 2 || story.step === 39)) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
+        if (!drv && sg && story.step === 15) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "hosp"; cd = dd; } }
+        if (!drv && sg && story.step === 19) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "pd"; cd = dd; } }
         if (!drv) { const dd = Math.hypot(P.x - SHOP.gun.x, P.z - SHOP.gun.z); if (dd < Math.min(cd, 3.2)) { cand = "gun"; cd = dd; } }
         else if (Math.hypot(drv.x - SHOP.spray.x, drv.z - SHOP.spray.z) < 4 && Math.abs(drv.v) < 5 && !drv.sink && !drv.fl) cand = "spray";
-        if (!drv && !job && !storyTgt()) { const dd = Math.hypot(P.x - POS.wh.x, P.z - POS.wh.z); if (dd < Math.min(cd, 3.4)) { cand = "job"; cd = dd; } }
+        if (!drv && !job && !side && !sg) { const dd = Math.hypot(P.x - POS.wh.x, P.z - POS.wh.z); if (dd < Math.min(cd, 3.4)) { cand = "job"; cd = dd; } }
         if (!drv) { const dd = Math.hypot(P.x - SHOP.food.x, P.z - SHOP.food.z); if (dd < Math.min(cd, 3.2)) { cand = "food"; cd = dd; } }
+        if (!drv && !side) for (const d of SQ) if (d.c.g.visible && Math.hypot(P.x - d.at.x, P.z - d.at.z) < Math.min(cd, 3)) { cand = "q_" + d.id; cd = Math.hypot(P.x - d.at.x, P.z - d.at.z); }
         if (inside) { cand = null; if (!inside.taken && Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) < 2.6) cand = "take"; else if (Math.hypot(P.x - inside.exitPos.x, P.z - inside.exitPos.z) < 2.4) cand = "leave"; }
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince") ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Manger · 60 $" : near === "spray" ? "Pay 'n' Spray · 500 $" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Manger · 60 $" : near === "spray" ? "Pay 'n' Spray · 500 $" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

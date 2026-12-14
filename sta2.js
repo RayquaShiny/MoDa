@@ -1015,7 +1015,7 @@ export function createSta2Client(env) {
         progressLoaded = Promise.race([env.get(env.R("users/" + uid + "/sta2")), new Promise((_, ko) => setTimeout(ko, 6000))]).then(snap => {
           const v = snap && snap.val && snap.val();
           if (stop || !v || typeof v.step !== "number") return;
-          if (better(v, { step: story.step, t: saved ? +saved.t || 0 : 0 })) { story = normStory(v); extra = { own: v.own, ammo: v.ammo, px: v.px, pz: v.pz }; restorePos(extra); applyExtra(); hud(); }
+          if (better(v, { step: story.step, t: saved ? +saved.t || 0 : 0 })) { story = normStory(v); extra = { own: v.own, ammo: v.ammo, px: v.px, pz: v.pz }; restorePos(extra); applyExtra(); hud(); resumeMsgs(); }
         }).catch(() => { });
       }
       const chTitle = () => story.step <= 3 ? "📦 Livraison urgente" : story.step <= 6 ? "📞 Premier contact" : story.step <= 10 ? "🏦 Le casse" : story.step <= 14 ? "🚗 Voiture de collection" : story.step <= 18 ? "🏥 Le témoin" : story.step <= 22 ? "🗂️ Dossier brûlant" : story.step <= 26 ? "🏃 Le coureur" : story.step <= 30 ? "💼 Les mallettes" : story.step <= 34 ? "🏁 Contre la montre" : story.step <= 38 ? "📦 Colis fragile" : "🏛️ Le coup final";
@@ -1077,7 +1077,7 @@ export function createSta2Client(env) {
       const givePhone = () => say([["Marco", "Tiens, prends ça. Un téléphone neuf : mon numéro est déjà dedans."],
         ["", "Marco te tend un téléphone."],
         ["Marco", "Je t'écrirai quand j'aurai du boulot. Appuie sur T (ou sur l'icône 📱) pour l'ouvrir. Ne le perds pas."]],
-        () => { story.phone = true; go(4); banner("📱 Téléphone obtenu", coarse ? "Touche l'icône 📱" : "Appuie sur T"); setTimeout(() => pushMsg("m1"), 6000); });
+        () => { story.phone = true; go(4); banner("📱 Téléphone obtenu", coarse ? "Touche l'icône 📱" : "Appuie sur T"); schedule("m1"); });
       const ACT = {
         marco() {
           const s = story.step;
@@ -1102,18 +1102,18 @@ export function createSta2Client(env) {
           else if (s === 21) say([["Marco", "Tu as le dossier ? Donne !"], ["", "Marco feuillette les pages, un sourire aux lèvres, puis les glisse dans un briquet… et les brûle."],
             ["Marco", "Plus aucune preuve contre nous. Voilà ta part : 5 000 $. Tu as été parfait."],
             ["Marco", "On a fait du chemin, toi et moi. Reste dans le coin : la suite sera encore plus grosse."]],
-            () => { story.money += 5000; go(22); banner("🏁 Chapitre 6 terminé", "+5 000 $"); setTimeout(() => pushMsg("m6"), 5000); });
+            () => { story.money += 5000; go(22); banner("🏁 Chapitre 6 terminé", "+5 000 $"); schedule("m6"); });
           else if (s === 22 || s === 26 || s === 30 || s === 34 || s === 38) say([["Marco", "Regarde ton téléphone : je t'écris dès que j'ai du nouveau."]]);
           else if (s === 23 || s === 24) say([["Marco", "Le coureur ! Il a ma sacoche. Suis la flèche et ne le laisse pas filer."]]);
           else if (s === 25) say([["Marco", "Ma sacoche ! Et le voleur ne sera plus un problème."], ["Marco", "Voilà 3 000 $. Vince a sûrement du travail pour toi."]],
-            () => { story.money += 3000; go(26); banner("🏁 Chapitre 7 terminé", "+3 000 $"); setTimeout(() => pushMsg("m7"), 5000); });
+            () => { story.money += 3000; go(26); banner("🏁 Chapitre 7 terminé", "+3 000 $"); schedule("m7"); });
           else if (s === 27 || s === 28 || s === 29) say([["Marco", "Vince t'a écrit : c'est lui qui s'occupe des mallettes."]]);
           else if (s === 31) say([["Marco", "Un client veut voir si tu conduis aussi bien que tu cours. Une course contre la montre."],
             ["Marco", "Prends n'importe quelle voiture : le chrono démarre dès que tu es au volant. 8 points de passage, 75 secondes."],
             ["Marco", "Suis la flèche jaune. Si le temps est écoulé, reviens me voir et on recommence."]], () => { race = null; go(32); banner("🏁 COURSE", "Prends une voiture !"); });
           else if (s === 32) say([["Marco", "Qu'est-ce que tu attends ? Prends une voiture et suis la flèche !"]]);
           else if (s === 33) say([["Marco", "Pas mal du tout ! Mon client est impressionné."], ["Marco", "Voilà 4 000 $. Vince t'écrira pour la suite."]],
-            () => { story.money += 4000; go(34); banner("🏁 Chapitre 9 terminé", "+4 000 $"); setTimeout(() => pushMsg("m9"), 5000); });
+            () => { story.money += 4000; go(34); banner("🏁 Chapitre 9 terminé", "+4 000 $"); schedule("m9"); });
           else if (s === 35 || s === 36 || s === 37) say([["Marco", "Vince s'occupe du colis fragile. Va le voir."]]);
           else if (s === 39 || s === 40) say([["Marco", "La Tour Mercier, le coffre derrière la réception. Fais vite et sème les flics."]]);
           else if (s === 41) say([["Marco", "Tu as réussi… Mercier ne s'en remettra pas."], ["Marco", "Tout ce qu'il y avait dans le coffre est à nous. Ta part : 10 000 $."],
@@ -1127,14 +1127,14 @@ export function createSta2Client(env) {
         },
         vince() {
           if (story.step === 9) return say([["Vince", "Tu l'as ! Et tu as semé les flics ? Impressionnant."], ["Vince", "Voilà tes 1 500 $, tu les as largement mérités."], ["Vince", "Marco avait raison sur toi. Je te recontacte bientôt."]],
-            () => { story.money += 1500; go(10); banner("🏁 Chapitre 3 terminé", "+1 500 $"); setTimeout(() => pushMsg("m3"), 5000); });
+            () => { story.money += 1500; go(10); banner("🏁 Chapitre 3 terminé", "+1 500 $"); schedule("m3"); });
           if (story.step === 17) return say([["Vince", "Alors ? Le témoin ?"], ["", "Tu lui racontes la scène. Vince hoche la tête, rassuré."],
             ["Vince", "Parfait, il ne dira rien. Voilà 2 500 $. Marco aura sûrement besoin de toi pour la suite."]],
-            () => { story.money += 2500; go(18); banner("🏁 Chapitre 5 terminé", "+2 500 $"); setTimeout(() => pushMsg("m5"), 5000); });
+            () => { story.money += 2500; go(18); banner("🏁 Chapitre 5 terminé", "+2 500 $"); schedule("m5"); });
           if (story.step === 29) return say([["Vince", "Les trois mallettes ! Et la police ne t'a pas suivi ?"], ["Vince", "Parfait. Voilà 3 500 $ pour ton travail."]],
-            () => { story.money += 3500; go(30); banner("🏁 Chapitre 8 terminé", "+3 500 $"); setTimeout(() => pushMsg("m8"), 5000); });
+            () => { story.money += 3500; go(30); banner("🏁 Chapitre 8 terminé", "+3 500 $"); schedule("m8"); });
           if (story.step === 37) return say([["Vince", "Le colis est arrivé intact ? Tu ne t'es pas fait remarquer ?"], ["Vince", "Excellent. Voilà 4 500 $. Marco aura un dernier coup à te proposer."]],
-            () => { story.money += 4500; go(38); banner("🏁 Chapitre 10 terminé", "+4 500 $"); setTimeout(() => pushMsg("m10"), 5000); });
+            () => { story.money += 4500; go(38); banner("🏁 Chapitre 10 terminé", "+4 500 $"); schedule("m10"); });
           if (story.step === 27 || story.step === 28) return say([["Vince", "Les mallettes d'abord ! Trois, planquées dans la ville."]]);
           if (story.step === 35 || story.step === 36) return say([["Vince", "Le colis fragile, à l'entrepôt. Ne l'abîme pas !"]]);
           if (story.step === 15 || story.step === 16) return say([["Vince", "Le témoin d'abord ! Il est à l'hôpital, suis la flèche."]]);
@@ -1142,7 +1142,7 @@ export function createSta2Client(env) {
           say([["Vince", "Toi, tu dois être le nouveau. Marco m'a parlé de toi."],
             ["Vince", "Je n'ai rien sous la main pour l'instant, mais ça ne va pas tarder. Prends ça pour le dérangement."],
             ["Vince", "Je t'ai ajouté à mon répertoire, et toi au tien. Garde ton téléphone chargé."]],
-            () => { story.money += 300; go(6); banner("🏁 Chapitre 2 terminé", "+300 $"); setTimeout(() => pushMsg("m2"), 5000); });
+            () => { story.money += 300; go(6); banner("🏁 Chapitre 2 terminé", "+300 $"); schedule("m2"); });
         },
         hosp() {
           say([["", "Tu entres dans la chambre. Le témoin du braquage est là, un bandage sur le bras."], ["Témoin", "Qui… qui êtes-vous ? Je n'ai rien vu, je vous le jure !"],
@@ -1267,13 +1267,28 @@ export function createSta2Client(env) {
       on(window, "resize", phScale);
       { const id = setInterval(() => { if (phOpen && phView === "home") phRender(); }, 5000); offList.push(() => clearInterval(id)); }
       // si le joueur a quitté avant l'arrivée d'un message, il arrive à la reconnexion
-      if (story.phone && story.step === 4 && !story.msgs.some(m => m.id === "m1")) setTimeout(() => pushMsg("m1"), 4000);
-      if (story.step >= 6 && !story.msgs.some(m => m.id === "m2")) setTimeout(() => pushMsg("m2"), 4000);
+      // délai entre deux missions : le message suivant arrive après MSG_WAIT, même si l'on quitte et revient
+      const MSG_WAIT = 90000;   // en millisecondes : augmente pour attendre plus
+      const DKEY = SKEY + ".due";
+      let dueT = 0; offList.push(() => clearTimeout(dueT));
+      const schedule = id => {
+        if (story.msgs.some(m => m.id === id)) return;
+        let d = null; try { d = JSON.parse(localStorage.getItem(DKEY) || "null"); } catch { }
+        if (!d || d.id !== id) { d = { id, at: Date.now() + MSG_WAIT }; try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch { } }
+        clearTimeout(dueT);
+        dueT = setTimeout(() => pushMsg(id), Math.max(4000, Math.min(MSG_WAIT, d.at - Date.now())));
+      };
+      const resumeMsgs = () => {
+      if (story.phone && story.step === 4 && !story.msgs.some(m => m.id === "m1")) schedule("m1");
+      if (story.step === 6 && !story.msgs.some(m => m.id === "m2")) schedule("m2");
       if (story.step === 6 && story.msgs.some(m => m.id === "m2" && m.read)) story.step = 7;   // ancienne sauvegarde : message déjà lu
-      if (story.step === 10 && !story.msgs.some(m => m.id === "m3")) setTimeout(() => pushMsg("m3"), 4000);
-      if (story.step === 14 && !story.msgs.some(m => m.id === "m4")) setTimeout(() => pushMsg("m4"), 4000);
-      if (story.step === 18 && !story.msgs.some(m => m.id === "m5")) setTimeout(() => pushMsg("m5"), 4000);
-      for (const k in ENDMSG) if (+k >= 22 && story.step === +k && !story.msgs.some(m => m.id === ENDMSG[k][0])) setTimeout(() => pushMsg(ENDMSG[k][0]), 4000);
+      if (story.step === 10 && !story.msgs.some(m => m.id === "m3")) schedule("m3");
+      if (story.step === 14 && !story.msgs.some(m => m.id === "m4")) schedule("m4");
+      if (story.step === 18 && !story.msgs.some(m => m.id === "m5")) schedule("m5");
+      for (const k in ENDMSG) if (+k >= 22 && story.step === +k && !story.msgs.some(m => m.id === ENDMSG[k][0])) schedule(ENDMSG[k][0]);
+
+      };
+      resumeMsgs();
 
       if (story.step === 0) setTimeout(() => { if (!stop) banner("CHAPITRE 1", "Livraison urgente"); }, 600);
 
@@ -2038,7 +2053,7 @@ export function createSta2Client(env) {
         else if (story.step === 16 && wanted === 0 && deadT <= 0) { go(17); banner("POLICE SEMÉE", "Rejoins Vince au parc"); }
         else if (story.step === 20 && wanted === 0 && deadT <= 0) { go(21); banner("POLICE SEMÉE", "Rapporte le dossier à Marco"); }
         else if (story.step === 12 && drv === cars[0] && deadT <= 0) { heat = Math.max(heat, 2); lost = 0; calmT = 0; go(13); banner("VOITURE VOLÉE", "Livre-la à l'entrepôt"); }
-        else if (story.step === 13 && drv === cars[0] && deadT <= 0 && Math.hypot(cars[0].x - POS.wh.x, cars[0].z - POS.wh.z) < 7) { story.money += 2000; go(14); banner("🏁 Chapitre 4 terminé", "+2 000 $"); setTimeout(() => pushMsg("m4"), 6000); }
+        else if (story.step === 13 && drv === cars[0] && deadT <= 0 && Math.hypot(cars[0].x - POS.wh.x, cars[0].z - POS.wh.z) < 7) { story.money += 2000; go(14); banner("🏁 Chapitre 4 terminé", "+2 000 $"); schedule("m4"); }
         else if (story.step === 13 && deadT <= 0) setT(q("s2qo"), objective());
         const w = WP[cur]; if (!fireDown) fireEdge = false;
         if (fireDown && cool <= 0 && !drv && !swimming && !inside && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
@@ -2302,11 +2317,75 @@ export function createSta2Client(env) {
       const outPos = (p, ry) => ({ x: p.x + Math.sin(ry) * 1.2, z: p.z + Math.cos(ry) * 1.2, ry });
       const small3 = (parent, w, h, d, col, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col)); m.position.y = y; parent.add(m); return m; };
 
+      // ---------- décor : textures dessinées en canvas, habillage et meubles ----------
+      const texC = {};
+      const tex = (kind, a, b, rx, ry) => {
+        const key = [kind, a, b, rx, ry].join();
+        if (texC[key]) return texC[key];
+        const t = mkTex(x => {
+          const R = (n, col, sz) => { x.fillStyle = col; for (let i = 0; i < n; i++) x.fillRect(Math.random() * 256, Math.random() * 256, sz, sz); };
+          const F = (col, px, py, w, h) => { x.fillStyle = col; x.fillRect(px, py, w, h); };
+          F(a, 0, 0, 256, 256);
+          if (kind === "tile") { F(b, 0, 0, 128, 128); F(b, 128, 128, 128, 128); for (let k = 0; k < 256; k += 128) { F("#0003", k, 0, 3, 256); F("#0003", 0, k, 256, 3); } }
+          if (kind === "wood") for (let i = 0; i < 8; i++) { if (i % 2) F(b, 0, i * 32, 256, 32); F("#0005", 0, i * 32, 256, 2); F("#0005", (i * 97) % 256, i * 32, 2, 32); for (let k = 0; k < 5; k++) F("#0002", Math.random() * 200, i * 32 + 5 + k * 5, 60, 1); }
+          if (kind === "marble") { F(b, 0, 0, 128, 128); F(b, 128, 128, 128, 128); x.strokeStyle = "#0002"; for (let i = 0; i < 14; i++) { let px = Math.random() * 256, py = Math.random() * 256; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += Math.random() * 40 - 10; py += Math.random() * 30 - 15; x.lineTo(px, py); } x.stroke(); } }
+          if (kind === "brick") for (let r = 0; r < 8; r++) for (let c = -1; c < 4; c++) F((r * 3 + c) % 4 ? a : b, c * 64 + (r % 2) * 32 + 2, r * 32 + 2, 60, 28);
+          if (kind === "panel") for (let k = 0; k < 256; k += 64) { F(b, k + 6, 130, 52, 110); F("#0004", k, 0, 2, 256); F("#fff2", 0, 118, 256, 6); }
+          if (kind === "concrete") { R(500, b, 3); F("#0004", 0, 0, 256, 2); F("#0004", 0, 0, 2, 256); }
+          R(900, "#0000000d", 2); R(500, "#ffffff0d", 2);
+        });
+        t.repeat.set(rx, ry); return (texC[key] = t);
+      };
+      const decor = (I, part, cx, cz) => {
+        const plane = (w, h, m, x, y, z, ry, rx) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(cx + x, y, cz + z); o.rotation.set(rx || 0, ry || 0, 0); I.g.add(o); return o; };
+        const lam = map => new THREE.MeshLambertMaterial({ map });
+        const lit = col => new THREE.MeshBasicMaterial({ color: col });
+        const D = {
+          shell(floor, wall, ceil, trim) {
+            const f = plane(IW, ID, lam(floor), 0, 0.012, 0, 0, -Math.PI / 2); f.receiveShadow = true;
+            const wm = lam(wall);
+            plane(IW, 4.4, wm, 0, 2.2, -ID / 2 + 0.02); plane(IW, 4.4, wm, 0, 2.2, ID / 2 - 0.02, Math.PI);
+            plane(ID, 4.4, wm, -IW / 2 + 0.02, 2.2, 0, Math.PI / 2); plane(ID, 4.4, wm, IW / 2 - 0.02, 2.2, 0, -Math.PI / 2);
+            plane(IW, ID, lit(ceil), 0, 4.38, 0, 0, Math.PI / 2);   // visible seulement d'en dessous
+            for (const x of [-4, 4]) for (const z of [-3.5, 2.5]) plane(2.4, 0.7, lit(0xfffbe8), x, 4.36, z, 0, Math.PI / 2);
+            for (const s of [-1, 1]) { part(IW, 0.22, 0.08, trim, 0, 0.11, s * (ID / 2 - 0.05)); part(0.08, 0.22, ID, trim, s * (IW / 2 - 0.05), 0.11, 0);
+              part(IW, 0.14, 0.1, trim, 0, 4.25, s * (ID / 2 - 0.06)); part(0.1, 0.14, ID, trim, s * (IW / 2 - 0.06), 4.25, 0); }
+          },
+          sign(text, bg, fg, w, x, y, z, ry) {
+            const c = document.createElement("canvas"); c.width = 512; c.height = 128; const g = c.getContext("2d");
+            g.fillStyle = bg; g.fillRect(0, 0, 512, 128); g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(8, 8, 496, 112);
+            g.fillStyle = fg; g.font = "800 52px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 256, 66, 470);
+            plane(w, w / 4, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }), x, y, z, ry);
+          },
+          table(x, z, w, d, top, leg) { part(w, 0.1, d, top, x, 0.85, z, true).castShadow = true; for (const a of [-1, 1]) for (const b of [-1, 1]) part(0.1, 0.8, 0.1, leg, x + a * (w / 2 - 0.1), 0.4, z + b * (d / 2 - 0.1)); },
+          chair(x, z, col, back) { part(0.6, 0.1, 0.6, col, x, 0.5, z, true); part(0.6, 0.65, 0.1, col, x, 0.87, z + back * 0.26); part(0.1, 0.45, 0.1, 0x222429, x, 0.23, z); },
+          pc(x, z) { part(0.7, 0.45, 0.05, 0x15171c, x, 1.23, z); part(0.62, 0.37, 0.01, 0x3a86c8, x, 1.23, z + 0.031, false, 0x1a4a80); part(0.08, 0.12, 0.08, 0x15171c, x, 0.96, z); part(0.5, 0.03, 0.2, 0x2a2d33, x, 0.92, z + 0.3); },
+          plant(x, z) { part(0.6, 0.55, 0.6, 0x9a5a3a, x, 0.28, z, true); for (const [dx, y, dz, r] of [[0, 1, 0, 0.42], [0.2, 1.35, 0.1, 0.28], [-0.18, 1.45, -0.08, 0.25]]) { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat(0x3d8a45)); o.position.set(cx + x + dx, y, cz + z + dz); I.g.add(o); } },
+          shelves(x, z, len, cols) {   // étagère le long d'un mur latéral
+            for (const e of [-len / 2, 0, len / 2]) for (const a of [-0.5, 0.5]) part(0.08, 3, 0.08, 0x2f5d8a, x + a, 1.5, z + e);
+            for (let l = 0; l < 3; l++) { part(1.1, 0.08, len, 0xd9822b, x, 0.35 + l * 1.05, z); for (let k = 0; k < len - 1; k++) { const h = 0.35 + ((k * 7 + l * 3) % 4) * 0.12; part(0.8, h, 0.75, cols[(k + l) % cols.length], x, 0.39 + l * 1.05 + h / 2, z - len / 2 + 0.7 + k); } }
+            part(1.1, 3, len, 0x2f5d8a, x, 1.5, z, true).visible = false;
+          },
+          files(x, z, n) { for (let k = 0; k < n; k++) { part(0.9, 1.8, 0.6, 0x8b929c, x + k * 0.95, 0.9, z, true); for (const y of [0.4, 0.9, 1.4]) { part(0.82, 0.02, 0.02, 0x4a4f57, x + k * 0.95, y + 0.22, z + 0.31); part(0.22, 0.05, 0.04, 0x2a2d33, x + k * 0.95, y, z + 0.32); } } }
+        };
+        return D;
+      };
+
       mkInterior("wh", -160, -300, { floor: 0x6d6f73, wall: 0x8a8478, verb: "Prendre le colis", obj: "Prends le colis posé sur l'établi", out: outPos(POS.wh, 0),
         build(I, part, npc, cx, cz) {
-          for (const sx of [-1, 1]) { part(1.2, 3.2, 9, 0x5a4a38, sx * 7, 1.6, -1, true); for (let k = 0; k < 4; k++) part(0.9, 0.7, 1.4, [0xa87a46, 0x8e6a3a][k % 2], sx * 7, 3.55, -4.5 + k * 2.2); }
-          [[-3.5, 2.5], [3.8, 3], [-4.5, -1], [4.5, -2.5], [2.5, 0.5]].forEach(([x, z], k) => part(1.3, 1.3, 1.3, 0x9c7240 + k * 0x050505, x, 0.65, z, true));
-          part(3.2, 0.9, 1.7, 0x3d4350, 0, 0.45, -4, true);
+          const D = decor(I, part, cx, cz), box = [0xa87a46, 0x8e6a3a, 0xbd9460];
+          D.shell(tex("concrete", "#77787a", "#606164", 5, 4), tex("brick", "#8a4f3d", "#9c604a", 4, 1), 0x3a3d42, 0x44474d);
+          for (const sx of [-1, 1]) { D.shelves(sx * 7.2, -1.5, 9, box); part(0.12, 0.01, 11, 0xf2c230, sx * 2.6, 0.02, -0.5); }
+          for (const z of [-4, 0, 4]) part(IW, 0.22, 0.25, 0x4b525c, 0, 4.05, z);
+          for (const [x, z, h] of [[-4.2, 2.5, 2], [4.2, 3, 1], [-4.8, -1.5, 1], [4.8, -2.5, 2]]) {
+            part(1.6, 0.18, 1.6, 0x8a6b3f, x, 0.09, z);
+            for (let k = 0; k < h; k++) { part(1.25, 1, 1.25, box[k], x, 0.68 + k * 1.02, z, true).castShadow = true; part(0.2, 0.01, 1.27, 0xd9c28a, x, 1.19 + k * 1.02, z); }
+          }
+          D.table(0, -4, 3.2, 1.6, 0x8a6b3f, 0x3d4350); part(3, 1.5, 0.08, 0x5a4a38, 0, 2.2, -6.9);
+          for (let k = 0; k < 6; k++) part(0.09, 0.6 + (k % 3) * 0.2, 0.06, k % 2 ? 0xc43c2c : 0xb8bec6, -1.1 + k * 0.44, 2.2, -6.83);
+          part(1.6, 3, 0.06, 0x767d86, -5, 1.5, -6.95); part(1.6, 3, 0.06, 0x767d86, 5, 1.5, -6.95);
+          for (const x of [-5, 5]) for (let y = 0.3; y < 3; y += 0.35) part(1.6, 0.04, 0.02, 0x4a4f57, x, y, -6.9);
+          D.sign("ENTREPÔT · QUAI 3", "#23262c", "#ffc928", 4.4, 0, 3.55, -6.95);
           const cr = part(0.9, 0.65, 0.9, 0xb98a4e, 0, 1.23, -4, false, 0x4a3000); small3(cr, 0.95, 0.08, 0.2, 0xffd24a, 0.33); I.crate = cr;
           I.tpos = { x: cx, z: cz - 4 }; I.reset = () => { cr.visible = true; };
           I.take = () => story.step === 35
@@ -2315,8 +2394,19 @@ export function createSta2Client(env) {
         } });
       mkInterior("tw", -80, -300, { floor: 0xd8d4cc, wall: 0x3b5675, verb: "Livrer le colis", obj: "Donne le colis à la réception", out: outPos(POS.tw, Math.PI / 2),
         build(I, part, npc, cx, cz) {
-          part(5.5, 1.1, 1.3, 0x2a2f38, 0, 0.55, -3.5, true); part(5.7, 0.1, 1.5, 0x9ad0ff, 0, 1.15, -3.5, false, 0x1a3a5a);
-          for (const sx of [-1, 1]) { part(0.8, 1.3, 0.8, 0x2f8f3c, sx * 6.8, 0.65, -5.8, true); part(2.4, 0.7, 1, 0x7a4a3a, sx * 4.5, 0.35, 2, true); }
+          const D = decor(I, part, cx, cz);
+          D.shell(tex("marble", "#e8e4da", "#cfc9bc", 4, 3.5), tex("panel", "#2f4560", "#27394f", 4, 1), 0xe6e8ec, 0xc9a54a);
+          part(5.5, 1.1, 1.3, 0x3a2a20, 0, 0.55, -3.5, true); part(5.8, 0.1, 1.6, 0xf1eee6, 0, 1.15, -3.5); part(5.3, 0.08, 0.03, 0x7fd4ff, 0, 0.55, -2.83, false, 0x2a6a9a);
+          D.pc(-1.8, -3.7); D.pc(1.8, -3.7);
+          D.sign("MERCIER", "#14202f", "#e8c766", 5, 0, 3.1, -6.95);
+          for (const sx of [-1, 1]) {
+            D.plant(sx * 7, -6); D.plant(sx * 7, 5.8);
+            part(1.6, 3.2, 0.06, 0x9aa3ad, sx * 5, 1.6, -6.95); part(0.04, 3.2, 0.02, 0x2a2d33, sx * 5, 1.6, -6.9);
+            part(1, 0.45, 2.6, 0x7a3b2e, sx * 6.4, 0.45, 1.5, true); part(0.3, 0.7, 2.6, 0x6a3024, sx * 6.9, 0.9, 1.5);
+            D.table(sx * 4.6, 1.5, 0.9, 1.4, 0x9ad0ff, 0xc9a54a);
+            for (const z of [-2, 4]) { part(0.5, 4.4, 0.5, 0xf1eee6, sx * 3.6, 2.2, z, true); part(0.65, 0.2, 0.65, 0xc9a54a, sx * 3.6, 0.1, z); }
+          }
+          part(2.6, 0.02, 7, 0x8a2634, 0, 0.022, 2);
           npc("business-woman", 0, -4.8, 0);
           I.tpos = { x: cx, z: cz - 2.6 };
           I.take = () => story.step === 39
@@ -2325,9 +2415,20 @@ export function createSta2Client(env) {
         } });
       mkInterior("bk", 0, -300, { floor: 0xcfc7b4, wall: 0x6b5a45, verb: "Prendre la sacoche", obj: "Prends la sacoche dans la salle du coffre", out: outPos(POS.bk, Math.PI),
         build(I, part, npc, cx, cz) {
-          part(8, 1.1, 1, 0x4a3b2a, -3.5, 0.55, -0.5, true); part(5, 3.2, 0.6, 0x6c727c, 4.5, 1.6, -6.5, true);
-          for (let k = 0; k < 6; k++) part(0.6, 0.25, 0.35, 0xf0c030, 3.3 + (k % 3) * 0.7, 0.14 + ((k / 3) | 0) * 0.27, -5.7, false, 0x403000);
-          part(1.6, 0.9, 1, 0x3d4350, 4.5, 0.45, -4.6, true);
+          const D = decor(I, part, cx, cz);
+          D.shell(tex("marble", "#d8cdb4", "#8d7a5c", 4, 3.5), tex("panel", "#d9cfb8", "#6b4a30", 4, 1), 0xf0ead8, 0x4a3222);
+          part(8, 1.1, 1, 0x5a3b26, -3.5, 0.55, -0.5, true); part(8.2, 0.1, 1.2, 0xe8e2d2, -3.5, 1.15, -0.5);
+          for (const x of [-6, -3.5, -1]) { part(1.8, 0.9, 0.05, 0xbfe4ff, x, 1.65, -0.3).material = new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0.28 }); for (const e of [-0.95, 0.95]) part(0.06, 1, 0.08, 0xc9a54a, x + e, 1.7, -0.3); D.pc(x, -0.9); }
+          D.sign("BANQUE CENTRALE", "#3a2a1a", "#e8c766", 5, -3.5, 3.3, -6.95);
+          part(5, 3.6, 0.3, 0x7d848e, 4.5, 1.8, -6.8, true);
+          const ring = (r, col, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.12, 24), mat(col)); o.rotation.x = Math.PI / 2; o.position.set(cx + 4.5, 2, cz + z); I.g.add(o); };
+          ring(1.5, 0x555b64, -6.6); ring(1.25, 0xaab1bb, -6.52); ring(0.3, 0xc9a54a, -6.44);
+          part(1.7, 0.08, 0.08, 0xc9a54a, 4.5, 2, -6.36); part(0.08, 1.7, 0.08, 0xc9a54a, 4.5, 2, -6.36);
+          for (let y = 0; y < 4; y++) for (let k = 0; k < 6; k++) { part(0.06, 0.55, 0.7, 0x9aa1ab, 7.92, 0.6 + y * 0.65, -5.8 + k * 0.78); part(0.04, 0.07, 0.07, 0xc9a54a, 7.87, 0.6 + y * 0.65, -5.8 + k * 0.78); }
+          for (let k = 0; k < 9; k++) part(0.6, 0.22, 0.35, 0xf0c030, 2.3 + (k % 3) * 0.65, 0.12 + ((k / 3) | 0) * 0.24, -5.9, false, 0x403000);
+          for (const x of [-1.6, 0.4]) for (const z of [2, 3.6]) { part(0.1, 1, 0.1, 0xc9a54a, x * 1.8, 0.5, z); part(0.06, 0.06, 1.6, 0x8a1f2d, x * 1.8, 0.95, z === 2 ? 2.8 : z); }
+          D.plant(-7.2, 5.8); D.plant(-7.2, -6);
+          D.table(4.5, -4.6, 1.6, 1, 0x8b929c, 0x3d4350);
           const sat = part(0.7, 0.45, 0.3, 0x6b4a2b, 4.5, 1.12, -4.6, false, 0x2a1a08); small3(sat, 0.5, 0.06, 0.32, 0xd9c28a, 0.1); I.sat = sat;
           npc("business-man", -3.5, -1.9, 0);
           I.tpos = { x: cx + 4.5, z: cz - 4.6 }; I.reset = () => { sat.visible = true; };
@@ -2336,7 +2437,20 @@ export function createSta2Client(env) {
         } });
       mkInterior("hosp", 80, -300, { floor: 0xe8f0f0, wall: 0xb7d0d8, verb: "Parler au témoin", obj: "Va voir le témoin, près du lit", out: outPos(POS.hosp, 0),
         build(I, part, npc, cx, cz) {
-          for (const sx of [-1, 1]) { part(1.3, 0.6, 2.5, 0xffffff, sx * 5, 0.4, -4.5, true); part(1.3, 0.14, 1.5, sx < 0 ? 0x3f7fd6 : 0x58b368, sx * 5, 0.78, -4); part(0.6, 1.4, 0.5, 0x333a44, sx * 6.5, 0.7, -3, true); part(0.4, 0.3, 0.05, 0x6be8b0, sx * 6.5, 1.1, -2.72, false, 0x1a6a4a); }
+          const D = decor(I, part, cx, cz);
+          D.shell(tex("tile", "#e9f0f0", "#d3e2e2", 6, 5), tex("panel", "#e4f0f0", "#8fbcc4", 4, 1), 0xf6f8f8, 0x6f9aa4);
+          for (const sx of [-1, 1]) {
+            part(1.4, 0.3, 2.6, 0x9aa3ad, sx * 5, 0.35, -4.5, true); part(1.3, 0.2, 2.5, 0xffffff, sx * 5, 0.6, -4.5); part(1.34, 0.08, 1.5, sx < 0 ? 0x3f7fd6 : 0x58b368, sx * 5, 0.72, -4); part(0.9, 0.16, 0.5, 0xf4f4ee, sx * 5, 0.78, -5.4);
+            part(1.45, 1, 0.1, 0x8b929c, sx * 5, 0.7, -5.85); part(1.45, 0.6, 0.1, 0x8b929c, sx * 5, 0.5, -3.2);
+            part(0.6, 1.4, 0.5, 0xdfe4e8, sx * 6.5, 0.7, -5.2, true); part(0.45, 0.32, 0.05, 0x6be8b0, sx * 6.5, 1.1, -4.93, false, 0x1a6a4a);
+            part(0.05, 2.1, 0.05, 0xb8bec6, sx * 4, 1.05, -5.6); part(0.22, 0.34, 0.08, 0xaee0f0, sx * 4, 2, -5.6);
+            part(0.06, 2.4, 2.8, 0x7fc4c0, sx * 2.6, 1.6, -5.2); part(0.08, 0.06, 3.4, 0xb8bec6, sx * 2.6, 2.86, -5.2);
+            for (let k = 0; k < 3; k++) D.chair(sx * 7.3, 0.5 + k * 0.8, 0x3f7fd6, 0);
+            D.plant(sx * 7.2, 5.8);
+          }
+          part(3.4, 1.2, 0.6, 0xf4f6f6, 0, 0.6, -6.6, true); for (let k = 0; k < 7; k++) part(0.2, 0.35, 0.2, [0xd63a3a, 0x3f7fd6, 0x58b368][k % 3], -1.2 + k * 0.4, 1.38, -6.6);
+          part(1, 0.32, 0.05, 0xd63a3a, 0, 3.4, -6.94, false, 0x501010); part(0.32, 1, 0.05, 0xd63a3a, 0, 3.4, -6.94, false, 0x501010);
+          D.sign("CHAMBRE 12", "#ffffff", "#2a6a78", 3, 0, 2.3, -6.95);
           npc("casual-man", -3.3, -4.5, -Math.PI / 2); npc("doctor", 4, -1.5, Math.PI);
           I.tpos = { x: cx - 3.3, z: cz - 4.5 };
           I.take = () => say([["", "Le témoin du braquage est là, un bandage sur le bras."], ["Témoin", "Qui… qui êtes-vous ? Je n'ai rien vu, je vous le jure !"],
@@ -2345,9 +2459,21 @@ export function createSta2Client(env) {
         } });
       mkInterior("pd", 160, -300, { floor: 0x8f949c, wall: 0x39507a, verb: "Prendre le dossier", obj: "Prends le dossier « Banque » dans la salle des preuves", out: outPos(POS.pd, 0),
         build(I, part, npc, cx, cz) {
-          for (const sx of [-1, 1]) part(2.6, 0.9, 1.2, 0x5a4632, sx * 4, 0.45, -1, true);
-          for (let k = 0; k < 6; k++) part(0.1, 2.8, 0.1, 0x2b2e33, 4.5 + k * 0.6, 1.4, -2.5, true);
-          part(2.2, 0.9, 1.1, 0x5a4632, -2, 0.45, -5.6, true); part(8, 2.4, 0.7, 0x4a4f58, -3, 1.2, -6.5, true);
+          const D = decor(I, part, cx, cz);
+          D.shell(tex("tile", "#8f949c", "#7d838c", 6, 5), tex("panel", "#c3cad6", "#2f4670", 4, 1), 0xdfe3ea, 0x1f2d4a);
+          for (const sx of [-1, 1]) { D.table(sx * 4, -0.6, 2.6, 1.2, 0x7a5a3a, 0x2b2e33); D.pc(sx * 4, -0.8); D.chair(sx * 4, 0.55, 0x23262c, 1); part(0.3, 0.05, 0.4, 0xf2f2f2, sx * 4 + 0.8, 0.93, -0.5); }
+          for (let k = 0; k < 8; k++) part(0.09, 3, 0.09, 0x2b2e33, 4.3 + k * 0.52, 1.5, -3.2, true);
+          for (const y of [0.15, 3]) part(3.8, 0.1, 0.12, 0x2b2e33, 6.1, y, -3.2);
+          part(2.6, 0.25, 0.8, 0x6b7078, 6.3, 0.5, -6.4, true);
+          D.files(-7.3, -6.6, 4);
+          D.table(-2, -5.6, 2.2, 1.1, 0x7a5a3a, 0x2b2e33);
+          part(3, 1.6, 0.06, 0xb08a5a, 1.3, 2.3, -6.95);
+          for (let k = 0; k < 8; k++) part(0.45, 0.55, 0.02, 0xf2f2ea, 0.25 + (k % 4) * 0.7, 2.65 - ((k / 4) | 0) * 0.7, -6.9);
+          part(2.4, 0.04, 0.02, 0xd63a3a, 1.3, 2.3, -6.87);
+          D.sign("SALLE DES PREUVES", "#16223a", "#cfe0ff", 4, -3.5, 3.4, -6.95);
+          D.sign("POLICE", "#1f3a78", "#ffffff", 3, -7.95, 2.8, 2, Math.PI / 2);
+          part(0.8, 1.9, 1, 0x2a4a9a, -7.4, 0.95, 3.5, true); part(0.02, 1.1, 0.8, 0xbfe4ff, -6.98, 1.2, 3.5, false, 0x2a4a6a);
+          D.plant(7.2, 5.8);
           const fo = part(0.5, 0.08, 0.38, 0xf2f2f2, -2, 0.94, -5.6, false, 0x222222); small3(fo, 0.5, 0.02, 0.1, 0xd63a3a, 0.05); I.fo = fo;
           npc("police", 3, -1.5, Math.PI);
           I.tpos = { x: cx - 2, z: cz - 5.6 }; I.reset = () => { fo.visible = true; };

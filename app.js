@@ -18,11 +18,16 @@ import {createAdvent,REWARDS} from "./advent.js";
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
 const app=initializeApp(cfg),auth=getAuth(app),db=getDatabase(app);
-const VER="341";
 const $=i=>document.getElementById(i)||document.createElement("div");
 const LOC=(window.I18N&&I18N.locale)||"fr-FR";   // langue de l'appareil (voir i18n.js) : dates et heures
-{const m=document.querySelector('meta[name="moda-v"]');$("ver").textContent=m&&m.content===VER?"MoDa v"+VER:"";
- if(!m||m.content!==VER)setTimeout(()=>toast("⚠️ index.html et app.js ne sont pas de la même version : renvoie les DEUX fichiers sur GitHub, puis recharge"),900)}
+// Version affichée = celle de sw.js (le seul endroit à modifier) : demandée au service worker, sinon lue dans sw.js
+{const show=v=>{$("ver").textContent=v?"MoDa v"+v:""};
+ const fromText=t=>{const m=/VERSION\s*=\s*['"]moda-v(\d+)['"]/.exec(t||"");return m?m[1]:""};
+ const viaFetch=()=>fetch("sw.js",{cache:"no-store"}).then(r=>r.text()).then(fromText).catch(()=>"");
+ const viaSW=()=>new Promise(res=>{const c=navigator.serviceWorker&&navigator.serviceWorker.controller;if(!c)return res("");
+   const ch=new MessageChannel(),t=setTimeout(()=>res(""),1500);ch.port1.onmessage=e=>{clearTimeout(t);res((e.data&&e.data.version)||"")};
+   try{c.postMessage({type:"version"},[ch.port2])}catch{clearTimeout(t);res("")}});
+ viaSW().then(v=>v||viaFetch()).then(show)}
 const h=(t,txt,fn)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(fn)e.onclick=fn;return e};
 const roleClass=(el,owner,tester)=>{el.classList.toggle("role-owner",!!owner);el.classList.toggle("role-tester",!owner&&!!tester);return el};
 const R=p=>ref(db,p);

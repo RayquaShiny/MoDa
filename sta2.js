@@ -85,6 +85,7 @@ body.gm #s2box{border-radius:0}
 #s2swp{right:98px;bottom:104px;width:48px;height:48px;background:radial-gradient(circle at 35% 30%,#6aa8ff,#2447a8);font-size:20px}
 #s2run,#s2hb{position:absolute;border-radius:50%;border:2px solid #ffffffaa;color:#fff;pointer-events:auto;touch-action:none;display:none;box-shadow:0 6px 18px #0007;-webkit-user-select:none;user-select:none}
 #s2run{left:150px;bottom:44px;width:56px;height:56px;background:radial-gradient(circle at 35% 30%,#7fd6ff,#1f6fb0);font-size:24px}
+@media (pointer:coarse){.s2wp::after{content:" ⟳";opacity:.8}}
 #s2run.on,#s2hb.on{filter:brightness(1.35);transform:scale(.94)}
 #s2hb{right:18px;bottom:96px;width:70px;height:70px;background:radial-gradient(circle at 35% 30%,#ffd24a,#c0392b);font-size:28px}
 #s2ui.dlgOn #s2run,#s2ui.dlgOn #s2hb,#s2ui.dlgOn #s2fire,#s2ui.dlgOn #s2swp,#s2ui.dlgOn #s2xh,#s2ui.dlgOn .s2hp{display:none!important}
@@ -1478,7 +1479,7 @@ export function createSta2Client(env) {
       const uwEl = q("s2uw"), airEl = q("s2air"), staf = q("s2staf");
       const note = (t) => { noteEl.textContent = t; noteEl.style.opacity = 1; noteT = 2.4; };
       const runB = q("s2run"), hbB = q("s2hb");
-      if (coarse) { fireB.style.display = "block"; q("s2swp").style.display = "block"; runB.style.display = "block"; }
+      if (coarse) { fireB.style.display = "block"; }   // mobile : course automatique (joystick à fond) et arme changée en touchant son nom
       // boutons tactiles : courir (maintenu) et frein à main (maintenu, en voiture) = mêmes touches que Maj et Espace
       const hold = (el, code) => { const set = v => { keys[code] = v; el.classList.toggle("on", v); };
         on(el, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture(e.pointerId); } catch { } set(true); });
@@ -1807,6 +1808,7 @@ export function createSta2Client(env) {
       on(canvas, "wheel", e => { if (!drv) cyc(e.deltaY > 0 ? 1 : -1); }, { passive: true });
       on(fireB, "pointerdown", e => { e.preventDefault(); setFire(true); }); on(fireB, "pointerup", () => setFire(false)); on(fireB, "pointercancel", () => setFire(false)); on(fireB, "pointerleave", () => setFire(false));
       tap(q("s2swp"), () => cyc(1));
+      if (coarse) { wpEl.style.pointerEvents = "auto"; wpEl.style.cursor = "pointer"; tap(wpEl, () => cyc(1)); }   // toucher le nom de l'arme : arme suivante
 
       // --- objets à ramasser : armes (pastilles dorées) et soins (pastilles vertes) ---
       let picks = [];
@@ -2414,7 +2416,7 @@ export function createSta2Client(env) {
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         if (!drv) {
         swimming = !inside && inSea(P.x, P.z, 0.5);
-        const spr = !swimming && (keys.ShiftLeft || keys.ShiftRight) && m > 0.3 && !stamLock && deadT <= 0;
+        const spr = !swimming && (keys.ShiftLeft || keys.ShiftRight || (coarse && joy.x * joy.x + joy.y * joy.y > 0.9)) && m > 0.3 && !stamLock && deadT <= 0;
         if (spr) { stam = Math.max(0, stam - dt * 0.22); if (stam <= 0) stamLock = true; } else { stam = Math.min(1, stam + dt * 0.18); if (stamLock && stam > 0.3) stamLock = false; }
         const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
         P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
@@ -2475,7 +2477,7 @@ export function createSta2Client(env) {
         if (drv) cand = "exit";
         else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd && !cars[i].sink && !cars[i].fl && !cars[i].dead) { cand = "car"; cd = dd; nearCar = i; } }
         spd.style.display = drv ? "block" : "none";
-        if (coarse) { const a = drv ? "none" : "block", b = drv ? "block" : "none"; if (fireB.style.display !== a) { fireB.style.display = a; runB.style.display = a; q("s2swp").style.display = a; } if (hbB.style.display !== b) { hbB.style.display = b; if (!drv) { keys.Space = false; hbB.classList.remove("on"); } } }
+        if (coarse) { const a = drv ? "none" : "block", b = drv ? "block" : "none"; if (fireB.style.display !== a) { fireB.style.display = a; } if (hbB.style.display !== b) { hbB.style.display = b; if (!drv) { keys.Space = false; hbB.classList.remove("on"); } } }
         { const tt = drv ? "ZQSD / flèches : conduire · Espace : frein à main · E : sortir" : "ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer · Maj : courir";
           if (tip.textContent !== tt) { tip.textContent = tt; tip.style.opacity = 1; clearTimeout(tipTm); tipTm = setTimeout(() => { tip.style.opacity = 0; }, 8000); } }
         if (!drv) { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }

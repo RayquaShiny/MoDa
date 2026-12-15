@@ -176,13 +176,10 @@ body.gm #s2box{border-radius:0}
 #s2shop button em{font-style:normal;color:#9be37a}
 #s2shop button:active{background:#ffffff3a}
 #s2fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
-#s2free{position:absolute;left:10px;top:88px;z-index:4;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
-#s2free>button,#s2freeMenu button,#s2jump{border:1px solid #ffffff55;border-radius:12px;background:linear-gradient(160deg,#1a2a4acc,#0a1424e8);color:#fff;font:700 13px system-ui,sans-serif;padding:9px 12px;box-shadow:0 4px 14px #0006;touch-action:manipulation}
-#s2freeMenu{display:none;flex-direction:column;gap:6px;min-width:145px}
-#s2free.open #s2freeMenu{display:flex}
-#s2freeMenu button{text-align:left}
-#s2jump{position:absolute;right:18px;bottom:28px;width:62px;height:62px;border-radius:50%;font-size:24px;background:linear-gradient(160deg,#5aaeff,#174b9b);pointer-events:auto;display:block}
-#s2ui.dlgOn #s2free,#s2ui.dlgOn #s2jump{display:none!important}
+#s2dance,#s2jump{position:absolute;z-index:4;border:1px solid #ffffff66;border-radius:50%;color:#fff;font:700 23px system-ui,sans-serif;box-shadow:0 4px 14px #0007;touch-action:manipulation;pointer-events:auto;width:52px;height:52px;padding:0}
+#s2dance{left:12px;top:174px;background:linear-gradient(145deg,#bd77ff,#6334a8)}
+#s2jump{right:18px;bottom:28px;width:62px;height:62px;background:linear-gradient(160deg,#5aaeff,#174b9b)}
+#s2ui.dlgOn #s2dance,#s2ui.dlgOn #s2jump{display:none!important}
 `;
 
 export function createSta2Client(env) {
@@ -277,17 +274,18 @@ export function createSta2Client(env) {
         '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><div id="s2qp"></div><em id="s2qd"></em></div>' +
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
                 '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
-        '<div id="s2free"><button id="s2freeToggle">✨ Activités</button><div id="s2freeMenu"><button data-free="dance">💃 Danser</button><button data-free="fish">🎣 Pêcher</button><button data-free="photo">📸 Prendre une photo</button></div></div><button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
+        '<button id="s2dance" aria-label="Danser" title="Danser">💃</button><button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · G : danser · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>' +
         '<button id="s2phb" aria-label="Téléphone (T)">📱<i></i></button><div id="s2notif"></div>' +
         '<div id="s2ph"><div class="phs"><div class="phn"></div><div class="phb"><span id="phtime"></span><span>5G · 100 %</span></div><div id="phbody"></div><div class="phbar"><button data-ph="close" aria-label="Fermer"><i></i></button></div></div></div>';
       const q = id => ui.querySelector("#" + id);
       const startJump = () => { if (!drv && !inside && !dlg && !busy && deadT <= 0 && jumpH <= 0.02 && !swimming) jumpV = 7.2; };
+      const startDance = () => { if (!drv && !inside && !dlg && !busy && deadT <= 0 && !swimming && danceT <= 0) { danceT = 5; P.vx = P.vz = 0; note("💃 Tu danses !"); } };
       const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
 
       const small = Math.min(window.innerWidth, window.innerHeight) < 600;
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small, powerPreference: "high-performance", preserveDrawingBuffer: true });
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small, powerPreference: "high-performance" });
       rendererRef = renderer;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.25 : 1.5));
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -1188,30 +1186,14 @@ export function createSta2Client(env) {
         return null;
       };
       let near = null, nearKey = null; const actB = q("s2act");
-      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (disg.on) return note("Enlève ton costume de caillou d'abord (R ou appli Caillou du 📱)"); if (drv) return exitCar(); if (near) ACT[near](); };
+      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (disg.on) return note("Enlève ton costume de caillou d'abord (R ou appli Caillou du 📱)"); if (drv) return exitCar(); if (near === "fish") { if (swimming || fishingT > 0) return; fishingT = 4; P.vx = P.vz = 0; note("🎣 Tu lances ta ligne…"); return; } if (near) ACT[near](); };
       // Les boutons réagissent dès le toucher (pointerdown) et non au « click » : un click est perdu dès qu'un 2e doigt est posé
       // (joystick, tir) ou que le bouton disparaît / change entre le toucher et le relâchement.
       const tap = (el, fn) => { on(el, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); fn(e); }); on(el, "click", e => e.preventDefault()); };
       tap(actB, () => doAct());
       tap(dEl, () => next());
       tap(q("s2jump"), () => startJump());
-      tap(q("s2freeToggle"), () => q("s2free").classList.toggle("open"));
-      ui.querySelectorAll("[data-free]").forEach(b => tap(b, () => {
-        q("s2free").classList.remove("open");
-        const action = b.dataset.free;
-        if (action === "dance") {
-          if (drv || inside || dlg || deadT > 0) return note("Impossible de danser maintenant.");
-          danceT = 5; note("💃 Tu te lances dans une danse !");
-        } else if (action === "fish") {
-          if (drv || inside || dlg || deadT > 0) return note("Va au bord de l’eau pour pêcher.");
-          if (!inSea(P.x, P.z, 5.5)) return note("🎣 Approche-toi de l’eau pour pêcher.");
-          note("🎣 Tu lances ta ligne…");
-          setTimeout(() => { if (!stop) note("🐟 Belle prise ! La pêche libre sera enrichie avec plusieurs poissons."); }, 2200);
-        } else if (action === "photo") {
-          try { const a = document.createElement("a"); a.download = "STA-II-photo-" + Date.now() + ".png"; a.href = renderer.domElement.toDataURL("image/png"); a.click(); note("📸 Photo enregistrée !"); }
-          catch { note("La photo n’a pas pu être enregistrée sur cet appareil."); }
-        }
-      }));
+      tap(q("s2dance"), () => startDance());
       // ================= téléphone : donné par Marco à la fin du chapitre 1, puis chapitre 2 =================
       const phb = q("s2phb"), phEl = q("s2ph"), phBody = q("phbody"), phTime = q("phtime"), phBadge = phb.querySelector("i");
       const MSGS = {
@@ -1329,7 +1311,7 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      let jumpH = 0, jumpV = 0, danceT = 0;
+      let jumpH = 0, jumpV = 0, danceT = 0, fishingT = 0;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
       on(window, "keydown", e => {
         if (typing(e)) return;
@@ -1337,6 +1319,7 @@ export function createSta2Client(env) {
         else if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { e.preventDefault(); doAct(); }
         else if (e.code === "KeyT" && !e.repeat) { e.preventDefault(); togglePhone(); }
         else if (e.code === "KeyJ" && !e.repeat) { e.preventDefault(); startJump(); }
+        else if (e.code === "KeyG" && !e.repeat) { e.preventDefault(); startDance(); }
       });
       on(window, "keyup", e => { keys[e.code] = false; });
       on(window, "keydown", e => { if (!typing(e) && (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "Space")) keys[e.code] = true; });
@@ -2865,9 +2848,12 @@ export function createSta2Client(env) {
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
         { const tY = swimming ? -1.25 : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
-        if (danceT > 0) { danceT = Math.max(0, danceT - dt); pl.armL.rotation.z = Math.sin(tm * 9) * 0.85; pl.armR.rotation.z = -Math.sin(tm * 9) * 0.85; pl.legL.rotation.x = Math.sin(tm * 9) * 0.45; pl.legR.rotation.x = -Math.sin(tm * 9) * 0.45; }
-        else { pl.armL.rotation.z *= Math.max(0, 1 - dt * 8); pl.armR.rotation.z *= Math.max(0, 1 - dt * 8); }
-        player.position.set(P.x, 0.15 + pY + jumpH + (swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z); player.rotation.y = P.ry;
+        if (danceT > 0) danceT = Math.max(0, danceT - dt);
+        if (fishingT > 0) { fishingT = Math.max(0, fishingT - dt); if (fishingT === 0) note("🐟 Tu as attrapé un poisson !"); }
+        player.position.set(P.x, 0.15 + pY + jumpH + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : fishingT > 0 ? Math.sin(tm * 5) * 0.025 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
+        player.rotation.y = P.ry + (danceT > 0 ? Math.sin(tm * 5) * 0.48 : 0);
+        player.rotation.z = danceT > 0 ? Math.sin(tm * 10) * 0.09 : 0;
+        player.rotation.x = fishingT > 0 ? -0.12 : 0;
         }
         {   // l'air : sous l'eau (voiture qui coule, ou plongé profond) on a ~10 s
           const uw = (drv && drv.sink > 1.2) || (!drv && pY < -3);
@@ -2912,11 +2898,12 @@ export function createSta2Client(env) {
         if (!drv && !job && !side && !sg) { const dd = Math.hypot(P.x - POS.wh.x, P.z - POS.wh.z); if (dd < Math.min(cd, 3.4)) { cand = "job"; cd = dd; } }
         if (!drv) { const dd = Math.hypot(P.x - SHOP.food.x, P.z - SHOP.food.z); if (dd < Math.min(cd, 3.2)) { cand = "food"; cd = dd; } }
         if (!drv && !side) for (const d of SQ) if (d.c.g.visible && Math.hypot(P.x - d.at.x, P.z - d.at.z) < Math.min(cd, d.r || 3)) { cand = "q_" + d.id; cd = Math.hypot(P.x - d.at.x, P.z - d.at.z); }
+        if (!drv && !inside && !dlg && !busy && !swimming && !cand && inSea(P.x, P.z, -2.8)) cand = "fish";
         if (inside) { cand = null; if (!inside.taken && Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) < 2.6) cand = "take"; else if (Math.hypot(P.x - inside.exitPos.x, P.z - inside.exitPos.z) < 2.4) cand = "leave"; else if (inside.talk && Math.hypot(P.x - inside.talk.x, P.z - inside.talk.z) < inside.talk.r) cand = "italk"; }
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "fish" ? "🎣 Pêcher" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

@@ -176,9 +176,6 @@ body.gm #s2box{border-radius:0}
 #s2shop button em{font-style:normal;color:#9be37a}
 #s2shop button:active{background:#ffffff3a}
 #s2fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
-#s2rk{position:absolute;left:150px;bottom:112px;width:52px;height:52px;border-radius:50%;border:2px solid #ffffffaa;background:radial-gradient(circle at 35% 30%,#b9bcc2,#585c64);color:#fff;font-size:24px;pointer-events:auto;touch-action:none;display:none;box-shadow:0 6px 18px #0007;-webkit-user-select:none;user-select:none}
-#s2rk.on{filter:brightness(1.3);box-shadow:0 0 0 3px #ffd24a,0 6px 18px #0007}
-#s2ui.dlgOn #s2rk{display:none!important}
 `;
 
 export function createSta2Client(env) {
@@ -1183,7 +1180,7 @@ export function createSta2Client(env) {
         return null;
       };
       let near = null, nearKey = null; const actB = q("s2act");
-      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (disg.on) return note("Enlève ton costume de caillou d'abord (R)"); if (drv) return exitCar(); if (near) ACT[near](); };
+      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (disg.on) return note("Enlève ton costume de caillou d'abord (R ou appli Caillou du 📱)"); if (drv) return exitCar(); if (near) ACT[near](); };
       // Les boutons réagissent dès le toucher (pointerdown) et non au « click » : un click est perdu dès qu'un 2e doigt est posé
       // (joystick, tir) ou que le bouton disparaît / change entre le toucher et le relâchement.
       const tap = (el, fn) => { on(el, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); fn(e); }); on(el, "click", e => e.preventDefault()); };
@@ -1220,7 +1217,8 @@ export function createSta2Client(env) {
           h = '<div class="phclk">' + t + '<small>' + dt + '</small></div><div class="phapps">' +
             '<button class="phapp" data-ph="msgs"><span style="background:linear-gradient(160deg,#4cd964,#1f9d3a)">💬</span>Messages' + (u ? '<i>' + u + '</i>' : '') + '</button>' +
             '<button class="phapp" data-ph="contacts"><span style="background:linear-gradient(160deg,#6aa8ff,#2447a8)">👤</span>Contacts</button>' +
-            '<button class="phapp" data-ph="missions"><span style="background:linear-gradient(160deg,#ffd24a,#d98a00)">📍</span>Mission</button></div>';
+            '<button class="phapp" data-ph="missions"><span style="background:linear-gradient(160deg,#ffd24a,#d98a00)">📍</span>Mission</button>' +
+            (hasRock() ? '<button class="phapp" data-ph="rock"><span style="background:linear-gradient(160deg,#b9bcc2,#585c64)' + (disg.on ? ';box-shadow:0 0 0 3px #ffd24a,0 4px 12px #0005' : '') + '">🪨</span>' + (disg.on ? 'Retirer' : 'Caillou') + '</button>' : '') + '</div>';
         } else if (phView === "msgs") {
           h = '<div class="pht"><button data-ph="home">‹</button>Messages</div>';
           const list = story.msgs.slice().reverse();
@@ -1269,6 +1267,7 @@ export function createSta2Client(env) {
         const a = b.dataset.ph;
         if (a === "close") return phShow(false);
         if (a === "msgs") return openMsgs();
+        if (a === "rock") { phShow(false); return toggleDisguise(); }   // appli Caillou : on ferme le téléphone puis on enfile / retire le costume
         if (a.indexOf("call:") === 0) { const l = CALLS[a.slice(5)]; phCall = (a.slice(5) === "marco" ? "Marco" : "Vince") + " : " + l[Math.floor(Math.random() * l.length)]; return phRender(); }
         phView = a; phCall = ""; phRender();
       });
@@ -1498,7 +1497,7 @@ export function createSta2Client(env) {
       const vD = new THREE.Vector3(), v3 = new THREE.Vector3();
       ui.insertAdjacentHTML("afterbegin", '<div id="s2vig"></div><div id="s2dmg"></div>');
       ui.insertAdjacentHTML("beforeend", '<div id="s2uw"></div><div id="s2air"></div><div id="s2xh"></div><div class="s2note" id="s2note"></div><canvas id="s2rad" width="140" height="140"></canvas>' +
-        '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2stam"><i id="s2staf"></i></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button><button id="s2run">🏃</button><button id="s2hb">🛑</button><button id="s2rk">🪨</button>');
+        '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2stam"><i id="s2staf"></i></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button><button id="s2run">🏃</button><button id="s2hb">🛑</button>');
       const xh = q("s2xh"), noteEl = q("s2note"), dmgEl = q("s2dmg"), stEl = q("s2st"), hpf = q("s2hpf"), hpn = q("s2hpn"), hpBar = hpf.parentNode, wpEl = q("s2wp"), rad = q("s2rad"), rc = rad.getContext("2d"), fireB = q("s2fire");
       const uwEl = q("s2uw"), airEl = q("s2air"), staf = q("s2staf");
       const note = (t) => { noteEl.textContent = t; noteEl.style.opacity = 1; noteT = 2.4; };
@@ -1899,7 +1898,7 @@ export function createSta2Client(env) {
           else { const mx = k.nt[0] - k.x, mz = k.nt[1] - k.z, md = Math.hypot(mx, mz) || 1; sp = 5.2; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; face = atk ? Math.atan2(dx, dz) : Math.atan2(mx, mz); }
           const [ox, oz] = circleVsBoxes(k.x, k.z, RAD); k.x += ox; k.z += oz; clampLand(k, 1.2);
           if (atk) { k.sh -= dt; if (k.sh <= 0) { k.sh = (k.rifle ? 0.55 : 1.1) + Math.random() * 0.5; copShoot(k, d); } }
-          if (d < 1.8 && !drv) nearCop = true;
+          if (!drv && Math.hypot(P.x - k.x, P.z - k.z) < 1.8) nearCop = true;   // distance au VRAI joueur (pas au point de recherche quand il est caché sous le costume)
           if (drv && Math.abs(drv.v) > 5 && Math.hypot(k.x - drv.x, k.z - drv.z) < 2.1) hitCop(k, 200);   // écrasé
         } else if (k.patrol) face += Math.sin(tm * 0.4 + k.id) * dt * 0.8;
         k.ph += sp * dt * 1.6; const sw = Math.sin(k.ph) * Math.min(1, sp / 5) * 0.9;
@@ -2210,7 +2209,7 @@ export function createSta2Client(env) {
         const pb = [3, 9, 18].map(n => BEACH_ROCKS.find(r => r.n === n)).filter(Boolean).map(r => toward(r, 2.6));
         if (gr && pb.length === 3) SQ.push({ id: "gold", name: "GROS caillou doré qui parle", rock: true, at: { x: gr.x, z: gr.z }, r: 4.6, ly: 4.3, title: "Les petits cailloux dorés", pay: 1200,
           talk: ["Psst… ici ! Oui, moi, le GROS caillou doré qui parle. Non, tu ne rêves pas.", "Hier, la marée m'a pris mes trois petits cailloux dorés. Ils ont roulé quelque part le long de la plage, et moi, comme tu vois, je roule mal.", "Retrouve-les, rapporte-les-moi, et je te donne 1 200 $. Je n'ai pas de poches, mais j'ai de l'or à ne plus savoir qu'en faire."],
-          thanks: ["Mes bébés ! Tous les trois ! Je pleurerais… si j'avais des yeux.", "Tiens, ta récompense. Et si on te demande d'où ça vient : un caillou ne parle jamais.", "Et ce n'est pas tout : je t'apprends l'art du caillou. Appuie sur R pour enfiler un costume de caillou. Tu ne pourras plus bouger, mais si la police ne te voit pas le mettre, elle perdra ta trace !"],
+          thanks: ["Mes bébés ! Tous les trois ! Je pleurerais… si j'avais des yeux.", "Tiens, ta récompense. Et si on te demande d'où ça vient : un caillou ne parle jamais.", "Et ce n'est pas tout : je t'apprends l'art du caillou. Appuie sur R, ou ouvre l'appli Caillou de ton téléphone, pour enfiler un costume de caillou. Tu ne pourras plus bouger, mais si la police ne te voit pas le mettre, elle perdra ta trace !"],
           pts: [{ x: pb[0].x, z: pb[0].z, o: "Trouve le 1er petit caillou doré sur la plage (1/3)" }, { x: pb[1].x, z: pb[1].z, o: "Trouve le 2e petit caillou doré (2/3)" }, { x: pb[2].x, z: pb[2].z, o: "Trouve le 3e petit caillou doré (3/3)" }, { ...toward(gr, 2.4), o: "Rapporte les cailloux au GROS caillou doré" }],
           fin() { for (let k = 0; k < 16; k++) puff(gr.x + (Math.random() - 0.5) * 3, 0.8 + Math.random() * 2.6, gr.z + (Math.random() - 0.5) * 3, 1.3, 0.7, 0xffd24a); } });
       }
@@ -2243,7 +2242,7 @@ export function createSta2Client(env) {
         side = null; sqDone.push(d.id); try { localStorage.setItem(QKEY, JSON.stringify(sqDone)); } catch { }
         d.c.g.visible = d.l.visible = false;
         story.money += d.pay; hud(); saveStory(); banner("✅ " + d.title.toUpperCase(), "+" + d.pay + " $");
-        if (d.fin) d.fin(); if (d.thanks) say(d.thanks.map(t => [d.name, t]), d.id === "gold" ? () => banner("🪨 COSTUME DE CAILLOU", coarse ? "Touche le bouton 🪨" : "Appuie sur R") : undefined);
+        if (d.fin) d.fin(); if (d.thanks) say(d.thanks.map(t => [d.name, t]), d.id === "gold" ? () => banner("🪨 COSTUME DE CAILLOU", coarse ? "Ouvre ton 📱 : appli Caillou" : "Appuie sur R (ou appli Caillou du 📱)") : undefined);
       };
 
 
@@ -2745,17 +2744,15 @@ export function createSta2Client(env) {
       // et la recherche retombe très vite. Un policier qui arrive à moins de 2 m, ou un coup reçu, brise le déguisement.
       const hasRock = () => sqDone.includes("gold");
       const rockMesh = new THREE.Group(); rockMesh.visible = false; scene.add(rockMesh);
-      { const rm = new THREE.MeshLambertMaterial({ color: 0x7b7d82, flatShading: true }), rm2 = new THREE.MeshLambertMaterial({ color: 0x8c8a84, flatShading: true });
-        const a = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), rm); a.position.y = 0.8; a.scale.set(1, 0.95, 0.9); a.rotation.set(0.4, 0.8, 0); a.castShadow = true; rockMesh.add(a);
-        const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 1), rm2); b.position.set(0.55, 0.4, 0.4); b.castShadow = true; rockMesh.add(b);
-        const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 1), rm2); c.position.set(-0.6, 0.3, -0.3); c.castShadow = true; rockMesh.add(c); }
+      {   // même recette que les cailloux de la plage : dodécaèdre facetté, aplati, gris, avec deux petits cailloux collés à la base
+        const mk = (sz, col, x, z, rx, ry) => { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(sz, 1), new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, sz * 0.45, z); r.rotation.set(rx, ry, 0); r.scale.y = 0.7; r.castShadow = true; rockMesh.add(r); };
+        mk(1.05, 0x7b7d82, 0, 0, 1.3, 0.6); mk(0.42, 0x8c8a84, 0.8, 0.45, 2.1, 1.4); mk(0.3, 0x6c7076, -0.75, -0.4, 0.4, 2.4); }
       const disg = { on: false, hidden: false, lx: 0, lz: 0, t: 0 };
-      const rkB = q("s2rk");
       const pickSearch = () => {
         const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 16, o = { x: P.x + Math.cos(a) * r, z: P.z + Math.sin(a) * r };
         clampLand(o, 1.5); disg.lx = o.x; disg.lz = o.z;
       };
-      const revealDisguise = (msg) => { if (!disg.on) return; disg.on = false; disg.hidden = false; rkB.classList.remove("on"); if (msg) note("🪨 Costume de caillou repéré !"); };
+      const revealDisguise = (msg) => { if (!disg.on) return; disg.on = false; disg.hidden = false; if (msg) note("🪨 Costume de caillou repéré !"); if (phOpen && phView === "home") phRender(); };
       const toggleDisguise = () => {
         if (!hasRock() || deadT > 0 || busy || dlg) return;
         if (disg.on) { revealDisguise(false); note("Tu retires le costume"); return; }
@@ -2763,18 +2760,16 @@ export function createSta2Client(env) {
         let seen = false;
         for (const k of cops) if (k.on && !k.dead && k.los && Math.hypot(k.x - P.x, k.z - P.z) < 55) { seen = true; break; }
         if (!seen) for (const c of pcars) if (c.on && Math.hypot(c.x - P.x, c.z - P.z) < 30 && clear(c.x, c.z, P.x, P.z)) { seen = true; break; }
-        disg.on = true; disg.hidden = !seen; disg.t = 0; P.vx = P.vz = 0; rkB.classList.add("on");
+        disg.on = true; disg.hidden = !seen; disg.t = 0; P.vx = P.vz = 0; 
         if (disg.hidden) pickSearch();
         for (let i = 0; i < 6; i++) puff(P.x + (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 0.8, P.z + (Math.random() - 0.5) * 1.6, 1.4, 0.45, 0xcfd2d8);
         note(!seen ? "🪨 Costume de caillou ! La police ne sait plus où tu es" : "🪨 Les policiers t'ont vu : le costume ne te cache pas");
       };
       const disgTick = (dt) => {
-        if (disg.on && (drv || inside)) revealDisguise(false);
+        if (disg.on && (drv || inside || deadT > 0)) revealDisguise(false);   // aussi quand on meurt
         rockMesh.visible = disg.on; if (disg.on) rockMesh.position.set(P.x, 0.15, P.z);
         if (disg.hidden) { disg.t -= dt; if (disg.t <= 0) { disg.t = 5; pickSearch(); } }
-        const sh = coarse && hasRock() && !drv && !inside ? "block" : "none"; if (rkB.style.display !== sh) rkB.style.display = sh;
       };
-      tap(rkB, () => toggleDisguise());
       on(window, "keydown", e => { if (typing(e) || e.repeat) return; if (e.code === "KeyR") { e.preventDefault(); toggleDisguise(); } });
 
       // ---------- boucle ----------

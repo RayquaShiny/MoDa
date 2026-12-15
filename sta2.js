@@ -2894,10 +2894,18 @@ export function createSta2Client(env) {
         if (!swimming && (jumpH > 0 || jumpV > 0)) { jumpV -= 18 * dt; jumpH = Math.max(0, jumpH + jumpV * dt); if (jumpH === 0) jumpV = 0; }
         if (climb) {
           climb.t = Math.min(1, climb.t + dt / climb.duration);
-          const u = climb.t * climb.t * (3 - 2 * climb.t);
-          P.x = climb.sx + (climb.tx - climb.sx) * u;
-          P.z = climb.sz + (climb.tz - climb.sz) * u;
-          stepH = climb.sy + (climb.ty - climb.sy) * u;
+          const ease = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+          // Le personnage s'approche d'abord du rebord, tire son corps,
+          // puis seulement ensuite fait passer ses jambes sur l'obstacle.
+          const approach = ease(climb.t / 0.24);
+          const lift = ease((climb.t - 0.24) / 0.56);
+          const moveOver = ease((climb.t - 0.72) / 0.28);
+          const holdX = climb.sx + (climb.tx - climb.sx) * 0.28;
+          const holdZ = climb.sz + (climb.tz - climb.sz) * 0.28;
+          const ledgeY = climb.sy + (climb.ty - climb.sy) * 0.72;
+          P.x = climb.sx + (holdX - climb.sx) * approach + (climb.tx - holdX) * moveOver;
+          P.z = climb.sz + (holdZ - climb.sz) * approach + (climb.tz - holdZ) * moveOver;
+          stepH = climb.sy + (ledgeY - climb.sy) * lift + (climb.ty - ledgeY) * moveOver;
           P.vx = P.vz = 0;
           if (climb.t >= 1) { stepH = climb.ty; P.x = climb.tx; P.z = climb.tz; climb = null; }
         } else {

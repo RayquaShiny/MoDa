@@ -1309,7 +1309,9 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      let jumpH = 0, jumpV = 0, stepH = 0, danceT = 0, idleT = 0; // escalade automatique des petits obstacles
+      let jumpH = 0, jumpV = 0, stepH = 0, danceT = 0, idleT = 0;
+      // Escalade automatique façon GTA : accrochage puis hissage progressif.
+      let climb = null;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
       on(window, "keydown", e => {
         if (typing(e)) return;
@@ -1481,7 +1483,27 @@ export function createSta2Client(env) {
       };
       // ---------- collisions (cercle contre rectangles) ----------
       const resolve = () => {
-        // Escalade automatique : seuls les obstacles bas (2 m maximum) sont franchissables.
+        // Déclenchement à l'approche d'une face : uniquement les rebords franchissables.
+        if (!climb && !drv && !swimming && jumpH <= 0.05 && Math.hypot(P.vx, P.vz) > 1.15) {
+          const vx = P.vx / Math.hypot(P.vx, P.vz), vz = P.vz / Math.hypot(P.vx, P.vz);
+          for (const b of boxes) {
+            if (b.h < 0.58 || b.h > 2.0) continue;
+            const alongX = Math.abs(vx) >= Math.abs(vz);
+            const cross = alongX ? P.z : P.x;
+            const cMin = alongX ? b.z0 : b.x0, cMax = alongX ? b.z1 : b.x1;
+            if (cross < cMin + RAD * 0.45 || cross > cMax - RAD * 0.45) continue;
+            const face = alongX ? (vx > 0 ? b.x0 : b.x1) : (vz > 0 ? b.z0 : b.z1);
+            const gap = alongX ? (vx > 0 ? face - P.x : P.x - face) : (vz > 0 ? face - P.z : P.z - face);
+            if (gap < -RAD * 0.25 || gap > RAD + 0.38) continue;
+            const tx = alongX ? face + Math.sign(vx) * (RAD + 0.14) : Math.max(b.x0 + RAD * 0.6, Math.min(b.x1 - RAD * 0.6, P.x));
+            const tz = alongX ? Math.max(b.z0 + RAD * 0.6, Math.min(b.z1 - RAD * 0.6, P.z)) : face + Math.sign(vz) * (RAD + 0.14);
+            const blocked = boxes.some(o => o !== b && tx > o.x0 - RAD * 0.65 && tx < o.x1 + RAD * 0.65 && tz > o.z0 - RAD * 0.65 && tz < o.z1 + RAD * 0.65 && o.h >= b.h);
+            if (blocked) continue;
+            climb = { box: b, sx: P.x, sz: P.z, sy: stepH, tx, tz, ty: b.h + 0.12, t: 0, duration: Math.max(0.62, Math.min(1.05, 0.58 + b.h * 0.2)) };
+            P.vx = P.vz = 0;
+            break;
+          }
+        }
         let supported = 0;
         for (const b of boxes) {
           if (b.h > 2.0) continue;
@@ -1489,9 +1511,11 @@ export function createSta2Client(env) {
           const insideZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
           if (insideX && insideZ) supported = Math.max(supported, b.h + 0.12);
         }
-        if (supported > 0) stepH = supported;
-        else stepH = Math.max(0, stepH - 5 * Math.min(0.1, 1 / 60));
+        if (climb) supported = Math.max(supported, climb.sy);
+        if (supported > 0 && !climb) stepH = supported;
+        else if (!climb) stepH = Math.max(0, stepH - 5 * Math.min(0.1, 1 / 60));
         for (let it = 0; it < 2; it++) for (const b of boxes) {
+          if (climb && b === climb.box) continue;
           if (b.h <= 2.0 && stepH >= b.h) {
             const onX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
             const onZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
@@ -2838,12 +2862,22 @@ export function createSta2Client(env) {
         if (spr) { stam = Math.max(0, stam - dt * 0.22); if (stam <= 0) stamLock = true; } else { stam = Math.min(1, stam + dt * 0.18); if (stamLock && stam > 0.3) stamLock = false; }
         const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
         if (!swimming && (jumpH > 0 || jumpV > 0)) { jumpV -= 18 * dt; jumpH = Math.max(0, jumpH + jumpV * dt); if (jumpH === 0) jumpV = 0; }
-        P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
-        P.x += P.vx * dt; P.z += P.vz * dt;
+        if (climb) {
+          climb.t = Math.min(1, climb.t + dt / climb.duration);
+          const u = climb.t * climb.t * (3 - 2 * climb.t);
+          P.x = climb.sx + (climb.tx - climb.sx) * u;
+          P.z = climb.sz + (climb.tz - climb.sz) * u;
+          stepH = climb.sy + (climb.ty - climb.sy) * u;
+          P.vx = P.vz = 0;
+          if (climb.t >= 1) { stepH = climb.ty; P.x = climb.tx; P.z = climb.tz; climb = null; }
+        } else {
+          P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
+          P.x += P.vx * dt; P.z += P.vz * dt;
+        }
         clampSea();
         resolve();
         clampSea();
-        const sp = Math.hypot(P.vx, P.vz);
+        const sp = climb ? 0 : Math.hypot(P.vx, P.vz);
         if (aimT > 0) P.ry += ang(P.ry, Math.atan2(fx, fz)) * Math.min(1, dt * 14); else if (sp > 0.3) P.ry += ang(P.ry, Math.atan2(P.vx, P.vz)) * Math.min(1, dt * 12);
         P.ph += sp * dt * 1.6;
         const sw = Math.sin(P.ph) * Math.min(1, sp / SPEED) * 0.9;

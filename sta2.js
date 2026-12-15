@@ -388,6 +388,7 @@ export function createSta2Client(env) {
         if (d > R) { o.x = cx + dx / d * R; o.z = cz + dz / d * R; }
       };
       // palmiers et rochers sur la plage
+      const BEACH_ROCKS = [];   // position des rochers (le doré donne une quête)
       { const palm = (x, z) => {
           const g = new THREE.Group(); g.position.set(x, 0, z);
           const lean = (rnd() - 0.5) * 0.3, tm0 = mat(0x8a6a43), tm1 = mat(0x6f522f);
@@ -403,7 +404,7 @@ export function createSta2Client(env) {
         for (let n = 0; n < 26; n++) {   // le long des 4 côtés de la plage
           const side = n % 4, t = (rnd() - 0.5) * (HALF * 2 - 8), off = HALF + 4.2 + rnd() * 3;
           const x = side < 2 ? t : (side === 2 ? off : -off), z = side < 2 ? (side === 0 ? off : -off) : t;
-          if (n % 3 === 0) rock(x, z, 0.7 + rnd() * 0.9, n === 21); else palm(x, z);   // n° 21 : le rocher doré
+          if (n % 3 === 0) { const sz = 0.7 + rnd() * 0.9, gd = n === 21; BEACH_ROCKS.push({ n, x, z, gold: gd }); rock(x, z, gd ? 2.4 : sz, gd); } else palm(x, z);   // n° 21 : le rocher doré
         }
       }
 
@@ -1176,7 +1177,7 @@ export function createSta2Client(env) {
         return null;
       };
       let near = null, nearKey = null; const actB = q("s2act");
-      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (drv) { if (near === "spray") return ACT.spray(); return exitCar(); } if (near) ACT[near](); };
+      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (drv) return exitCar(); if (near) ACT[near](); };
       // Les boutons réagissent dès le toucher (pointerdown) et non au « click » : un click est perdu dès qu'un 2e doigt est posé
       // (joystick, tir) ou que le bouton disparaît / change entre le toucher et le relâchement.
       const tap = (el, fn) => { on(el, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); fn(e); }); on(el, "click", e => e.preventDefault()); };
@@ -1990,7 +1991,7 @@ export function createSta2Client(env) {
       const places = () => [
         ["M", POS.marco, "#2e9e7a", "Marco"], story.step >= 5 && ["V", POS.vince, "#c4493d", "Vince"],
         ["E", POS.wh, "#d98a1c", "Entrepôt"], ["T", POS.tw, "#3f7fd6", "Tour Mercier"], ["$", POS.bk, "#c9a017", "Banque"],
-        ["+", POS.hosp, "#d63a3a", "Hôpital"], ["P", POS.pd, "#3456b0", "Commissariat"], ["A", SHOP.gun, "#ff9a3c", "Ammu-Nation"], ["S", SHOP.spray, "#2db4a8", "Pay 'n' Spray"], ["F", SHOP.food, "#e8c547", "Fast-food"], ...SQ.filter(d => d.c.g.visible).map(d => ["!", d.at, "#ffd24a", d.name])].filter(Boolean);
+        ["+", POS.hosp, "#d63a3a", "Hôpital"], ["P", POS.pd, "#3456b0", "Commissariat"], ["A", SHOP.gun, "#ff9a3c", "Ammu-Nation"], ["F", SHOP.food, "#e8c547", "Fast-food"], ...SQ.filter(d => d.c.g.visible).map(d => ["!", d.at, "#ffd24a", d.name])].filter(Boolean);
       const radar = () => {
         const css = rad.clientWidth || 140, S = Math.round(css * Math.min(2, window.devicePixelRatio || 1));
         if (rad.width !== S) rad.width = rad.height = S;
@@ -2054,7 +2055,6 @@ export function createSta2Client(env) {
             if (c.hp < 20) { if (c === drv && !c.warn) { c.warn = true; note("🔥 La voiture va exploser ! Sors (E) !"); } dmgCar(c, dt * 3); }
           }
         }
-        if (sprayT > 0) { sprayT -= dt; if (drv) drv.v = 0; }
         jobTick(dt); sideTick(dt); missionTick(dt);
         if (shopOpen && (drv || deadT > 0 || wanted > 0 || !inside || inside.key !== "gun" || Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) > 5)) closeShop();
         let cl = false; for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 25) cl = true; for (const c of pcars) if (c.on && c.ai && Math.hypot(c.x - P.x, c.z - P.z) < 25) cl = true;
@@ -2111,28 +2111,17 @@ export function createSta2Client(env) {
       };
 
       // ================= boutiques : l'argent sert enfin à quelque chose =================
-      // Ammu-Nation (à pied) : armes, munitions, gilet · Pay 'n' Spray (en voiture) : efface la recherche et répare la voiture
-      const SHOP = { gun: { x: -28, z: -14 }, spray: { x: 28, z: -42 }, food: { x: 0, z: -14 } };
+      // Ammu-Nation (à pied) : armes, munitions, gilet
+      const SHOP = { gun: { x: -28, z: -14 }, food: { x: 0, z: -14 } };
       const tgt = () => !inside && side ? side.q.pts[side.i] : storyTgt() || (job ? POS.tw : null);
-      for (const [k, col, txt] of [["gun", 0xff9a3c, "AMMU-NATION"], ["spray", 0x2db4a8, "PAY 'N' SPRAY"], ["food", 0xe8c547, "FAST-FOOD"]]) {
-        const sp0 = SHOP[k], big = k === "spray";
-        const ring = new THREE.Mesh(new THREE.RingGeometry(big ? 3 : 1.4, big ? 3.4 : 1.8, 36), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+      for (const [k, col, txt] of [["gun", 0xff9a3c, "AMMU-NATION"], ["food", 0xe8c547, "FAST-FOOD"]]) {
+        const sp0 = SHOP[k];
+        const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.8, 36), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
         ring.rotation.x = -Math.PI / 2; ring.position.set(sp0.x, 0.12, sp0.z); scene.add(ring);
-        const beam = new THREE.Mesh(new THREE.CylinderGeometry(big ? 3 : 1.2, big ? 3 : 1.2, 4, 18, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 4, 18, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
         beam.position.set(sp0.x, 2, sp0.z); scene.add(beam);
         const lb = label(txt, "#" + col.toString(16).padStart(6, "0"), 8); lb.position.set(sp0.x, 5.4, sp0.z); scene.add(lb);
       }
-      // Pay 'n' Spray : portique de lavage / peinture au-dessus de la route (aucune collision)
-      const sprayNoz = [];
-      {
-        const G = new THREE.Group(); G.position.set(SHOP.spray.x, 0, SHOP.spray.z); scene.add(G);
-        const bx = (w, h, d, c, x, y, z, em) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), em ? new THREE.MeshLambertMaterial({ color: c, emissive: em }) : mat(c)); m.position.set(x, y, z); G.add(m); return m; };
-        for (const sx of [-1, 1]) { bx(0.7, 4.6, 0.9, 0x2db4a8, sx * 4.2, 2.3, 0); bx(0.8, 0.5, 1.1, 0x1b1f27, sx * 4.2, 0.25, 0); bx(0.5, 0.18, 0.5, 0xffd24a, sx * 3.7, 1.1, 0); sprayNoz.push(bx(0.3, 0.3, 0.3, 0xe8e8e8, sx * 3.7, 1.25, 0)); }
-        bx(9.6, 0.9, 1.2, 0x23282f, 0, 4.7, 0); bx(9.6, 0.18, 1.25, 0x2db4a8, 0, 4.2, 0, 0x0e4a44);
-        for (let k = -3; k <= 3; k++) sprayNoz.push(bx(0.28, 0.5, 0.28, 0xe8e8e8, k * 1.1, 3.8, 0));
-        bx(7, 0.03, 0.4, 0xf2c230, 0, 0.05, 2.2); bx(7, 0.03, 0.4, 0xf2c230, 0, 0.05, -2.2);
-      }
-      let sprayT = 0;
       const shopEl = document.createElement("div"); shopEl.id = "s2shop"; shopEl.style.display = "none"; ui.appendChild(shopEl);
       let shopOpen = false;
       const PR = [0, 250, 800, 700, 1200], AP = [0, 50, 120, 100, 150];
@@ -2191,11 +2180,26 @@ export function createSta2Client(env) {
           talk: ["Je cherche une voiture, n'importe laquelle. Pas de questions sur la provenance.", "Amène-la ici, devant moi. 500 $."],
           pts: [{ x: -53, z: -25, o: "Amène une voiture à Karim" }] }
       ];
+      {   // « GROS caillou doré qui parle » : il a perdu ses 3 petits cailloux dorés, éparpillés sur la plage
+        const gr = BEACH_ROCKS.find(r => r.gold);
+        const toward = (r, k) => { const d = Math.hypot(r.x, r.z) || 1; return { x: r.x - r.x / d * k, z: r.z - r.z / d * k }; };
+        const pb = [3, 9, 18].map(n => BEACH_ROCKS.find(r => r.n === n)).filter(Boolean).map(r => toward(r, 2.6));
+        if (gr && pb.length === 3) SQ.push({ id: "gold", name: "GROS caillou doré qui parle", rock: true, at: { x: gr.x, z: gr.z }, r: 4.6, ly: 4.3, title: "Les petits cailloux dorés", pay: 1200,
+          talk: ["Psst… ici ! Oui, moi, le GROS caillou doré qui parle. Non, tu ne rêves pas.", "Hier, la marée m'a pris mes trois petits cailloux dorés. Ils ont roulé quelque part le long de la plage, et moi, comme tu vois, je roule mal.", "Retrouve-les, rapporte-les-moi, et je te donne 1 200 $. Je n'ai pas de poches, mais j'ai de l'or à ne plus savoir qu'en faire."],
+          thanks: ["Mes bébés ! Tous les trois ! Je pleurerais… si j'avais des yeux.", "Tiens, ta récompense. Et si on te demande d'où ça vient : un caillou ne parle jamais."],
+          pts: [{ x: pb[0].x, z: pb[0].z, o: "Trouve le 1er petit caillou doré sur la plage (1/3)" }, { x: pb[1].x, z: pb[1].z, o: "Trouve le 2e petit caillou doré (2/3)" }, { x: pb[2].x, z: pb[2].z, o: "Trouve le 3e petit caillou doré (3/3)" }, { ...toward(gr, 2.4), o: "Rapporte les cailloux au GROS caillou doré" }],
+          fin() { for (let k = 0; k < 16; k++) puff(gr.x + (Math.random() - 0.5) * 3, 0.8 + Math.random() * 2.6, gr.z + (Math.random() - 0.5) * 3, 1.3, 0.7, 0xffd24a); } });
+      }
       const QKEY = SKEY + ".side";
       let sqDone = []; try { sqDone = JSON.parse(localStorage.getItem(QKEY) || "[]"); if (!Array.isArray(sqDone)) sqDone = []; } catch { sqDone = []; }
       for (const d of SQ) {
-        d.c = makeChar(pedOpts()); registerCharacter(d.c.g, d.model, 1); d.c.g.position.set(d.at.x, 0.15, d.at.z); scene.add(d.c.g);
-        d.l = label("! " + d.name, "#ffd24a", 3); d.l.position.set(d.at.x, 2.7, d.at.z); scene.add(d.l);
+        d.c = d.rock ? { g: new THREE.Group() } : makeChar(pedOpts()); if (!d.rock) registerCharacter(d.c.g, d.model, 1); d.c.g.position.set(d.at.x, 0.15, d.at.z); scene.add(d.c.g);
+        d.l = label("! " + d.name, "#ffd24a", d.rock ? 7 : 3); d.l.position.set(d.at.x, d.ly || 2.7, d.at.z); scene.add(d.l);
+        if (d.rock) d.mk = d.pts.slice(0, 3).map(p => {   // les petits cailloux : visibles seulement à leur étape
+          const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.visible = false; scene.add(g);
+          const rg = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 28), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.2; g.add(rg);
+          const pe = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 1), new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x6a4400, specular: 0xfff2b0, shininess: 70, flatShading: true })); pe.name = "pebble"; pe.position.y = 0.9; g.add(pe); return g;
+        });
         d.c.g.visible = d.l.visible = !sqDone.includes(d.id);
         ACT["q_" + d.id] = () => {
           if (side || job) return note("Termine d'abord ta mission en cours");
@@ -2204,6 +2208,7 @@ export function createSta2Client(env) {
         };
       }
       const sideTick = (dt) => {
+        for (const d of SQ) if (d.mk) d.mk.forEach((m, i) => { m.visible = !!side && side.q === d && side.i === i; if (m.visible) { const pe = m.getObjectByName("pebble"); pe.rotation.y += dt * 2; pe.position.y = 0.9 + Math.sin(tm * 3) * 0.12; } });
         if (!side || inside || dlg) return;
         const d = side.q, p = d.pts[side.i];
         if (deadT > 0) { side = null; hud(); return; }
@@ -2213,24 +2218,7 @@ export function createSta2Client(env) {
         side = null; sqDone.push(d.id); try { localStorage.setItem(QKEY, JSON.stringify(sqDone)); } catch { }
         d.c.g.visible = d.l.visible = false;
         story.money += d.pay; hud(); saveStory(); banner("✅ " + d.title.toUpperCase(), "+" + d.pay + " $");
-      };
-      ACT.spray = () => {
-        const c = drv; if (!c) return;
-        if (wanted === 0 && (c.hp == null || c.hp >= 100)) return note("Rien à réparer ni à effacer");
-        for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 18) return note("La police est trop proche !");
-        for (const o of pcars) if (o.on && o !== c && !o.dead && Math.hypot(o.x - P.x, o.z - P.z) < 18) return note("La police est trop proche !");
-        if (story.money < 500) return note("Il faut 500 $");
-        story.money -= 500; busy = true; sprayT = 1.6; fadeEl.style.opacity = 0; hud();
-        banner("PAY 'N' SPRAY", "Peinture en cours…");
-        // la voiture passe sous le portique : brume de peinture, puis fondu au noir et ressortie à neuf
-        const mist = setInterval(() => { if (stop) return clearInterval(mist); for (const n of sprayNoz) puff(SHOP.spray.x + n.position.x * 0.0 + (n.position.x), 1 + Math.random() * 2.5, SHOP.spray.z + (Math.random() - 0.5) * 1.6, 1.4, 0.35, 0x7ff0e0); }, 70);
-        setTimeout(() => { fadeEl.style.opacity = 1; }, 900);
-        setTimeout(() => {
-          clearInterval(mist); if (stop) return;
-          c.hp = 100; c.warn = false; heat = 0; wanted = 0; lost = 0; calmT = 0; calm(false); hud(); saveStory();
-          fadeEl.style.opacity = 0; setTimeout(() => { busy = false; }, 320);
-          banner("PAY 'N' SPRAY", "Recherche effacée · voiture réparée");
-        }, 1500);
+        if (d.fin) d.fin(); if (d.thanks) say(d.thanks.map(t => [d.name, t]));
       };
 
 
@@ -2355,7 +2343,7 @@ export function createSta2Client(env) {
         if (busy) return; busy = true; fadeEl.style.opacity = 1;
         setTimeout(() => { if (stop) return; try { fn(); } finally { fadeEl.style.opacity = 0; setTimeout(() => { busy = false; }, 320); } }, 340);
       };
-      const INTS = {};
+      const INTS = {}, INT_EXTRA = {};
       const mkInterior = (key, cx, cz, o) => {
         const g = new THREE.Group(); g.visible = false; scene.add(g);
         const sol = [], npcs = [];
@@ -2378,6 +2366,7 @@ export function createSta2Client(env) {
         const sg = label("SORTIE", "#9be37a", 4); sg.position.set(cx, 3.7, cz + ID / 2 - 0.5); g.add(sg);
         const I = { key, g, sol, npcs, spawn: { x: cx, z: cz + ID / 2 - 3 }, exitPos: { x: cx, z: cz + ID / 2 - 1.3 }, verb: o.verb, obj: o.obj, out: o.out, taken: false, carry: false, alarm: false, pend: null, tpos: { x: cx, z: cz } };
         o.build(I, part, npc, cx, cz);
+        if (INT_EXTRA[key]) INT_EXTRA[key](I, part, npc, cx, cz, decor(I, part, cx, cz));   // finitions : décor en plus, passants, dialogue
         INTS[key] = I; return I;
       };
       const outPos = (p, ry) => ({ x: p.x + Math.sin(ry) * 1.2, z: p.z + Math.cos(ry) * 1.2, ry });
@@ -2436,6 +2425,98 @@ export function createSta2Client(env) {
         };
         return D;
       };
+
+
+      // ---------- finitions communes à tous les intérieurs + détails propres à chacun ----------
+      {
+        const common = (I, part, cx, cz) => {
+          const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 24), mat(0xf4f1e8)); cl.rotation.z = Math.PI / 2; cl.position.set(cx + 7.92, 3.45, cz - 1.5); I.g.add(cl);
+          part(0.02, 0.3, 0.04, 0x1b1f27, 7.86, 3.52, -1.5); part(0.02, 0.04, 0.22, 0x1b1f27, 7.86, 3.45, -1.4);
+          part(3, 0.02, 1.4, 0x2a2d33, 0, 0.03, 5.9); part(2.6, 0.02, 1, 0x3a3d44, 0, 0.04, 5.9);   // paillasson
+          part(0.22, 0.55, 0.22, 0xd63a3a, 7.6, 0.4, 6.3, true); part(0.1, 0.12, 0.1, 0x1b1f27, 7.6, 0.75, 6.3);   // extincteur
+          for (const sx of [-1, 1]) { part(0.3, 0.22, 0.45, 0x2b2e33, sx * 7.5, 4.05, 6.2); part(0.05, 0.05, 0.05, 0xff3030, sx * 7.5, 4.0, 5.95, false, 0xff2020); }   // caméras de surveillance
+        };
+        const cyl = (I, cx, cz, r, h, c, x, y, z, solid) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), mat(c)); m.position.set(cx + x, y, cz + z); I.g.add(m); if (solid) I.sol.push({ x0: cx + x - r, x1: cx + x + r, z0: cz + z - r, z1: cz + z + r, h: y + h / 2 }); return m; };
+        const talk = (I, cx, cz, x, z, who, lines, r) => { I.talk = { x: cx + x, z: cz + z, who, lines, r: r || 2.2 }; };
+
+        INT_EXTRA.wh = (I, part, npc, cx, cz, D) => {
+          common(I, part, cx, cz);
+          // chariot élévateur
+          part(1.4, 0.8, 2.2, 0xf2a31a, 5.7, 0.7, 5.4, true); part(1.2, 0.1, 1.1, 0x2b2e33, 5.7, 1.15, 5.9); part(0.7, 0.5, 0.1, 0x2b2e33, 5.7, 1.5, 6.4);
+          for (const sx of [-1, 1]) { part(0.08, 1.1, 0.08, 0x2b2e33, 5.7 + sx * 0.6, 1.7, 5.0); part(0.12, 2.2, 0.12, 0x2b2e33, 5.7 + sx * 0.35, 1.1, 4.2); part(0.1, 0.06, 1.0, 0x555b64, 5.7 + sx * 0.35, 0.18, 3.7); part(0.3, 0.5, 0.5, 0x1b1f27, 5.7 + sx * 0.8, 0.25, 4.8); part(0.3, 0.5, 0.5, 0x1b1f27, 5.7 + sx * 0.8, 0.25, 6.0); }
+          part(1.4, 0.08, 1.4, 0x2b2e33, 5.7, 2.2, 5.5); part(0.12, 0.12, 0.12, 0xffd24a, 5.7, 2.3, 5.5, false, 0xffa800);
+          // bidons, palettes de bouteilles, panneau de sécurité
+          [[-6.8, 5, 0x2f5d8a], [-6.0, 5.7, 0xc43c2c], [-6.9, 4, 0x2f5d8a], [-5.9, 4.6, 0x3d8a45]].forEach(([x, z, c]) => { cyl(I, cx, cz, 0.32, 0.9, c, x, 0.45, z, true); cyl(I, cx, cz, 0.33, 0.06, 0x1b1f27, x, 0.9, z); });
+          D.sign("CASQUE OBLIGATOIRE", "#c9a21a", "#1b1f27", 3.6, -7.95, 2.6, 4.5, Math.PI / 2);
+          D.sign("QUAI DE CHARGEMENT", "#23262c", "#ffc928", 3.6, 7.95, 2.6, -4.5, -Math.PI / 2);
+          for (let k = 0; k < 5; k++) part(0.9, 0.02, 0.35, k % 2 ? 0x1b1f27 : 0xf2c230, -1.8 + k * 0.9, 0.025, 6.6);   // bandes de danger devant la porte
+          npc("construction-worker", -4.6, 5.2, Math.PI * 0.8);
+          talk(I, cx, cz, -4.6, 5.2, "Manutentionnaire", ["Le colis de l'établi ? Je n'ai rien vu, et je ne veux rien voir.", "Si le chef te demande, tu n'es jamais passé par ici.", "Ces palettes, c'est du verre. Si tu les renverses, c'est moi qu'on engueule."]);
+        };
+        INT_EXTRA.tw = (I, part, npc, cx, cz, D) => {
+          common(I, part, cx, cz);
+          part(0.12, 3, 2.4, 0x9aa3ad, 7.9, 1.5, -4.4, true); part(0.14, 3, 0.04, 0x2a2d33, 7.88, 1.5, -4.4); part(0.12, 0.3, 1.0, 0x1a1a1a, 7.9, 3.3, -4.4); part(0.14, 0.1, 0.4, 0x6bff9a, 7.86, 3.3, -4.4, false, 0x2a9a5a); part(0.1, 0.25, 0.14, 0xc9a54a, 7.9, 1.2, -5.8);
+          const art = [0xc43c2c, 0x2f5d8a, 0xe8c766, 0x3d8a45, 0x8a4f8a];
+          [[-1, -4], [-1, 1.5], [-1, 4.5], [1, 1.5], [1, 4.5]].forEach(([sx, z], k) => { part(0.05, 1.1, 1.6, 0x2b2e33, sx * 7.9, 2.5, z); part(0.03, 0.9, 1.4, art[k % 5], sx * 7.86, 2.5, z); part(0.02, 0.4, 0.5, art[(k + 2) % 5], sx * 7.83, 2.55, z - 0.2); });
+          part(2.2, 0.02, 2.2, 0x2a3a5a, 0, 0.03, 0.5); part(1.6, 0.02, 1.6, 0xc9a54a, 0, 0.04, 0.5);
+          npc("business-man", 5.7, -1.2, -Math.PI / 2);
+          talk(I, cx, cz, 5.7, -1.2, "Agent de sécurité", ["Bonjour. La Tour Mercier est un lieu privé : restez dans le hall.", "Monsieur Mercier ne reçoit pas sans rendez-vous.", "Je vous ai à l'œil, hein."]);
+        };
+        INT_EXTRA.bk = (I, part, npc, cx, cz, D) => {
+          common(I, part, cx, cz);
+          part(0.7, 1.5, 0.9, 0x3a3d44, -7.5, 0.75, 3.2, true); part(0.02, 0.4, 0.5, 0x3aa86a, -7.13, 1.15, 3.2, false, 0x1a6a3a); part(0.12, 0.2, 0.4, 0xe8e8e8, -7.2, 0.85, 3.2);
+          D.sign("DISTRIBUTEUR", "#3a2a1a", "#e8c766", 2.4, -7.95, 2.3, 3.2, Math.PI / 2);
+          D.sign("PRÊTS · TAUX 2,9 %", "#3a2a1a", "#e8c766", 3.2, -7.95, 2.8, -3, Math.PI / 2);
+          part(1.2, 0.02, 4.5, 0x6b2a2a, -3.5, 0.03, 1.8);
+          npc("casual-woman", -3.6, 0.9, Math.PI); npc("police", 4.2, 3.2, Math.PI);
+          talk(I, cx, cz, 4.2, 3.2, "Vigile", ["Circulez, il n'y a rien à voir ici.", "Le coffre est blindé. Même moi, je n'ai pas la combinaison.", "On a eu des histoires dans le quartier, alors je suis nerveux."]);
+        };
+        INT_EXTRA.hosp = (I, part, npc, cx, cz, D) => {
+          common(I, part, cx, cz);
+          part(0.3, 0.01, 8.5, 0x58b368, 0, 0.026, 2.2); part(0.3, 0.01, 8.5, 0x3f7fd6, 0.6, 0.026, 2.2);
+          // fauteuil roulant
+          part(0.55, 0.08, 0.55, 0x2b2e33, 2.4, 0.55, 3.9); part(0.55, 0.6, 0.08, 0x2b2e33, 2.4, 0.9, 3.65); for (const sx of [-1, 1]) { part(0.06, 0.62, 0.62, 0x1b1f27, 2.4 + sx * 0.33, 0.31, 3.9); part(0.05, 0.05, 0.4, 0x8b929c, 2.4 + sx * 0.3, 0.7, 3.95); }
+          // distributeur
+          part(0.9, 1.9, 0.8, 0xd63a3a, 7.4, 0.95, 3.7, true); part(0.04, 1.2, 0.6, 0xbfe4ff, 6.96, 1.15, 3.7, false, 0x3a6a8a);
+          for (let k = 0; k < 4; k++) part(0.04, 0.12, 0.5, [0x3f7fd6, 0xffd24a, 0x58b368, 0xd63a3a][k], 6.93, 0.75 + k * 0.28, 3.7);
+          D.sign("LAVEZ-VOUS LES MAINS", "#ffffff", "#2a6a78", 3.2, -7.95, 2.4, -1, Math.PI / 2);
+          D.sign("URGENCES →", "#d63a3a", "#ffffff", 2.6, 7.95, 2.6, -1, -Math.PI / 2);
+          npc("casual-woman", 0, -5.4, 0);
+          talk(I, cx, cz, 0, -5.4, "Infirmière", ["Les visites se terminent bientôt. Ne dérangez pas les patients.", "Vous cherchez la chambre 12 ? Au fond, à gauche.", "Vous avez l'air pâle. Asseyez-vous un instant."], 2.6);
+        };
+        INT_EXTRA.pd = (I, part, npc, cx, cz, D) => {
+          common(I, part, cx, cz);
+          part(0.8, 0.9, 0.6, 0x7a5a3a, 7.2, 0.45, 5.5, true); part(0.4, 0.5, 0.4, 0x2b2e33, 7.2, 1.15, 5.5); part(0.05, 0.05, 0.05, 0xff6a30, 7.2, 1.25, 5.28, false, 0xff4a10);
+          D.sign("RECHERCHÉ", "#d9cfb8", "#8a1f2d", 2.4, -7.95, 2.7, -2.5, Math.PI / 2); D.sign("RECHERCHÉ", "#d9cfb8", "#8a1f2d", 2.4, -7.95, 2.7, 0.2, Math.PI / 2);
+          part(0.02, 1.2, 1.0, 0xe8e2d2, -7.9, 1.9, -5.2); part(0.01, 0.8, 0.6, 0x6b7078, -7.88, 1.9, -5.2);
+          npc("casual-man", 6.3, -5.0, Math.PI);
+          part(1.6, 0.25, 0.6, 0x6b7078, 6.3, 0.2, -6.5, true);   // banc de la cellule
+          npc("police", -4, 1.9, Math.PI);
+          talk(I, cx, cz, 3, -1.5, "Policier", ["Le commissariat n'est pas un lieu de promenade. Qu'est-ce que vous voulez ?", "La salle des preuves est interdite au public.", "Un café ? Non ? Alors circulez."]);
+        };
+        INT_EXTRA.gun = (I, part, npc, cx, cz, D) => {
+          common(I, part, cx, cz);
+          part(5.8, 0.01, 7.4, 0x24272c, 4.6, 0.016, -2.4);
+          for (const z of [-1, -3.4]) part(5.8, 0.12, 0.3, 0x2a2d33, 4.6, 3.85, z);
+          D.sign("PAS DE REMBOURSEMENT", "#8a1f2d", "#ffffff", 3.6, -4, 3.2, 6.95, Math.PI);
+          D.sign("PROTECTIONS AUDITIVES OBLIGATOIRES", "#c9a21a", "#1b1f27", 4.4, 4.6, 2.6, 6.95, Math.PI);
+          for (let k = 0; k < 3; k++) part(0.35, 0.22, 0.2, 0x2a2d33, 3.2 + k * 0.5, 1.1, 2.55);   // casques sur le comptoir du stand
+          part(1.8, 0.9, 0.12, 0x3a5a3a, -7.9, 1.8, 0.2); part(1.6, 0.05, 0.05, 0xc9a54a, -7.85, 2.2, 0.2);
+          npc("casual-man", -1.6, 0.3, Math.PI);
+          talk(I, cx, cz, -1.6, 0.3, "Client", ["Le pompe, c'est ce qu'il y a de mieux à bout portant.", "Entraîne-toi au stand avant de sortir. Ça ne coûte rien.", "Ici on ne pose pas de questions, on vend des armes."]);
+        };
+        INT_EXTRA.food = (I, part, npc, cx, cz, D) => {
+          common(I, part, cx, cz);
+          part(0.9, 1.9, 0.8, 0x2a6acf, -7.4, 0.95, 5.2, true); part(0.04, 1.2, 0.6, 0xbfe4ff, -6.96, 1.15, 5.2, false, 0x3a6a8a);
+          cyl(I, cx, cz, 0.3, 0.8, 0x3a3d44, 7.2, 0.4, 5.6, true); cyl(I, cx, cz, 0.32, 0.06, 0x1b1f27, 7.2, 0.82, 5.6);
+          part(0.6, 1.1, 3.4, 0xe8c547, 7.6, 0.55, 2.2, true); part(0.7, 0.08, 3.5, 0xf1eee6, 7.6, 1.12, 2.2);
+          for (const z of [1, 2.2, 3.4]) { part(0.4, 0.07, 0.4, 0xc9553a, 6.9, 0.7, z); part(0.1, 0.65, 0.1, 0x2b2e33, 6.9, 0.33, z, true); }
+          D.sign("MENU DU JOUR", "#2b1a10", "#e8c547", 3.4, -5.6, 3.3, -6.95); D.sign("FRITES · SODA", "#c9553a", "#ffffff", 3.4, 5.6, 3.3, -6.95);
+          D.sign("BIENVENUE !", "#e8c547", "#2b1a10", 3, 0, 3.3, 6.95, Math.PI);
+          npc("casual-man", -2.7, -1.2, Math.PI);
+          talk(I, cx, cz, -2.7, -1.2, "Client", ["Prends le menu burger, c'est le meilleur du quartier.", "Ça sent bon, mais ça coûte cher pour un sandwich !", "Je viens ici tous les jours. Je n'ai jamais été déçu."]);
+        };
+      }
 
       mkInterior("wh", -160, -300, { floor: 0x6d6f73, wall: 0x8a8478, verb: "Prendre le colis", obj: "Prends le colis posé sur l'établi", out: outPos(POS.wh, 0),
         build(I, part, npc, cx, cz) {
@@ -2630,6 +2711,7 @@ export function createSta2Client(env) {
         });
       };
       for (const k of ["wh", "tw", "bk", "hosp", "pd", "gun", "food"]) ACT[k] = () => enterInterior(k);
+      ACT.italk = () => { const t = inside && inside.talk; if (!t) return; say([[t.who, t.lines[(Math.random() * t.lines.length) | 0]]]); };
       ACT.take = () => { if (inside && !inside.taken) inside.take(); };
       ACT.leave = () => { const I = inside; if (I) transit(() => { if (inside === I) leaveNow(I, false); }); };
 
@@ -2739,15 +2821,14 @@ export function createSta2Client(env) {
         if (!drv && sg && story.step === 15) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "hosp"; cd = dd; } }
         if (!drv && sg && story.step === 19) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "pd"; cd = dd; } }
         if (!drv) { const dd = Math.hypot(P.x - SHOP.gun.x, P.z - SHOP.gun.z); if (dd < Math.min(cd, 3.2)) { cand = "gun"; cd = dd; } }
-        else if (Math.hypot(drv.x - SHOP.spray.x, drv.z - SHOP.spray.z) < 4 && Math.abs(drv.v) < 5 && !drv.sink && !drv.fl) cand = "spray";
         if (!drv && !job && !side && !sg) { const dd = Math.hypot(P.x - POS.wh.x, P.z - POS.wh.z); if (dd < Math.min(cd, 3.4)) { cand = "job"; cd = dd; } }
         if (!drv) { const dd = Math.hypot(P.x - SHOP.food.x, P.z - SHOP.food.z); if (dd < Math.min(cd, 3.2)) { cand = "food"; cd = dd; } }
-        if (!drv && !side) for (const d of SQ) if (d.c.g.visible && Math.hypot(P.x - d.at.x, P.z - d.at.z) < Math.min(cd, 3)) { cand = "q_" + d.id; cd = Math.hypot(P.x - d.at.x, P.z - d.at.z); }
-        if (inside) { cand = null; if (!inside.taken && Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) < 2.6) cand = "take"; else if (Math.hypot(P.x - inside.exitPos.x, P.z - inside.exitPos.z) < 2.4) cand = "leave"; }
+        if (!drv && !side) for (const d of SQ) if (d.c.g.visible && Math.hypot(P.x - d.at.x, P.z - d.at.z) < Math.min(cd, d.r || 3)) { cand = "q_" + d.id; cd = Math.hypot(P.x - d.at.x, P.z - d.at.z); }
+        if (inside) { cand = null; if (!inside.taken && Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) < 2.6) cand = "take"; else if (Math.hypot(P.x - inside.exitPos.x, P.z - inside.exitPos.z) < 2.4) cand = "leave"; else if (inside.talk && Math.hypot(P.x - inside.talk.x, P.z - inside.talk.z) < inside.talk.r) cand = "italk"; }
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "spray" ? "Pay 'n' Spray · 500 $" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

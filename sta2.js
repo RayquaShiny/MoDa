@@ -1186,7 +1186,7 @@ export function createSta2Client(env) {
         return null;
       };
       let near = null, nearKey = null; const actB = q("s2act");
-      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (disg.on) return note("Enlève ton costume de caillou d'abord (R ou appli Caillou du 📱)"); if (drv) return exitCar(); if (near === "fish") { if (swimming || fishingT > 0) return; fishingT = 4; P.vx = P.vz = 0; note("🎣 Tu lances ta ligne…"); return; } if (near) ACT[near](); };
+      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (disg.on) return note("Enlève ton costume de caillou d'abord (R ou appli Caillou du 📱)"); if (drv) return exitCar(); if (near) ACT[near](); };
       // Les boutons réagissent dès le toucher (pointerdown) et non au « click » : un click est perdu dès qu'un 2e doigt est posé
       // (joystick, tir) ou que le bouton disparaît / change entre le toucher et le relâchement.
       const tap = (el, fn) => { on(el, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); fn(e); }); on(el, "click", e => e.preventDefault()); };
@@ -1311,7 +1311,7 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      let jumpH = 0, jumpV = 0, danceT = 0, fishingT = 0;
+      let jumpH = 0, jumpV = 0, danceT = 0;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
       on(window, "keydown", e => {
         if (typing(e)) return;
@@ -2849,8 +2849,7 @@ export function createSta2Client(env) {
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
         { const tY = swimming ? -1.25 : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
         if (danceT > 0) danceT = Math.max(0, danceT - dt);
-        if (fishingT > 0) { fishingT = Math.max(0, fishingT - dt); if (fishingT === 0) note("🐟 Tu as attrapé un poisson !"); }
-        player.position.set(P.x, 0.15 + pY + jumpH + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : fishingT > 0 ? Math.sin(tm * 5) * 0.025 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
+        player.position.set(P.x, 0.15 + pY + jumpH + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
         player.rotation.y = P.ry + (danceT > 0 ? Math.sin(tm * 5) * 0.48 : 0);
         player.rotation.z = danceT > 0 ? Math.sin(tm * 10) * 0.09 : 0;
         player.rotation.x = fishingT > 0 ? -0.12 : 0;
@@ -2898,12 +2897,11 @@ export function createSta2Client(env) {
         if (!drv && !job && !side && !sg) { const dd = Math.hypot(P.x - POS.wh.x, P.z - POS.wh.z); if (dd < Math.min(cd, 3.4)) { cand = "job"; cd = dd; } }
         if (!drv) { const dd = Math.hypot(P.x - SHOP.food.x, P.z - SHOP.food.z); if (dd < Math.min(cd, 3.2)) { cand = "food"; cd = dd; } }
         if (!drv && !side) for (const d of SQ) if (d.c.g.visible && Math.hypot(P.x - d.at.x, P.z - d.at.z) < Math.min(cd, d.r || 3)) { cand = "q_" + d.id; cd = Math.hypot(P.x - d.at.x, P.z - d.at.z); }
-        if (!drv && !inside && !dlg && !busy && !swimming && !cand && inSea(P.x, P.z, -2.8)) cand = "fish";
         if (inside) { cand = null; if (!inside.taken && Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) < 2.6) cand = "take"; else if (Math.hypot(P.x - inside.exitPos.x, P.z - inside.exitPos.z) < 2.4) cand = "leave"; else if (inside.talk && Math.hypot(P.x - inside.talk.x, P.z - inside.talk.z) < inside.talk.r) cand = "italk"; }
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "fish" ? "🎣 Pêcher" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

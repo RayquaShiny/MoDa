@@ -176,6 +176,13 @@ body.gm #s2box{border-radius:0}
 #s2shop button em{font-style:normal;color:#9be37a}
 #s2shop button:active{background:#ffffff3a}
 #s2fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
+#s2free{position:absolute;left:10px;top:88px;z-index:4;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+#s2free>button,#s2freeMenu button,#s2jump{border:1px solid #ffffff55;border-radius:12px;background:linear-gradient(160deg,#1a2a4acc,#0a1424e8);color:#fff;font:700 13px system-ui,sans-serif;padding:9px 12px;box-shadow:0 4px 14px #0006;touch-action:manipulation}
+#s2freeMenu{display:none;flex-direction:column;gap:6px;min-width:145px}
+#s2free.open #s2freeMenu{display:flex}
+#s2freeMenu button{text-align:left}
+#s2jump{position:absolute;right:18px;bottom:28px;width:62px;height:62px;border-radius:50%;font-size:24px;background:linear-gradient(160deg,#5aaeff,#174b9b);pointer-events:auto;display:block}
+#s2ui.dlgOn #s2free,#s2ui.dlgOn #s2jump{display:none!important}
 `;
 
 export function createSta2Client(env) {
@@ -270,16 +277,17 @@ export function createSta2Client(env) {
         '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><div id="s2qp"></div><em id="s2qd"></em></div>' +
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
                 '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
-        '<div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
+        '<div id="s2free"><button id="s2freeToggle">✨ Activités</button><div id="s2freeMenu"><button data-free="dance">💃 Danser</button><button data-free="fish">🎣 Pêcher</button><button data-free="photo">📸 Prendre une photo</button></div></div><button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>' +
         '<button id="s2phb" aria-label="Téléphone (T)">📱<i></i></button><div id="s2notif"></div>' +
         '<div id="s2ph"><div class="phs"><div class="phn"></div><div class="phb"><span id="phtime"></span><span>5G · 100 %</span></div><div id="phbody"></div><div class="phbar"><button data-ph="close" aria-label="Fermer"><i></i></button></div></div></div>';
       const q = id => ui.querySelector("#" + id);
+      const startJump = () => { if (!drv && !inside && !dlg && !busy && deadT <= 0 && jumpH <= 0.02 && !swimming) jumpV = 7.2; };
       const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
 
       const small = Math.min(window.innerWidth, window.innerHeight) < 600;
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small, powerPreference: "high-performance" });
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: !small, powerPreference: "high-performance", preserveDrawingBuffer: true });
       rendererRef = renderer;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.25 : 1.5));
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -1186,6 +1194,24 @@ export function createSta2Client(env) {
       const tap = (el, fn) => { on(el, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); fn(e); }); on(el, "click", e => e.preventDefault()); };
       tap(actB, () => doAct());
       tap(dEl, () => next());
+      tap(q("s2jump"), () => startJump());
+      tap(q("s2freeToggle"), () => q("s2free").classList.toggle("open"));
+      ui.querySelectorAll("[data-free]").forEach(b => tap(b, () => {
+        q("s2free").classList.remove("open");
+        const action = b.dataset.free;
+        if (action === "dance") {
+          if (drv || inside || dlg || deadT > 0) return note("Impossible de danser maintenant.");
+          danceT = 5; note("💃 Tu te lances dans une danse !");
+        } else if (action === "fish") {
+          if (drv || inside || dlg || deadT > 0) return note("Va au bord de l’eau pour pêcher.");
+          if (!inSea(P.x, P.z, 5.5)) return note("🎣 Approche-toi de l’eau pour pêcher.");
+          note("🎣 Tu lances ta ligne…");
+          setTimeout(() => { if (!stop) note("🐟 Belle prise ! La pêche libre sera enrichie avec plusieurs poissons."); }, 2200);
+        } else if (action === "photo") {
+          try { const a = document.createElement("a"); a.download = "STA-II-photo-" + Date.now() + ".png"; a.href = renderer.domElement.toDataURL("image/png"); a.click(); note("📸 Photo enregistrée !"); }
+          catch { note("La photo n’a pas pu être enregistrée sur cet appareil."); }
+        }
+      }));
       // ================= téléphone : donné par Marco à la fin du chapitre 1, puis chapitre 2 =================
       const phb = q("s2phb"), phEl = q("s2ph"), phBody = q("phbody"), phTime = q("phtime"), phBadge = phb.querySelector("i");
       const MSGS = {
@@ -1303,12 +1329,14 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
+      let jumpH = 0, jumpV = 0, danceT = 0;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
       on(window, "keydown", e => {
         if (typing(e)) return;
         if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code)) { keys[e.code] = true; e.preventDefault(); }
         else if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { e.preventDefault(); doAct(); }
         else if (e.code === "KeyT" && !e.repeat) { e.preventDefault(); togglePhone(); }
+        else if (e.code === "KeyJ" && !e.repeat) { e.preventDefault(); startJump(); }
       });
       on(window, "keyup", e => { keys[e.code] = false; });
       on(window, "keydown", e => { if (!typing(e) && (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "Space")) keys[e.code] = true; });
@@ -2809,6 +2837,7 @@ export function createSta2Client(env) {
         const spr = !swimming && (keys.ShiftLeft || keys.ShiftRight || (coarse && joy.x * joy.x + joy.y * joy.y > 0.9)) && m > 0.3 && !stamLock && deadT <= 0 && !disg.on;
         if (spr) { stam = Math.max(0, stam - dt * 0.22); if (stam <= 0) stamLock = true; } else { stam = Math.min(1, stam + dt * 0.18); if (stamLock && stam > 0.3) stamLock = false; }
         const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
+        if (!swimming && (jumpH > 0 || jumpV > 0)) { jumpV -= 18 * dt; jumpH = Math.max(0, jumpH + jumpV * dt); if (jumpH === 0) jumpV = 0; }
         P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
         P.x += P.vx * dt; P.z += P.vz * dt;
         clampSea();
@@ -2836,7 +2865,9 @@ export function createSta2Client(env) {
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
         { const tY = swimming ? -1.25 : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
-        player.position.set(P.x, 0.15 + pY + (swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z); player.rotation.y = P.ry;
+        if (danceT > 0) { danceT = Math.max(0, danceT - dt); pl.armL.rotation.z = Math.sin(tm * 9) * 0.85; pl.armR.rotation.z = -Math.sin(tm * 9) * 0.85; pl.legL.rotation.x = Math.sin(tm * 9) * 0.45; pl.legR.rotation.x = -Math.sin(tm * 9) * 0.45; }
+        else { pl.armL.rotation.z *= Math.max(0, 1 - dt * 8); pl.armR.rotation.z *= Math.max(0, 1 - dt * 8); }
+        player.position.set(P.x, 0.15 + pY + jumpH + (swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z); player.rotation.y = P.ry;
         }
         {   // l'air : sous l'eau (voiture qui coule, ou plongé profond) on a ~10 s
           const uw = (drv && drv.sink > 1.2) || (!drv && pY < -3);

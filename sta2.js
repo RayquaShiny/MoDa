@@ -795,7 +795,8 @@ export function createSta2Client(env) {
           modelDiagErrors.push("Bras du joueur : os UpperArm_R introuvable dans le rig.");
           console.warn("[STA II] Os du bras droit introuvable. Os disponibles :", (() => { const a=[]; model.traverse(o=>{if(o.isBone)a.push(o.name);}); return a; })());
         }
-        const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]) };\n        const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, climbBones, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
+        const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]) };
+        const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, climbBones, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
         else modelActors.push(actor);
@@ -2903,7 +2904,8 @@ export function createSta2Client(env) {
           if (GLB.acts.walk) GLB.acts.walk.timeScale = Math.max(0.5, sp / 3.2);
           if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
           amb.restore();
-          GLB.mixer.update(dt);\n          if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t);
+          GLB.mixer.update(dt);
+          if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t);
           pl.armL.rotation.x = 0;
           if (GLB.actor) {
             GLB.actor.aimTarget = cur > 0 && (fireDown || aimT > 0) ? 1 : 0;

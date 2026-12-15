@@ -176,6 +176,9 @@ body.gm #s2box{border-radius:0}
 #s2shop button em{font-style:normal;color:#9be37a}
 #s2shop button:active{background:#ffffff3a}
 #s2fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
+#s2rk{position:absolute;left:150px;bottom:112px;width:52px;height:52px;border-radius:50%;border:2px solid #ffffffaa;background:radial-gradient(circle at 35% 30%,#b9bcc2,#585c64);color:#fff;font-size:24px;pointer-events:auto;touch-action:none;display:none;box-shadow:0 6px 18px #0007;-webkit-user-select:none;user-select:none}
+#s2rk.on{filter:brightness(1.3);box-shadow:0 0 0 3px #ffd24a,0 6px 18px #0007}
+#s2ui.dlgOn #s2rk{display:none!important}
 `;
 
 export function createSta2Client(env) {
@@ -733,6 +736,8 @@ export function createSta2Client(env) {
         };
         attempt(0);
       });
+      // Point de prise commun à TOUTES les armes dans la main droite (celui qui est réglé pour le Colt) : décalage dans le repère de l'os de la main.
+      const HAND_GRIP = [0.055, -0.13, 0.02];
       const attachCharacterModel = target => {
         const gl = modelCache[target.key], g = target.g;
         if (!gl || !g || g.userData.s2ModelLoaded || stop) return;
@@ -760,7 +765,7 @@ export function createSta2Client(env) {
         if (hand) {
           const weapons = [];
           g.traverse(o => { if (o.userData && o.userData.sta2Weapon) weapons.push(o); });
-          for (const weapon of weapons) { weapon.parent.remove(weapon); hand.add(weapon); weapon.position.set(0, -0.10, 0.02); weapon.rotation.set(Math.PI / 2, 0, 0); }
+          for (const weapon of weapons) { weapon.parent.remove(weapon); hand.add(weapon); weapon.position.set(HAND_GRIP[0], HAND_GRIP[1], HAND_GRIP[2]); weapon.rotation.set(Math.PI / 2, 0, 0); }
         }
         g.add(model);
         const findBone = names => {
@@ -871,6 +876,7 @@ export function createSta2Client(env) {
                 if (!hand) player.traverse(o => { if (!hand && o.isBone && /right.?hand|hand.?r/i.test(o.name)) hand = o; });
                 if (!hand) throw new Error("Os de la main droite introuvable");
                 coltPickupTemplate = gltf.scene.clone(true);
+                try { refreshWallGuns(); } catch (e) { }   // l'armurerie affiche aussi le nouveau Colt
                 // Met à jour aussi le pickup déjà créé si le GLB arrive après l'initialisation de la scène.
                 if (typeof picks !== "undefined") {
                   for (const pick of picks) {
@@ -917,7 +923,7 @@ export function createSta2Client(env) {
                 const colt = gltf.scene;
                 colt.name = "STA2_Player_Colt";
                 colt.scale.setScalar(0.55);
-                colt.position.set(0.055, -0.13, 0.02);
+                colt.position.set(HAND_GRIP[0], HAND_GRIP[1], HAND_GRIP[2]);
                 colt.rotation.set(Math.PI / 2, 0, 0);
                 hand.add(colt);
                 playerColt = colt;
@@ -1177,7 +1183,7 @@ export function createSta2Client(env) {
         return null;
       };
       let near = null, nearKey = null; const actB = q("s2act");
-      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (drv) return exitCar(); if (near) ACT[near](); };
+      const doAct = () => { if (deadT > 0 || busy) return; if (dlg) return next(); if (disg.on) return note("Enlève ton costume de caillou d'abord (R)"); if (drv) return exitCar(); if (near) ACT[near](); };
       // Les boutons réagissent dès le toucher (pointerdown) et non au « click » : un click est perdu dès qu'un 2e doigt est posé
       // (joystick, tir) ou que le bouton disparaît / change entre le toucher et le relâchement.
       const tap = (el, fn) => { on(el, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); fn(e); }); on(el, "click", e => e.preventDefault()); };
@@ -1492,7 +1498,7 @@ export function createSta2Client(env) {
       const vD = new THREE.Vector3(), v3 = new THREE.Vector3();
       ui.insertAdjacentHTML("afterbegin", '<div id="s2vig"></div><div id="s2dmg"></div>');
       ui.insertAdjacentHTML("beforeend", '<div id="s2uw"></div><div id="s2air"></div><div id="s2xh"></div><div class="s2note" id="s2note"></div><canvas id="s2rad" width="140" height="140"></canvas>' +
-        '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2stam"><i id="s2staf"></i></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button><button id="s2run">🏃</button><button id="s2hb">🛑</button>');
+        '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2stam"><i id="s2staf"></i></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button><button id="s2run">🏃</button><button id="s2hb">🛑</button><button id="s2rk">🪨</button>');
       const xh = q("s2xh"), noteEl = q("s2note"), dmgEl = q("s2dmg"), stEl = q("s2st"), hpf = q("s2hpf"), hpn = q("s2hpn"), hpBar = hpf.parentNode, wpEl = q("s2wp"), rad = q("s2rad"), rc = rad.getContext("2d"), fireB = q("s2fire");
       const uwEl = q("s2uw"), airEl = q("s2air"), staf = q("s2staf");
       const note = (t) => { noteEl.textContent = t; noteEl.style.opacity = 1; noteT = 2.4; };
@@ -1542,9 +1548,11 @@ export function createSta2Client(env) {
       // Convention du jeu pour une arme : canon vers +Z, dessus vers +Y, poignée près de l'origine.
       // Les GLB ont le canon vers +X : on les tourne de -90° autour de Y et on les met à l'échelle (len = longueur voulue).
       const GUN_GLB = {
-        2: { f: "smg.glb", len: 0.60, grip: 0.9, gy: 0.2 },
-        3: { f: "shotgun.glb", len: 0.85, grip: -0.25, gy: 0.2 },
-        4: { f: "assault-rifle.glb", len: 0.85, grip: 0.35, gy: 0.2 }
+        // gx = où la main tient l'arme, en fraction de la longueur depuis l'arrière (0 = crosse, 1 = bouche du canon)
+        // gy = hauteur de la prise, en fraction de la hauteur depuis le bas. Calculé sur la taille réelle du modèle.
+        2: { f: "smg.glb", len: 0.60, gx: 0.30, gy: 0.42 },
+        3: { f: "shotgun.glb", len: 0.85, gx: 0.26, gy: 0.46 },
+        4: { f: "assault-rifle.glb", len: 0.85, gx: 0.33, gy: 0.42 }
       };
       const gunGlbTpl = {};
       const buildGlbGun = (t, pickup) => {
@@ -1556,12 +1564,26 @@ export function createSta2Client(env) {
         box.getSize(size); box.getCenter(ctr);
         if (!(size.x > 0.0001)) return null;
         const inner = new THREE.Group(); inner.add(m);
-        if (pickup) inner.position.set(-ctr.x, -ctr.y, -ctr.z); else inner.position.set(-d.grip, d.gy, 0);
+        if (pickup) inner.position.set(-ctr.x, -ctr.y, -ctr.z);
+        else inner.position.set(-(box.min.x + d.gx * size.x), -(box.min.y + d.gy * size.y), -ctr.z);   // la poignée du modèle tombe pile sur la main
         const out = new THREE.Group(); out.rotation.y = -Math.PI / 2; out.scale.setScalar(d.len / size.x); out.add(inner);
         const root = new THREE.Group(); root.add(out);
         root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
         return root;
       };
+      // --- armurerie : le mur est construit avant la fin du chargement des GLB, on le remplit donc à nouveau quand ils arrivent ---
+      const wallGuns = [];
+      const displayGun = (t) => {
+        if (t === 1 && coltPickupTemplate) {
+          const m = coltPickupTemplate.clone(true); m.updateMatrixWorld(true);
+          const b = new THREE.Box3().setFromObject(m), sz = new THREE.Vector3(), c = new THREE.Vector3(); b.getSize(sz); b.getCenter(c);
+          const md = Math.max(sz.x, sz.y, sz.z);
+          if (md > 0.0001) { m.position.sub(c); const inner = new THREE.Group(); inner.add(m); inner.scale.setScalar(0.62 / md); const root = new THREE.Group(); root.add(inner); root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); return root; }
+        }
+        return buildGlbGun(t, true) || gunMesh(t);
+      };
+      const fillWallGun = (w) => { while (w.h.children.length) w.h.remove(w.h.children[0]); const gm = displayGun(w.t); gm.scale.setScalar(2.2); gm.position.z = -0.6; w.h.add(gm); };
+      const refreshWallGuns = () => wallGuns.forEach(fillWallGun);
       // Applique un GLB d'arme chargé : remplace l'arme en main du joueur et les pastilles déjà posées au sol.
       const applyGlbGun = (t, scene3) => {
         scene3.traverse(o => {
@@ -1582,6 +1604,7 @@ export function createSta2Client(env) {
           while (pick.it.children.length) pick.it.remove(pick.it.children[0]);
           gm.scale.setScalar(2.6); gm.position.z = -0.6; pick.it.add(gm);
         }
+        refreshWallGuns();   // met aussi à jour le mur d'armes de l'Ammu-Nation
       };
       const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i && !(j === 1 && playerColt); }); if (playerColt) playerColt.visible = i === 1; };
       const cyc = (d) => { let i = cur; for (let n = 0; n < 5; n++) { i = (i + d + 5) % 5; if (own[i]) return selW(i); } };
@@ -1644,8 +1667,8 @@ export function createSta2Client(env) {
       };
       const park = (c) => { c.on = false; c.ai = false; c.m.g.visible = false; c.x = c.z = 900; c.v = 0; c.m.g.position.set(900, 0, 900); };
       const aiCar = (c, dt) => {
-        c.nl = (c.nl || 0) - dt; if (c.nl <= 0 || !c.nt) { c.nl = 0.3; c.nt = nav(c.x, c.z, P.x, P.z); }
-        const err = ang(c.h, Math.atan2(c.nt[0] - c.x, c.nt[1] - c.z)), d = Math.hypot(P.x - c.x, P.z - c.z);
+        c.nl = (c.nl || 0) - dt; if (c.nl <= 0 || !c.nt) { c.nl = 0.3; c.nt = nav(c.x, c.z, disg.hidden ? disg.lx : P.x, disg.hidden ? disg.lz : P.z); }
+        const err = ang(c.h, Math.atan2(c.nt[0] - c.x, c.nt[1] - c.z)), d = Math.hypot((disg.hidden ? disg.lx : P.x) - c.x, (disg.hidden ? disg.lz : P.z) - c.z);
         let jx = clamp1(-err * 2.2, -1, 1), jy = Math.abs(err) > 1.9 ? 0.4 : 1;
         if (c.v > 15 || (Math.abs(err) > 0.7 && c.v > 8)) jy = 0;
         if (d < 8 && !drv) jy = c.v > 4 ? -0.6 : 0;
@@ -1752,11 +1775,11 @@ export function createSta2Client(env) {
       // --- état du joueur : recherche, dégâts, mort, arrestation ---
       const addW = (x) => { heat = Math.min(5, heat + x); lost = 0; calmT = 0; };   // comme STA I : chaque délit ajoute de la « chaleur », les étoiles = chaleur arrondie
       const die = (kind) => {
-        if (deadT > 0) return; deadT = 3.4; deadKind = kind; fireDown = false;
+        if (deadT > 0) return; deadT = 3.4; deadKind = kind; fireDown = false; revealDisguise(false);
         if (dlg) { dlg = null; dEl.style.display = "none"; ui.classList.remove("dlgOn"); }
         banner(kind === "bust" ? "🚔 BUSTED" : kind === "drown" ? "🌊 NOYÉ" : "💀 WASTED", kind === "bust" ? "Armes confisquées · −20 % d'argent" : "−10 % d'argent"); if (drv) exitCar();
       };
-      const hurt = (n) => { if (deadT > 0) return; let dm = n * (drv ? 0.6 : 1); if (armor > 0) { const ab = Math.min(armor, dm); armor -= ab; dm -= ab; } hp -= dm; hurtT = 0.35; if (hp <= 0) { hp = 0; die("dead"); } };
+      const hurt = (n) => { if (deadT > 0) return; if (disg.on) revealDisguise(true); let dm = n * (drv ? 0.6 : 1); if (armor > 0) { const ab = Math.min(armor, dm); armor -= ab; dm -= ab; } hp -= dm; hurtT = 0.35; if (hp <= 0) { hp = 0; die("dead"); } };
       const calm = (all) => {
         for (const k of cops) { if (k.patrol) { if (all) { k.on = true; k.dead = false; k.hp = 60; k.x = k.hx; k.z = k.hz; k.c.g.visible = true; k.c.g.rotation.x = 0; } } else { k.on = false; k.c.g.visible = false; } }
         for (const c of pcars) if (c.on && c !== drv) park(c);
@@ -1866,8 +1889,9 @@ export function createSta2Client(env) {
       const copUpdate = (k, dt) => {
         const g = k.c.g;
         if (k.dead) { k.fall = Math.min(1, k.fall + dt * 3); g.rotation.x = -k.fall * 1.5; k.rm -= dt; if (k.rm <= 0) { k.on = false; g.visible = false; g.rotation.x = 0; } return; }
-        const dx = P.x - k.x, dz = P.z - k.z, d = Math.hypot(dx, dz);
-        k.look -= dt; if (k.look <= 0) { k.look = 0.3; k.los = d < 65 && clear(k.x, k.z, P.x, P.z); k.nt = k.los ? [P.x, P.z] : nav(k.x, k.z, P.x, P.z); }
+        const TP = disg.hidden ? { x: disg.lx, z: disg.lz } : P, dx = TP.x - k.x, dz = TP.z - k.z, d = Math.hypot(dx, dz);
+        if (disg.on && Math.hypot(P.x - k.x, P.z - k.z) < 2.2) revealDisguise(true);   // un policier tombe nez à nez avec le caillou
+        k.look -= dt; if (k.look <= 0) { k.look = 0.3; k.los = !disg.hidden && d < 65 && clear(k.x, k.z, P.x, P.z); k.nt = k.los ? [P.x, P.z] : nav(k.x, k.z, TP.x, TP.z); }
         let sp = 0, face = k.ry, atk = false;
         if (wanted > 0 && deadT <= 0) {
           const rg = k.rifle ? 22 : 12; atk = k.los && d < (k.rifle ? 70 : 45);
@@ -1991,7 +2015,7 @@ export function createSta2Client(env) {
       const places = () => [
         ["M", POS.marco, "#2e9e7a", "Marco"], story.step >= 5 && ["V", POS.vince, "#c4493d", "Vince"],
         ["E", POS.wh, "#d98a1c", "Entrepôt"], ["T", POS.tw, "#3f7fd6", "Tour Mercier"], ["$", POS.bk, "#c9a017", "Banque"],
-        ["+", POS.hosp, "#d63a3a", "Hôpital"], ["P", POS.pd, "#3456b0", "Commissariat"], ["A", SHOP.gun, "#ff9a3c", "Ammu-Nation"], ["F", SHOP.food, "#e8c547", "Fast-food"], ...SQ.filter(d => d.c.g.visible).map(d => ["!", d.at, "#ffd24a", d.name])].filter(Boolean);
+        ["+", POS.hosp, "#d63a3a", "Hôpital"], ["P", POS.pd, "#3456b0", "Commissariat"], ["A", SHOP.gun, "#ff9a3c", "Ammu-Nation"], ["F", SHOP.food, "#e8c547", "Fast-food"], ...SQ.filter(d => d.c.g.visible && !d.rock).map(d => ["!", d.at, "#ffd24a", d.name])].filter(Boolean);
       const radar = () => {
         const css = rad.clientWidth || 140, S = Math.round(css * Math.min(2, window.devicePixelRatio || 1));
         if (rad.width !== S) rad.width = rad.height = S;
@@ -2055,10 +2079,10 @@ export function createSta2Client(env) {
             if (c.hp < 20) { if (c === drv && !c.warn) { c.warn = true; note("🔥 La voiture va exploser ! Sors (E) !"); } dmgCar(c, dt * 3); }
           }
         }
-        jobTick(dt); sideTick(dt); missionTick(dt);
+        jobTick(dt); sideTick(dt); missionTick(dt); disgTick(dt);
         if (shopOpen && (drv || deadT > 0 || wanted > 0 || !inside || inside.key !== "gun" || Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) > 5)) closeShop();
         let cl = false; for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 25) cl = true; for (const c of pcars) if (c.on && c.ai && Math.hypot(c.x - P.x, c.z - P.z) < 25) cl = true;
-        heat = Math.max(0, heat - dt * (cl ? 0.02 : 0.09)); wanted = Math.ceil(heat - 1e-6);
+        heat = Math.max(0, heat - dt * (disg.hidden ? 0.35 : cl ? 0.02 : 0.09)); wanted = Math.ceil(heat - 1e-6);
         if (story.step === 8 && wanted === 0 && deadT <= 0) { go(9); banner("POLICE SEMÉE", "Rejoins Vince au parc"); }
         else if (story.step === 16 && wanted === 0 && deadT <= 0) { go(17); banner("POLICE SEMÉE", "Rejoins Vince au parc"); }
         else if (story.step === 20 && wanted === 0 && deadT <= 0) { go(21); banner("POLICE SEMÉE", "Rapporte le dossier à Marco"); }
@@ -2066,7 +2090,7 @@ export function createSta2Client(env) {
         else if (story.step === 13 && drv === cars[0] && deadT <= 0 && Math.hypot(cars[0].x - POS.wh.x, cars[0].z - POS.wh.z) < 7) { story.money += 2000; go(14); banner("🏁 Chapitre 4 terminé", "+2 000 $"); schedule("m4"); }
         else if (story.step === 13 && deadT <= 0) setT(q("s2qo"), objective());
         const w = WP[cur]; if (!fireDown) fireEdge = false;
-        if (fireDown && cool <= 0 && !drv && !swimming && (!inside || inside.range) && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
+        if (fireDown && cool <= 0 && !disg.on && !drv && !swimming && (!inside || inside.range) && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
         if (deadT > 0) { deadT -= dt; if (deadT <= 0) respawn(); }
         player.rotation.x = deadT > 0 ? -1.45 : 0;
         for (const p of picks) { if (p.ten > 0) { p.ten -= dt; p.g.visible = p.ten <= 0; } p.it.rotation.y += dt * 1.8; p.it.position.y = 1.1 + Math.sin(tm * 2 + p.x) * 0.12; if (p.g.visible && !drv && deadT <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < 1.5) take(p); }
@@ -2186,7 +2210,7 @@ export function createSta2Client(env) {
         const pb = [3, 9, 18].map(n => BEACH_ROCKS.find(r => r.n === n)).filter(Boolean).map(r => toward(r, 2.6));
         if (gr && pb.length === 3) SQ.push({ id: "gold", name: "GROS caillou doré qui parle", rock: true, at: { x: gr.x, z: gr.z }, r: 4.6, ly: 4.3, title: "Les petits cailloux dorés", pay: 1200,
           talk: ["Psst… ici ! Oui, moi, le GROS caillou doré qui parle. Non, tu ne rêves pas.", "Hier, la marée m'a pris mes trois petits cailloux dorés. Ils ont roulé quelque part le long de la plage, et moi, comme tu vois, je roule mal.", "Retrouve-les, rapporte-les-moi, et je te donne 1 200 $. Je n'ai pas de poches, mais j'ai de l'or à ne plus savoir qu'en faire."],
-          thanks: ["Mes bébés ! Tous les trois ! Je pleurerais… si j'avais des yeux.", "Tiens, ta récompense. Et si on te demande d'où ça vient : un caillou ne parle jamais."],
+          thanks: ["Mes bébés ! Tous les trois ! Je pleurerais… si j'avais des yeux.", "Tiens, ta récompense. Et si on te demande d'où ça vient : un caillou ne parle jamais.", "Et ce n'est pas tout : je t'apprends l'art du caillou. Appuie sur R pour enfiler un costume de caillou. Tu ne pourras plus bouger, mais si la police ne te voit pas le mettre, elle perdra ta trace !"],
           pts: [{ x: pb[0].x, z: pb[0].z, o: "Trouve le 1er petit caillou doré sur la plage (1/3)" }, { x: pb[1].x, z: pb[1].z, o: "Trouve le 2e petit caillou doré (2/3)" }, { x: pb[2].x, z: pb[2].z, o: "Trouve le 3e petit caillou doré (3/3)" }, { ...toward(gr, 2.4), o: "Rapporte les cailloux au GROS caillou doré" }],
           fin() { for (let k = 0; k < 16; k++) puff(gr.x + (Math.random() - 0.5) * 3, 0.8 + Math.random() * 2.6, gr.z + (Math.random() - 0.5) * 3, 1.3, 0.7, 0xffd24a); } });
       }
@@ -2194,7 +2218,8 @@ export function createSta2Client(env) {
       let sqDone = []; try { sqDone = JSON.parse(localStorage.getItem(QKEY) || "[]"); if (!Array.isArray(sqDone)) sqDone = []; } catch { sqDone = []; }
       for (const d of SQ) {
         d.c = d.rock ? { g: new THREE.Group() } : makeChar(pedOpts()); if (!d.rock) registerCharacter(d.c.g, d.model, 1); d.c.g.position.set(d.at.x, 0.15, d.at.z); scene.add(d.c.g);
-        d.l = label("! " + d.name, "#ffd24a", d.rock ? 7 : 3); d.l.position.set(d.at.x, d.ly || 2.7, d.at.z); scene.add(d.l);
+        if (d.rock) d.l = new THREE.Group();   // le caillou doré parlant reste discret : pas de gros titre au-dessus de lui, pas de point sur la carte
+        else { d.l = label("! " + d.name, "#ffd24a", 3); d.l.position.set(d.at.x, d.ly || 2.7, d.at.z); scene.add(d.l); }
         if (d.rock) d.mk = d.pts.slice(0, 3).map(p => {   // les petits cailloux : visibles seulement à leur étape
           const g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.visible = false; scene.add(g);
           const rg = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 28), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.2; g.add(rg);
@@ -2218,7 +2243,7 @@ export function createSta2Client(env) {
         side = null; sqDone.push(d.id); try { localStorage.setItem(QKEY, JSON.stringify(sqDone)); } catch { }
         d.c.g.visible = d.l.visible = false;
         story.money += d.pay; hud(); saveStory(); banner("✅ " + d.title.toUpperCase(), "+" + d.pay + " $");
-        if (d.fin) d.fin(); if (d.thanks) say(d.thanks.map(t => [d.name, t]));
+        if (d.fin) d.fin(); if (d.thanks) say(d.thanks.map(t => [d.name, t]), d.id === "gold" ? () => banner("🪨 COSTUME DE CAILLOU", coarse ? "Touche le bouton 🪨" : "Appuie sur R") : undefined);
       };
 
 
@@ -2641,7 +2666,7 @@ export function createSta2Client(env) {
           part(8, 2.4, 0.12, 0x1a1c20, -4.2, 2.2, -6.9);
           [1, 2, 3, 4].forEach((t, k) => {
             const h = new THREE.Group(); h.position.set(cx - 7 + k * 1.9, 2.2, cz - 6.78); h.rotation.y = Math.PI / 2; I.g.add(h);
-            const gm = buildGlbGun(t, true) || gunMesh(t); gm.scale.setScalar(2.2); gm.position.z = -0.6; h.add(gm);
+            const w = { t, h }; wallGuns.push(w); fillWallGun(w);   // nouveaux modèles GLB (ou secours tant qu'ils ne sont pas chargés, puis remplacés)
           });
           D.sign("AMMU-NATION", "#1a1208", "#ff9a3c", 5, -4.2, 3.75, -6.95);
           // gilets et munitions sur le mur ouest
@@ -2715,6 +2740,43 @@ export function createSta2Client(env) {
       ACT.take = () => { if (inside && !inside.taken) inside.take(); };
       ACT.leave = () => { const I = inside; if (I) transit(() => { if (inside === I) leaveNow(I, false); }); };
 
+      // ---------- costume de caillou (récompense de la quête du GROS caillou doré) ----------
+      // Immobile uniquement. Si aucun policier ne te voit l'enfiler, la police ne sait plus où tu es : elle cherche au hasard
+      // et la recherche retombe très vite. Un policier qui arrive à moins de 2 m, ou un coup reçu, brise le déguisement.
+      const hasRock = () => sqDone.includes("gold");
+      const rockMesh = new THREE.Group(); rockMesh.visible = false; scene.add(rockMesh);
+      { const rm = new THREE.MeshLambertMaterial({ color: 0x7b7d82, flatShading: true }), rm2 = new THREE.MeshLambertMaterial({ color: 0x8c8a84, flatShading: true });
+        const a = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), rm); a.position.y = 0.8; a.scale.set(1, 0.95, 0.9); a.rotation.set(0.4, 0.8, 0); a.castShadow = true; rockMesh.add(a);
+        const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 1), rm2); b.position.set(0.55, 0.4, 0.4); b.castShadow = true; rockMesh.add(b);
+        const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 1), rm2); c.position.set(-0.6, 0.3, -0.3); c.castShadow = true; rockMesh.add(c); }
+      const disg = { on: false, hidden: false, lx: 0, lz: 0, t: 0 };
+      const rkB = q("s2rk");
+      const pickSearch = () => {
+        const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 16, o = { x: P.x + Math.cos(a) * r, z: P.z + Math.sin(a) * r };
+        clampLand(o, 1.5); disg.lx = o.x; disg.lz = o.z;
+      };
+      const revealDisguise = (msg) => { if (!disg.on) return; disg.on = false; disg.hidden = false; rkB.classList.remove("on"); if (msg) note("🪨 Costume de caillou repéré !"); };
+      const toggleDisguise = () => {
+        if (!hasRock() || deadT > 0 || busy || dlg) return;
+        if (disg.on) { revealDisguise(false); note("Tu retires le costume"); return; }
+        if (drv || swimming || inside) return note("Impossible ici");
+        let seen = false;
+        for (const k of cops) if (k.on && !k.dead && k.los && Math.hypot(k.x - P.x, k.z - P.z) < 55) { seen = true; break; }
+        if (!seen) for (const c of pcars) if (c.on && Math.hypot(c.x - P.x, c.z - P.z) < 30 && clear(c.x, c.z, P.x, P.z)) { seen = true; break; }
+        disg.on = true; disg.hidden = !seen; disg.t = 0; P.vx = P.vz = 0; rkB.classList.add("on");
+        if (disg.hidden) pickSearch();
+        for (let i = 0; i < 6; i++) puff(P.x + (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 0.8, P.z + (Math.random() - 0.5) * 1.6, 1.4, 0.45, 0xcfd2d8);
+        note(!seen ? "🪨 Costume de caillou ! La police ne sait plus où tu es" : "🪨 Les policiers t'ont vu : le costume ne te cache pas");
+      };
+      const disgTick = (dt) => {
+        if (disg.on && (drv || inside)) revealDisguise(false);
+        rockMesh.visible = disg.on; if (disg.on) rockMesh.position.set(P.x, 0.15, P.z);
+        if (disg.hidden) { disg.t -= dt; if (disg.t <= 0) { disg.t = 5; pickSearch(); } }
+        const sh = coarse && hasRock() && !drv && !inside ? "block" : "none"; if (rkB.style.display !== sh) rkB.style.display = sh;
+      };
+      tap(rkB, () => toggleDisguise());
+      on(window, "keydown", e => { if (typing(e) || e.repeat) return; if (e.code === "KeyR") { e.preventDefault(); toggleDisguise(); } });
+
       // ---------- boucle ----------
       let fAvg = 16.7, fT = 0, last = performance.now(), W = 0, H = 0, tm = 0;
       const SPEED = 6.5, ang = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -2736,7 +2798,7 @@ export function createSta2Client(env) {
         let jx = joy.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
         let jy = joy.y + ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0);
         const m = Math.hypot(jx, jy); if (m > 1) { jx /= m; jy /= m; }
-        if (m < 0.12 || dlg || busy || deadT > 0) { jx = jy = 0; }
+        if (m < 0.12 || dlg || busy || deadT > 0 || disg.on) { jx = jy = 0; }
         sinkTick(dt);
         if (drv) {
           if (drv.fl) { floatCar(drv, jx, jy, dt); if (!inSea(drv.x, drv.z, 0.5)) endFloat(drv); }   // à flot : on peut encore regagner la rive
@@ -2749,7 +2811,7 @@ export function createSta2Client(env) {
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         if (!drv) {
         swimming = !inside && inSea(P.x, P.z, 0.5);
-        const spr = !swimming && (keys.ShiftLeft || keys.ShiftRight || (coarse && joy.x * joy.x + joy.y * joy.y > 0.9)) && m > 0.3 && !stamLock && deadT <= 0;
+        const spr = !swimming && (keys.ShiftLeft || keys.ShiftRight || (coarse && joy.x * joy.x + joy.y * joy.y > 0.9)) && m > 0.3 && !stamLock && deadT <= 0 && !disg.on;
         if (spr) { stam = Math.max(0, stam - dt * 0.22); if (stam <= 0) stamLock = true; } else { stam = Math.min(1, stam + dt * 0.18); if (stamLock && stam > 0.3) stamLock = false; }
         const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
         P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
@@ -2852,7 +2914,7 @@ export function createSta2Client(env) {
         cam.position.set(ox + dx * camD, Math.max(0.35 + dep, oy + dy * camD), oz + dz * camD);
         cam.lookAt(ox, (drv ? 1.3 : 1.6) + camOff, oz);
         uwEl.style.opacity = cam.position.y < -0.55 ? Math.min(0.92, 0.4 + (-0.55 - cam.position.y) / 30) : 0;
-        player.visible = !drv && camD > 1.0;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
+        player.visible = !drv && camD > 1.0 && !disg.on;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         sky.position.set(cam.position.x, 0, cam.position.z);
         if (small) renderer.shadowMap.needsUpdate = (shTick ^= 1) === 1;

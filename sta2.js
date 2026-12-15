@@ -1789,8 +1789,10 @@ export function createSta2Client(env) {
         const w = WP[cur]; if (deadT > 0 || dlg) return;
         cam.getWorldDirection(vD); P.ry = Math.atan2(vD.x, vD.z); aimT = 1.4;
         if (w.mel) { cool = w.rt; addW(0.02); let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); } return; }
-        if (ammo[cur] <= 0) { cool = 0.35; note("Plus de munitions !"); return; }
-        ammo[cur]--; cool = w.rt; alarmT = 4;
+        const rg = inside && inside.range;   // stand de tir de l'Ammu-Nation : munitions illimitées, aucune alerte
+        if (ammo[cur] <= 0 && !rg) { cool = 0.35; note("Plus de munitions !"); return; }
+        if (!rg) { ammo[cur]--; alarmT = 4; }
+        cool = w.rt;
         const mx = P.x + Math.sin(P.ry) * 0.75, my = 1.45, mz = P.z + Math.cos(P.ry) * 0.75, o = cam.position;
         for (let n = 0; n < (w.pel || 1); n++) {
           v3.set(vD.x + (Math.random() - 0.5) * w.sp * 2, vD.y + (Math.random() - 0.5) * w.sp * 2, vD.z + (Math.random() - 0.5) * w.sp * 2).normalize();
@@ -1805,14 +1807,19 @@ export function createSta2Client(env) {
             const cx = c.x - o.x, cy = 0.9 - o.y, cz = c.z - o.z, tt = cx * v3.x + cy * v3.y + cz * v3.z; if (tt < 1 || tt > t) continue;
             const px = cx - v3.x * tt, py = cy - v3.y * tt, pz = cz - v3.z * tt; if (px * px + py * py + pz * pz < 2.6) { t = tt; hc = c; }
           }
+          let rt = null;
+          if (rg) for (const tg of inside.targets) {
+            const cx = tg.x - o.x, cy = tg.y - o.y, cz = tg.z - o.z, tt = cx * v3.x + cy * v3.y + cz * v3.z; if (tt < 1 || tt > t) continue;
+            const px = cx - v3.x * tt, py = cy - v3.y * tt, pz = cz - v3.z * tt; if (px * px + py * py + pz * pz < 0.36) { t = tt; rt = tg; tgt = null; hc = null; }
+          }
           const ex = o.x + v3.x * t, ey = o.y + v3.y * t, ez = o.z + v3.z * t;
-          if (!tgt && !hc) amb.impact(ex, ey, ez);
+          if (!tgt && !hc && !rt) amb.impact(ex, ey, ez);
           if (hc) { hc.byP = true; if (hc.civ) addW(0.25); dmgCar(hc, w.dmg * 0.7 * (w.pel ? 0.5 : 1)); }
-          tracer(mx, my, mz, ex, ey, ez); puff(ex, ey, ez, 0.5, 0.18, tgt ? 0xff5030 : 0xffe0a0); if (tgt) hitCop(tgt, w.dmg);
+          tracer(mx, my, mz, ex, ey, ez); puff(ex, ey, ez, 0.5, 0.18, tgt ? 0xff5030 : 0xffe0a0); if (tgt) hitCop(tgt, w.dmg); if (rt) rt.hit();
         }
         puff(mx, my, mz, 1.1, 0.06);
         amb.shot(cur, mx, my, mz, P.ry);
-        addW(w.ht);   // chaque tir fait monter la chaleur (comme STA I) : sans délit, la police ne bouge pas
+        if (!rg) addW(w.ht);   // chaque tir fait monter la chaleur (comme STA I) : sans délit, la police ne bouge pas
       };
       const setFire = (v) => { if (v && !fireDown) fireEdge = true; fireDown = v; };
       on(window, "keydown", e => {
@@ -2047,8 +2054,9 @@ export function createSta2Client(env) {
             if (c.hp < 20) { if (c === drv && !c.warn) { c.warn = true; note("🔥 La voiture va exploser ! Sors (E) !"); } dmgCar(c, dt * 3); }
           }
         }
+        if (sprayT > 0) { sprayT -= dt; if (drv) drv.v = 0; }
         jobTick(dt); sideTick(dt); missionTick(dt);
-        if (shopOpen && (drv || deadT > 0 || wanted > 0 || Math.hypot(P.x - SHOP.gun.x, P.z - SHOP.gun.z) > 5)) closeShop();
+        if (shopOpen && (drv || deadT > 0 || wanted > 0 || !inside || inside.key !== "gun" || Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) > 5)) closeShop();
         let cl = false; for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 25) cl = true; for (const c of pcars) if (c.on && c.ai && Math.hypot(c.x - P.x, c.z - P.z) < 25) cl = true;
         heat = Math.max(0, heat - dt * (cl ? 0.02 : 0.09)); wanted = Math.ceil(heat - 1e-6);
         if (story.step === 8 && wanted === 0 && deadT <= 0) { go(9); banner("POLICE SEMÉE", "Rejoins Vince au parc"); }
@@ -2058,7 +2066,7 @@ export function createSta2Client(env) {
         else if (story.step === 13 && drv === cars[0] && deadT <= 0 && Math.hypot(cars[0].x - POS.wh.x, cars[0].z - POS.wh.z) < 7) { story.money += 2000; go(14); banner("🏁 Chapitre 4 terminé", "+2 000 $"); schedule("m4"); }
         else if (story.step === 13 && deadT <= 0) setT(q("s2qo"), objective());
         const w = WP[cur]; if (!fireDown) fireEdge = false;
-        if (fireDown && cool <= 0 && !drv && !swimming && !inside && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
+        if (fireDown && cool <= 0 && !drv && !swimming && (!inside || inside.range) && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
         if (deadT > 0) { deadT -= dt; if (deadT <= 0) respawn(); }
         player.rotation.x = deadT > 0 ? -1.45 : 0;
         for (const p of picks) { if (p.ten > 0) { p.ten -= dt; p.g.visible = p.ten <= 0; } p.it.rotation.y += dt * 1.8; p.it.position.y = 1.1 + Math.sin(tm * 2 + p.x) * 0.12; if (p.g.visible && !drv && deadT <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < 1.5) take(p); }
@@ -2114,6 +2122,17 @@ export function createSta2Client(env) {
         beam.position.set(sp0.x, 2, sp0.z); scene.add(beam);
         const lb = label(txt, "#" + col.toString(16).padStart(6, "0"), 8); lb.position.set(sp0.x, 5.4, sp0.z); scene.add(lb);
       }
+      // Pay 'n' Spray : portique de lavage / peinture au-dessus de la route (aucune collision)
+      const sprayNoz = [];
+      {
+        const G = new THREE.Group(); G.position.set(SHOP.spray.x, 0, SHOP.spray.z); scene.add(G);
+        const bx = (w, h, d, c, x, y, z, em) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), em ? new THREE.MeshLambertMaterial({ color: c, emissive: em }) : mat(c)); m.position.set(x, y, z); G.add(m); return m; };
+        for (const sx of [-1, 1]) { bx(0.7, 4.6, 0.9, 0x2db4a8, sx * 4.2, 2.3, 0); bx(0.8, 0.5, 1.1, 0x1b1f27, sx * 4.2, 0.25, 0); bx(0.5, 0.18, 0.5, 0xffd24a, sx * 3.7, 1.1, 0); sprayNoz.push(bx(0.3, 0.3, 0.3, 0xe8e8e8, sx * 3.7, 1.25, 0)); }
+        bx(9.6, 0.9, 1.2, 0x23282f, 0, 4.7, 0); bx(9.6, 0.18, 1.25, 0x2db4a8, 0, 4.2, 0, 0x0e4a44);
+        for (let k = -3; k <= 3; k++) sprayNoz.push(bx(0.28, 0.5, 0.28, 0xe8e8e8, k * 1.1, 3.8, 0));
+        bx(7, 0.03, 0.4, 0xf2c230, 0, 0.05, 2.2); bx(7, 0.03, 0.4, 0xf2c230, 0, 0.05, -2.2);
+      }
+      let sprayT = 0;
       const shopEl = document.createElement("div"); shopEl.id = "s2shop"; shopEl.style.display = "none"; ui.appendChild(shopEl);
       let shopOpen = false;
       const PR = [0, 250, 800, 700, 1200], AP = [0, 50, 120, 100, 150];
@@ -2138,12 +2157,12 @@ export function createSta2Client(env) {
         else if (k[0] === "w") buy(PR[i], () => { own[i] = true; ammo[i] = WP[i].am; selW(i); note(WP[i].ic + " " + WP[i].n + " acheté"); });
         else if (k[0] === "a") buy(AP[i], () => { ammo[i] = Math.min(ammo[i] + WP[i].am, WP[i].am * 3); note("+ munitions"); });
       });
-      ACT.gun = () => {
+      const gunCounter = () => {
         if (shopOpen) return closeShop();
         if (wanted > 0) return note("Pas maintenant : la police te cherche !");
         shopOpen = true; drawShop(); shopEl.style.display = "flex";
       };
-      ACT.food = () => {
+      const foodCounter = () => {
         if (hp >= 100) return note("Tu n'as pas faim");
         if (story.money < 60) return note("Il faut 60 $");
         story.money -= 60; hp = 100; hud(); saveStory(); note("🍔 Santé rétablie (−60 $)");
@@ -2201,8 +2220,17 @@ export function createSta2Client(env) {
         for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 18) return note("La police est trop proche !");
         for (const o of pcars) if (o.on && o !== c && !o.dead && Math.hypot(o.x - P.x, o.z - P.z) < 18) return note("La police est trop proche !");
         if (story.money < 500) return note("Il faut 500 $");
-        story.money -= 500; c.hp = 100; c.warn = false; heat = 0; wanted = 0; lost = 0; calmT = 0; calm(false); hud(); saveStory();
-        banner("🎨 PAY 'N' SPRAY", "Recherche effacée · voiture réparée");
+        story.money -= 500; busy = true; sprayT = 1.6; fadeEl.style.opacity = 0; hud();
+        banner("PAY 'N' SPRAY", "Peinture en cours…");
+        // la voiture passe sous le portique : brume de peinture, puis fondu au noir et ressortie à neuf
+        const mist = setInterval(() => { if (stop) return clearInterval(mist); for (const n of sprayNoz) puff(SHOP.spray.x + n.position.x * 0.0 + (n.position.x), 1 + Math.random() * 2.5, SHOP.spray.z + (Math.random() - 0.5) * 1.6, 1.4, 0.35, 0x7ff0e0); }, 70);
+        setTimeout(() => { fadeEl.style.opacity = 1; }, 900);
+        setTimeout(() => {
+          clearInterval(mist); if (stop) return;
+          c.hp = 100; c.warn = false; heat = 0; wanted = 0; lost = 0; calmT = 0; calm(false); hud(); saveStory();
+          fadeEl.style.opacity = 0; setTimeout(() => { busy = false; }, 320);
+          banner("PAY 'N' SPRAY", "Recherche effacée · voiture réparée");
+        }, 1500);
       };
 
 
@@ -2519,6 +2547,65 @@ export function createSta2Client(env) {
             () => { I.taken = true; I.carry = true; I.alarm = true; fo.visible = false; I.pend = { heat: 4, step: 20, t1: "ALERTE GÉNÉRALE", t2: "Sème la police" }; hud(); });
         } });
 
+
+      // ---------- Ammu-Nation : comptoir, vendeur, mur d'armes, stand de tir (munitions illimitées) ----------
+      mkInterior("gun", 240, -300, { floor: 0x55585d, wall: 0x5a3a2e, verb: "Acheter des armes", obj: "Va au comptoir pour acheter, ou entraîne-toi au stand de tir", out: outPos(SHOP.gun, 0),
+        build(I, part, npc, cx, cz) {
+          const D = decor(I, part, cx, cz);
+          D.shell(tex("concrete", "#6a6d72", "#585b60", 5, 4), tex("brick", "#5a3a2e", "#6b4636", 4, 1), 0x2e3136, 0xff9a3c);
+          // comptoir vitré + vendeur
+          part(6, 1.1, 1.2, 0x2a2d33, -3.5, 0.55, -1.5, true); part(6.3, 0.1, 1.5, 0x3a3d44, -3.5, 1.15, -1.5); part(5.6, 0.45, 0.9, 0x9fd8ff, -3.5, 1.4, -1.5, false, 0x24506a);
+          npc("construction-worker", -3.5, -3.3, 0);
+          // mur d'armes
+          part(8, 2.4, 0.12, 0x1a1c20, -4.2, 2.2, -6.9);
+          [1, 2, 3, 4].forEach((t, k) => {
+            const h = new THREE.Group(); h.position.set(cx - 7 + k * 1.9, 2.2, cz - 6.78); h.rotation.y = Math.PI / 2; I.g.add(h);
+            const gm = buildGlbGun(t, true) || gunMesh(t); gm.scale.setScalar(2.2); gm.position.z = -0.6; h.add(gm);
+          });
+          D.sign("AMMU-NATION", "#1a1208", "#ff9a3c", 5, -4.2, 3.75, -6.95);
+          // gilets et munitions sur le mur ouest
+          for (const z of [-4.4, -3.3]) { part(0.5, 0.9, 0.3, 0x2b4a7a, -7.5, 1.4, z); part(0.34, 0.2, 0.34, 0xd9dde3, -7.5, 1.55, z); }
+          D.shelves(-7.2, 3.2, 5, [0xc9a54a, 0x8a3a2a, 0x3a5a8a]);
+          // stand de tir : cloison basse, ligne de tir, cibles
+          part(0.3, 1.1, 7.8, 0x3a3d44, 1.2, 0.55, -2.5, true);
+          part(5.8, 0.01, 0.14, 0xf2c230, 4.6, 0.03, 0.6); part(5.8, 0.01, 0.14, 0xf2c230, 4.6, 0.03, -5.4, false);
+          D.sign("STAND DE TIR", "#14202f", "#e8c766", 4, 4.6, 3.3, -6.95);
+          I.targets = []; I.score = 0;
+          for (const tx of [2.8, 4.6, 6.4]) {
+            part(0.1, 1.3, 0.1, 0x2a2d33, tx, 0.65, -6.5);
+            const ms = [0xf2f2f2, 0xd62828, 0xf2f2f2].map(c => new THREE.MeshLambertMaterial({ color: c })), rs = [0.55, 0.38, 0.17];
+            ms.forEach((m, i) => { const d = new THREE.Mesh(new THREE.CylinderGeometry(rs[i], rs[i], 0.05, 22), m); d.rotation.x = Math.PI / 2; d.position.set(cx + tx, 1.45, cz - 6.2 + i * 0.012); I.g.add(d); });
+            const T = { x: cx + tx, y: 1.45, z: cz - 6.2, ms, hit() { I.score++; note("Cible touchée ! · " + I.score); const m = ms[2]; m.color.setHex(0x5bff8a); setTimeout(() => { if (!stop) m.color.setHex(0xf2f2f2); }, 260); } };
+            I.targets.push(T);
+          }
+          part(0.6, 0.9, 0.6, 0x8a8f98, 4.6, 0.45, 2.6, true); part(0.5, 0.04, 0.4, 0xff9a3c, 4.6, 0.92, 2.6);
+          D.plant(7.2, 5.8);
+          I.tpos = { x: cx - 3.5, z: cz - 0.2 };
+          I.reset = () => { I.score = 0; note("Stand de tir à droite : munitions illimitées (il faut une arme)"); };
+          I.take = () => gunCounter();
+        } });
+
+      // ---------- Fast-food : comptoir, caissière, cuisine, tables ----------
+      mkInterior("food", 320, -300, { floor: 0xe8e1c8, wall: 0xc9553a, verb: "Commander · 60 $", obj: "Commande un burger au comptoir (60 $)", out: outPos(SHOP.food, 0),
+        build(I, part, npc, cx, cz) {
+          const D = decor(I, part, cx, cz);
+          D.shell(tex("tile", "#e8e1c8", "#c9553a", 6, 5), tex("panel", "#e8c547", "#c9553a", 4, 1), 0xf5f1e6, 0xc9553a);
+          part(8, 1.1, 1.1, 0xc9553a, 0, 0.55, -3, true); part(8.3, 0.1, 1.4, 0xf1eee6, 0, 1.15, -3);
+          D.pc(-2.5, -3.1);
+          for (const x of [1, 2.2, 3.4]) { part(0.5, 0.1, 0.5, 0xd9a05b, x, 1.25, -3); part(0.5, 0.06, 0.5, 0x5a3a1e, x, 1.33, -3); part(0.5, 0.1, 0.5, 0xd9a05b, x, 1.4, -3); }
+          npc("casual-woman", 0, -4.3, 0);
+          part(9, 1, 0.8, 0x9aa3ad, 0, 0.5, -6.4, true);
+          for (const x of [-3, -1.5, 1.5, 3]) part(0.8, 0.45, 0.6, 0x2a2d33, x, 1.22, -6.4);
+          D.sign("BURGER · 60 $", "#2b1a10", "#e8c547", 5.5, 0, 3.4, -6.95);
+          for (const sx of [-1, 1]) for (const z of [0.6, 3.8]) {
+            D.table(sx * 5.4, z, 1.7, 1, 0xe8e1c8, 0x2b2e33);
+            D.chair(sx * 5.4, z - 1, 0xc9553a, -1); D.chair(sx * 5.4, z + 1, 0xc9553a, 1);
+          }
+          D.plant(7.2, -6); D.plant(-7.2, -6);
+          I.tpos = { x: cx, z: cz - 1.7 };
+          I.take = () => foodCounter();
+        } });
+
       const leaveNow = (I, silent) => {
         inside = null;
         for (const b of I.sol) { const k = boxes.indexOf(b); if (k >= 0) boxes.splice(k, 1); }
@@ -2542,7 +2629,7 @@ export function createSta2Client(env) {
           rad.style.visibility = "hidden"; hud();
         });
       };
-      for (const k of ["wh", "tw", "bk", "hosp", "pd"]) ACT[k] = () => enterInterior(k);
+      for (const k of ["wh", "tw", "bk", "hosp", "pd", "gun", "food"]) ACT[k] = () => enterInterior(k);
       ACT.take = () => { if (inside && !inside.taken) inside.take(); };
       ACT.leave = () => { const I = inside; if (I) transit(() => { if (inside === I) leaveNow(I, false); }); };
 
@@ -2660,7 +2747,7 @@ export function createSta2Client(env) {
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Manger · 60 $" : near === "spray" ? "Pay 'n' Spray · 500 $" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "spray" ? "Pay 'n' Spray · 500 $" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

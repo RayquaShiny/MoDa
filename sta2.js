@@ -281,7 +281,7 @@ export function createSta2Client(env) {
         '<div id="s2ph"><div class="phs"><div class="phn"></div><div class="phb"><span id="phtime"></span><span>5G · 100 %</span></div><div id="phbody"></div><div class="phbar"><button data-ph="close" aria-label="Fermer"><i></i></button></div></div></div>';
       const q = id => ui.querySelector("#" + id);
       const startJump = () => { if (!drv && !inside && !dlg && !busy && deadT <= 0 && jumpH <= 0.02 && !swimming) jumpV = 7.2; };
-      const startDance = () => { if (!drv && !inside && !dlg && !busy && deadT <= 0 && !swimming && danceT <= 0) { danceT = 5; P.vx = P.vz = 0; note("💃 Tu danses !"); } };
+      const startDance = () => { if (!drv && !inside && !dlg && !busy && deadT <= 0 && !swimming && danceT <= 0) { danceT = 5; idleT = 0; P.vx = P.vz = 0; note("💃 Tu danses !"); } };
       const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
 
       const small = Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -1311,7 +1311,7 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      let jumpH = 0, jumpV = 0, danceT = 0;
+      let jumpH = 0, jumpV = 0, danceT = 0, idleT = 0;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
       on(window, "keydown", e => {
         if (typing(e)) return;
@@ -2817,6 +2817,9 @@ export function createSta2Client(env) {
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         if (!drv) {
         swimming = !inside && inSea(P.x, P.z, 0.5);
+        const idleAllowed = !drv && !inside && !dlg && !busy && deadT <= 0 && !swimming && danceT <= 0;
+        if (idleAllowed && m < 0.12 && Math.hypot(P.vx, P.vz) < 0.25) { idleT += dt; if (idleT >= 15) startDance(); }
+        else idleT = 0;
         const spr = !swimming && (keys.ShiftLeft || keys.ShiftRight || (coarse && joy.x * joy.x + joy.y * joy.y > 0.9)) && m > 0.3 && !stamLock && deadT <= 0 && !disg.on;
         if (spr) { stam = Math.max(0, stam - dt * 0.22); if (stam <= 0) stamLock = true; } else { stam = Math.min(1, stam + dt * 0.18); if (stamLock && stam > 0.3) stamLock = false; }
         const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);

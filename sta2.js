@@ -1309,7 +1309,7 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      let jumpH = 0, jumpV = 0, danceT = 0, idleT = 0;
+      let jumpH = 0, jumpV = 0, stepH = 0, danceT = 0, idleT = 0; // escalade automatique des petits obstacles
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
       on(window, "keydown", e => {
         if (typing(e)) return;
@@ -1481,7 +1481,22 @@ export function createSta2Client(env) {
       };
       // ---------- collisions (cercle contre rectangles) ----------
       const resolve = () => {
+        // Escalade automatique : seuls les obstacles bas (2 m maximum) sont franchissables.
+        let supported = 0;
+        for (const b of boxes) {
+          if (b.h > 2.0) continue;
+          const insideX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
+          const insideZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
+          if (insideX && insideZ) supported = Math.max(supported, b.h + 0.12);
+        }
+        if (supported > stepH) stepH = supported;
+        else if (supported === 0) stepH = Math.max(0, stepH - 5 * Math.min(0.1, 1 / 60));
         for (let it = 0; it < 2; it++) for (const b of boxes) {
+          if (b.h <= 2.0 && stepH >= b.h) {
+            const onX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
+            const onZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
+            if (onX && onZ) continue;
+          }
           const cx = Math.max(b.x0, Math.min(b.x1, P.x)), cz = Math.max(b.z0, Math.min(b.z1, P.z)), dx = P.x - cx, dz = P.z - cz, d2 = dx * dx + dz * dz;
           if (d2 >= RAD * RAD) continue;
           if (d2 > 1e-8) { const d = Math.sqrt(d2); P.x += dx / d * (RAD - d); P.z += dz / d * (RAD - d); }
@@ -2851,7 +2866,7 @@ export function createSta2Client(env) {
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
         { const tY = swimming ? -1.25 : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
         if (danceT > 0) danceT = Math.max(0, danceT - dt);
-        player.position.set(P.x, 0.15 + pY + jumpH + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
+        player.position.set(P.x, 0.15 + pY + stepH + jumpH + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
         player.rotation.y = P.ry + (danceT > 0 ? Math.sin(tm * 5) * 0.48 : 0);
         player.rotation.z = danceT > 0 ? Math.sin(tm * 10) * 0.09 : 0;
         player.rotation.x = 0;
@@ -2909,7 +2924,7 @@ export function createSta2Client(env) {
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
         // instantanément contre un obstacle (jamais de traversée) et se rallonge en douceur
         const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
-        const camOff = drv ? -((drv.sink || 0) + (drv.fy || 0)) : (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
+        const camOff = drv ? -((drv.sink || 0) + (drv.fy || 0)) : stepH + (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
         const solid = (qx, qy, qz, m) => {
           if (qy < 0.3 + dep) return true;
           for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - m && qx < b.x1 + m && qz > b.z0 - m && qz < b.z1 + m) return true;

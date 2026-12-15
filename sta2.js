@@ -176,10 +176,9 @@ body.gm #s2box{border-radius:0}
 #s2shop button em{font-style:normal;color:#9be37a}
 #s2shop button:active{background:#ffffff3a}
 #s2fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
-#s2dance,#s2jump{position:absolute;z-index:4;border:1px solid #ffffff66;border-radius:50%;color:#fff;font:700 23px system-ui,sans-serif;box-shadow:0 4px 14px #0007;touch-action:manipulation;pointer-events:auto;width:52px;height:52px;padding:0}
-#s2dance{left:12px;top:174px;background:linear-gradient(145deg,#bd77ff,#6334a8)}
+#s2jump{position:absolute;z-index:4;border:1px solid #ffffff66;border-radius:50%;color:#fff;font:700 23px system-ui,sans-serif;box-shadow:0 4px 14px #0007;touch-action:manipulation;pointer-events:auto;width:52px;height:52px;padding:0}
 #s2jump{right:18px;bottom:28px;width:62px;height:62px;background:linear-gradient(160deg,#5aaeff,#174b9b)}
-#s2ui.dlgOn #s2dance,#s2ui.dlgOn #s2jump{display:none!important}
+#s2ui.dlgOn #s2jump{display:none!important}
 `;
 
 export function createSta2Client(env) {
@@ -274,7 +273,7 @@ export function createSta2Client(env) {
         '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><div id="s2qp"></div><em id="s2qd"></em></div>' +
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
                 '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
-        '<button id="s2dance" aria-label="Danser" title="Danser">💃</button><button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · G : danser · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
+        '<button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · G : danser · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>' +
         '<button id="s2phb" aria-label="Téléphone (T)">📱<i></i></button><div id="s2notif"></div>' +
@@ -1193,7 +1192,6 @@ export function createSta2Client(env) {
       tap(actB, () => doAct());
       tap(dEl, () => next());
       tap(q("s2jump"), () => startJump());
-      tap(q("s2dance"), () => startDance());
       // ================= téléphone : donné par Marco à la fin du chapitre 1, puis chapitre 2 =================
       const phb = q("s2phb"), phEl = q("s2ph"), phBody = q("phbody"), phTime = q("phtime"), phBadge = phb.querySelector("i");
       const MSGS = {
@@ -2804,6 +2802,7 @@ export function createSta2Client(env) {
         let jx = joy.x + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
         let jy = joy.y + ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0);
         const m = Math.hypot(jx, jy); if (m > 1) { jx /= m; jy /= m; }
+        if (danceT > 0 && m >= 0.12) { danceT = 0; idleT = 0; }
         if (m < 0.12 || dlg || busy || deadT > 0 || disg.on) { jx = jy = 0; }
         sinkTick(dt);
         if (drv) {

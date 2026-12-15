@@ -795,7 +795,7 @@ export function createSta2Client(env) {
           modelDiagErrors.push("Bras du joueur : os UpperArm_R introuvable dans le rig.");
           console.warn("[STA II] Os du bras droit introuvable. Os disponibles :", (() => { const a=[]; model.traverse(o=>{if(o.isBone)a.push(o.name);}); return a; })());
         }
-        const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
+        const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]) };\n        const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, climbBones, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
         else modelActors.push(actor);
@@ -811,6 +811,21 @@ export function createSta2Client(env) {
         if (actor.aimBones.right) actor.aimBones.right.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.95 * w, 0, 0)));
         if (actor.aimBones.forearm) actor.aimBones.forearm.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.45 * w, 0, 0)));
         if (actor.aimBones.left && support) actor.aimBones.left.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.45 * w, 0)));
+      };
+      const poseModelClimb = (actor, progress) => {
+        if (!actor || !actor.climbBones) return;
+        const b = actor.climbBones, p = Math.max(0, Math.min(1, progress));
+        const reach = Math.min(1, p / 0.24);
+        const pull = Math.max(0, Math.min(1, (p - 0.34) / 0.42));
+        const mantle = Math.max(0, Math.min(1, (p - 0.70) / 0.30));
+        const tuck = Math.sin(Math.PI * Math.max(0, Math.min(1, (p - 0.24) / 0.58)));
+        const pose = (bone, x, y, z) => { if (bone) bone.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z))); };
+        const armX = -1.05 * reach - 0.58 * pull + 0.18 * mantle;
+        pose(b.right, armX, 0, -0.12); pose(b.left, armX, 0, 0.12);
+        pose(b.rightFore, -0.75 * Math.max(reach, pull), 0, 0);
+        pose(b.leftFore, -0.75 * Math.max(reach, pull), 0, 0);
+        pose(b.rightLeg, -0.62 * tuck + 0.22 * mantle, 0, 0);
+        pose(b.leftLeg, -0.62 * tuck + 0.22 * mantle, 0, 0);
       };
       const updateCharacterModels = dt => {
         for (const actor of modelActors) {
@@ -2888,7 +2903,7 @@ export function createSta2Client(env) {
           if (GLB.acts.walk) GLB.acts.walk.timeScale = Math.max(0.5, sp / 3.2);
           if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
           amb.restore();
-          GLB.mixer.update(dt);
+          GLB.mixer.update(dt);\n          if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t);
           pl.armL.rotation.x = 0;
           if (GLB.actor) {
             GLB.actor.aimTarget = cur > 0 && (fireDown || aimT > 0) ? 1 : 0;

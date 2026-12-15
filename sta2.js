@@ -1489,8 +1489,8 @@ export function createSta2Client(env) {
           const insideZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
           if (insideX && insideZ) supported = Math.max(supported, b.h + 0.12);
         }
-        if (supported > stepH) stepH = supported;
-        else if (supported === 0) stepH = Math.max(0, stepH - 5 * Math.min(0.1, 1 / 60));
+        if (supported > 0) stepH = supported;
+        else stepH = Math.max(0, stepH - 5 * Math.min(0.1, 1 / 60));
         for (let it = 0; it < 2; it++) for (const b of boxes) {
           if (b.h <= 2.0 && stepH >= b.h) {
             const onX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;

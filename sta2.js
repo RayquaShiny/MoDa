@@ -2852,7 +2852,7 @@ export function createSta2Client(env) {
         player.position.set(P.x, 0.15 + pY + jumpH + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
         player.rotation.y = P.ry + (danceT > 0 ? Math.sin(tm * 5) * 0.48 : 0);
         player.rotation.z = danceT > 0 ? Math.sin(tm * 10) * 0.09 : 0;
-        player.rotation.x = fishingT > 0 ? -0.12 : 0;
+        player.rotation.x = 0;
         }
         {   // l'air : sous l'eau (voiture qui coule, ou plongé profond) on a ~10 s
           const uw = (drv && drv.sink > 1.2) || (!drv && pY < -3);

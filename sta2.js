@@ -685,7 +685,6 @@ export function createSta2Client(env) {
           add(new THREE.BoxGeometry(1.3, 0.12, 1.3), PM.yellow, -7.4, 1.65, -3.8); solid(-7.4, -3.8, 1.3, 1.3, 1.8);
           for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) add(cylG(0.05, 0.05, 1.6, 6), PM.metal, -7.4 + dx, 0.95, -3.8 + dz);
           for (let n = 0; n < 5; n++) add(new THREE.BoxGeometry(0.7, 0.05, 0.08), PM.metal, -8.1, 0.35 + n * 0.3, -3.8, false);
-          { const rp = add(new THREE.BoxGeometry(1.0, 0.1, 3.0), PM.red, -7.4, 0.95, -2.0); rp.rotation.x = 0.5; for (const sx2 of [-0.5, 0.5]) { const sb = add(new THREE.BoxGeometry(0.08, 0.3, 3.0), PM.red, -7.4 + sx2, 1.0, -2.0); sb.rotation.x = 0.5; } }
           { const pl = add(new THREE.BoxGeometry(0.35, 0.12, 3.0), PM.woodL, -3.6, 0.7, -4.4); pl.rotation.z = 0.0; add(new THREE.CylinderGeometry(0.01, 0.35, 0.5, 3), PM.metal, -3.6, 0.45, -4.4); pl.rotation.x = 0; pl.rotation.y = Math.PI / 2; pl.rotation.z = 0.12; }
           // terrain de basket (sud-est) : sol peint, lignes, un panier
           { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");

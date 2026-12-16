@@ -1644,12 +1644,20 @@ export function createSta2Client(env) {
               console.warn("[STA II] Modèle de parc indisponible:", key, url, err); resolve([key, null]);
             });
           }))).then(entries => Object.fromEntries(entries.filter(([, gl]) => !!gl)));
-          Promise.all([new Promise(resolve => loader.load("./park-props.glb", resolve, undefined, () => resolve(null))), parkAssetsPromise])
-            .then(([gl, archiveModels]) => {
-              if (stop || !gl) return;
+          // Le décor des deux parcs fait partie du chargement global : aucun modèle ne doit
+          // apparaître plusieurs secondes après l'entrée du joueur.
+          const parkModelsReady = Promise.all([
+            new Promise(resolve => loader.load("./park-props.glb", resolve, undefined, err => {
+              console.warn("[STA II] park-props.glb indisponible :", err); resolve(null);
+            })),
+            parkAssetsPromise
+          ]).then(([gl, archiveModels]) => {
+            if (stop) return;
+            if (gl) {
               try { applyParkModels(gl, archiveModels); }
               catch (e) { console.error("[STA II] Décor des parcs:", e); }
-            });
+            }
+          });
           const animationLibraryPromise = new Promise(resolve => {
             let settled = false;
             const finish = value => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
@@ -1680,6 +1688,9 @@ export function createSta2Client(env) {
           await characterModelsPromise;
           if (stop) return;
           modelTargets.forEach(attachCharacterModel);
+          // Attendre aussi TOUS les modèles des parcs avant de retirer l'écran de chargement.
+          await parkModelsReady;
+          if (stop) return;
           // La bibliothèque UAL est facultative et se charge en parallèle, sans bloquer les personnages.
           animationLibraryPromise.then(animationLibrary => {
             if (!animationLibrary || stop) return;

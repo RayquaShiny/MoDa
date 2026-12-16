@@ -1639,17 +1639,27 @@ export function createSta2Client(env) {
   "kenney__tree_thin_dark": "./sta2-assets/kenney/Models/GLTF format/tree_thin_dark.glb",
   "kenney__tree_thin_fall": "./sta2-assets/kenney/Models/GLTF format/tree_thin_fall.glb"
 };
-          const parkAssetsPromise = Promise.all(Object.entries(parkAssetFiles).map(([key, url]) => new Promise(resolve => {
-            loader.load(url, gl => resolve([key, gl]), undefined, err => {
-              console.warn("[STA II] Modèle de parc indisponible:", key, url, err); resolve([key, null]);
+          // Chaque ressource possède un délai maximal : un GLB bloqué par le réseau
+          // ne doit jamais empêcher l'ouverture de STA II.
+          const loadParkAsset = (url, key) => new Promise(resolve => {
+            let settled = false;
+            const finish = value => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
+            const timer = setTimeout(() => {
+              console.warn("[STA II] Délai dépassé pour le modèle de parc :", key, url);
+              finish(null);
+            }, 12000);
+            loader.load(url, gl => finish(gl), undefined, err => {
+              console.warn("[STA II] Modèle de parc indisponible:", key, url, err);
+              finish(null);
             });
-          }))).then(entries => Object.fromEntries(entries.filter(([, gl]) => !!gl)));
-          // Le décor des deux parcs fait partie du chargement global : aucun modèle ne doit
-          // apparaître plusieurs secondes après l'entrée du joueur.
+          });
+          const parkAssetsPromise = Promise.all(Object.entries(parkAssetFiles).map(async ([key, url]) => [
+            key, await loadParkAsset(url, key)
+          ])).then(entries => Object.fromEntries(entries.filter(([, gl]) => !!gl)));
+          // Le décor est intégré au chargement global, mais les fichiers réseau bloqués
+          // sont ignorés après 12 s afin de ne jamais conserver l'écran de chargement à l'infini.
           const parkModelsReady = Promise.all([
-            new Promise(resolve => loader.load("./park-props.glb", resolve, undefined, err => {
-              console.warn("[STA II] park-props.glb indisponible :", err); resolve(null);
-            })),
+            loadParkAsset("./park-props.glb", "park-props"),
             parkAssetsPromise
           ]).then(([gl, archiveModels]) => {
             if (stop) return;

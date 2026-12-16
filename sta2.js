@@ -485,13 +485,37 @@ export function createSta2Client(env) {
       // applyParkModels() remplace arbres, bancs, lampadaires, poubelles, haies, buissons et la fontaine par les vrais modèles.
       // Pour ajouter un nouveau modèle : l'ajouter dans park-props.glb puis ajouter un parkSwaps.push({ grp, items, kind, x, z, ry, s }).
       const parkSwaps = [], parkGroups = [];
-      const applyParkModels = (gltf) => {
-        const tpl = {}; let tex = null;
-        gltf.scene.traverse(o => { if (o.isMesh) { tpl[o.name] = o; if (!tex && o.material && o.material.map) tex = o.material.map; } });
-        const pm = new THREE.MeshLambertMaterial({ map: tex });   // même rendu que le reste de la ville (Lambert), une seule matière pour tout le décor
+      const applyParkModels = (gltf, archiveModels = {}) => {
+        const tpl = {};
+        gltf.scene.traverse(o => { if (o.isMesh) tpl[o.name] = o; });
+        // Les modèles des ZIP sont clonés avec leurs matériaux/textures d'origine.
+        const archiveFor = (name, x, z) => {
+          if (name === "tree") {
+            const variants = ["oak", "birch", "parkTree", "cypress"];
+            return archiveModels[variants[Math.abs(Math.round(x * 13 + z * 7)) % variants.length]];
+          }
+          if (name === "tree_large") return archiveModels.pine;
+          if (name === "bush") return archiveModels.bush;
+          if (name === "bush_large") return archiveModels.bushLarge;
+          if (name === "bench") return archiveModels[Math.abs(Math.round(x + z)) % 2 ? "benchA" : "benchB"];
+          return null;
+        };
         const put = (parent, name, x, y, z, ry, sx, sy, sz) => {
+          const archived = archiveFor(name, x, z);
+          if (archived) {
+            const root = archived.scene.clone(true), bounds = new THREE.Box3().setFromObject(root);
+            const size = new THREE.Vector3(); bounds.getSize(size);
+            const target = name === "bench" ? 2.25 : name.startsWith("bush") ? (name === "bush_large" ? 1.8 : 1.35) : 5.4;
+            const dimension = name === "bench" ? Math.max(size.x, size.z) : Math.max(0.001, size.y);
+            const scale = target / Math.max(0.001, dimension) * (sx || 1);
+            const center = new THREE.Vector3(); bounds.getCenter(center);
+            const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = ry || 0; holder.scale.setScalar(scale);
+            root.position.set(-center.x, -bounds.min.y, -center.z);
+            root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+            holder.add(root); parent.add(holder); return holder;
+          }
           const t = tpl[name]; if (!t) return null;
-          const o = new THREE.Mesh(t.geometry, pm); o.position.set(x, y, z); o.rotation.y = ry || 0; o.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz);
+          const o = new THREE.Mesh(t.geometry, t.material); o.position.set(x, y, z); o.rotation.y = ry || 0; o.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz);
           o.castShadow = o.receiveShadow = true; parent.add(o); return o;
         };
         for (const e of parkSwaps) {
@@ -1101,7 +1125,28 @@ export function createSta2Client(env) {
           if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r126 indisponible");
           modelDiag("Bibliothèques prêtes. Téléchargement des 7 modèles…");
           const loader = new THREE.GLTFLoader();
-          loader.load("./park-props.glb", gl => { if (stop) return; try { applyParkModels(gl); } catch (e) { console.error("[STA II] Décor des parcs:", e); } }, undefined, () => {});   // absent : les parcs gardent leurs formes simples
+          const parkAssetFiles = {
+            oak: "./sta2-assets/forest/Free Forest Nature Pack/Trees/Oak/Flat_Tree_Oak_large_green.glb",
+            birch: "./sta2-assets/forest/Free Forest Nature Pack/Trees/Birch/Flat_Tree_Birch_large_green.glb",
+            parkTree: "./sta2-assets/forest/Free Forest Nature Pack/Trees/Park Trees/Flat_Tree_Park_large_green.glb",
+            cypress: "./sta2-assets/forest/Free Forest Nature Pack/Trees/Cypress/Flat_Tree_Cypress_large.glb",
+            pine: "./sta2-assets/forest/Free Forest Nature Pack/Trees/Pine/Flat_Tree_Pine_large.glb",
+            bush: "./sta2-assets/forest/Free Forest Nature Pack/Bushes/Flat_Bush_medium.glb",
+            bushLarge: "./sta2-assets/forest/Free Forest Nature Pack/Bushes/Flat_Bush_large.glb",
+            benchA: "./sta2-assets/benches/bench1.glb",
+            benchB: "./sta2-assets/benches/bench2_bolts.glb"
+          };
+          const parkAssetsPromise = Promise.all(Object.entries(parkAssetFiles).map(([key, url]) => new Promise(resolve => {
+            loader.load(url, gl => resolve([key, gl]), undefined, err => {
+              console.warn("[STA II] Modèle de parc indisponible:", key, url, err); resolve([key, null]);
+            });
+          }))).then(entries => Object.fromEntries(entries.filter(([, gl]) => !!gl)));
+          Promise.all([new Promise(resolve => loader.load("./park-props.glb", resolve, undefined, () => resolve(null))), parkAssetsPromise])
+            .then(([gl, archiveModels]) => {
+              if (stop || !gl) return;
+              try { applyParkModels(gl, archiveModels); }
+              catch (e) { console.error("[STA II] Décor des parcs:", e); }
+            });
           await Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
             let settled = false;
             const finish = () => { if (!settled) { settled = true; resolve(); } };

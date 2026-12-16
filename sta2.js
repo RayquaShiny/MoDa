@@ -495,7 +495,7 @@ export function createSta2Client(env) {
           trees: pool(k => /^(forest__Flat_Tree_|kenney__tree_)/.test(k)),
           bushes: pool(k => /^(forest__Flat_Bush_|kenney__plant_bush)/.test(k)),
           benches: pool(k => /^bench__/.test(k)),
-          rocks: pool(k => /^(forest__Flat_(Boulder|Rock)_|kenney__(rock_|stone_))/.test(k)),
+          rocks: pool(k => /^(forest__Flat_(Boulder|Rock)_|kenney__(rock_|stone_|cliff_))/.test(k)),
           flowers: pool(k => /^(forest__Flat_Flowers_|kenney__flower_)/.test(k)),
           grass: pool(k => /^(forest__Flat_Grass_|kenney__grass)/.test(k)),
           mushrooms: pool(k => /^(forest__Flat_Mushroom_|kenney__mushroom_)/.test(k)),
@@ -1148,7 +1148,7 @@ export function createSta2Client(env) {
             "https://unpkg.com/three@0.126.0/examples/js/utils/SkeletonUtils.js"
           ], () => !!(THREE.SkeletonUtils && THREE.SkeletonUtils.clone));
           if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r126 indisponible");
-          modelDiag("Bibliothèques prêtes. Téléchargement des 7 modèles…");
+          modelDiag("Bibliothèques prêtes. Téléchargement des modèles des trois packs…");
           const loader = new THREE.GLTFLoader();
           // Tous les modèles GLB des trois archives sont chargés ; les variantes compatibles sont distribuées dans les deux parcs.
           const parkAssetFiles = {

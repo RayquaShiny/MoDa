@@ -2778,3 +2778,14 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
   };
   $("iosClose").onclick=()=>help.hidden=true;
 })();
+
+// ---------- jeux 2D : remplit les côtés de l'écran avec une version floue du jeu (plus de bandes noires), sans déformer ni changer la zone de jeu ----------
+(()=>{const ff=document.getElementById("cvfill");if(!ff)return;const fx=ff.getContext("2d"),NO=["sta2","candy","highway","fish"];
+  setInterval(()=>{
+    const b=document.body,on=!document.hidden&&cur==="game"&&b.classList.contains("gm")&&!NO.includes(gk);
+    if(b.classList.contains("fillbg")!==on)b.classList.toggle("fillbg",on);
+    if(!on)return;
+    const cv=document.getElementById("cv");if(!cv||!cv.width)return;
+    try{fx.drawImage(cv,0,0,ff.width,ff.height)}catch{}
+  },120);
+})();

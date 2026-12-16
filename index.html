@@ -160,6 +160,14 @@ body.gm #game{position:fixed;inset:0;z-index:10;background:var(--bg);touch-actio
 body.gm #gw{flex:none;max-width:none;width:min(calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)),calc((100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom))*1.4286));
   width:min(calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)),calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))*1.4286))}
 body.gm canvas{max-width:none;border-radius:0;background:#000}
+/* jeux 2D : le cadre garde son format (pas de déformation), mais les côtés sont remplis par une version floue du jeu → plus de bandes noires */
+#cvfill{display:none}
+body.gm.fillbg #cvfill{display:block;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;z-index:-1;pointer-events:none;filter:blur(10px) brightness(.5) saturate(1.25);transform:scale(1.15)}
+/* jeux 3D (STA II, Sell Candy, Highway Builder) : plein écran jusqu'aux bords, sans bandes noires ; la barre de boutons passe par-dessus */
+body.gm:is([data-g=sta2],[data-g=candy],[data-g=highway]) #gw{position:fixed;inset:0;width:100%;height:100%;max-width:none;z-index:1}
+body.gm:is([data-g=sta2],[data-g=candy],[data-g=highway]) #s2box,body.gm[data-g=highway] #hwcv{width:100%!important;height:100%!important;aspect-ratio:auto!important;border-radius:0!important;box-shadow:none!important}
+body.gm:is([data-g=sta2],[data-g=candy],[data-g=highway]) #gbar{position:fixed;top:calc(6px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));margin:0;z-index:15}
+body.gm:is([data-g=sta2],[data-g=candy],[data-g=highway]) #score{position:fixed;z-index:15}
 body.gm #score{margin:4px 12px;gap:2px 14px;font-size:13px;pointer-events:none;justify-content:center}
 body.gm #score:empty{display:none}
 body[data-g=br].gm #score{display:none}
@@ -691,6 +699,7 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
   <p style="color:var(--mute)">Invite un ami avec le bouton « Inviter » de la liste à droite, ou donne-lui le code.</p>
  </section>
  <section id="game" hidden>
+  <canvas id="cvfill" width="48" height="34" aria-hidden="true"></canvas>
   <div id="gw"><canvas id="cv" width="800" height="560"></canvas>
   <div id="ov" style="position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;font:800 56px 'Bricolage Grotesque';text-shadow:0 2px 12px #000;text-align:center"></div>
   <div id="sbtns"><button class="alt mini" id="sShop" aria-label="Boutique">🛒 Boutique</button><button class="alt mini" id="sEmo" aria-label="Emotes">😀</button></div><div id="semo" hidden></div><div id="smod" hidden></div><button class="alt" id="sdash" aria-label="Charge">💨</button></div>

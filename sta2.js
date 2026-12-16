@@ -695,10 +695,6 @@ export function createSta2Client(env) {
           add(cylG(0.08, 0.08, 3.2, 8), PM.metal, 6.2, 1.75, 8.95); add(new THREE.BoxGeometry(1.4, 0.9, 0.06), PM.white, 6.2, 3.1, 8.7); add(new THREE.BoxGeometry(0.5, 0.35, 0.02), PM.red, 6.2, 2.95, 8.66, false);
           { const rim = add(new THREE.TorusGeometry(0.23, 0.02, 6, 16), PM.red, 6.2, 2.8, 8.42, false); rim.rotation.x = Math.PI / 2; add(new THREE.CylinderGeometry(0.23, 0.14, 0.4, 10, 1, true), PM.white, 6.2, 2.6, 8.42, false); }
           solid(6.2, 8.95, 0.3, 0.3, 3.3);
-          // kiosque à glaces (sud-ouest)
-          add(new THREE.BoxGeometry(2.6, 2.2, 2.2), PM.white, -6.2, 1.25, 6.2); add(new THREE.BoxGeometry(2.0, 0.9, 0.06), PM.blue, -6.2, 1.5, 5.06, false);
-          for (let n = 0; n < 6; n++) add(new THREE.BoxGeometry(0.5, 0.08, 1.2), n % 2 ? PM.white : PM.red, -7.35 + n * 0.46, 2.45, 5.6);
-          add(new THREE.BoxGeometry(2.6, 0.08, 0.5), PM.woodL, -6.2, 1.0, 4.9); solid(-6.2, 6.2, 2.7, 2.3, 2.5);
           // décor autour de la place + arbres, massifs, mobilier
           for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2 + 0.39; add(cylG(0.28, 0.22, 0.4, 8), PM.stone, Math.cos(a) * 5.2, 0.35, Math.sin(a) * 5.2); add(new THREE.SphereGeometry(0.26, 6, 5), leafB, Math.cos(a) * 5.2, 0.7, Math.sin(a) * 5.2); }
           bench(-4.2, 4.2, Math.atan2(4.2, -4.2)); bench(4.2, -4.2, Math.atan2(-4.2, 4.2));

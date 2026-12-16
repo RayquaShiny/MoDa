@@ -1,0 +1,21 @@
+name: Check STA II JavaScript syntax
+
+on:
+  push:
+    paths:
+      - "sta2.js"
+      - "sw.js"
+      - ".github/workflows/check-sta2-js.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check STA II script
+        run: node --check sta2.js
+      - name: Check service worker
+        run: node --check sw.js

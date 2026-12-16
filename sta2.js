@@ -480,6 +480,52 @@ export function createSta2Client(env) {
       const hsh = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return (h ^ (h >>> 16)) >>> 0; };
       const trunkMat = mat(0x6b4a2b), leafA = new THREE.MeshLambertMaterial({ color: 0x3f8a3f, flatShading: true }), leafB = new THREE.MeshLambertMaterial({ color: 0x55ad4f, flatShading: true }), leafC = new THREE.MeshLambertMaterial({ color: 0x2f7a46, flatShading: true }), curbMat = mat(0xcfcfcf);
       // ================= les deux parcs : « Parc de la Fontaine » (ouest) et « Parc de l'Est » (aire de jeux, terrain de basket) =================
+      // Décor des parcs : pack « Tiny Treats – Pretty Park » (Isa Lousberg, CC0) → park-props.glb.
+      // Les parcs sont d'abord construits avec les formes simples ci-dessous (secours, sans réseau) ; quand park-props.glb arrive,
+      // applyParkModels() remplace arbres, bancs, lampadaires, poubelles, haies, buissons et la fontaine par les vrais modèles.
+      // Pour ajouter un nouveau modèle : l'ajouter dans park-props.glb puis ajouter un parkSwaps.push({ grp, items, kind, x, z, ry, s }).
+      const parkSwaps = [], parkGroups = [];
+      const applyParkModels = (gltf) => {
+        const tpl = {}; let tex = null;
+        gltf.scene.traverse(o => { if (o.isMesh) { tpl[o.name] = o; if (!tex && o.material && o.material.map) tex = o.material.map; } });
+        const pm = new THREE.MeshLambertMaterial({ map: tex });   // même rendu que le reste de la ville (Lambert), une seule matière pour tout le décor
+        const put = (parent, name, x, y, z, ry, sx, sy, sz) => {
+          const t = tpl[name]; if (!t) return null;
+          const o = new THREE.Mesh(t.geometry, pm); o.position.set(x, y, z); o.rotation.y = ry || 0; o.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz);
+          o.castShadow = o.receiveShadow = true; parent.add(o); return o;
+        };
+        for (const e of parkSwaps) {
+          if (!tpl[e.kind === "fountain" ? "fountain" : e.kind === "hedge" ? "hedge_straight_long" : e.kind]) continue;   // modèle absent : on garde la forme simple
+          for (const o of e.items) e.grp.remove(o);
+          if (e.kind === "fountain") { for (const n of ["fountain", "fountain_water", "fountain_leaves"]) put(e.grp, n, e.x, 0.15, e.z, 0, e.s); }
+          else if (e.kind === "hedge") {   // haie : des tronçons mis bout à bout sur la longueur demandée
+            const alongX = e.w >= e.d, len = alongX ? e.w : e.d, n = Math.max(1, Math.round(len / 2.2)), sl = len / n / 4;
+            for (let k = 0; k < n; k++) { const o = (-len / 2) + (k + 0.5) * len / n; put(e.grp, "hedge_straight_long", e.x + (alongX ? o : 0), 0.15, e.z + (alongX ? 0 : o), alongX ? 0 : Math.PI / 2, sl, 0.55, 0.55); }
+          }
+          else put(e.grp, e.kind, e.x, 0.15, e.z, e.ry, e.s);
+        }
+        // petites touches : touffes d'herbe, fleurs (une seule instance par modèle et par parc) et quelques oiseaux
+        for (const pk of parkGroups) {
+          let q = (pk.W ? 99991 : 44417) >>> 0; const rnd2 = () => (q = (q * 1664525 + 1013904223) >>> 0) / 4294967296;
+          const ok = (px, pz) => {
+            if (Math.abs(px) < 2.1 || Math.abs(pz) < 2.1) return false;   // allées
+            if (pk.W) return Math.hypot(px, pz) > 6.6 && Math.hypot(px - 6, pz + 6) > 3.2 && Math.hypot(px + 6.2, pz - 6) > 2.6;
+            return Math.hypot(px, pz) > 5.4 && !(px < -1.5 && pz < -1) && !(px > 3 && pz > 3) && !(px < -4 && pz > 4);
+          };
+          const mats = { flower_A: [], flower_B: [], grass_A: [], grass_B: [] }, names = Object.keys(mats), dummy = new THREE.Object3D();
+          for (let n = 0, tries = 0; n < 52 && tries < 600; tries++) {
+            const px = (rnd2() - 0.5) * 17.2, pz = (rnd2() - 0.5) * 17.2; if (!ok(px, pz)) continue;
+            dummy.position.set(px, 0.17, pz); dummy.rotation.set(0, rnd2() * 6.28, 0); dummy.scale.setScalar(1.1 + rnd2() * 0.5); dummy.updateMatrix();
+            mats[names[n % 4]].push(dummy.matrix.clone()); n++;
+          }
+          for (const nm of names) {
+            if (!tpl[nm] || !mats[nm].length) continue;
+            const im = new THREE.InstancedMesh(tpl[nm].geometry, pm, mats[nm].length); mats[nm].forEach((m, i) => im.setMatrixAt(i, m));
+            im.receiveShadow = true; im.frustumCulled = false; pk.grp.add(im);
+          }
+          for (const [bx, by, bz, br] of pk.birds) put(pk.grp, "bird", bx, by, bz, br, 1.5);
+        }
+      };
       const buildPark = (x, z, kind) => {
         const W = kind === "W";
         const pr = (() => { let q = (W ? 1234567 : 7654321) >>> 0; return () => (q = (q * 1664525 + 1013904223) >>> 0) / 4294967296; })();   // hasard à part : ne change pas le reste de la ville
@@ -491,6 +537,7 @@ export function createSta2Client(env) {
           fl: [0xff7aa8, 0xffe14a, 0xffffff, 0xff9a3c, 0xb98cff].map(c => mat(c))
         });
         const grp = new THREE.Group(); grp.position.set(x, 0, z); scene.add(grp);   // tout est placé par rapport au centre du parc
+        parkGroups.push({ grp, W, birds: W ? [[4.9, 0.66, 4.9, 2.4], [-5.2, 0.15, -5.6, 0.8]] : [[-4.2, 0.66, 4.2, 3.9], [4.6, 0.15, 3.0, 5.2]] });   // oiseaux : un sur un banc, un au sol
         const add = (geo, m, px, py, pz, cast) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = cast !== false; o.receiveShadow = true; grp.add(o); return o; };
         const flat = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.rotation.x = -Math.PI / 2; o.position.set(px, py, pz); o.receiveShadow = true; grp.add(o); return o; };
         const solid = (lx, lz, w, d, h) => boxes.push({ x0: x + lx - w / 2, x1: x + lx + w / 2, z0: z + lz - d / 2, z1: z + lz + d / 2, h });
@@ -503,7 +550,7 @@ export function createSta2Client(env) {
         else { flat(new THREE.CircleGeometry(4.6, 40), PM.path, 0, 0.174, 0); flat(new THREE.RingGeometry(4.6, 4.9, 40), PM.curb, 0, 0.176, 0); flat(new THREE.CircleGeometry(1.2, 24), PM.curb, 0, 0.178, 0); }
 
         // haies basses sur tout le pourtour (on peut les enjamber), piliers aux 4 entrées
-        const hz = (cx, cz, w, d) => { add(new THREE.BoxGeometry(w, 0.8, d), PM.hedge, cx, 0.55, cz); solid(cx, cz, w, d, 0.95); };
+        const hz = (cx, cz, w, d) => { const hb = add(new THREE.BoxGeometry(w, 0.8, d), PM.hedge, cx, 0.55, cz); solid(cx, cz, w, d, 0.95); parkSwaps.push({ grp, items: [hb], kind: "hedge", x: cx, z: cz, w, d }); };
         for (const sg of [-1, 1]) { for (const sd of [-1, 1]) { hz(sd * 5.75, sg * 9.3, 8.1, 0.9); hz(sg * 9.3, sd * 5.3, 0.9, 7.2); } }
         for (const [px, pz] of [[1.9, -9.3], [-1.9, -9.3], [1.9, 9.3], [-1.9, 9.3], [9.3, 1.9], [9.3, -1.9], [-9.3, 1.9], [-9.3, -1.9]]) {
           add(new THREE.BoxGeometry(0.55, 1.2, 0.55), PM.stone, px, 0.75, pz); add(new THREE.BoxGeometry(0.7, 0.14, 0.7), PM.white, px, 1.42, pz); solid(px, pz, 0.6, 0.6, 1.35);
@@ -511,25 +558,28 @@ export function createSta2Client(env) {
 
         // arbres : chêne, pin, cerisier
         const tree = (kd, tx, tz, sc) => {
-          const s2 = sc || 1;
+          const s2 = sc || 1, f0 = grp.children.length;
           add(cylG(0.2 * s2, 0.32 * s2, 2.4 * s2, 7), trunkMat, tx, 1.3 * s2, tz);
           if (kd === "pine") { for (const [oy, rr, hh] of [[2.3, 1.7, 2.1], [3.4, 1.35, 1.9], [4.4, 0.95, 1.7]]) add(new THREE.ConeGeometry(rr * s2, hh * s2, 8), leafC, tx, oy * s2 + 0.6, tz); }
           else if (kd === "cherry") { for (const [ox, oy, oz, rr, mm] of [[0, 3.3, 0, 1.5, PM.pinkA], [0.9, 2.9, 0.3, 1.1, PM.pinkB], [-0.8, 3.0, -0.4, 1.2, PM.pinkA], [0.1, 4.0, 0.2, 0.95, PM.pinkB]]) add(new THREE.IcosahedronGeometry(rr * s2, 1), mm, tx + ox * s2, oy * s2, tz + oz * s2); }
           else { for (const [ox, oy, oz, rr, mm] of [[0, 3.6, 0, 1.7, leafA], [0.9, 3.1, 0.3, 1.2, leafB], [-0.8, 3.2, -0.4, 1.3, leafB], [0.1, 4.5, 0.2, 1.1, leafC]]) add(new THREE.IcosahedronGeometry(rr * s2, 1), mm, tx + ox * s2, oy * s2, tz + oz * s2); }
+          if (kd !== "cherry") parkSwaps.push({ grp, items: grp.children.slice(f0), kind: kd === "pine" ? "tree_large" : "tree", x: tx, z: tz, ry: (hsh(Math.round(tx * 10), Math.round(tz * 10)) % 628) / 100, s: (kd === "pine" ? 1.1 : 1.3) * s2 });   // les cerisiers roses gardent leur forme simple
           solid(tx, tz, 0.8, 0.8, 4);
         };
         const bush = (bx, bz, sc) => {
-          add(new THREE.IcosahedronGeometry(0.4 * sc, 1), leafB, bx, 0.38 * sc + 0.15, bz).scale.y = 0.75;
+          const bb = add(new THREE.IcosahedronGeometry(0.4 * sc, 1), leafB, bx, 0.38 * sc + 0.15, bz); bb.scale.y = 0.75;
+          { const big = hsh(Math.round(bx * 10), Math.round(bz * 10)) % 3 === 0; parkSwaps.push({ grp, items: [bb], kind: big ? "bush_large" : "bush", x: bx, z: bz, ry: (hsh(Math.round(bz * 10), Math.round(bx * 10)) % 628) / 100, s: (big ? 0.7 : 1.1) * sc }); }
           for (let f = 0; f < 3; f++) add(new THREE.SphereGeometry(0.08, 5, 4), PM.fl[(f + ((pr() * 5) | 0)) % 5], bx + (pr() - 0.5) * 0.6 * sc, 0.62 * sc + 0.15, bz + (pr() - 0.5) * 0.6 * sc, false);
         };
         const bench = (bx, bz, ry) => {
           const g = new THREE.Group(); g.position.set(bx, 0.15, bz); g.rotation.y = ry; grp.add(g);
+          parkSwaps.push({ grp, items: [g], kind: "bench", x: bx, z: bz, ry, s: 0.95 });
           const pt = (w2, h2, d2, mm, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), mm); o.position.set(px, py, pz); o.castShadow = true; g.add(o); };
           pt(1.8, 0.1, 0.5, PM.wood, 0, 0.5, 0); pt(1.8, 0.4, 0.08, PM.wood, 0, 0.85, -0.22); pt(0.1, 0.5, 0.45, PM.metal, -0.8, 0.25, 0); pt(0.1, 0.5, 0.45, PM.metal, 0.8, 0.25, 0);
           solid(bx, bz, 1.3, 1.3, 0.75);
         };
-        const lamp = (lx, lz) => { add(cylG(0.07, 0.1, 3.4, 8), PM.metal, lx, 1.85, lz); add(new THREE.SphereGeometry(0.3, 10, 8), PM.lamp, lx, 3.7, lz, false); add(new THREE.BoxGeometry(0.5, 0.1, 0.5), PM.metal, lx, 3.98, lz); solid(lx, lz, 0.3, 0.3, 3.5); };
-        const bin = (bx, bz) => { add(cylG(0.3, 0.26, 0.8, 10), mat(0x3e5a46), bx, 0.55, bz); solid(bx, bz, 0.6, 0.6, 0.95); };
+        const lamp = (lx, lz) => { const f0 = grp.children.length; add(cylG(0.07, 0.1, 3.4, 8), PM.metal, lx, 1.85, lz); add(new THREE.SphereGeometry(0.3, 10, 8), PM.lamp, lx, 3.7, lz, false); add(new THREE.BoxGeometry(0.5, 0.1, 0.5), PM.metal, lx, 3.98, lz); parkSwaps.push({ grp, items: grp.children.slice(f0), kind: "street_lantern", x: lx, z: lz, ry: 0, s: 0.88 }); solid(lx, lz, 0.3, 0.3, 3.5); };
+        const bin = (bx, bz) => { const bo = add(cylG(0.3, 0.26, 0.8, 10), mat(0x3e5a46), bx, 0.55, bz); parkSwaps.push({ grp, items: [bo], kind: "trashcan", x: bx, z: bz, ry: 0, s: 0.75 }); solid(bx, bz, 0.6, 0.6, 0.95); };
         const bed = (bx, bz, w2, d2) => {   // massif de fleurs avec bordure
           add(new THREE.BoxGeometry(w2, 0.22, d2), PM.curb, bx, 0.26, bz); add(new THREE.BoxGeometry(w2 - 0.3, 0.24, d2 - 0.3), mat(0x5a3d26), bx, 0.27, bz, false);
           for (let n = 0; n < Math.round(w2 * d2 * 2.2); n++) add(new THREE.SphereGeometry(0.1, 5, 4), PM.fl[n % 5], bx + (pr() - 0.5) * (w2 - 0.5), 0.5 + pr() * 0.12, bz + (pr() - 0.5) * (d2 - 0.5), false);
@@ -549,11 +599,13 @@ export function createSta2Client(env) {
 
         if (W) {
           // ---- PARC DE LA FONTAINE : grande fontaine à étages, couronne de fleurs, kiosque à musique, pique-nique ----
+          const ff0 = grp.children.length;
           add(cylG(2.9, 3.0, 0.8, 28), PM.stone, 0, 0.55, 0); add(cylG(3.05, 3.05, 0.14, 28), PM.white, 0, 0.98, 0);
           add(cylG(2.55, 2.55, 0.05, 28), PM.water, 0, 0.9, 0, false);
           add(cylG(0.35, 0.5, 1.5, 10), PM.stone, 0, 1.55, 0); add(cylG(1.3, 0.6, 0.3, 18), PM.stone, 0, 2.4, 0); add(cylG(1.15, 1.15, 0.05, 18), PM.water, 0, 2.56, 0, false);
           add(cylG(0.18, 0.28, 0.9, 8), PM.stone, 0, 3.0, 0); add(cylG(0.7, 0.35, 0.22, 14), PM.stone, 0, 3.5, 0); add(cylG(0.58, 0.58, 0.05, 14), PM.water, 0, 3.62, 0, false);
           add(new THREE.ConeGeometry(0.28, 1.3, 8, 1, true), PM.water, 0, 4.3, 0, false);
+          parkSwaps.push({ grp, items: grp.children.slice(ff0), kind: "fountain", x: 0, z: 0, s: 1.45 });
           solid(0, 0, 5.2, 5.2, 0.95); solid(0, 0, 1.0, 1.0, 4);
           for (let n = 0; n < 20; n++) { const a = n / 20 * Math.PI * 2; bush(Math.cos(a) * 3.75, Math.sin(a) * 3.75, 0.9); }
           bench(4.9, 4.9, Math.atan2(-4.9, -4.9)); bench(-4.9, 4.9, Math.atan2(4.9, -4.9)); bench(-4.9, -4.9, Math.atan2(4.9, 4.9)); bench(4.9, -4.9, Math.atan2(-4.9, 4.9));
@@ -1049,6 +1101,7 @@ export function createSta2Client(env) {
           if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r126 indisponible");
           modelDiag("Bibliothèques prêtes. Téléchargement des 7 modèles…");
           const loader = new THREE.GLTFLoader();
+          loader.load("./park-props.glb", gl => { if (stop) return; try { applyParkModels(gl); } catch (e) { console.error("[STA II] Décor des parcs:", e); } }, undefined, () => {});   // absent : les parcs gardent leurs formes simples
           await Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
             let settled = false;
             const finish = () => { if (!settled) { settled = true; resolve(); } };

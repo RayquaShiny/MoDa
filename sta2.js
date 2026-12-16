@@ -530,7 +530,7 @@ export function createSta2Client(env) {
             const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = ry || 0; holder.scale.setScalar(scale);
             root.position.set(-center.x, -bounds.min.y, -center.z);
             root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-            holder.add(root); parent.add(holder); return holder;
+            holder.add(root); holder.userData.zipModel = true; parent.add(holder); return holder;
           }
           return null;
         };
@@ -563,6 +563,12 @@ export function createSta2Client(env) {
             put(pk.grp, kind, px, 0.16, pz, rnd2() * Math.PI * 2, 0.7 + rnd2() * 0.55);
           }
           for (const [bx, by, bz, br] of pk.birds) put(pk.grp, "bird", bx, by, bz, br, 1.5);
+        }
+        // Nettoyage strict : dans les parcs, ne garder que les modèles réellement chargés depuis les ZIP.
+        for (const pk of parkGroups) {
+          for (const child of [...pk.grp.children]) {
+            if (!child.userData.zipModel) pk.grp.remove(child);
+          }
         }
       };
       const buildPark = (x, z, kind) => {

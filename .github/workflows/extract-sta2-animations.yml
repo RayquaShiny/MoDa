@@ -21,7 +21,6 @@ jobs:
           mkdir -p sta2-assets/animations
           unzip -q "Universal Animation Library[Standard].zip" -d /tmp/sta2-animations
           find /tmp/sta2-animations -type f \( -iname '*.fbx' -o -iname '*.glb' -o -iname '*.gltf' -o -iname '*.bin' -o -iname '*.dae' -o -iname '*.bvh' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.tga' \) -print0 |
-          while IFS= read -r -d '' file; do
             rel="${file#/tmp/sta2-animations/}"
             mkdir -p "sta2-assets/animations/$(dirname "$rel")"
             cp "$file" "sta2-assets/animations/$rel"

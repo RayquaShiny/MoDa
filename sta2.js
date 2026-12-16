@@ -1628,7 +1628,7 @@ export function createSta2Client(env) {
             let settled = false;
             const finish = () => { if (!settled) { settled = true; resolve(); } };
             const timer = setTimeout(() => { modelDiagErrors.push(key + ": délai dépassé après 20 s"); finish(); }, 20000);
-            loader.load(url, gl => { clearTimeout(timer); modelCache[key] = gl; finish(); }, undefined, err => {
+            loader.load(url, gl => { clearTimeout(timer); modelCache[key] = gl; if (!stop) modelTargets.forEach(attachCharacterModel); finish(); }, undefined, err => {
               clearTimeout(timer);
               const xhr = err && err.target;
               const status = xhr && typeof xhr.status === "number" ? xhr.status : null;

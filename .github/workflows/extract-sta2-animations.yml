@@ -20,11 +20,15 @@ jobs:
           set -euo pipefail
           mkdir -p sta2-assets/animations
           unzip -q "Universal Animation Library[Standard].zip" -d /tmp/sta2-animations
-          find /tmp/sta2-animations -type f \( -iname '*.fbx' -o -iname '*.glb' -o -iname '*.gltf' -o -iname '*.bin' -o -iname '*.dae' -o -iname '*.bvh' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.tga' \) -print0 |
-            rel="${file#/tmp/sta2-animations/}"
-            mkdir -p "sta2-assets/animations/$(dirname "$rel")"
-            cp "$file" "sta2-assets/animations/$rel"
-          done
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              *.fbx|*.FBX|*.glb|*.gltf|*.bin|*.dae|*.bvh|*.png|*.jpg|*.jpeg|*.tga)
+                rel="${file#/tmp/sta2-animations/}"
+                mkdir -p "sta2-assets/animations/$(dirname "$rel")"
+                cp "$file" "sta2-assets/animations/$rel"
+                ;;
+            esac
+          done < <(find /tmp/sta2-animations -type f -print0)
           find sta2-assets/animations -type f | sort > sta2-assets/ANIMATION-INVENTORY.txt
           echo "Extracted animation assets: $(find sta2-assets/animations -type f | wc -l)"
           echo "FBX files: $(find sta2-assets/animations -type f -iname '*.fbx' | wc -l)"

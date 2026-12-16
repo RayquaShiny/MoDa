@@ -1639,14 +1639,18 @@ export function createSta2Client(env) {
               finish();
             });
           })));
-          const [__, animationLibrary] = await Promise.all([characterModelsPromise, animationLibraryPromise]);
-          if (animationLibrary) {
-            UAL_SOURCE = animationLibrary;
-            UAL_SOURCE.traverse(o => { if (!UAL_SOURCE_MESH && o.isSkinnedMesh) UAL_SOURCE_MESH = o; });
-            modelDiag("Bibliothèque UAL chargée : " + UAL_SOURCE.animations.length + " animations disponibles.");
-          }
+          // Les personnages ne doivent jamais attendre la bibliothèque UAL :
+          // si le gros fichier d'animations est lent ou bloqué, les modèles natifs s'affichent quand même.
+          await characterModelsPromise;
           if (stop) return;
           modelTargets.forEach(attachCharacterModel);
+          // La bibliothèque UAL est facultative et se charge en parallèle, sans bloquer les personnages.
+          animationLibraryPromise.then(animationLibrary => {
+            if (!animationLibrary || stop) return;
+            UAL_SOURCE = animationLibrary;
+            UAL_SOURCE.traverse(o => { if (!UAL_SOURCE_MESH && o.isSkinnedMesh) UAL_SOURCE_MESH = o; });
+            modelDiag("Bibliothèque UAL chargée : " + UAL_SOURCE.animations.length + " animations disponibles. Les modèles déjà affichés gardent leurs animations natives.");
+          }).catch(err => console.warn("[STA II] Bibliothèque UAL ignorée :", err));
           loader.load("./swat.glb", gl => { if (stop) return; modelCache.police = gl; modelTargets.forEach(attachCharacterModel); }, undefined, () => {});   // absent : les policiers gardent leur apparence actuelle
           // Remplace uniquement le premier pistolet du joueur par le GLB ajouté à la racine du dépôt.
           // Les autres armes et les armes des PNJ restent inchangées.

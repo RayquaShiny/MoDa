@@ -686,15 +686,6 @@ export function createSta2Client(env) {
           for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) add(cylG(0.05, 0.05, 1.6, 6), PM.metal, -7.4 + dx, 0.95, -3.8 + dz);
           for (let n = 0; n < 5; n++) add(new THREE.BoxGeometry(0.7, 0.05, 0.08), PM.metal, -8.1, 0.35 + n * 0.3, -3.8, false);
           { const pl = add(new THREE.BoxGeometry(0.35, 0.12, 3.0), PM.woodL, -3.6, 0.7, -4.4); pl.rotation.z = 0.0; add(new THREE.CylinderGeometry(0.01, 0.35, 0.5, 3), PM.metal, -3.6, 0.45, -4.4); pl.rotation.x = 0; pl.rotation.y = Math.PI / 2; pl.rotation.z = 0.12; }
-          // terrain de basket (sud-est) : sol peint, lignes, un panier
-          { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
-            g.fillStyle = "#b5523a"; g.fillRect(0, 0, 256, 256); g.strokeStyle = "#f3eedd"; g.lineWidth = 5; g.strokeRect(10, 10, 236, 236);
-            g.beginPath(); g.moveTo(10, 128); g.lineTo(246, 128); g.stroke(); g.beginPath(); g.arc(128, 128, 30, 0, 7); g.stroke();
-            g.strokeRect(78, 196, 100, 50); g.beginPath(); g.arc(128, 196, 28, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(128, 246, 80, Math.PI, 0); g.stroke();
-            const t = new THREE.CanvasTexture(c); t.anisotropy = 4; flat(new THREE.PlaneGeometry(5.8, 5.8), new THREE.MeshLambertMaterial({ map: t }), 6.2, 0.18, 6.0); }
-          add(cylG(0.08, 0.08, 3.2, 8), PM.metal, 6.2, 1.75, 8.95); add(new THREE.BoxGeometry(1.4, 0.9, 0.06), PM.white, 6.2, 3.1, 8.7); add(new THREE.BoxGeometry(0.5, 0.35, 0.02), PM.red, 6.2, 2.95, 8.66, false);
-          { const rim = add(new THREE.TorusGeometry(0.23, 0.02, 6, 16), PM.red, 6.2, 2.8, 8.42, false); rim.rotation.x = Math.PI / 2; add(new THREE.CylinderGeometry(0.23, 0.14, 0.4, 10, 1, true), PM.white, 6.2, 2.6, 8.42, false); }
-          solid(6.2, 8.95, 0.3, 0.3, 3.3);
           // décor autour de la place + arbres, massifs, mobilier
           for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2 + 0.39; add(cylG(0.28, 0.22, 0.4, 8), PM.stone, Math.cos(a) * 5.2, 0.35, Math.sin(a) * 5.2); add(new THREE.SphereGeometry(0.26, 6, 5), leafB, Math.cos(a) * 5.2, 0.7, Math.sin(a) * 5.2); }
           bench(-4.2, 4.2, Math.atan2(4.2, -4.2)); bench(4.2, -4.2, Math.atan2(-4.2, 4.2));

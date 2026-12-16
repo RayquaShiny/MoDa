@@ -1065,7 +1065,7 @@ export function createSta2Client(env) {
         const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]), spine: findBone(["mixamorigSpine","Spine","spine"]), hips: findBone(["mixamorigHips","Hips","hips"]), rightKnee: findBone(["mixamorigRightLeg","RightLeg","LowerLeg_R"]), leftKnee: findBone(["mixamorigLeftLeg","LeftLeg","LowerLeg_L"]), chest: findBone(["mixamorigSpine2","Spine2","spine.002"]), head: findBone(["mixamorigHead","Head","head"]) };
         const climbBase = {};
         for (const [name, bone] of Object.entries(climbBones)) if (bone) climbBase[name] = bone.quaternion.clone();
-        const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, ualActs, ualWeights, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
+        const actor = { g, key: target.key, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, ualActs, ualWeights, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
         else modelActors.push(actor);
@@ -1648,8 +1648,27 @@ export function createSta2Client(env) {
           animationLibraryPromise.then(animationLibrary => {
             if (!animationLibrary || stop) return;
             UAL_SOURCE = animationLibrary;
+            UAL_SOURCE_MESH = null;
             UAL_SOURCE.traverse(o => { if (!UAL_SOURCE_MESH && o.isSkinnedMesh) UAL_SOURCE_MESH = o; });
-            modelDiag("Bibliothèque UAL chargée : " + UAL_SOURCE.animations.length + " animations disponibles. Les modèles déjà affichés gardent leurs animations natives.");
+            if (!UAL_SOURCE_MESH) { modelDiag("Bibliothèque UAL chargée, mais aucun squelette source trouvé."); return; }
+            let installed = 0;
+            // Les modèles sont déjà visibles : on leur ajoute maintenant les clips UAL sans les recréer.
+            for (const target of modelTargets) {
+              const actor = target.g && target.g.userData && target.g.userData.s2Actor;
+              if (!actor || actor.ualActs.Idle_Loop) continue;
+              delete UAL_RETARGET_CACHE[target.key];
+              const clips = retargetUalClips(actor.model, target.key);
+              for (const [name, clip] of Object.entries(clips)) {
+                const action = actor.mixer.clipAction(clip);
+                action.enabled = true;
+                action.setEffectiveWeight(0);
+                action.play();
+                actor.ualActs[name] = action;
+                actor.ualWeights[name] = 0;
+                installed++;
+              }
+            }
+            modelDiag("Bibliothèque UAL chargée : " + UAL_SOURCE.animations.length + " animations ; " + installed + " clips installés sur les personnages.");
           }).catch(err => console.warn("[STA II] Bibliothèque UAL ignorée :", err));
           loader.load("./swat.glb", gl => { if (stop) return; modelCache.police = gl; modelTargets.forEach(attachCharacterModel); }, undefined, () => {});   // absent : les policiers gardent leur apparence actuelle
           // Remplace uniquement le premier pistolet du joueur par le GLB ajouté à la racine du dépôt.

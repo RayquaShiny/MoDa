@@ -564,12 +564,6 @@ export function createSta2Client(env) {
           }
           for (const [bx, by, bz, br] of pk.birds) put(pk.grp, "bird", bx, by, bz, br, 1.5);
         }
-        // Nettoyage strict : dans les parcs, ne garder que les modèles réellement chargés depuis les ZIP.
-        for (const pk of parkGroups) {
-          for (const child of [...pk.grp.children]) {
-            if (!child.userData.zipModel) pk.grp.remove(child);
-          }
-        }
       };
       const buildPark = (x, z, kind) => {
         const W = kind === "W";

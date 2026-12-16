@@ -544,7 +544,7 @@ export function createSta2Client(env) {
           }
           for (const nm of names) {
             if (!tpl[nm] || !mats[nm].length) continue;
-            const im = new THREE.InstancedMesh(tpl[nm].geometry, pm, mats[nm].length); mats[nm].forEach((m, i) => im.setMatrixAt(i, m));
+            const im = new THREE.InstancedMesh(tpl[nm].geometry, tpl[nm].material, mats[nm].length); mats[nm].forEach((m, i) => im.setMatrixAt(i, m));
             im.receiveShadow = true; im.frustumCulled = false; pk.grp.add(im);
           }
           for (const [bx, by, bz, br] of pk.birds) put(pk.grp, "bird", bx, by, bz, br, 1.5);
@@ -1134,7 +1134,7 @@ export function createSta2Client(env) {
             bush: "./sta2-assets/forest/Free Forest Nature Pack/Bushes/Flat_Bush_medium.glb",
             bushLarge: "./sta2-assets/forest/Free Forest Nature Pack/Bushes/Flat_Bush_large.glb",
             benchA: "./sta2-assets/benches/bench1.glb",
-            benchB: "./sta2-assets/benches/bench2_bolts.glb"
+            benchB: "./sta2-assets/benches/bench1.glb"
           };
           const parkAssetsPromise = Promise.all(Object.entries(parkAssetFiles).map(([key, url]) => new Promise(resolve => {
             loader.load(url, gl => resolve([key, gl]), undefined, err => {

@@ -518,6 +518,8 @@ export function createSta2Client(env) {
         };
         const put = (parent, name, x, y, z, ry, sx, sy, sz) => {
           const archived = archiveFor(name, x, z);
+          // Aucun modèle de secours provenant de park-props.glb : seuls les GLB des ZIP sont autorisés.
+          if (!archived) return null;
           if (archived) {
             const root = archived.scene.clone(true), bounds = new THREE.Box3().setFromObject(root);
             const size = new THREE.Vector3(); bounds.getSize(size);
@@ -530,12 +532,10 @@ export function createSta2Client(env) {
             root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
             holder.add(root); parent.add(holder); return holder;
           }
-          const t = tpl[name]; if (!t) return null;
-          const o = new THREE.Mesh(t.geometry, t.material); o.position.set(x, y, z); o.rotation.y = ry || 0; o.scale.set(sx, sy === undefined ? sx : sy, sz === undefined ? sx : sz);
-          o.castShadow = o.receiveShadow = true; parent.add(o); return o;
+          return null;
         };
         for (const e of parkSwaps) {
-          if (!tpl[e.kind === "fountain" ? "fountain" : e.kind === "hedge" ? "hedge_straight_long" : e.kind]) continue;   // modèle absent : on garde la forme simple
+          // Supprime toujours la géométrie provisoire ; sans modèle ZIP équivalent, l'objet disparaît.
           for (const o of e.items) e.grp.remove(o);
           if (e.kind === "fountain") { for (const n of ["fountain", "fountain_water", "fountain_leaves"]) put(e.grp, n, e.x, 0.15, e.z, 0, e.s); }
           else if (e.kind === "hedge") {   // haie : des tronçons mis bout à bout sur la longueur demandée
@@ -552,17 +552,7 @@ export function createSta2Client(env) {
             if (pk.W) return Math.hypot(px, pz) > 6.6 && Math.hypot(px - 6, pz + 6) > 3.2 && Math.hypot(px + 6.2, pz - 6) > 2.6;
             return Math.hypot(px, pz) > 5.4 && !(px < -1.5 && pz < -1) && !(px > 3 && pz > 3) && !(px < -4 && pz > 4);
           };
-          const mats = { flower_A: [], flower_B: [], grass_A: [], grass_B: [] }, names = Object.keys(mats), dummy = new THREE.Object3D();
-          for (let n = 0, tries = 0; n < 52 && tries < 600; tries++) {
-            const px = (rnd2() - 0.5) * 17.2, pz = (rnd2() - 0.5) * 17.2; if (!ok(px, pz)) continue;
-            dummy.position.set(px, 0.17, pz); dummy.rotation.set(0, rnd2() * 6.28, 0); dummy.scale.setScalar(1.1 + rnd2() * 0.5); dummy.updateMatrix();
-            mats[names[n % 4]].push(dummy.matrix.clone()); n++;
-          }
-          for (const nm of names) {
-            if (!tpl[nm] || !mats[nm].length) continue;
-            const im = new THREE.InstancedMesh(tpl[nm].geometry, tpl[nm].material, mats[nm].length); mats[nm].forEach((m, i) => im.setMatrixAt(i, m));
-            im.receiveShadow = true; im.frustumCulled = false; pk.grp.add(im);
-          }
+          // Les fleurs et touffes procédurales du pack park-props sont retirées : elles ne viennent pas des ZIP.
           // Décor naturel supplémentaire : rochers, fleurs, herbes, champignons, troncs et souches des packs.
           const detailKinds = ["park_rock", "park_flower", "park_grass", "park_mushroom", "park_log", "park_stump"];
           for (let i = 0; i < 44; i++) {
@@ -994,6 +984,20 @@ export function createSta2Client(env) {
         UAL_RETARGET_CACHE[key] = out;
         return out;
       };
+      // Installe les clips UAL que le personnage soit chargé avant ou après la bibliothèque.
+      const installUalAnimations = actor => {
+        if (!actor || !UAL_SOURCE_MESH || actor.ualActs.Idle_Loop || stop) return 0;
+        delete UAL_RETARGET_CACHE[actor.key];
+        const clips = retargetUalClips(actor.model, actor.key);
+        let installed = 0;
+        for (const [name, clip] of Object.entries(clips)) {
+          const action = actor.mixer.clipAction(clip);
+          action.enabled = true; action.setEffectiveWeight(0); action.play();
+          actor.ualActs[name] = action; actor.ualWeights[name] = 0; installed++;
+        }
+        if (installed) console.info("[STA II] Animations UAL installées :", actor.key, installed);
+        return installed;
+      };
       const blendUal = (actor, targets, dt) => {
         if (!actor || !actor.ualActs) return false;
         const k = Math.min(1, dt * 10);
@@ -1091,6 +1095,7 @@ export function createSta2Client(env) {
         const climbBase = {};
         for (const [name, bone] of Object.entries(climbBones)) if (bone) climbBase[name] = bone.quaternion.clone();
         const actor = { g, key: target.key, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, ualActs, ualWeights, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
+        installUalAnimations(actor);
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
         else modelActors.push(actor);
@@ -1677,21 +1682,9 @@ export function createSta2Client(env) {
             UAL_SOURCE.traverse(o => { if (!UAL_SOURCE_MESH && o.isSkinnedMesh) UAL_SOURCE_MESH = o; });
             if (!UAL_SOURCE_MESH) { modelDiag("Bibliothèque UAL chargée, mais aucun squelette source trouvé."); return; }
             let installed = 0;
-            // Les modèles sont déjà visibles : on leur ajoute maintenant les clips UAL sans les recréer.
             for (const target of modelTargets) {
               const actor = target.g && target.g.userData && target.g.userData.s2Actor;
-              if (!actor || actor.ualActs.Idle_Loop) continue;
-              delete UAL_RETARGET_CACHE[target.key];
-              const clips = retargetUalClips(actor.model, target.key);
-              for (const [name, clip] of Object.entries(clips)) {
-                const action = actor.mixer.clipAction(clip);
-                action.enabled = true;
-                action.setEffectiveWeight(0);
-                action.play();
-                actor.ualActs[name] = action;
-                actor.ualWeights[name] = 0;
-                installed++;
-              }
+              installed += installUalAnimations(actor);
             }
             modelDiag("Bibliothèque UAL chargée : " + UAL_SOURCE.animations.length + " animations ; " + installed + " clips installés sur les personnages.");
           }).catch(err => console.warn("[STA II] Bibliothèque UAL ignorée :", err));

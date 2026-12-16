@@ -479,6 +479,133 @@ export function createSta2Client(env) {
       const PAL = ["#c9b99a", "#a9b4c2", "#c98f7a", "#8fa98f", "#b7a2c4", "#d6c27a"];
       const hsh = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return (h ^ (h >>> 16)) >>> 0; };
       const trunkMat = mat(0x6b4a2b), leafA = new THREE.MeshLambertMaterial({ color: 0x3f8a3f, flatShading: true }), leafB = new THREE.MeshLambertMaterial({ color: 0x55ad4f, flatShading: true }), leafC = new THREE.MeshLambertMaterial({ color: 0x2f7a46, flatShading: true }), curbMat = mat(0xcfcfcf);
+      // ================= les deux parcs : « Parc de la Fontaine » (ouest) et « Parc de l'Est » (aire de jeux, terrain de basket) =================
+      const buildPark = (x, z, kind) => {
+        const W = kind === "W";
+        const pr = (() => { let q = (W ? 1234567 : 7654321) >>> 0; return () => (q = (q * 1664525 + 1013904223) >>> 0) / 4294967296; })();   // hasard à part : ne change pas le reste de la ville
+        const PM = buildPark.pm || (buildPark.pm = {
+          path: mat(0xd9d0b8), curb: mat(0xbab29c), stripe: mat(0x62ac5a), hedge: new THREE.MeshLambertMaterial({ color: 0x2f6e3a, flatShading: true }),
+          wood: mat(0x7a5632), woodL: mat(0x9a7b52), metal: mat(0x2c3138), white: mat(0xf0ece2), red: mat(0xc0392b), blue: mat(0x2e86c1), yellow: mat(0xe6b422), sand: mat(0xe2cf93),
+          stone: mat(0xa9a699), water: new THREE.MeshLambertMaterial({ color: 0x58b4e6, transparent: true, opacity: 0.82, emissive: 0x0a3050 }),
+          lamp: new THREE.MeshBasicMaterial({ color: 0xfff2b0 }), pinkA: new THREE.MeshLambertMaterial({ color: 0xf2a1c4, flatShading: true }), pinkB: new THREE.MeshLambertMaterial({ color: 0xe88bb3, flatShading: true }),
+          fl: [0xff7aa8, 0xffe14a, 0xffffff, 0xff9a3c, 0xb98cff].map(c => mat(c))
+        });
+        const grp = new THREE.Group(); grp.position.set(x, 0, z); scene.add(grp);   // tout est placé par rapport au centre du parc
+        const add = (geo, m, px, py, pz, cast) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = cast !== false; o.receiveShadow = true; grp.add(o); return o; };
+        const flat = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.rotation.x = -Math.PI / 2; o.position.set(px, py, pz); o.receiveShadow = true; grp.add(o); return o; };
+        const solid = (lx, lz, w, d, h) => boxes.push({ x0: x + lx - w / 2, x1: x + lx + w / 2, z0: z + lz - d / 2, z1: z + lz + d / 2, h });
+        const cylG = (r1, r2, h, n) => new THREE.CylinderGeometry(r1, r2, h, n || 10);
+
+        // sol : bandes de tonte, allées en croix qui mènent aux 4 entrées, rond central
+        for (let k = -2; k <= 2; k++) flat(new THREE.PlaneGeometry(BLK - 1, 2), PM.stripe, 0, 0.162, k * 4);
+        flat(new THREE.PlaneGeometry(3, BLK), PM.path, 0, 0.17, 0); flat(new THREE.PlaneGeometry(BLK, 3), PM.path, 0, 0.172, 0);
+        if (W) { flat(new THREE.RingGeometry(4.4, 6.1, 40), PM.path, 0, 0.174, 0); flat(new THREE.RingGeometry(6.1, 6.3, 40), PM.curb, 0, 0.176, 0); }
+        else { flat(new THREE.CircleGeometry(4.6, 40), PM.path, 0, 0.174, 0); flat(new THREE.RingGeometry(4.6, 4.9, 40), PM.curb, 0, 0.176, 0); flat(new THREE.CircleGeometry(1.2, 24), PM.curb, 0, 0.178, 0); }
+
+        // haies basses sur tout le pourtour (on peut les enjamber), piliers aux 4 entrées
+        const hz = (cx, cz, w, d) => { add(new THREE.BoxGeometry(w, 0.8, d), PM.hedge, cx, 0.55, cz); solid(cx, cz, w, d, 0.95); };
+        for (const sg of [-1, 1]) { for (const sd of [-1, 1]) { hz(sd * 5.75, sg * 9.3, 8.1, 0.9); hz(sg * 9.3, sd * 5.3, 0.9, 7.2); } }
+        for (const [px, pz] of [[1.9, -9.3], [-1.9, -9.3], [1.9, 9.3], [-1.9, 9.3], [9.3, 1.9], [9.3, -1.9], [-9.3, 1.9], [-9.3, -1.9]]) {
+          add(new THREE.BoxGeometry(0.55, 1.2, 0.55), PM.stone, px, 0.75, pz); add(new THREE.BoxGeometry(0.7, 0.14, 0.7), PM.white, px, 1.42, pz); solid(px, pz, 0.6, 0.6, 1.35);
+        }
+
+        // arbres : chêne, pin, cerisier
+        const tree = (kd, tx, tz, sc) => {
+          const s2 = sc || 1;
+          add(cylG(0.2 * s2, 0.32 * s2, 2.4 * s2, 7), trunkMat, tx, 1.3 * s2, tz);
+          if (kd === "pine") { for (const [oy, rr, hh] of [[2.3, 1.7, 2.1], [3.4, 1.35, 1.9], [4.4, 0.95, 1.7]]) add(new THREE.ConeGeometry(rr * s2, hh * s2, 8), leafC, tx, oy * s2 + 0.6, tz); }
+          else if (kd === "cherry") { for (const [ox, oy, oz, rr, mm] of [[0, 3.3, 0, 1.5, PM.pinkA], [0.9, 2.9, 0.3, 1.1, PM.pinkB], [-0.8, 3.0, -0.4, 1.2, PM.pinkA], [0.1, 4.0, 0.2, 0.95, PM.pinkB]]) add(new THREE.IcosahedronGeometry(rr * s2, 1), mm, tx + ox * s2, oy * s2, tz + oz * s2); }
+          else { for (const [ox, oy, oz, rr, mm] of [[0, 3.6, 0, 1.7, leafA], [0.9, 3.1, 0.3, 1.2, leafB], [-0.8, 3.2, -0.4, 1.3, leafB], [0.1, 4.5, 0.2, 1.1, leafC]]) add(new THREE.IcosahedronGeometry(rr * s2, 1), mm, tx + ox * s2, oy * s2, tz + oz * s2); }
+          solid(tx, tz, 0.8, 0.8, 4);
+        };
+        const bush = (bx, bz, sc) => {
+          add(new THREE.IcosahedronGeometry(0.4 * sc, 1), leafB, bx, 0.38 * sc + 0.15, bz).scale.y = 0.75;
+          for (let f = 0; f < 3; f++) add(new THREE.SphereGeometry(0.08, 5, 4), PM.fl[(f + ((pr() * 5) | 0)) % 5], bx + (pr() - 0.5) * 0.6 * sc, 0.62 * sc + 0.15, bz + (pr() - 0.5) * 0.6 * sc, false);
+        };
+        const bench = (bx, bz, ry) => {
+          const g = new THREE.Group(); g.position.set(bx, 0.15, bz); g.rotation.y = ry; grp.add(g);
+          const pt = (w2, h2, d2, mm, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), mm); o.position.set(px, py, pz); o.castShadow = true; g.add(o); };
+          pt(1.8, 0.1, 0.5, PM.wood, 0, 0.5, 0); pt(1.8, 0.4, 0.08, PM.wood, 0, 0.85, -0.22); pt(0.1, 0.5, 0.45, PM.metal, -0.8, 0.25, 0); pt(0.1, 0.5, 0.45, PM.metal, 0.8, 0.25, 0);
+          solid(bx, bz, 1.3, 1.3, 0.75);
+        };
+        const lamp = (lx, lz) => { add(cylG(0.07, 0.1, 3.4, 8), PM.metal, lx, 1.85, lz); add(new THREE.SphereGeometry(0.3, 10, 8), PM.lamp, lx, 3.7, lz, false); add(new THREE.BoxGeometry(0.5, 0.1, 0.5), PM.metal, lx, 3.98, lz); solid(lx, lz, 0.3, 0.3, 3.5); };
+        const bin = (bx, bz) => { add(cylG(0.3, 0.26, 0.8, 10), mat(0x3e5a46), bx, 0.55, bz); solid(bx, bz, 0.6, 0.6, 0.95); };
+        const bed = (bx, bz, w2, d2) => {   // massif de fleurs avec bordure
+          add(new THREE.BoxGeometry(w2, 0.22, d2), PM.curb, bx, 0.26, bz); add(new THREE.BoxGeometry(w2 - 0.3, 0.24, d2 - 0.3), mat(0x5a3d26), bx, 0.27, bz, false);
+          for (let n = 0; n < Math.round(w2 * d2 * 2.2); n++) add(new THREE.SphereGeometry(0.1, 5, 4), PM.fl[n % 5], bx + (pr() - 0.5) * (w2 - 0.5), 0.5 + pr() * 0.12, bz + (pr() - 0.5) * (d2 - 0.5), false);
+        };
+        const sign = (sx, sz, ry, txt) => {
+          const c = document.createElement("canvas"); c.width = 256; c.height = 96; const g = c.getContext("2d");
+          g.fillStyle = "#1f4d34"; g.fillRect(0, 0, 256, 96); g.strokeStyle = "#e8e0c8"; g.lineWidth = 4; g.strokeRect(6, 6, 244, 84);
+          g.fillStyle = "#f3eedd"; g.font = "bold 24px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, 128, 50);
+          const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+          const gp = new THREE.Group(); gp.position.set(sx, 0.15, sz); gp.rotation.y = ry; grp.add(gp);
+          for (const px of [-0.9, 0.9]) { const po = new THREE.Mesh(cylG(0.06, 0.06, 1.7, 6), PM.metal); po.position.set(px, 0.85, 0); gp.add(po); }
+          const bd = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 0.08), [PM.metal, PM.metal, PM.metal, PM.metal, new THREE.MeshLambertMaterial({ map: t }), PM.metal]); bd.position.set(0, 1.45, 0); bd.castShadow = true; gp.add(bd);
+          solid(sx, sz, 2.2, 0.4, 1.9);
+        };
+
+        for (const [lx, lz] of [[6.4, 2.3], [-6.4, -2.3], [2.3, -6.4], [-2.3, 6.4]]) lamp(lx, lz);
+
+        if (W) {
+          // ---- PARC DE LA FONTAINE : grande fontaine à étages, couronne de fleurs, kiosque à musique, pique-nique ----
+          add(cylG(2.9, 3.0, 0.8, 28), PM.stone, 0, 0.55, 0); add(cylG(3.05, 3.05, 0.14, 28), PM.white, 0, 0.98, 0);
+          add(cylG(2.55, 2.55, 0.05, 28), PM.water, 0, 0.9, 0, false);
+          add(cylG(0.35, 0.5, 1.5, 10), PM.stone, 0, 1.55, 0); add(cylG(1.3, 0.6, 0.3, 18), PM.stone, 0, 2.4, 0); add(cylG(1.15, 1.15, 0.05, 18), PM.water, 0, 2.56, 0, false);
+          add(cylG(0.18, 0.28, 0.9, 8), PM.stone, 0, 3.0, 0); add(cylG(0.7, 0.35, 0.22, 14), PM.stone, 0, 3.5, 0); add(cylG(0.58, 0.58, 0.05, 14), PM.water, 0, 3.62, 0, false);
+          add(new THREE.ConeGeometry(0.28, 1.3, 8, 1, true), PM.water, 0, 4.3, 0, false);
+          solid(0, 0, 5.2, 5.2, 0.95); solid(0, 0, 1.0, 1.0, 4);
+          for (let n = 0; n < 20; n++) { const a = n / 20 * Math.PI * 2; bush(Math.cos(a) * 3.75, Math.sin(a) * 3.75, 0.9); }
+          bench(4.9, 4.9, Math.atan2(-4.9, -4.9)); bench(-4.9, 4.9, Math.atan2(4.9, -4.9)); bench(-4.9, -4.9, Math.atan2(4.9, 4.9)); bench(4.9, -4.9, Math.atan2(-4.9, 4.9));
+          // kiosque à musique (nord-est)
+          const gx = 6.0, gz = -6.0;
+          flat(new THREE.CircleGeometry(2.4, 14), PM.woodL, gx, 0.18, gz);
+          for (let n = 0; n < 6; n++) { const a = n / 6 * Math.PI * 2 + 0.52; add(cylG(0.09, 0.09, 2.9, 6), PM.white, gx + Math.cos(a) * 2.0, 1.6, gz + Math.sin(a) * 2.0); solid(gx + Math.cos(a) * 2.0, gz + Math.sin(a) * 2.0, 0.35, 0.35, 3.2); }
+          add(cylG(2.3, 2.3, 0.16, 6), PM.white, gx, 3.1, gz); add(new THREE.ConeGeometry(2.9, 1.5, 6), PM.red, gx, 3.95, gz); add(new THREE.SphereGeometry(0.16, 8, 6), PM.yellow, gx, 4.8, gz, false);
+          // pique-nique (sud-ouest)
+          add(new THREE.BoxGeometry(2.0, 0.08, 0.95), PM.wood, -6.2, 0.95, 6.0); for (const dz of [-0.85, 0.85]) add(new THREE.BoxGeometry(2.0, 0.07, 0.35), PM.wood, -6.2, 0.58, 6.0 + dz);
+          for (const dx of [-0.8, 0.8]) add(new THREE.BoxGeometry(0.1, 0.8, 1.7), PM.metal, -6.2 + dx, 0.55, 6.0); solid(-6.2, 6.0, 2.2, 2.0, 1.0);
+          flat(new THREE.PlaneGeometry(2.2, 1.7), PM.red, -3.7, 0.18, 6.9).rotation.z = 0.3;
+          // arbres, massifs et mobilier
+          tree("oak", -7.4, -7.2, 1.15); tree("oak", -5.0, -8.1, 0.95); tree("cherry", 7.6, 6.0, 1.05); tree("cherry", 5.3, 7.9, 0.9); tree("pine", -8.1, -3.0, 1.0); tree("pine", 8.1, -2.9, 1.0);
+          tree("pine", -8.3, 3.4, 1.0); tree("oak", -3.4, 8.0, 1.0); tree("cherry", 8.2, 3.6, 0.95);
+          bed(5.2, 3.6, 3, 1.4); bed(-3.8, -3.8, 1.4, 3); bin(2.9, 7.9); bin(-2.9, -7.9);
+          sign(-3.4, -8.55, 0, "PARC DE LA FONTAINE");
+        } else {
+          // ---- PARC DE L'EST : place ronde (Vince), aire de jeux, terrain de basket, kiosque à glaces ----
+          // aire de jeux (nord-ouest) : bac à sable, balançoires, toboggan, bascule
+          add(new THREE.BoxGeometry(3.6, 0.1, 0.2), PM.wood, -7.2, 0.3, -8.9); add(new THREE.BoxGeometry(3.6, 0.1, 0.2), PM.wood, -7.2, 0.3, -5.5);
+          add(new THREE.BoxGeometry(0.2, 0.1, 3.6), PM.wood, -9.0, 0.3, -7.2); add(new THREE.BoxGeometry(0.2, 0.1, 3.6), PM.wood, -5.4, 0.3, -7.2);
+          flat(new THREE.PlaneGeometry(3.4, 3.4), PM.sand, -7.2, 0.19, -7.2);
+          for (const px of [-5.2, -2.0]) { add(cylG(0.07, 0.07, 2.8, 6), PM.blue, px, 1.55, -8.0); solid(px, -8.0, 0.3, 0.3, 3.0); }
+          add(new THREE.BoxGeometry(3.5, 0.12, 0.12), PM.blue, -3.6, 2.9, -8.0);
+          for (const sx of [-4.4, -2.8]) { for (const dx of [-0.2, 0.2]) add(new THREE.BoxGeometry(0.03, 2.4, 0.03), PM.metal, sx + dx, 1.7, -8.0, false); add(new THREE.BoxGeometry(0.5, 0.06, 0.22), PM.red, sx, 0.5, -8.0); }
+          add(new THREE.BoxGeometry(1.3, 0.12, 1.3), PM.yellow, -7.4, 1.65, -3.8); solid(-7.4, -3.8, 1.3, 1.3, 1.8);
+          for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) add(cylG(0.05, 0.05, 1.6, 6), PM.metal, -7.4 + dx, 0.95, -3.8 + dz);
+          for (let n = 0; n < 5; n++) add(new THREE.BoxGeometry(0.7, 0.05, 0.08), PM.metal, -8.1, 0.35 + n * 0.3, -3.8, false);
+          { const rp = add(new THREE.BoxGeometry(1.0, 0.1, 3.0), PM.red, -7.4, 0.95, -2.0); rp.rotation.x = 0.5; for (const sx2 of [-0.5, 0.5]) { const sb = add(new THREE.BoxGeometry(0.08, 0.3, 3.0), PM.red, -7.4 + sx2, 1.0, -2.0); sb.rotation.x = 0.5; } }
+          { const pl = add(new THREE.BoxGeometry(0.35, 0.12, 3.0), PM.woodL, -3.6, 0.7, -4.4); pl.rotation.z = 0.0; add(new THREE.CylinderGeometry(0.01, 0.35, 0.5, 3), PM.metal, -3.6, 0.45, -4.4); pl.rotation.x = 0; pl.rotation.y = Math.PI / 2; pl.rotation.z = 0.12; }
+          // terrain de basket (sud-est) : sol peint, lignes, un panier
+          { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+            g.fillStyle = "#b5523a"; g.fillRect(0, 0, 256, 256); g.strokeStyle = "#f3eedd"; g.lineWidth = 5; g.strokeRect(10, 10, 236, 236);
+            g.beginPath(); g.moveTo(10, 128); g.lineTo(246, 128); g.stroke(); g.beginPath(); g.arc(128, 128, 30, 0, 7); g.stroke();
+            g.strokeRect(78, 196, 100, 50); g.beginPath(); g.arc(128, 196, 28, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(128, 246, 80, Math.PI, 0); g.stroke();
+            const t = new THREE.CanvasTexture(c); t.anisotropy = 4; flat(new THREE.PlaneGeometry(5.8, 5.8), new THREE.MeshLambertMaterial({ map: t }), 6.2, 0.18, 6.0); }
+          add(cylG(0.08, 0.08, 3.2, 8), PM.metal, 6.2, 1.75, 8.95); add(new THREE.BoxGeometry(1.4, 0.9, 0.06), PM.white, 6.2, 3.1, 8.7); add(new THREE.BoxGeometry(0.5, 0.35, 0.02), PM.red, 6.2, 2.95, 8.66, false);
+          { const rim = add(new THREE.TorusGeometry(0.23, 0.02, 6, 16), PM.red, 6.2, 2.8, 8.42, false); rim.rotation.x = Math.PI / 2; add(new THREE.CylinderGeometry(0.23, 0.14, 0.4, 10, 1, true), PM.white, 6.2, 2.6, 8.42, false); }
+          solid(6.2, 8.95, 0.3, 0.3, 3.3);
+          // kiosque à glaces (sud-ouest)
+          add(new THREE.BoxGeometry(2.6, 2.2, 2.2), PM.white, -6.2, 1.25, 6.2); add(new THREE.BoxGeometry(2.0, 0.9, 0.06), PM.blue, -6.2, 1.5, 5.06, false);
+          for (let n = 0; n < 6; n++) add(new THREE.BoxGeometry(0.5, 0.08, 1.2), n % 2 ? PM.white : PM.red, -7.35 + n * 0.46, 2.45, 5.6);
+          add(new THREE.BoxGeometry(2.6, 0.08, 0.5), PM.woodL, -6.2, 1.0, 4.9); solid(-6.2, 6.2, 2.7, 2.3, 2.5);
+          // décor autour de la place + arbres, massifs, mobilier
+          for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2 + 0.39; add(cylG(0.28, 0.22, 0.4, 8), PM.stone, Math.cos(a) * 5.2, 0.35, Math.sin(a) * 5.2); add(new THREE.SphereGeometry(0.26, 6, 5), leafB, Math.cos(a) * 5.2, 0.7, Math.sin(a) * 5.2); }
+          bench(-4.2, 4.2, Math.atan2(4.2, -4.2)); bench(4.2, -4.2, Math.atan2(-4.2, 4.2));
+          tree("cherry", 7.9, -7.4, 1.05); tree("cherry", 5.4, -8.1, 0.9); tree("oak", 8.2, -3.6, 1.0); tree("pine", -8.2, 1.0 + 4.0, 1.0); tree("pine", -3.5, 8.3, 0.95); tree("oak", 8.3, 3.3, 0.95); tree("oak", -4.2, -2.9, 0.9 );
+          bed(5.4, -4.9, 3.2, 1.5); bed(-3.3, 2.9, 1.5, 2.6); bin(2.9, -7.9); bin(-2.9, 7.9);
+          sign(3.4, -8.55, 0, "PARC DE L'EST");
+        }
+      };
       const WH = { i: 3, j: 0 }, TW = { i: 0, j: 3 };
       for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
         const x = cc(i), z = cc(j), park = (i === 1 && j === 1) || (i === 3 && j === 2);
@@ -487,25 +614,7 @@ export function createSta2Client(env) {
         slab.position.set(x, 0, z);
         { const cb = new THREE.Mesh(new THREE.BoxGeometry(BLK + 0.5, 0.22, BLK + 0.5), curbMat); cb.position.set(x, -0.02, z); cb.receiveShadow = true; scene.add(cb); }   // bordure de trottoir claire
         if (park) {
-          // allée en terre battue, buissons fleuris, bancs et arbres aux feuillages arrondis
-          const path = new THREE.Mesh(new THREE.PlaneGeometry(2.4, BLK - 2), mat(0xb9a47a)); path.rotation.x = -Math.PI / 2; path.position.set(x, 0.17, z); path.receiveShadow = true; scene.add(path);
-          const path2 = path.clone(); path2.rotation.z = Math.PI / 2; path2.position.y = 0.175; scene.add(path2);
-          for (let n = 0; n < 9; n++) {
-            const tx = x + (rnd() - 0.5) * 16, tz = z + (rnd() - 0.5) * 16;
-            if (Math.abs(tx - x) < 2.2 || Math.abs(tz - z) < 2.2) continue;
-            const s = 0.85 + rnd() * 0.5, tr = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * s, 0.34 * s, 2.6 * s, 7), trunkMat); tr.position.set(tx, 1.4 * s, tz); tr.castShadow = true; scene.add(tr);
-            const lm = n % 3 === 0 ? leafC : n % 2 ? leafA : leafB;
-            for (const [ox, oy, oz, rr] of [[0, 3.6, 0, 1.7], [0.9, 3.1, 0.3, 1.2], [-0.8, 3.2, -0.4, 1.3], [0.1, 4.5, 0.2, 1.1]]) { const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(rr * s, 1), lm); lf.position.set(tx + ox * s, oy * s, tz + oz * s); lf.castShadow = true; scene.add(lf); }
-            boxes.push({ x0: tx - 0.4, x1: tx + 0.4, z0: tz - 0.4, z1: tz + 0.4, h: 4 });
-          }
-          for (let n = 0; n < 8; n++) {
-            const bx = x + (rnd() - 0.5) * 17, bz = z + (rnd() - 0.5) * 17; if (Math.abs(bx - x) < 1.8 || Math.abs(bz - z) < 1.8) continue;
-            const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7 + rnd() * 0.3, 1), leafB); b.position.set(bx, 0.55, bz); b.scale.y = 0.75; b.castShadow = true; scene.add(b);
-            for (let f = 0; f < 5; f++) { const fl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 5, 4), mat([0xff7aa8, 0xffe14a, 0xffffff, 0xff9a3c][f % 4])); fl.position.set(bx + (rnd() - 0.5) * 1.1, 0.8 + rnd() * 0.3, bz + (rnd() - 0.5) * 1.1); scene.add(fl); }
-          }
-          for (const sd of [-1, 1]) { const bn = new THREE.Group(); bn.position.set(x + sd * 3.2, 0.2, z + 1.8);
-            const wd = mat(0x7a5632), mt2 = mat(0x2c3138), pt = (w2, h2, d2, mm, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), mm); o.position.set(px, py, pz); o.castShadow = true; bn.add(o); };
-            pt(1.8, 0.1, 0.5, wd, 0, 0.5, 0); pt(1.8, 0.4, 0.08, wd, 0, 0.85, -0.22); pt(0.1, 0.5, 0.45, mt2, -0.8, 0.25, 0); pt(0.1, 0.5, 0.45, mt2, 0.8, 0.25, 0); scene.add(bn); }
+          buildPark(x, z, i === 1 && j === 1 ? "W" : "E");
         } else {
           // mobilier de trottoir : bouche d'incendie, poubelle et bornes
           const hy = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.7, 8), mat(0xc0392b)); hy.position.set(x + 9.3, 0.5, z - 5 + rnd() * 3); hy.castShadow = true; scene.add(hy);
@@ -2146,7 +2255,7 @@ export function createSta2Client(env) {
         for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
           const x = cc(i), z = cc(j), park = (i === 1 && j === 1) || (i === 3 && j === 2);
           rr(x - BLK / 2, z - BLK / 2, BLK, BLK, 1.5, park ? "#79b45c" : "#b9bec6");
-          if (park) { g.fillStyle = "#d9c490"; g.fillRect(x - 1.2, z - BLK / 2 + 1, 2.4, BLK - 2); g.fillRect(x - BLK / 2 + 1, z - 1.2, BLK - 2, 2.4); }
+          if (park) { g.fillStyle = "#d9d0b8"; g.fillRect(x - 1.5, z - BLK / 2 + 1, 3, BLK - 2); g.fillRect(x - BLK / 2 + 1, z - 1.5, BLK - 2, 3); g.beginPath(); g.arc(x, z, i === 1 ? 6 : 4.6, 0, 7); g.fill(); if (i === 1) { g.fillStyle = "#58b4e6"; g.beginPath(); g.arc(x, z, 2.9, 0, 7); g.fill(); } }
         }
         for (const b of boxes) {
           const w = b.x1 - b.x0, h = b.z1 - b.z0;

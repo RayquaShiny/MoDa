@@ -682,9 +682,6 @@ export function createSta2Client(env) {
           for (const px of [-5.2, -2.0]) { add(cylG(0.07, 0.07, 2.8, 6), PM.blue, px, 1.55, -8.0); solid(px, -8.0, 0.3, 0.3, 3.0); }
           add(new THREE.BoxGeometry(3.5, 0.12, 0.12), PM.blue, -3.6, 2.9, -8.0);
           for (const sx of [-4.4, -2.8]) { for (const dx of [-0.2, 0.2]) add(new THREE.BoxGeometry(0.03, 2.4, 0.03), PM.metal, sx + dx, 1.7, -8.0, false); add(new THREE.BoxGeometry(0.5, 0.06, 0.22), PM.red, sx, 0.5, -8.0); }
-          add(new THREE.BoxGeometry(1.3, 0.12, 1.3), PM.yellow, -7.4, 1.65, -3.8); solid(-7.4, -3.8, 1.3, 1.3, 1.8);
-          for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) add(cylG(0.05, 0.05, 1.6, 6), PM.metal, -7.4 + dx, 0.95, -3.8 + dz);
-          for (let n = 0; n < 5; n++) add(new THREE.BoxGeometry(0.7, 0.05, 0.08), PM.metal, -8.1, 0.35 + n * 0.3, -3.8, false);
           { const pl = add(new THREE.BoxGeometry(0.35, 0.12, 3.0), PM.woodL, -3.6, 0.7, -4.4); pl.rotation.z = 0.0; add(new THREE.CylinderGeometry(0.01, 0.35, 0.5, 3), PM.metal, -3.6, 0.45, -4.4); pl.rotation.x = 0; pl.rotation.y = Math.PI / 2; pl.rotation.z = 0.12; }
           // décor autour de la place + arbres, massifs, mobilier
           for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2 + 0.39; add(cylG(0.28, 0.22, 0.4, 8), PM.stone, Math.cos(a) * 5.2, 0.35, Math.sin(a) * 5.2); add(new THREE.SphereGeometry(0.26, 6, 5), leafB, Math.cos(a) * 5.2, 0.7, Math.sin(a) * 5.2); }

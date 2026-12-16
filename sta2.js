@@ -279,7 +279,15 @@ export function createSta2Client(env) {
         '<button id="s2phb" aria-label="Téléphone (T)">📱<i></i></button><div id="s2notif"></div>' +
         '<div id="s2ph"><div class="phs"><div class="phn"></div><div class="phb"><span id="phtime"></span><span>5G · 100 %</span></div><div id="phbody"></div><div class="phbar"><button data-ph="close" aria-label="Fermer"><i></i></button></div></div></div>';
       const q = id => ui.querySelector("#" + id);
-      const startJump = () => { if (!drv && !inside && !dlg && !busy && deadT <= 0 && jumpH <= 0.02 && !swimming) jumpV = 7.2; };
+      let jumpHeld = false, jumpBuf = 0, landT = 0;   // saut : touche tenue (= plus haut), appui juste avant l'atterrissage (mémorisé), écrasement à l'arrivée
+      const startJump = () => {
+        if (drv || inside || dlg || busy || deadT > 0 || swimming || climb) return;
+        if (jumpH <= 0.02 && jumpV <= 0) {
+          jumpV = 6.9; landT = 0; jumpBuf = 0;
+          const sp0 = Math.hypot(P.vx, P.vz); if (sp0 > 2.5) { P.vx *= 1.12; P.vz *= 1.12; }   // saut en courant : un peu d'élan en plus
+          try { puff(P.x, 0.12 + stepH, P.z, 0.6, 0.3, 0xcfc8b8); } catch { }
+        } else jumpBuf = 0.15;
+      };
       const startDance = () => { if (!drv && !inside && !dlg && !busy && deadT <= 0 && !swimming && danceT <= 0) { danceT = 5; idleT = 0; P.vx = P.vz = 0; note("💃 Tu danses !"); } };
       const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
 
@@ -862,6 +870,27 @@ export function createSta2Client(env) {
         set("hips", -0.06 * pull * (1 - mantle) + 0.14 * mantle, 0, 0);
         set("head", -0.35 * hold + 0.25 * mantle, 0, 0);
       };
+      // Saut : bras qui montent, genoux relevés à la montée ; jambes qui tendent vers le sol à la descente ; accroupi à l'arrivée.
+      const poseModelJump = (actor, dt, air, rising, land) => {
+        if (!actor || !actor.climbBones || !actor.climbBase) return;
+        const b = actor.climbBones, base = actor.climbBase, k = Math.min(1, dt * 16);
+        actor.ju = (actor.ju || 0) + ((rising ? 1 : 0) - (actor.ju || 0)) * k;
+        actor.jc = (actor.jc || 0) + (land - (actor.jc || 0)) * k;
+        actor.jw = (actor.jw || 0) + (((air || land > 0.02) ? 1 : 0) - (actor.jw || 0)) * Math.min(1, dt * 14);
+        const w = actor.jw; if (w < 0.01) return;
+        const ju = actor.ju, cr = Math.min(1, actor.jc * 1.2), lerp = (a, c) => a * (1 - cr) + c * cr;
+        const set = (name, x, y, z) => {
+          const bone = b[name], rest = base[name]; if (!bone || !rest) return;
+          bone.quaternion.slerp(rest.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z))), w);
+        };
+        const arm = lerp(-0.5 - 0.95 * ju, -0.75);
+        set("right", arm, 0, lerp(-0.28, -0.1)); set("left", arm, 0, lerp(0.28, 0.1));
+        set("rightFore", lerp(-0.25 - 0.2 * ju, -0.3), 0, 0); set("leftFore", lerp(-0.25 - 0.2 * ju, -0.3), 0, 0);
+        set("rightLeg", lerp(-0.3 - 0.5 * ju, -0.62), 0, 0); set("rightKnee", lerp(0.5 + 0.55 * ju, 1.1), 0, 0);
+        set("leftLeg", lerp(0.3 - 0.55 * ju, -0.55), 0, 0); set("leftKnee", lerp(0.9 - 0.2 * ju, 1.05), 0, 0);
+        set("spine", lerp(0.04 - 0.1 * ju, 0.26), 0, 0); set("chest", lerp(0, 0.1), 0, 0); set("hips", lerp(0, 0.28), 0, 0);
+        set("head", lerp(-0.12 * ju, -0.12), 0, 0);
+      };
       const updateCharacterModels = dt => {
         for (const actor of modelActors) {
           const o = actor.g.parent && actor.g.parent !== scene ? actor.g.parent : actor.g;
@@ -1241,7 +1270,8 @@ export function createSta2Client(env) {
       const tap = (el, fn) => { on(el, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); fn(e); }); on(el, "click", e => e.preventDefault()); };
       tap(actB, () => doAct());
       tap(dEl, () => next());
-      tap(q("s2jump"), () => startJump());
+      tap(q("s2jump"), () => { jumpHeld = true; startJump(); });
+      for (const ev of ["pointerup", "pointercancel", "pointerleave"]) on(q("s2jump"), ev, () => { jumpHeld = false; });
       // ================= téléphone : donné par Marco à la fin du chapitre 1, puis chapitre 2 =================
       const phb = q("s2phb"), phEl = q("s2ph"), phBody = q("phbody"), phTime = q("phtime"), phBadge = phb.querySelector("i");
       const MSGS = {
@@ -1368,10 +1398,10 @@ export function createSta2Client(env) {
         if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(e.code)) { keys[e.code] = true; e.preventDefault(); }
         else if ((e.code === "KeyE" || e.code === "Enter") && !e.repeat) { e.preventDefault(); doAct(); }
         else if (e.code === "KeyT" && !e.repeat) { e.preventDefault(); togglePhone(); }
-        else if (e.code === "KeyJ" && !e.repeat) { e.preventDefault(); startJump(); }
+        else if (e.code === "KeyJ" && !e.repeat) { e.preventDefault(); jumpHeld = true; startJump(); }
         else if (e.code === "KeyG" && !e.repeat) { e.preventDefault(); startDance(); }
       });
-      on(window, "keyup", e => { keys[e.code] = false; });
+      on(window, "keyup", e => { keys[e.code] = false; if (e.code === "KeyJ") jumpHeld = false; });
       on(window, "keydown", e => { if (!typing(e) && (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "Space")) keys[e.code] = true; });
       on(window, "blur", () => { fireDown = false; fireEdge = false; for (const k in keys) keys[k] = false; lookId = -1; joyId = -1; joy.x = joy.y = 0; });
 
@@ -2914,7 +2944,19 @@ export function createSta2Client(env) {
         const spr = !swimming && (keys.ShiftLeft || keys.ShiftRight || (coarse && joy.x * joy.x + joy.y * joy.y > 0.9)) && m > 0.3 && !stamLock && deadT <= 0 && !disg.on;
         if (spr) { stam = Math.max(0, stam - dt * 0.22); if (stam <= 0) stamLock = true; } else { stam = Math.min(1, stam + dt * 0.18); if (stamLock && stam > 0.3) stamLock = false; }
         const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
-        if (!swimming && (jumpH > 0 || jumpV > 0)) { jumpV -= 18 * dt; jumpH = Math.max(0, jumpH + jumpV * dt); if (jumpH === 0) jumpV = 0; }
+        landT = Math.max(0, landT - dt / 0.3); jumpBuf = Math.max(0, jumpBuf - dt);
+        if (!swimming && (jumpH > 0 || jumpV > 0)) {
+          const vHit = jumpV;
+          jumpV -= (jumpV > 0 ? (jumpHeld ? 16 : 30) : 27) * dt;       // tenir la touche = saut plus haut ; chute plus vive que la montée
+          jumpH = Math.max(0, jumpH + jumpV * dt);
+          if (jumpH === 0) {
+            jumpV = 0;
+            const imp = Math.min(1, Math.max(0, -vHit - 2) / 9);       // plus on tombe de haut, plus l'atterrissage est marqué
+            landT = 0.35 + 0.65 * imp; camBump = Math.max(camBump, 0.03 + 0.12 * imp);
+            try { for (let i = 0; i < 2 + Math.round(imp * 3); i++) puff(P.x + (Math.random() - 0.5) * 0.7, 0.12 + stepH, P.z + (Math.random() - 0.5) * 0.7, 0.8, 0.35, 0xcfc8b8); } catch { }
+            if (jumpBuf > 0) startJump();                              // appui juste avant l'arrivée : on rebondit tout de suite
+          }
+        }
         camBump = Math.max(0, camBump - dt * 1.8);
         if (climb) {
           climb.t = Math.min(1, climb.t + dt / climb.duration);
@@ -2947,7 +2989,8 @@ export function createSta2Client(env) {
             climb = null;
           }
         } else {
-          P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
+          const ka = jumpH > 0.02 ? Math.min(1, dt * 4) : k;       // en l'air on garde son élan (peu de contrôle)
+          P.vx += (tx - P.vx) * ka; P.vz += (tz - P.vz) * ka;
           P.x += P.vx * dt; P.z += P.vz * dt;
         }
         clampSea();
@@ -2966,6 +3009,7 @@ export function createSta2Client(env) {
           amb.restore();
           GLB.mixer.update(dt);
           if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t, climb.vault);
+          else if (GLB.actor && !drv) poseModelJump(GLB.actor, dt, jumpH > 0.02, jumpV > 0.5, landT);
           pl.armL.rotation.x = 0;
           if (GLB.actor) {
             GLB.actor.aimTarget = cur > 0 && (fireDown || aimT > 0) ? 1 : 0;
@@ -2973,6 +3017,7 @@ export function createSta2Client(env) {
             poseModelAim(GLB.actor, GLB.actor.aimTarget, GLB.actor.aimSupport, dt);
           }
         }
+        if (!climb && !GLB.mixer && (jumpH > 0.02 || landT > 0.02)) { const air = jumpH > 0.02 ? (jumpV > 0 ? -2.3 : -1.2) : -0.6; pl.armL.rotation.x = pl.armR.rotation.x = air; pl.legL.rotation.x = jumpV > 0 ? -0.6 : 0.3; pl.legR.rotation.x = jumpV > 0 ? -0.9 : -0.2; }
         if (climb && !GLB.mixer) {   // sans modèle 3D : bras levés puis tirés, jambes qui pédalent
           const q = climb.t, up = climb.vault ? -1 : -2.6 * Math.max(0, 1 - Math.max(0, q - 0.6) / 0.3), pd = Math.sin(q * 16) * 0.7;
           pl.armL.rotation.x = pl.armR.rotation.x = up; pl.legL.rotation.x = pd; pl.legR.rotation.x = -pd;
@@ -2981,7 +3026,7 @@ export function createSta2Client(env) {
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
         { const tY = swimming ? -1.25 : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
         if (danceT > 0) danceT = Math.max(0, danceT - dt);
-        player.position.set(P.x, 0.15 + pY + stepH + jumpH + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
+        player.position.set(P.x, 0.15 + pY + stepH + jumpH - landT * 0.14 + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
         player.rotation.y = P.ry + (danceT > 0 ? Math.sin(tm * 5) * 0.48 : 0);
         player.rotation.z = danceT > 0 ? Math.sin(tm * 10) * 0.09 : 0;
         player.rotation.x = 0;

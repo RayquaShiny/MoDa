@@ -935,6 +935,50 @@ export function createSta2Client(env) {
         "runner-woman": MODEL_BASE + "runner-woman.glb"
       };
       const modelCache = Object.create(null), modelTargets = [], modelActors = [];
+      // Bibliothèque d'animations UAL : retargeting vers les rigs des sept personnages MoDa.
+      let UAL_SOURCE = null, UAL_SOURCE_MESH = null;
+      const UAL_CLIP_NAMES = ["Idle_Loop","Walk_Loop","Sprint_Loop","Dance_Loop","Jump_Start","Jump_Loop","Jump_Land","Interact","Sitting_Idle_Loop","Crouch_Idle_Loop","Swim_Fwd_Loop","Swim_Idle_Loop"];
+      const UAL_BONE_MAP = {
+        Hips:"pelvis", Spine:"spine_01", Neck:"neck_01", Head:"Head",
+        UpperArm_L:"upperarm_l", LowerArm_L:"lowerarm_l", Hand_L:"hand_l",
+        UpperArm_R:"upperarm_r", LowerArm_R:"lowerarm_r", Hand_R:"hand_r",
+        UpperLeg_L:"thigh_l", LowerLeg_L:"calf_l", Foot_L:"foot_l",
+        UpperLeg_R:"thigh_r", LowerLeg_R:"calf_r", Foot_R:"foot_r"
+      };
+      const UAL_RETARGET_CACHE = Object.create(null);
+      const retargetUalClips = (model, key) => {
+        if (!UAL_SOURCE_MESH || !THREE.SkeletonUtils || !THREE.SkeletonUtils.retargetClip) return {};
+        if (UAL_RETARGET_CACHE[key]) return UAL_RETARGET_CACHE[key];
+        let targetMesh = null;
+        model.traverse(o => { if (!targetMesh && o.isSkinnedMesh) targetMesh = o; });
+        if (!targetMesh) return {};
+        if (!targetMesh.name) targetMesh.name = "S2_AnimatedBody";
+        const out = {};
+        for (const name of UAL_CLIP_NAMES) {
+          const clip = UAL_SOURCE.animations.find(c => c.name === name);
+          if (!clip) continue;
+          try {
+            const converted = THREE.SkeletonUtils.retargetClip(targetMesh, UAL_SOURCE_MESH, clip, {
+              names: UAL_BONE_MAP, hip: "pelvis", fps: 24,
+              preservePosition: true, preserveMatrix: true, preserveHipPosition: true
+            });
+            converted.tracks.forEach(track => { track.name = targetMesh.name + track.name; });
+            if (converted.tracks.length >= 8) out[name] = converted;
+          } catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); }
+        }
+        UAL_RETARGET_CACHE[key] = out;
+        return out;
+      };
+      const blendUal = (actor, targets, dt) => {
+        if (!actor || !actor.ualActs) return false;
+        const k = Math.min(1, dt * 10);
+        for (const name in actor.ualActs) {
+          const action = actor.ualActs[name], weight = targets[name] || 0;
+          actor.ualWeights[name] += (weight - actor.ualWeights[name]) * k;
+          action.setEffectiveWeight(actor.ualWeights[name]);
+        }
+        return true;
+      };
       // Les diagnostics restent dans la console : aucun HUD de debug ne s'affiche à l'écran.
       const modelDiag = msg => console.info("[STA II] Modèles 3D :", msg);
       let modelDiagAttached = 0;
@@ -973,7 +1017,13 @@ export function createSta2Client(env) {
             acts[n] = mixer.clipAction(clip); acts[n].play(); acts[n].setEffectiveWeight(n === "idle" ? 1 : 0);
           }
         });
-        if (!acts.idle) {
+        const ualClips = retargetUalClips(model, target.key), ualActs = {}, ualWeights = {};
+        for (const [name, clip] of Object.entries(ualClips)) {
+          const action = mixer.clipAction(clip);
+          action.enabled = true; action.setEffectiveWeight(0); action.play();
+          ualActs[name] = action; ualWeights[name] = 0;
+        }
+        if (!acts.idle && !ualActs.Idle_Loop) {
           modelDiagErrors.push(target.key + ": animation Idle absente (" + gl.animations.map(c => c.name).join(", ") + ")");
           modelDiag("Modèle reçu, mais animation Idle introuvable : " + target.key + "\nClips : " + gl.animations.map(c => c.name).join(", "));
           return;
@@ -1016,7 +1066,7 @@ export function createSta2Client(env) {
         const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]), spine: findBone(["mixamorigSpine","Spine","spine"]), hips: findBone(["mixamorigHips","Hips","hips"]), rightKnee: findBone(["mixamorigRightLeg","RightLeg","LowerLeg_R"]), leftKnee: findBone(["mixamorigLeftLeg","LeftLeg","LowerLeg_L"]), chest: findBone(["mixamorigSpine2","Spine2","spine.002"]), head: findBone(["mixamorigHead","Head","head"]) };
         const climbBase = {};
         for (const [name, bone] of Object.entries(climbBones)) if (bone) climbBase[name] = bone.quaternion.clone();
-        const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
+        const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, ualActs, ualWeights, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
         else modelActors.push(actor);
@@ -1125,12 +1175,19 @@ export function createSta2Client(env) {
           const sp = actor.speed || 0, f = Math.min(1, sp / 5.2);
           const target = { idle: sp < 0.25 ? 1 : 0, walk: sp >= 0.25 && f < 0.72 ? 1 : 0, run: f >= 0.72 ? 1 : 0 };
           const k = Math.min(1, dt * 8);
-          for (const n in actor.w) {
-            actor.w[n] += (target[n] - actor.w[n]) * k;
-            if (actor.acts[n]) actor.acts[n].setEffectiveWeight(actor.w[n]);
+          if (actor.ualActs && actor.ualActs.Idle_Loop) {
+            for (const n in actor.acts) actor.acts[n].setEffectiveWeight(0);
+            blendUal(actor, { Idle_Loop: target.idle, Walk_Loop: target.walk, Sprint_Loop: target.run }, dt);
+            if (actor.ualActs.Walk_Loop) actor.ualActs.Walk_Loop.timeScale = Math.max(0.75, Math.min(1.5, sp / 1.7));
+            if (actor.ualActs.Sprint_Loop) actor.ualActs.Sprint_Loop.timeScale = Math.max(0.8, Math.min(1.6, sp / 4.5));
+          } else {
+            for (const n in actor.w) {
+              actor.w[n] += (target[n] - actor.w[n]) * k;
+              if (actor.acts[n]) actor.acts[n].setEffectiveWeight(actor.w[n]);
+            }
+            if (actor.acts.walk) actor.acts.walk.timeScale = Math.max(0.75, Math.min(1.25, sp / 1.7));
+            if (actor.acts.run) actor.acts.run.timeScale = Math.max(0.8, Math.min(1.4, sp / 4.5));
           }
-          if (actor.acts.walk) actor.acts.walk.timeScale = Math.max(0.75, Math.min(1.25, sp / 1.7));
-          if (actor.acts.run) actor.acts.run.timeScale = Math.max(0.8, Math.min(1.4, sp / 4.5));
           actor.mixer.update(dt);
           poseModelAim(actor, actor.aimTarget, actor.aimSupport, dt);
         }
@@ -1148,7 +1205,7 @@ export function createSta2Client(env) {
             "https://unpkg.com/three@0.126.0/examples/js/utils/SkeletonUtils.js"
           ], () => !!(THREE.SkeletonUtils && THREE.SkeletonUtils.clone));
           if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r126 indisponible");
-          modelDiag("Bibliothèques prêtes. Téléchargement des modèles des trois packs…");
+          modelDiag("Bibliothèques prêtes. Chargement des personnages et de leurs animations…");
           const loader = new THREE.GLTFLoader();
           // Tous les modèles GLB des trois archives sont chargés ; les variantes compatibles sont distribuées dans les deux parcs.
           const parkAssetFiles = {
@@ -1558,7 +1615,8 @@ export function createSta2Client(env) {
               try { applyParkModels(gl, archiveModels); }
               catch (e) { console.error("[STA II] Décor des parcs:", e); }
             });
-          await Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
+          const animationLibraryPromise = new Promise(resolve => loader.load("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb", resolve, undefined, err => { console.warn("[STA II] Bibliothèque UAL indisponible, animations natives conservées.", err); resolve(null); }));
+          const characterModelsPromise = Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
             let settled = false;
             const finish = () => { if (!settled) { settled = true; resolve(); } };
             const timer = setTimeout(() => { modelDiagErrors.push(key + ": délai dépassé après 20 s"); finish(); }, 20000);
@@ -1574,6 +1632,12 @@ export function createSta2Client(env) {
               finish();
             });
           })));
+          const [__, animationLibrary] = await Promise.all([characterModelsPromise, animationLibraryPromise]);
+          if (animationLibrary) {
+            UAL_SOURCE = animationLibrary;
+            UAL_SOURCE.traverse(o => { if (!UAL_SOURCE_MESH && o.isSkinnedMesh) UAL_SOURCE_MESH = o; });
+            modelDiag("Bibliothèque UAL chargée : " + UAL_SOURCE.animations.length + " animations disponibles.");
+          }
           if (stop) return;
           modelTargets.forEach(attachCharacterModel);
           loader.load("./swat.glb", gl => { if (stop) return; modelCache.police = gl; modelTargets.forEach(attachCharacterModel); }, undefined, () => {});   // absent : les policiers gardent leur apparence actuelle
@@ -3637,9 +3701,24 @@ export function createSta2Client(env) {
         pl.legL.rotation.x = sw; pl.legR.rotation.x = -sw; pl.armL.rotation.x = -sw; pl.armR.rotation.x = sw;
         if (GLB.mixer) {
           const f = Math.min(1, sp / SPEED), tg = { idle: sp < 0.3 ? 1 : 0, walk: sp >= 0.3 && f < 0.72 ? 1 : 0, run: f >= 0.72 ? 1 : 0 }, kk = Math.min(1, dt * 9);
-          for (const n in GLB.w) { GLB.w[n] += (tg[n] - GLB.w[n]) * kk; if (GLB.acts[n]) GLB.acts[n].setEffectiveWeight(GLB.w[n]); }
-          if (GLB.acts.walk) GLB.acts.walk.timeScale = Math.max(0.5, sp / 3.2);
-          if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
+          const actor = GLB.actor;
+          if (actor && actor.ualActs && actor.ualActs.Idle_Loop) {
+            for (const n in GLB.acts) GLB.acts[n].setEffectiveWeight(0);
+            const ualTarget = { Idle_Loop: tg.idle, Walk_Loop: tg.walk, Sprint_Loop: tg.run };
+            if (climb) { ualTarget.Idle_Loop = 0; ualTarget.Walk_Loop = 0; ualTarget.Sprint_Loop = 0; }
+            if (danceT > 0) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget.Dance_Loop = 1; }
+            else if (jumpH > 0.02) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget[jumpT < 0.16 ? "Jump_Start" : "Jump_Loop"] = 1; }
+            else if (landT > 0.02) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget.Jump_Land = 1; }
+            else if (swimming) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget[sp > 0.2 ? "Swim_Fwd_Loop" : "Swim_Idle_Loop"] = 1; }
+            blendUal(actor, ualTarget, dt);
+            if (actor.ualActs.Walk_Loop) actor.ualActs.Walk_Loop.timeScale = Math.max(0.65, Math.min(1.5, sp / 3.2));
+            if (actor.ualActs.Sprint_Loop) actor.ualActs.Sprint_Loop.timeScale = Math.max(0.7, Math.min(1.6, sp / 6.5));
+            for (const name of ["Jump_Start","Jump_Land"]) if (actor.ualActs[name]) { actor.ualActs[name].setLoop(THREE.LoopOnce, 1); actor.ualActs[name].clampWhenFinished = true; }
+          } else {
+            for (const n in GLB.w) { GLB.w[n] += (tg[n] - GLB.w[n]) * kk; if (GLB.acts[n]) GLB.acts[n].setEffectiveWeight(GLB.w[n]); }
+            if (GLB.acts.walk) GLB.acts.walk.timeScale = Math.max(0.5, sp / 3.2);
+            if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
+          }
           amb.restore();
           GLB.mixer.update(dt);
           if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t, climb.vault, climb.mid);

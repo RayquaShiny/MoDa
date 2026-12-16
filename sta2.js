@@ -795,7 +795,7 @@ export function createSta2Client(env) {
           modelDiagErrors.push("Bras du joueur : os UpperArm_R introuvable dans le rig.");
           console.warn("[STA II] Os du bras droit introuvable. Os disponibles :", (() => { const a=[]; model.traverse(o=>{if(o.isBone)a.push(o.name);}); return a; })());
         }
-        const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]), spine: findBone(["mixamorigSpine","Spine","spine"]), hips: findBone(["mixamorigHips","Hips","hips"]) };
+        const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]), spine: findBone(["mixamorigSpine","Spine","spine"]), hips: findBone(["mixamorigHips","Hips","hips"]), rightKnee: findBone(["mixamorigRightLeg","RightLeg","LowerLeg_R"]), leftKnee: findBone(["mixamorigLeftLeg","LeftLeg","LowerLeg_L"]), chest: findBone(["mixamorigSpine2","Spine2","spine.002"]), head: findBone(["mixamorigHead","Head","head"]) };
         const climbBase = {};
         for (const [name, bone] of Object.entries(climbBones)) if (bone) climbBase[name] = bone.quaternion.clone();
         const actor = { g, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
@@ -815,32 +815,52 @@ export function createSta2Client(env) {
         if (actor.aimBones.forearm) actor.aimBones.forearm.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.45 * w, 0, 0)));
         if (actor.aimBones.left && support) actor.aimBones.left.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.45 * w, 0)));
       };
-      const poseModelClimb = (actor, progress) => {
+      // Animation d'escalade : « ENJAMBER » (obstacle bas : on pose une main et on saute par-dessus)
+      // ou « SE HISSER » (obstacle haut : on s'accroche au rebord, on tire, un genou passe, on se redresse).
+      const poseModelClimb = (actor, progress, vault) => {
         if (!actor || !actor.climbBones || !actor.climbBase) return;
         const b = actor.climbBones, base = actor.climbBase;
-        const p = Math.max(0, Math.min(1, progress));
-        const smooth = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
-        const reach = smooth(p / 0.28);
-        const pull = smooth((p - 0.22) / 0.48);
-        const mantle = smooth((p - 0.66) / 0.34);
-        const tuck = Math.sin(Math.PI * smooth((p - 0.18) / 0.66));
+        const cl = v => Math.max(0, Math.min(1, v));
+        const sm = v => { v = cl(v); return v * v * (3 - 2 * v); };
+        const p = cl(progress);
         const set = (name, x, y, z) => {
           const bone = b[name], rest = base[name];
           if (!bone || !rest) return;
-          const offset = new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
-          bone.quaternion.copy(rest).multiply(offset);
+          bone.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)));
         };
-        // 1) Les mains cherchent le rebord, 2) les coudes tirent,
-        // 3) les jambes se replient, 4) le torse passe au-dessus.
-        const armX = -0.62 * reach - 0.48 * pull + 0.12 * mantle;
-        set("right", armX, 0, -0.10 * reach);
-        set("left", armX, 0, 0.10 * reach);
-        set("rightFore", -0.15 * reach - 0.82 * pull + 0.12 * mantle, 0, 0);
-        set("leftFore", -0.15 * reach - 0.82 * pull + 0.12 * mantle, 0, 0);
-        set("rightLeg", -0.12 * reach - 0.48 * tuck + 0.22 * mantle, 0, 0);
-        set("leftLeg", -0.12 * reach - 0.48 * tuck + 0.22 * mantle, 0, 0);
-        set("spine", 0.08 * reach - 0.22 * pull + 0.32 * mantle, 0, 0);
-        set("hips", 0.05 * reach - 0.12 * pull + 0.16 * mantle, 0, 0);
+        if (vault) {
+          const plant = sm(p / 0.3), swing = Math.sin(Math.PI * sm((p - 0.12) / 0.62)), land = sm((p - 0.7) / 0.3);
+          const hands = -1.0 * plant * (1 - land);
+          set("right", hands, 0, -0.12 * plant); set("left", hands * 0.9, 0, 0.12 * plant);
+          set("rightFore", -0.35 * plant * (1 - land), 0, 0); set("leftFore", -0.3 * plant * (1 - land), 0, 0);
+          set("rightLeg", -1.05 * swing, 0, -0.18 * swing); set("rightKnee", 1.15 * swing, 0, 0);     // la jambe de tête passe par-dessus
+          set("leftLeg", 0.28 * swing - 0.2 * land, 0, 0.08 * swing); set("leftKnee", 0.5 * swing, 0, 0);   // l'autre traîne derrière
+          set("spine", 0.34 * plant * (1 - land) - 0.08 * land, 0, 0.1 * swing);
+          set("chest", 0.12 * plant * (1 - land), 0, 0);
+          set("hips", 0.12 * plant * (1 - land), 0, 0);
+          set("head", -0.2 * plant * (1 - land), 0, 0);
+          return;
+        }
+        const reach = sm(p / 0.2);                    // 1) les deux mains attrapent le rebord, la tête monte
+        const pull = sm((p - 0.2) / 0.42);            // 2) les coudes plient, le corps monte le long du mur
+        const knee = Math.sin(Math.PI * sm((p - 0.4) / 0.4));  // 3) un genou monte sur le rebord (jambe droite en tête)
+        const mantle = sm((p - 0.66) / 0.34);         // 4) poussée des bras, buste au-dessus, on se redresse
+        const hold = reach * (1 - mantle);
+        const armUp = -1.75 * hold + 0.5 * pull * (1 - mantle) - 0.1 * mantle;       // bras tendus au-dessus de la tête, puis tirés vers le torse
+        const elbow = -0.25 * hold - 1.25 * pull * (1 - mantle) - 0.3 * mantle;
+        const shift = Math.sin(p * 18) * 0.07 * hold * (1 - pull);                  // petit réajustement des mains
+        set("right", armUp + shift, 0, -0.12 * hold);
+        set("left", armUp - shift, 0, 0.12 * hold);
+        set("rightFore", elbow, 0, 0); set("leftFore", elbow * 0.92, 0, 0);
+        const dang = 0.12 * hold * (1 - pull);                                      // les jambes pendent puis s'agitent un peu
+        set("rightLeg", dang - 1.15 * knee - 0.2 * mantle, 0, -0.14 * knee);
+        set("rightKnee", 0.15 * hold + 1.35 * knee, 0, 0);
+        set("leftLeg", dang * 0.6 - 0.35 * knee + 0.18 * mantle, 0, 0.06 * knee);
+        set("leftKnee", 0.35 * hold + 0.75 * knee, 0, 0);
+        set("spine", -0.12 * pull * (1 - mantle) + 0.36 * mantle * (1 - cl((p - 0.92) / 0.08)), 0, 0);
+        set("chest", -0.1 * hold + 0.18 * mantle, 0, 0);
+        set("hips", -0.06 * pull * (1 - mantle) + 0.14 * mantle, 0, 0);
+        set("head", -0.35 * hold + 0.25 * mantle, 0, 0);
       };
       const updateCharacterModels = dt => {
         for (const actor of modelActors) {
@@ -1341,7 +1361,7 @@ export function createSta2Client(env) {
       const keys = {}, joy = { x: 0, y: 0 };
       let jumpH = 0, jumpV = 0, stepH = 0, danceT = 0, idleT = 0;
       // Escalade automatique façon GTA : accrochage puis hissage progressif.
-      let climb = null;
+      let climb = null, camBump = 0, climbFx = 0;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
       on(window, "keydown", e => {
         if (typing(e)) return;
@@ -1529,7 +1549,10 @@ export function createSta2Client(env) {
             const tz = alongX ? Math.max(b.z0 + RAD * 0.6, Math.min(b.z1 - RAD * 0.6, P.z)) : face + Math.sign(vz) * (RAD + 0.14);
             const blocked = boxes.some(o => o !== b && tx > o.x0 - RAD * 0.65 && tx < o.x1 + RAD * 0.65 && tz > o.z0 - RAD * 0.65 && tz < o.z1 + RAD * 0.65 && o.h >= b.h);
             if (blocked) continue;
-            climb = { box: b, sx: P.x, sz: P.z, sy: stepH, tx, tz, ty: b.h + 0.12, t: 0, duration: Math.max(0.62, Math.min(1.05, 0.58 + b.h * 0.2)) };
+            const vault = b.h < 1.05, spd = Math.hypot(P.vx, P.vz);
+            climb = { box: b, sx: P.x, sz: P.z, sy: stepH, tx, tz, ty: b.h + 0.12, t: 0, vault, nx: alongX ? Math.sign(vx) : 0, nz: alongX ? 0 : Math.sign(vz), spd,
+              duration: vault ? Math.max(0.46, Math.min(0.62, 0.4 + b.h * 0.2)) : Math.max(0.95, Math.min(1.45, 0.72 + b.h * 0.36)) };
+            climbFx = 0;
             P.vx = P.vz = 0;
             break;
           }
@@ -2892,22 +2915,37 @@ export function createSta2Client(env) {
         if (spr) { stam = Math.max(0, stam - dt * 0.22); if (stam <= 0) stamLock = true; } else { stam = Math.min(1, stam + dt * 0.18); if (stamLock && stam > 0.3) stamLock = false; }
         const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
         if (!swimming && (jumpH > 0 || jumpV > 0)) { jumpV -= 18 * dt; jumpH = Math.max(0, jumpH + jumpV * dt); if (jumpH === 0) jumpV = 0; }
+        camBump = Math.max(0, camBump - dt * 1.8);
         if (climb) {
           climb.t = Math.min(1, climb.t + dt / climb.duration);
-          const ease = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
-          // Le personnage s'approche d'abord du rebord, tire son corps,
-          // puis seulement ensuite fait passer ses jambes sur l'obstacle.
-          const approach = ease(climb.t / 0.24);
-          const lift = ease((climb.t - 0.24) / 0.56);
-          const moveOver = ease((climb.t - 0.72) / 0.28);
-          const holdX = climb.sx + (climb.tx - climb.sx) * 0.28;
-          const holdZ = climb.sz + (climb.tz - climb.sz) * 0.28;
-          const ledgeY = climb.sy + (climb.ty - climb.sy) * 0.72;
-          P.x = climb.sx + (holdX - climb.sx) * approach + (climb.tx - holdX) * moveOver;
-          P.z = climb.sz + (holdZ - climb.sz) * approach + (climb.tz - holdZ) * moveOver;
-          stepH = climb.sy + (ledgeY - climb.sy) * lift + (climb.ty - ledgeY) * moveOver;
+          const t = climb.t, cl = v => Math.max(0, Math.min(1, v)), ease = v => { v = cl(v); return v * v * (3 - 2 * v); };
+          P.ry += ang(P.ry, Math.atan2(climb.nx, climb.nz)) * Math.min(1, dt * 16);   // le perso fait face au mur
+          if (climb.vault) {
+            // ENJAMBER : un seul mouvement fluide, avec un petit arc au-dessus de l'obstacle
+            const e = ease(t);
+            P.x = climb.sx + (climb.tx - climb.sx) * e; P.z = climb.sz + (climb.tz - climb.sz) * e;
+            stepH = climb.sy + (climb.ty - climb.sy) * e + Math.sin(Math.PI * t) * 0.22;
+          } else {
+            // SE HISSER : 1) saut d'accroche, 2) traction le long du mur, 3) passage du buste et des jambes
+            const hx = climb.sx + (climb.tx - climb.sx) * 0.28, hz = climb.sz + (climb.tz - climb.sz) * 0.28;
+            const hang = Math.max(climb.sy, climb.ty - 1.35), chestY = climb.ty - 0.3;
+            const grab = ease(t / 0.2), pull = ease((t - 0.2) / 0.46), over = ease((t - 0.66) / 0.34);
+            const toWall = ease(t / 0.2);
+            P.x = climb.sx + (hx - climb.sx) * toWall + (climb.tx - hx) * over;
+            P.z = climb.sz + (hz - climb.sz) * toWall + (climb.tz - hz) * over;
+            const hop = Math.sin(Math.PI * cl(t / 0.2)) * 0.2 * (1 - pull);
+            stepH = climb.sy + (hang - climb.sy) * grab + (chestY - hang) * pull + (climb.ty - chestY) * over + hop;
+            if (climbFx < 1 && t >= 0.2) { climbFx = 1; camBump = Math.max(camBump, 0.05); try { puff(hx - climb.nx * 0.1, climb.ty - 0.1, hz - climb.nz * 0.1, 0.7, 0.35, 0xcfc8b8); } catch { } }
+          }
           P.vx = P.vz = 0;
-          if (climb.t >= 1) { stepH = climb.ty; P.x = climb.tx; P.z = climb.tz; climb = null; }
+          if (climb.t >= 1) {
+            stepH = climb.ty; P.x = climb.tx; P.z = climb.tz;
+            const keep = climb.vault ? Math.min(4.2, climb.spd * 0.85) : 1.6;       // on garde de l'élan : on peut enchaîner les obstacles
+            P.vx = climb.nx * keep; P.vz = climb.nz * keep;
+            camBump = Math.max(camBump, climb.vault ? 0.07 : 0.16);
+            try { for (let i = 0; i < 3; i++) puff(P.x + (Math.random() - 0.5) * 0.8, climb.ty, P.z + (Math.random() - 0.5) * 0.8, 0.9, 0.4, 0xcfc8b8); } catch { }
+            climb = null;
+          }
         } else {
           P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
           P.x += P.vx * dt; P.z += P.vz * dt;
@@ -2927,13 +2965,17 @@ export function createSta2Client(env) {
           if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
           amb.restore();
           GLB.mixer.update(dt);
-          if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t);
+          if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t, climb.vault);
           pl.armL.rotation.x = 0;
           if (GLB.actor) {
             GLB.actor.aimTarget = cur > 0 && (fireDown || aimT > 0) ? 1 : 0;
             GLB.actor.aimSupport = cur >= 2 && GLB.actor.aimTarget ? 1 : 0;
             poseModelAim(GLB.actor, GLB.actor.aimTarget, GLB.actor.aimSupport, dt);
           }
+        }
+        if (climb && !GLB.mixer) {   // sans modèle 3D : bras levés puis tirés, jambes qui pédalent
+          const q = climb.t, up = climb.vault ? -1 : -2.6 * Math.max(0, 1 - Math.max(0, q - 0.6) / 0.3), pd = Math.sin(q * 16) * 0.7;
+          pl.armL.rotation.x = pl.armR.rotation.x = up; pl.legL.rotation.x = pd; pl.legR.rotation.x = -pd;
         }
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
@@ -3012,7 +3054,7 @@ export function createSta2Client(env) {
           if (solid(ox + dx * t, oy + dy * t, oz + dz * t, 0.3)) { want = Math.max(0.5, t - 0.35); break; }
         }
         if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * 3);
-        cam.position.set(ox + dx * camD, Math.max(0.35 + dep, oy + dy * camD), oz + dz * camD);
+        cam.position.set(ox + dx * camD, Math.max(0.35 + dep, oy + dy * camD) - camBump * 0.6, oz + dz * camD);
         cam.lookAt(ox, (drv ? 1.3 : 1.6) + camOff, oz);
         uwEl.style.opacity = cam.position.y < -0.55 ? Math.min(0.92, 0.4 + (-0.55 - cam.position.y) / 30) : 0;
         player.visible = !drv && camD > 1.0 && !disg.on;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur

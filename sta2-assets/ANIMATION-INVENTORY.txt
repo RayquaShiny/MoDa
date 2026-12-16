@@ -1,0 +1,7 @@
+sta2-assets/animations/Universal Animation Library[Standard]/Godot_Setup.png
+sta2-assets/animations/Universal Animation Library[Standard]/Unity/UAL1_Standard.fbx
+sta2-assets/animations/Universal Animation Library[Standard]/Unity/UAL1_Standard_RM.fbx
+sta2-assets/animations/Universal Animation Library[Standard]/Unity_Setup.png
+sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb
+sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard_RM.glb
+sta2-assets/animations/Universal Animation Library[Standard]/Unreal_Setup.png

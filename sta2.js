@@ -1615,7 +1615,15 @@ export function createSta2Client(env) {
               try { applyParkModels(gl, archiveModels); }
               catch (e) { console.error("[STA II] Décor des parcs:", e); }
             });
-          const animationLibraryPromise = new Promise(resolve => loader.load("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb", resolve, undefined, err => { console.warn("[STA II] Bibliothèque UAL indisponible, animations natives conservées.", err); resolve(null); }));
+          const animationLibraryPromise = new Promise(resolve => {
+            let settled = false;
+            const finish = value => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
+            const timer = setTimeout(() => { console.warn("[STA II] Délai UAL dépassé : animations natives conservées."); finish(null); }, 18000);
+            loader.load("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb", gl => finish(gl), undefined, err => {
+              console.warn("[STA II] Bibliothèque UAL indisponible, animations natives conservées.", err);
+              finish(null);
+            });
+          });
           const characterModelsPromise = Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
             let settled = false;
             const finish = () => { if (!settled) { settled = true; resolve(); } };
@@ -3722,7 +3730,7 @@ export function createSta2Client(env) {
           amb.restore();
           GLB.mixer.update(dt);
           if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t, climb.vault, climb.mid);
-          else if (GLB.actor && !drv) poseModelJump(GLB.actor, dt, { air: jumpH > 0.02, vy: jumpV, jt: jumpT, land: landT, sf: Math.min(1, Math.hypot(P.vx, P.vz) / (SPEED * 1.3)) });
+          else if (GLB.actor && !drv && !(GLB.actor.ualActs && GLB.actor.ualActs.Jump_Loop)) poseModelJump(GLB.actor, dt, { air: jumpH > 0.02, vy: jumpV, jt: jumpT, land: landT, sf: Math.min(1, Math.hypot(P.vx, P.vz) / (SPEED * 1.3)) });
           pl.armL.rotation.x = 0;
           if (GLB.actor) {
             GLB.actor.aimTarget = cur > 0 && (fireDown || aimT > 0) ? 1 : 0;

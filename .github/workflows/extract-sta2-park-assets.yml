@@ -1,0 +1,54 @@
+name: Extract STA II park assets
+
+on:
+  push:
+    paths:
+      - ".github/workflows/extract-sta2-park-assets.yml"
+      - "Free Forest Nature Pack Updated.zip"
+      - "Tier1__Park_Benches.zip"
+      - "kenney_nature-kit.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract park and nature packs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p sta2-assets/forest sta2-assets/benches sta2-assets/kenney
+          unzip -q "Free Forest Nature Pack Updated.zip" -d /tmp/forest
+          unzip -q "Tier1__Park_Benches.zip" -d /tmp/benches
+          unzip -q "kenney_nature-kit.zip" -d /tmp/kenney
+          copy_models() {
+            src="$1"
+            dest="$2"
+            find "$src" -type f \( -iname '*.glb' -o -iname '*.gltf' -o -iname '*.bin' -o -iname '*.obj' -o -iname '*.mtl' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) -print0 |
+            while IFS= read -r -d '' file; do
+              rel="${file#"$src"/}"
+              mkdir -p "$dest/$(dirname "$rel")"
+              cp "$file" "$dest/$rel"
+            done
+          }
+          copy_models /tmp/forest sta2-assets/forest
+          copy_models /tmp/benches sta2-assets/benches
+          copy_models /tmp/kenney sta2-assets/kenney
+          find sta2-assets -type f | sort > sta2-assets/ASSET-INVENTORY.txt
+          echo "Extracted files: $(find sta2-assets -type f | wc -l)"
+      - name: Commit extracted assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sta2-assets
+          if git diff --cached --quiet; then
+            echo "No extracted assets changed."
+            exit 0
+          fi
+          git commit -m "Extract nature and park models for STA II"
+          git push

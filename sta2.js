@@ -924,7 +924,7 @@ export function createSta2Client(env) {
       // Le personnage procédural reste le secours si un fichier ne peut pas être chargé.
       let progressLoaded = Promise.resolve();
       const GLB = { mixer: null, acts: null, w: null };
-      const MODEL_BASE = "./";
+      const MODEL_BASE = new URL("./", import.meta.url).href;
       const CHARACTER_MODELS = {
         "casual-man": MODEL_BASE + "casual-man.glb",
         "casual-woman": MODEL_BASE + "casual-woman.glb",
@@ -1024,9 +1024,8 @@ export function createSta2Client(env) {
           ualActs[name] = action; ualWeights[name] = 0;
         }
         if (!acts.idle && !ualActs.Idle_Loop) {
-          modelDiagErrors.push(target.key + ": animation Idle absente (" + gl.animations.map(c => c.name).join(", ") + ")");
-          modelDiag("Modèle reçu, mais animation Idle introuvable : " + target.key + "\nClips : " + gl.animations.map(c => c.name).join(", "));
-          return;
+          modelDiagErrors.push(target.key + ": aucune animation Idle compatible ; modèle affiché sans animation intégrée.");
+          console.warn("[STA II] Modèle reçu sans animation Idle compatible ; affichage du modèle quand même :", target.key, gl.animations.map(c => c.name));
         }
         if (g === player) pl.body.forEach(part => { part.visible = false; });
         else g.children.forEach(child => { child.visible = false; });

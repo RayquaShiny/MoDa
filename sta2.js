@@ -987,7 +987,7 @@ export function createSta2Client(env) {
               names: boneMap, hip: "pelvis", fps: 24,
               preservePosition: true, preserveMatrix: true, preserveHipPosition: true
             });
-            converted.tracks.forEach(track => { track.name = targetMesh.name + track.name; });
+            // retargetClip produit déjà des pistes ciblant les os du modèle : ne pas préfixer avec le nom du mesh.
             if (converted.tracks.length >= 8) out[name] = converted;
           } catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); }
         }

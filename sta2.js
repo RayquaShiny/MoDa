@@ -535,14 +535,25 @@ export function createSta2Client(env) {
           return null;
         };
         for (const e of parkSwaps) {
-          // Supprime toujours la géométrie provisoire ; sans modèle ZIP équivalent, l'objet disparaît.
-          for (const o of e.items) e.grp.remove(o);
-          if (e.kind === "fountain") { for (const n of ["fountain", "fountain_water", "fountain_leaves"]) put(e.grp, n, e.x, 0.15, e.z, 0, e.s); }
-          else if (e.kind === "hedge") {   // haie : des tronçons mis bout à bout sur la longueur demandée
+          if (e.kind === "fountain") {
+            // La fontaine est un élément central du parc : la conserver si aucun modèle ZIP dédié n'existe.
+            const replacements = ["fountain", "fountain_water", "fountain_leaves"]
+              .map(n => put(e.grp, n, e.x, 0.15, e.z, 0, e.s)).filter(Boolean);
+            if (replacements.length) for (const o of e.items) e.grp.remove(o);
+          } else if (e.kind === "hedge") {
+            // Murets/haies : conserver les tronçons d'origine si le ZIP ne fournit pas de remplacement.
             const alongX = e.w >= e.d, len = alongX ? e.w : e.d, n = Math.max(1, Math.round(len / 2.2)), sl = len / n / 4;
-            for (let k = 0; k < n; k++) { const o = (-len / 2) + (k + 0.5) * len / n; put(e.grp, "hedge_straight_long", e.x + (alongX ? o : 0), 0.15, e.z + (alongX ? 0 : o), alongX ? 0 : Math.PI / 2, sl, 0.55, 0.55); }
+            const replacements = [];
+            for (let k = 0; k < n; k++) {
+              const offset = (-len / 2) + (k + 0.5) * len / n;
+              const model = put(e.grp, "hedge_straight_long", e.x + (alongX ? offset : 0), 0.15, e.z + (alongX ? 0 : offset), alongX ? 0 : Math.PI / 2, sl, 0.55, 0.55);
+              if (model) replacements.push(model);
+            }
+            if (replacements.length) for (const o of e.items) e.grp.remove(o);
+          } else {
+            for (const o of e.items) e.grp.remove(o);
+            put(e.grp, e.kind, e.x, 0.15, e.z, e.ry, e.s);
           }
-          else put(e.grp, e.kind, e.x, 0.15, e.z, e.ry, e.s);
         }
         // petites touches : touffes d'herbe, fleurs (une seule instance par modèle et par parc) et quelques oiseaux
         for (const pk of parkGroups) {

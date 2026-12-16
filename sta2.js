@@ -938,12 +938,25 @@ export function createSta2Client(env) {
       // Bibliothèque d'animations UAL : retargeting vers les rigs des sept personnages MoDa.
       let UAL_SOURCE = null, UAL_SOURCE_MESH = null;
       const UAL_CLIP_NAMES = ["Idle_Loop","Walk_Loop","Sprint_Loop","Dance_Loop","Jump_Start","Jump_Loop","Jump_Land","Interact","Sitting_Idle_Loop","Crouch_Idle_Loop","Swim_Fwd_Loop","Swim_Idle_Loop"];
-      const UAL_BONE_MAP = {
-        Hips:"pelvis", Spine:"spine_01", Neck:"neck_01", Head:"Head",
-        UpperArm_L:"upperarm_l", LowerArm_L:"lowerarm_l", Hand_L:"hand_l",
-        UpperArm_R:"upperarm_r", LowerArm_R:"lowerarm_r", Hand_R:"hand_r",
-        UpperLeg_L:"thigh_l", LowerLeg_L:"calf_l", Foot_L:"foot_l",
-        UpperLeg_R:"thigh_r", LowerLeg_R:"calf_r", Foot_R:"foot_r"
+      // SkeletonUtils.retargetClip attend une correspondance SOURCE UAL -> os du personnage.
+      // Les anciennes clés/valeurs étaient inversées, donc aucun clip ne ciblait correctement le rig.
+      const UAL_BONE_CANDIDATES = {
+        pelvis:["Hips","mixamorigHips","hips","Pelvis"],
+        spine_01:["Spine","mixamorigSpine","spine"],
+        neck_01:["Neck","mixamorigNeck","neck"],
+        Head:["Head","mixamorigHead","head"],
+        upperarm_l:["UpperArm_L","mixamorigLeftArm","LeftArm","upperarm.L"],
+        lowerarm_l:["LowerArm_L","mixamorigLeftForeArm","LeftForeArm","lowerarm.L"],
+        hand_l:["Hand_L","mixamorigLeftHand","LeftHand","hand.L"],
+        upperarm_r:["UpperArm_R","mixamorigRightArm","RightArm","upperarm.R"],
+        lowerarm_r:["LowerArm_R","mixamorigRightForeArm","RightForeArm","lowerarm.R"],
+        hand_r:["Hand_R","mixamorigRightHand","RightHand","hand.R"],
+        thigh_l:["UpperLeg_L","mixamorigLeftUpLeg","LeftUpLeg","thigh.L"],
+        calf_l:["LowerLeg_L","mixamorigLeftLeg","LeftLeg","calf.L"],
+        foot_l:["Foot_L","mixamorigLeftFoot","LeftFoot","foot.L"],
+        thigh_r:["UpperLeg_R","mixamorigRightUpLeg","RightUpLeg","thigh.R"],
+        calf_r:["LowerLeg_R","mixamorigRightLeg","RightLeg","calf.R"],
+        foot_r:["Foot_R","mixamorigRightFoot","RightFoot","foot.R"]
       };
       const UAL_RETARGET_CACHE = Object.create(null);
       const retargetUalClips = (model, key) => {
@@ -953,13 +966,25 @@ export function createSta2Client(env) {
         model.traverse(o => { if (!targetMesh && o.isSkinnedMesh) targetMesh = o; });
         if (!targetMesh) return {};
         if (!targetMesh.name) targetMesh.name = "S2_AnimatedBody";
+        const targetBones = new Set();
+        model.traverse(o => { if (o.isBone) targetBones.add(o.name); });
+        const boneMap = {};
+        for (const [sourceName, candidates] of Object.entries(UAL_BONE_CANDIDATES)) {
+          const match = candidates.find(candidate => targetBones.has(candidate));
+          if (match) boneMap[sourceName] = match;
+        }
+        if (!boneMap.pelvis || !boneMap.spine_01) {
+          console.warn("[STA II] Correspondance UAL incomplète pour", key, {
+            mapped: boneMap, targetBones: Array.from(targetBones)
+          });
+        }
         const out = {};
         for (const name of UAL_CLIP_NAMES) {
           const clip = UAL_SOURCE.animations.find(c => c.name === name);
           if (!clip) continue;
           try {
             const converted = THREE.SkeletonUtils.retargetClip(targetMesh, UAL_SOURCE_MESH, clip, {
-              names: UAL_BONE_MAP, hip: "pelvis", fps: 24,
+              names: boneMap, hip: "pelvis", fps: 24,
               preservePosition: true, preserveMatrix: true, preserveHipPosition: true
             });
             converted.tracks.forEach(track => { track.name = targetMesh.name + track.name; });

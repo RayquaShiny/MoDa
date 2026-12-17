@@ -413,7 +413,7 @@ export function createSta2Client(env) {
           for (let n = 0; n < 3; n++) { const co = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), mat(0x5a3e22)); co.position.set(tx + Math.cos(n * 2.1) * 0.3, ty - 0.4, Math.sin(n * 2.1) * 0.3); g.add(co); }
           scene.add(g); boxes.push({ x0: x - 0.4, x1: x + 0.4, z0: z - 0.4, z1: z + 0.4, h: 5 });
         };
-        const rock = (x, z, s, gold) => { const col = [0x7b7d82, 0x8c8a84, 0x6c7076][(rnd() * 3) | 0]; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), gold ? new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x4a3000, specular: 0xfff2b0, shininess: 70, flatShading: true }) : new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2 }); };
+        const rock = (x, z, s, gold) => { const col = [0x7b7d82, 0x8c8a84, 0x6c7076][(rnd() * 3) | 0]; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), gold ? new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x4a3000, specular: 0xfff2b0, shininess: 70, flatShading: true }) : new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2, top: s * 1.05 - 0.15 }); };
         for (let n = 0; n < 26; n++) {   // le long des 4 côtés de la plage
           const side = n % 4, t = (rnd() - 0.5) * (HALF * 2 - 8), off = HALF + 4.2 + rnd() * 3;
           const x = side < 2 ? t : (side === 2 ? off : -off), z = side < 2 ? (side === 0 ? off : -off) : t;
@@ -1238,10 +1238,11 @@ export function createSta2Client(env) {
           modelDiagErrors.push("Bras du joueur : os UpperArm_R introuvable dans le rig.");
           console.warn("[STA II] Os du bras droit introuvable. Os disponibles :", (() => { const a=[]; model.traverse(o=>{if(o.isBone)a.push(o.name);}); return a; })());
         }
-        const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]), spine: findBone(["mixamorigSpine","Spine","spine"]), hips: findBone(["mixamorigHips","Hips","hips"]), rightKnee: findBone(["mixamorigRightLeg","RightLeg","LowerLeg_R"]), leftKnee: findBone(["mixamorigLeftLeg","LeftLeg","LowerLeg_L"]), chest: findBone(["mixamorigSpine2","Spine2","spine.002"]), head: findBone(["mixamorigHead","Head","head"]) };
+        const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]), spine: findBone(["mixamorigSpine","Spine","spine"]), hips: findBone(["mixamorigHips","Hips","hips"]), rightKnee: findBone(["mixamorigRightLeg","RightLeg","LowerLeg_R"]), leftKnee: findBone(["mixamorigLeftLeg","LeftLeg","LowerLeg_L"]), chest: findBone(["mixamorigSpine2","Spine2","spine.002"]), head: findBone(["mixamorigHead","Head","head"]), rightHand: findBone(["mixamorigRightHand","RightHand","Hand_R","HandR"]), leftHand: findBone(["mixamorigLeftHand","LeftHand","Hand_L","HandL"]), rightFoot: findBone(["mixamorigRightFoot","RightFoot","Foot_R","FootR"]), leftFoot: findBone(["mixamorigLeftFoot","LeftFoot","Foot_L","FootL"]) };
         const climbBase = {};
         for (const [name, bone] of Object.entries(climbBones)) if (bone) climbBase[name] = bone.quaternion.clone();
         const actor = { g, key: target.key, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, ualActs, ualWeights, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
+        if (climbBones.rightFoot) { g.updateMatrixWorld(true); actor.ankle = Math.max(0.04, Math.min(0.2, climbBones.rightFoot.getWorldPosition(new THREE.Vector3()).y - g.getWorldPosition(new THREE.Vector3()).y)); }
         installUalAnimations(actor);
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
@@ -1259,56 +1260,86 @@ export function createSta2Client(env) {
         if (actor.aimBones.forearm) actor.aimBones.forearm.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.45 * w, 0, 0)));
         if (actor.aimBones.left && support) actor.aimBones.left.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.45 * w, 0)));
       };
-      // Animation d'escalade, 3 styles selon la hauteur :
-      //  « ENJAMBER » (bas) : une main posée, une jambe passe par-dessus ;
-      //  « SE REDRESSER » (moyen) : mains sur le rebord, un pied appuie sur le mur, traction courte ;
-      //  « SE HISSER » (haut) : saut d'accroche, suspendu, traction en deux à-coups, genou sur le rebord, poussée des bras.
-      const poseModelClimb = (actor, progress, vault, mid) => {
-        if (!actor || !actor.climbBones || !actor.climbBase) return;
-        const b = actor.climbBones, base = actor.climbBase;
-        const cl = v => Math.max(0, Math.min(1, v));
-        const sm = v => { v = cl(v); return v * v * (3 - 2 * v); };
-        const p = cl(progress);
-        const set = (name, x, y, z) => {
-          const bone = b[name], rest = base[name];
-          if (!bone || !rest) return;
-          bone.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z)));
+      // Escalade en IK : les mains et les pieds visent de vrais points sur le rebord (en coordonnées monde),
+      // donc le résultat ne dépend pas des axes locaux du rig.
+      const climbRamp = (t, a, b) => { const v = Math.max(0, Math.min(1, (t - a) / (b - a))); return v * v * (3 - 2 * v); };
+      // Courbe lisse (Hermite monotone) passant par des clés [t, valeur] : pas d'arrêt net à chaque étape.
+      const climbCurve = (keys, t) => {
+        const n = keys.length, sl = i => (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0]);
+        const tan = i => { if (i === 0 || i === n - 1) return 0; const a = sl(i - 1), b = sl(i); return a * b <= 0 ? 0 : 2 * a * b / (a + b); };
+        let i = 0; while (i < n - 2 && t > keys[i + 1][0]) i++;
+        const h = keys[i + 1][0] - keys[i][0], u = Math.max(0, Math.min(1, (t - keys[i][0]) / h)), u2 = u * u, u3 = u2 * u;
+        return (2 * u3 - 3 * u2 + 1) * keys[i][1] + (u3 - 2 * u2 + u) * h * tan(i) + (-2 * u3 + 3 * u2) * keys[i + 1][1] + (u3 - u2) * h * tan(i + 1);
+      };
+      // Remet les os comme avant l'IK (le mixer ne réécrit pas les pistes restées constantes).
+      const restoreClimbPose = actor => {
+        if (!actor || !actor.ikSaved) return;
+        for (const [bone, q] of actor.ikSaved) bone.quaternion.copy(q);
+        actor.ikSaved = null;
+      };
+      const poseModelClimb = (actor, c, rad) => {
+        if (!actor || !actor.climbBones) return;
+        const B = actor.climbBones, t = c.t, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+        actor.ikSaved = Object.values(B).filter(Boolean).map(b => [b, b.quaternion.clone()]);
+        actor.g.updateMatrixWorld(true);
+        const pos = o => o.getWorldPosition(V());
+        const up = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(c.nx, 0, c.nz), right = new THREE.Vector3(-c.nz, 0, c.nx);
+        // Rebord : face de l'obstacle, à la hauteur où les pieds finiront.
+        const edge = new THREE.Vector3(c.tx - c.nx * (rad + 0.14), actor.g.position.y + (c.ty - c.y), c.tz - c.nz * (rad + 0.14));
+        const at = (d, side, y) => edge.clone().addScaledVector(fwd, d).addScaledVector(right, side).addScaledVector(up, y);
+        const setWorld = (bone, q) => { bone.quaternion.copy(bone.parent.getWorldQuaternion(Q()).invert().multiply(q)); bone.updateMatrixWorld(true); };
+        const turn = (bone, angle) => { if (bone) setWorld(bone, Q().setFromAxisAngle(right.clone().negate(), angle).multiply(bone.getWorldQuaternion(Q()))); };
+        // Oriente « bone » pour que son enfant pointe vers « goal ».
+        const aim = (bone, child, goal) => {
+          const o = pos(bone), a = pos(child).sub(o).normalize(), b = goal.clone().sub(o).normalize();
+          setWorld(bone, Q().setFromUnitVectors(a, b).multiply(bone.getWorldQuaternion(Q())));
         };
-        if (vault) {
-          const plant = sm(p / 0.3), swing = Math.sin(Math.PI * sm((p - 0.12) / 0.62)), land = sm((p - 0.7) / 0.3);
-          const hands = -1.0 * plant * (1 - land);
-          set("right", hands, 0, -0.12 * plant); set("left", hands * 0.9, 0, 0.12 * plant);
-          set("rightFore", -0.35 * plant * (1 - land), 0, 0); set("leftFore", -0.3 * plant * (1 - land), 0, 0);
-          set("rightLeg", -1.05 * swing, 0, -0.18 * swing); set("rightKnee", 1.15 * swing, 0, 0);
-          set("leftLeg", 0.28 * swing - 0.2 * land, 0, 0.08 * swing); set("leftKnee", 0.5 * swing, 0, 0);
-          set("spine", 0.34 * plant * (1 - land) - 0.08 * land, 0, 0.1 * swing);
-          set("chest", 0.12 * plant * (1 - land), 0.1 * swing, 0);        // les épaules pivotent pendant le passage
-          set("hips", 0.12 * plant * (1 - land), -0.12 * swing, 0);
-          set("head", -0.2 * plant * (1 - land), 0, 0);
-          return;
+        const under = (o, root) => { for (let p = o.parent; p; p = p.parent) if (p === root) return true; return false; };
+        // IK à deux os (épaule-coude-main ou hanche-genou-pied) ; « pole » indique où pointe le coude ou le genou.
+        const reach = (a, b, end, goal, pole, w) => {
+          if (!a || !b || !end || !under(b, a) || !under(end, b) || w < 0.001) return;
+          const qa = a.quaternion.clone(), qb = b.quaternion.clone();
+          const A = pos(a), J = pos(b), la = A.distanceTo(J), lb = J.distanceTo(pos(end));
+          const dir = goal.clone().sub(A), d = Math.max(Math.abs(la - lb) + 0.01, Math.min(la + lb - 0.01, dir.length()));
+          dir.normalize();
+          const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+          const cos = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d)));
+          const joint = A.clone().addScaledVector(dir, la * cos).addScaledVector(side, la * Math.sqrt(1 - cos * cos));
+          aim(a, b, joint); aim(b, end, A.clone().addScaledVector(dir, d));
+          a.quaternion.copy(qa.slerp(a.quaternion.clone(), w)); b.quaternion.copy(qb.slerp(b.quaternion.clone(), w));
+          a.updateMatrixWorld(true);
+        };
+        // Buste penché vers l'avant pendant le passage du poids sur le rebord ; la tête reste droite.
+        const lean = c.vault ? climbCurve([[0, 0], [0.38, 0.45], [0.65, 0.35], [1, 0]], t)
+          : climbCurve([[0, 0], [0.2, 0.05], [0.45, 0.22], [0.72, 0.7], [1, 0]], t);
+        turn(B.spine, lean * 0.6); turn(B.chest, lean * 0.4); turn(B.head, -lean * 0.65);
+        // Mains : posées sur le dessus (inutiles sur un tout petit caillou).
+        const L = c.ty - c.sy;
+        const hw = c.vault ? (L > 0.85 ? climbRamp(t, 0.08, 0.3) * (1 - climbRamp(t, 0.55, 0.78)) : 0)
+          : climbRamp(t, 0, c.mid ? 0.24 : 0.17) * (1 - climbRamp(t, c.mid ? 0.64 : 0.7, 0.88));
+        for (const [s, a, b, e] of [[1, B.right, B.rightFore, B.rightHand], [-1, B.left, B.leftFore, B.leftHand]]) {
+          const pole = right.clone().multiplyScalar(s).addScaledVector(fwd, -0.5).addScaledVector(up, -0.3);
+          reach(a, b, e, at(0.08, s * 0.24, 0.05), pole, hw);
         }
-        const A = mid ? 0.65 : 1;                                             // moyen : bras moins levés, genou moins haut
-        const rR = sm(p / 0.2), rL = sm((p - 0.05) / 0.2);                    // la main droite attrape d'abord, la gauche juste après
-        const pull = sm((p - 0.2) / 0.42);
-        const knee = Math.sin(Math.PI * sm((p - 0.4) / 0.4));
-        const mantle = sm((p - 0.66) / 0.34);
-        const hold = Math.max(rR, rL) * (1 - mantle), hR = rR * (1 - mantle), hL = rL * (1 - mantle);
-        const sway = Math.sin(p * 13) * 0.09 * pull * (1 - mantle);           // le corps se balance un peu d'un bras à l'autre
-        const heave = Math.sin(pull * Math.PI * 3) * (1 - mantle);            // deux à-coups de traction
-        const armUp = (x, h) => -1.75 * A * h + 0.5 * pull * (1 - mantle) - 0.1 * mantle;
-        const elbow = (h) => -0.25 * h - 1.25 * pull * (1 - mantle) - 0.3 * mantle - 0.12 * Math.max(0, heave);
-        set("right", armUp(0, hR) - 0.05 * heave, 0, -0.12 * hR);
-        set("left", armUp(0, hL) + 0.05 * heave, 0, 0.12 * hL);
-        set("rightFore", elbow(hR), 0, 0); set("leftFore", elbow(hL) * 0.92, 0, 0);
-        const dang = 0.12 * hold * (1 - pull), flail = Math.sin(p * 15) * 0.16 * hold * pull;
-        set("rightLeg", dang + flail - 1.15 * A * knee - 0.2 * mantle, 0, -0.14 * knee);
-        set("rightKnee", 0.15 * hold + 1.35 * A * knee, 0, 0);
-        set("leftLeg", dang * 0.6 - flail - 0.35 * knee + 0.18 * mantle, 0, 0.06 * knee);
-        set("leftKnee", 0.35 * hold + 0.75 * knee, 0, 0);
-        set("spine", -0.12 * pull * (1 - mantle) + 0.36 * mantle * (1 - cl((p - 0.92) / 0.08)), 0, sway);
-        set("chest", -0.1 * hold + 0.18 * mantle, 0.08 * sway * 4, 0);
-        set("hips", -0.06 * pull * (1 - mantle) + 0.14 * mantle, 0, -sway * 0.8);
-        set("head", -0.35 * hold + 0.25 * mantle, 0.12 * sway * 3, 0);       // il lève la tête vers le rebord puis regarde devant
+        // Jambes : prise contre la paroi, puis un pied monte sur le rebord, puis l'autre.
+        const legs = [
+          [1, B.rightLeg, B.rightKnee, B.rightFoot, c.vault ? [0.06, 0.4] : c.mid ? [0.42, 0.66] : [0.52, 0.74], 0.2, 0.5],
+          [-1, B.leftLeg, B.leftKnee, B.leftFoot, c.vault ? [0.48, 0.84] : c.mid ? [0.66, 0.9] : [0.73, 0.94], 0.45, 0.25]
+        ];
+        const ankle = actor.ankle || 0.1;
+        for (const [s, a, b, e, win, depth, wallY] of legs) {
+          if (!e) continue;
+          let from = pos(e), w = climbRamp(t, win[0], win[0] + 0.08);
+          if (!c.vault) {
+            const onWall = climbRamp(t, 0.12, 0.26);
+            const wall = at(-0.08, s * 0.14, 0); wall.y = Math.min(edge.y - 0.2, actor.g.position.y + wallY);
+            from.lerp(wall, onWall); w = Math.max(w, onWall);
+          }
+          const k = climbRamp(t, win[0], win[1]), top = at(depth, s * 0.14, ankle);
+          const goal = from.clone().lerp(top, k * k);           // le pied monte d'abord, avance ensuite
+          goal.y = from.y + (top.y - from.y) * (1 - (1 - k) * (1 - k)) + Math.sin(Math.PI * k) * 0.14;
+          reach(a, b, e, goal, fwd.clone().addScaledVector(right, s * 0.25), w * (1 - climbRamp(t, 0.9, 1)));
+        }
       };
       // Saut : impulsion (jambes qui poussent, bras qui balancent) → montée groupée → sommet (genoux repliés) →
       // descente (jambes qui cherchent le sol) → réception amortie (moins profonde si on court).
@@ -2502,8 +2533,8 @@ export function createSta2Client(env) {
             const blocked = boxes.some(o => o !== b && tx > o.x0 - RAD * 0.65 && tx < o.x1 + RAD * 0.65 && tz > o.z0 - RAD * 0.65 && tz < o.z1 + RAD * 0.65 && o.h >= b.h);
             if (blocked) continue;
             const vault = b.h < 1.05, mid = !vault && b.h < 1.5, spd = Math.hypot(P.vx, P.vz);
-            climb = { box: b, sx: P.x, sz: P.z, sy: stepH, tx, tz, ty: b.h + 0.12, t: 0, vault, mid, nx: alongX ? Math.sign(vx) : 0, nz: alongX ? 0 : Math.sign(vz), spd,
-              duration: vault ? Math.max(0.46, Math.min(0.62, 0.4 + b.h * 0.2)) : mid ? 0.78 + (b.h - 1.05) * 0.3 : Math.max(1.05, Math.min(1.5, 0.72 + b.h * 0.4)) };
+            climb = { box: b, sx: P.x, sz: P.z, sy: stepH, tx, tz, ty: b.top !== undefined ? b.top : b.h + 0.12, y: stepH, t: 0, vault, mid, nx: alongX ? Math.sign(vx) : 0, nz: alongX ? 0 : Math.sign(vz), spd,
+              duration: vault ? Math.max(0.62, Math.min(0.8, 0.45 + b.h * 0.33)) : mid ? 1.0 + (b.h - 1.05) * 0.3 : Math.max(1.3, Math.min(1.6, 0.8 + b.h * 0.4)) };
             climbFx = 0;
             P.vx = P.vz = 0;
             break;
@@ -2514,14 +2545,14 @@ export function createSta2Client(env) {
           if (b.h > 2.0) continue;
           const insideX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
           const insideZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
-          if (insideX && insideZ) supported = Math.max(supported, b.h + 0.12);
+          if (insideX && insideZ) supported = Math.max(supported, b.top !== undefined ? b.top : b.h + 0.12);
         }
         if (climb) supported = Math.max(supported, climb.sy);
         if (supported > 0 && !climb) stepH = supported;
         else if (!climb) stepH = Math.max(0, stepH - 5 * Math.min(0.1, 1 / 60));
         for (let it = 0; it < 2; it++) for (const b of boxes) {
           if (climb && b === climb.box) continue;
-          if (b.h <= 2.0 && stepH >= b.h) {
+          if (b.h <= 2.0 && stepH >= (b.top !== undefined ? b.top - 0.01 : b.h)) {
             const onX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
             const onZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
             if (onX && onZ) continue;
@@ -3884,30 +3915,36 @@ export function createSta2Client(env) {
           climb.t = Math.min(1, climb.t + dt / climb.duration);
           const t = climb.t, cl = v => Math.max(0, Math.min(1, v)), ease = v => { v = cl(v); return v * v * (3 - 2 * v); };
           P.ry += ang(P.ry, Math.atan2(climb.nx, climb.nz)) * Math.min(1, dt * 16);   // le perso fait face au mur
-          if (climb.vault) {
-            // ENJAMBER : un seul mouvement fluide, avec un petit arc au-dessus de l'obstacle
-            const e = ease(t);
-            P.x = climb.sx + (climb.tx - climb.sx) * e; P.z = climb.sz + (climb.tz - climb.sz) * e;
-            stepH = climb.sy + (climb.ty - climb.sy) * e + Math.sin(Math.PI * t) * 0.22;
-          } else {
-            // SE HISSER : 1) saut d'accroche, 2) traction le long du mur, 3) passage du buste et des jambes
-            const hx = climb.sx + (climb.tx - climb.sx) * 0.28, hz = climb.sz + (climb.tz - climb.sz) * 0.28;
-            const hang = Math.max(climb.sy, climb.ty - (climb.mid ? 0.85 : 1.35)), chestY = climb.ty - 0.3;
-            const grab = ease(t / 0.2), pull = ease((t - 0.2) / 0.46), over = ease((t - 0.66) / 0.34);
-            const toWall = ease(t / 0.2);
-            P.x = climb.sx + (hx - climb.sx) * toWall + (climb.tx - hx) * over;
-            P.z = climb.sz + (hz - climb.sz) * toWall + (climb.tz - hz) * over;
-            const hop = Math.sin(Math.PI * cl(t / 0.2)) * 0.2 * (1 - pull);
-            const heave = Math.sin(pull * Math.PI * 3) * 0.04 * (1 - over);          // deux à-coups de traction
-            stepH = climb.sy + (hang - climb.sy) * grab + (chestY - hang) * pull + (climb.ty - chestY) * over + hop + heave;
-            if (climbFx < 1 && t >= 0.2) { climbFx = 1; camBump = Math.max(camBump, 0.05); try { puff(hx - climb.nx * 0.1, climb.ty - 0.1, hz - climb.nz * 0.1, 0.7, 0.35, 0xcfc8b8); } catch { } }
+          {
+            // Distance au rebord (négative = devant l'obstacle) et hauteur du corps, étape par étape.
+            const L = climb.ty - climb.sy, end = RAD + 0.14;
+            const fx = climb.tx - climb.nx * end, fz = climb.tz - climb.nz * end;
+            const d0 = (climb.sx - fx) * climb.nx + (climb.sz - fz) * climb.nz;
+            let dk, yk;
+            if (climb.vault) {          // grande enjambée : un pied sur le caillou, on pousse dessus, l'autre suit
+              dk = [[0, d0], [0.35, -0.26], [0.72, 0.14], [1, end]];
+              yk = [[0, 0], [0.16, -0.07], [0.42, L * 0.22], [0.75, L * 0.9], [1, L]];
+            } else if (climb.mid) {     // mains sur le rebord, petite impulsion, un genou puis l'autre
+              dk = [[0, d0], [0.22, -0.32], [0.55, -0.27], [0.78, 0.05], [1, end]];
+              yk = [[0, 0], [0.16, -0.09], [0.52, L - 0.62], [0.76, L - 0.3], [1, L]];
+            } else {                    // saut d'accroche, traction, pied sur le rebord, on se redresse
+              const hang = Math.max(0, L - 1.7);
+              dk = [[0, d0], [0.18, -0.32], [0.55, -0.27], [0.76, -0.02], [1, end]];
+              yk = [[0, 0], [0.1, -0.1], [0.24, hang + 0.1], [0.32, hang + 0.04], [0.6, L - 0.8], [0.76, L - 0.4], [1, L]];
+            }
+            const d = climbCurve(dk, t), k = ease(t / 0.25);
+            const lat = climb.nx ? climb.sz + (climb.tz - climb.sz) * k : climb.sx + (climb.tx - climb.sx) * k;
+            P.x = climb.nx ? fx + climb.nx * d : lat; P.z = climb.nz ? fz + climb.nz * d : lat;
+            stepH = climb.sy + climbCurve(yk, t);
+            climb.y = stepH;
+            if (!climb.vault && climbFx < 1 && t >= 0.2) { climbFx = 1; camBump = Math.max(camBump, 0.05); try { puff(fx, climb.ty, fz, 0.7, 0.35, 0xcfc8b8); } catch { } }
           }
           P.vx = P.vz = 0;
           if (climb.t >= 1) {
             stepH = climb.ty; P.x = climb.tx; P.z = climb.tz;
             const keep = climb.vault ? Math.min(4.2, climb.spd * 0.85) : 1.6;       // on garde de l'élan : on peut enchaîner les obstacles
             P.vx = climb.nx * keep; P.vz = climb.nz * keep;
-            camBump = Math.max(camBump, climb.vault ? 0.07 : 0.16); landT = climb.vault ? 0.18 : 0.5;
+            camBump = Math.max(camBump, climb.vault ? 0.07 : 0.16); landT = climb.vault ? 0 : 0.12;
             try { for (let i = 0; i < 3; i++) puff(P.x + (Math.random() - 0.5) * 0.8, climb.ty, P.z + (Math.random() - 0.5) * 0.8, 0.9, 0.4, 0xcfc8b8); } catch { }
             climb = null;
           }
@@ -3930,7 +3967,7 @@ export function createSta2Client(env) {
           if (actor && actor.ualActs && actor.ualActs.Idle_Loop) {
             for (const n in GLB.acts) GLB.acts[n].setEffectiveWeight(0);
             const ualTarget = { Idle_Loop: tg.idle, Walk_Loop: tg.walk, Sprint_Loop: tg.run };
-            if (climb) { ualTarget.Idle_Loop = 0; ualTarget.Walk_Loop = 0; ualTarget.Sprint_Loop = 0; }
+            if (climb) { ualTarget.Idle_Loop = 1; ualTarget.Walk_Loop = 0; ualTarget.Sprint_Loop = 0; }
             if (danceT > 0) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget.Dance_Loop = 1; }
             else if (jumpH > 0.02) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget[jumpT < 0.16 ? "Jump_Start" : "Jump_Loop"] = 1; }
             else if (landT > 0.02) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget.Jump_Land = 1; }
@@ -3945,8 +3982,9 @@ export function createSta2Client(env) {
             if (GLB.acts.run) GLB.acts.run.timeScale = Math.max(0.6, sp / 6.5);
           }
           amb.restore();
+          restoreClimbPose(GLB.actor);
           GLB.mixer.update(dt);
-          if (climb && GLB.actor) poseModelClimb(GLB.actor, climb.t, climb.vault, climb.mid);
+          if (climb && GLB.actor) { player.position.set(P.x, 0.15 + pY + stepH, P.z); player.rotation.y = P.ry; poseModelClimb(GLB.actor, climb, RAD); }
           else if (GLB.actor && !drv && !(GLB.actor.ualActs && GLB.actor.ualActs.Jump_Loop)) poseModelJump(GLB.actor, dt, { air: jumpH > 0.02, vy: jumpV, jt: jumpT, land: landT, sf: Math.min(1, Math.hypot(P.vx, P.vz) / (SPEED * 1.3)) });
           pl.armL.rotation.x = 0;
           if (GLB.actor) {

@@ -491,21 +491,26 @@ export function createSta2Client(env) {
         // Variantes issues de l'intégralité des archives : les scènes conservent leurs matériaux PBR.
         const entries = Object.entries(archiveModels);
         const pool = test => entries.filter(([k]) => test(k)).map(([,v]) => v);
+        // Style unique : tout le décor naturel vient du pack « Free Forest Nature Pack » (Flat_*), avec les bancs de sta2-assets/benches.
+        // Les modèles Kenney (falaises, pierres, arbres…) et les variantes « hero », « Windswept » et « Mistletoe » sont exclus
+        // pour ne pas mélanger plusieurs styles ni poser de blocs de falaise dans les parcs.
         const pools = {
-          trees: pool(k => /^(forest__Flat_Tree_|kenney__tree_)/.test(k)),
-          bushes: pool(k => /^(forest__Flat_Bush_|kenney__plant_bush)/.test(k)),
+          trees: pool(k => /^forest__Flat_Tree_(Park_(medium|large)_green|Oak_(medium|large)_green|Birch_(medium|large)_green|Simple_(medium|large)|Elm_green|Maple_red)$/.test(k)),
+          conifers: pool(k => /^forest__Flat_Tree_(Pine|Spruce|Cypress)_(medium|large)$/.test(k)),
+          bushes: pool(k => /^forest__Flat_Bush_(large|medium|small|Clumps_(large|medium|small)|with_Flowers)$/.test(k)),
           benches: pool(k => /^bench__/.test(k)),
-          rocks: pool(k => /^(forest__Flat_(Boulder|Rock)_|kenney__(rock_|stone_|cliff_))/.test(k)),
-          flowers: pool(k => /^(forest__Flat_Flowers_|kenney__flower_)/.test(k)),
-          grass: pool(k => /^(forest__Flat_Grass_|kenney__grass)/.test(k)),
-          mushrooms: pool(k => /^(forest__Flat_Mushroom_|kenney__mushroom_)/.test(k)),
-          logs: pool(k => /^(forest__Flat_Fallen_Log|kenney__log)/.test(k)),
-          stumps: pool(k => /^(forest__Flat_Tree_Stump|kenney__stump_)/.test(k))
+          rocks: pool(k => /^forest__Flat_(Boulder_0[1-3]|Rock_0[1-6])$/.test(k)),
+          flowers: pool(k => /^forest__Flat_Flowers_/.test(k)),
+          grass: pool(k => /^forest__Flat_Grass_/.test(k)),
+          mushrooms: [],
+          logs: pool(k => /^forest__Flat_Fallen_Log/.test(k)),
+          stumps: pool(k => /^forest__Flat_Tree_Stump/.test(k))
         };
         const choose = (arr, seed) => arr.length ? arr[Math.abs(Math.floor(seed)) % arr.length] : null;
         const archiveFor = (name, x, z) => {
           const seed = Math.round(x * 13 + z * 7);
-          if (name === "tree" || name === "tree_large") return choose(pools.trees, seed);
+          if (name === "tree") return choose(pools.trees, seed);
+          if (name === "tree_large") return choose(pools.conifers.length ? pools.conifers : pools.trees, seed);
           if (name === "bush" || name === "bush_large") return choose(pools.bushes, seed);
           if (name === "bench") return choose(pools.benches, seed);
           if (name === "park_rock") return choose(pools.rocks, seed);
@@ -567,7 +572,7 @@ export function createSta2Client(env) {
           };
           // Les fleurs et touffes procédurales du pack park-props sont retirées : elles ne viennent pas des ZIP.
           // Décor naturel supplémentaire : rochers, fleurs, herbes, champignons, troncs et souches des packs.
-          const detailKinds = ["park_rock", "park_flower", "park_grass", "park_mushroom", "park_log", "park_stump"];
+          const detailKinds = ["park_flower", "park_grass", "park_rock", "park_grass", "park_flower", "park_log", "park_stump"];
           for (let i = 0; i < 44; i++) {
             const kind = detailKinds[i % detailKinds.length];
             let px = (rnd2() - 0.5) * 16.4, pz = (rnd2() - 0.5) * 16.4;
@@ -924,25 +929,14 @@ export function createSta2Client(env) {
       // Bibliothèque d'animations UAL : retargeting vers les rigs des sept personnages MoDa.
       let UAL_SOURCE = null, UAL_SOURCE_MESH = null;
       const UAL_CLIP_NAMES = ["Idle_Loop","Walk_Loop","Sprint_Loop","Dance_Loop","Jump_Start","Jump_Loop","Jump_Land","Interact","Sitting_Idle_Loop","Crouch_Idle_Loop","Swim_Fwd_Loop","Swim_Idle_Loop"];
-      // SkeletonUtils.retargetClip attend une correspondance SOURCE UAL -> os du personnage.
-      // Les anciennes clés/valeurs étaient inversées, donc aucun clip ne ciblait correctement le rig.
-      const UAL_BONE_CANDIDATES = {
-        pelvis:["Hips","mixamorigHips","hips","Pelvis"],
-        spine_01:["Spine","mixamorigSpine","spine"],
-        neck_01:["Neck","mixamorigNeck","neck"],
-        Head:["Head","mixamorigHead","head"],
-        upperarm_l:["UpperArm_L","mixamorigLeftArm","LeftArm","upperarm.L"],
-        lowerarm_l:["LowerArm_L","mixamorigLeftForeArm","LeftForeArm","lowerarm.L"],
-        hand_l:["Hand_L","mixamorigLeftHand","LeftHand","hand.L"],
-        upperarm_r:["UpperArm_R","mixamorigRightArm","RightArm","upperarm.R"],
-        lowerarm_r:["LowerArm_R","mixamorigRightForeArm","RightForeArm","lowerarm.R"],
-        hand_r:["Hand_R","mixamorigRightHand","RightHand","hand.R"],
-        thigh_l:["UpperLeg_L","mixamorigLeftUpLeg","LeftUpLeg","thigh.L"],
-        calf_l:["LowerLeg_L","mixamorigLeftLeg","LeftLeg","calf.L"],
-        foot_l:["Foot_L","mixamorigLeftFoot","LeftFoot","foot.L"],
-        thigh_r:["UpperLeg_R","mixamorigRightUpLeg","RightUpLeg","thigh.R"],
-        calf_r:["LowerLeg_R","mixamorigRightLeg","RightLeg","calf.R"],
-        foot_r:["Foot_R","mixamorigRightFoot","RightFoot","foot.R"]
+      // SkeletonUtils.retargetClip (three r126) attend names = { os du PERSONNAGE MoDa : os du rig UAL } (cible -> source),
+      // et hip = nom de l'os dans le rig UAL. Les personnages MoDa ont Hips/Spine/Chest/Neck sans clavicules.
+      const UAL_BONE_MAP = {
+        Hips:"pelvis", Spine:"spine_01", Chest:"spine_03", Neck:"neck_01", Head:"Head",
+        UpperArm_L:"upperarm_l", LowerArm_L:"lowerarm_l", Hand_L:"hand_l",
+        UpperArm_R:"upperarm_r", LowerArm_R:"lowerarm_r", Hand_R:"hand_r",
+        UpperLeg_L:"thigh_l", LowerLeg_L:"calf_l", Foot_L:"foot_l",
+        UpperLeg_R:"thigh_r", LowerLeg_R:"calf_r", Foot_R:"foot_r"
       };
       const UAL_RETARGET_CACHE = Object.create(null);
       const retargetUalClips = (model, key) => {
@@ -955,17 +949,8 @@ export function createSta2Client(env) {
         const targetBones = new Set();
         model.traverse(o => { if (o.isBone) targetBones.add(o.name); });
         const boneMap = {};
-        for (const [sourceName, candidates] of Object.entries(UAL_BONE_CANDIDATES)) {
-          const match = candidates.find(candidate => targetBones.has(candidate));
-          // SkeletonUtils.retargetClip attend une table SOURCE -> CIBLE :
-          // clé = os du rig UAL, valeur = os correspondant dans le personnage MoDa.
-          if (match) boneMap[sourceName] = match;
-        }
-        if (!boneMap.pelvis || !boneMap.spine_01) {
-          console.warn("[STA II] Correspondance UAL incomplète pour", key, {
-            mapped: boneMap, targetBones: Array.from(targetBones)
-          });
-        }
+        for (const [targetName, sourceName] of Object.entries(UAL_BONE_MAP)) if (targetBones.has(targetName)) boneMap[targetName] = sourceName;
+        if (!boneMap.Hips || !boneMap.Spine) console.warn("[STA II] Correspondance UAL incomplète pour", key, { mapped: boneMap, targetBones: Array.from(targetBones) });
         const out = {};
         for (const name of UAL_CLIP_NAMES) {
           const clip = UAL_SOURCE.animations.find(c => c.name === name);
@@ -973,9 +958,14 @@ export function createSta2Client(env) {
           try {
             const converted = THREE.SkeletonUtils.retargetClip(targetMesh, UAL_SOURCE_MESH, clip, {
               names: boneMap, hip: "pelvis", fps: 24,
-              preservePosition: true, preserveMatrix: true, preserveHipPosition: true
+              preservePosition: true, preserveMatrix: true, preserveHipPosition: false
             });
-            // retargetClip produit déjà des pistes ciblant les os du modèle : ne pas préfixer avec le nom du mesh.
+            // retargetClip nomme ses pistes « .bones[Os].quaternion » (valable seulement si la racine du mixer est le SkinnedMesh) ;
+            // le mixer est ici sur le modèle entier : on les renomme « Os.quaternion » et on retire les positions
+            // (le déplacement est piloté par le code du jeu, pas par le bassin de la bibliothèque).
+            converted.tracks = converted.tracks
+              .filter(t => !t.name.endsWith(".position"))
+              .map(t => { t.name = t.name.replace(/^\.bones\[(.+?)\]\./, "$1."); return t; });
             if (converted.tracks.length >= 8) out[name] = converted;
           } catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); }
         }

@@ -967,46 +967,143 @@ export function createSta2Client(env) {
         UpperLeg_L:"thigh_l", LowerLeg_L:"calf_l", Foot_L:"foot_l",
         UpperLeg_R:"thigh_r", LowerLeg_R:"calf_r", Foot_R:"foot_r"
       };
+      // Retargeting UAL -> rigs MoDa, calculé dans l'espace monde (indépendant des axes locaux et de la T-pose / A-pose).
+      const makeUalRetargeter = (THREE) => {
+        const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+        // Table cible -> source (les os de la cible sont insensibles à la casse / aux « _ »).
+        // mode : "full" = delta complet depuis la pose de repos (tronc, tête) ; "swing" = aligne la direction de l'os sur celle de la source (bras, jambes) ;
+        //        "leaf" = mouvement propre de l'os par rapport à son parent (mains, pieds).
+        const SPEC = [
+          ["Hips", "pelvis", "full"], ["Spine", "spine_01", "full"], ["Chest", "spine_03", "full"], ["Neck", "neck_01", "full"], ["Head", "Head", "leaf"],
+          ["UpperArm_L", "upperarm_l", "swing", "LowerArm_L"], ["LowerArm_L", "lowerarm_l", "swing", "Hand_L"], ["Hand_L", "hand_l", "leaf"],
+          ["UpperArm_R", "upperarm_r", "swing", "LowerArm_R"], ["LowerArm_R", "lowerarm_r", "swing", "Hand_R"], ["Hand_R", "hand_r", "leaf"],
+          ["UpperLeg_L", "thigh_l", "swing", "LowerLeg_L"], ["LowerLeg_L", "calf_l", "swing", "Foot_L"], ["Foot_L", "foot_l", "leaf"],
+          ["UpperLeg_R", "thigh_r", "swing", "LowerLeg_R"], ["LowerLeg_R", "calf_r", "swing", "Foot_R"], ["Foot_R", "foot_r", "leaf"]
+        ];
+        const norm = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
+        const quatOf = m => { m.decompose(_p, _q, _s); return _q.clone(); };
+        const posOf = m => new THREE.Vector3().setFromMatrixPosition(m);
+
+        // Repos d'un squelette, dans l'espace du modèle : { bone: {q, pos} } d'après skeleton.boneInverses (indépendant de la pose actuelle).
+        const restOf = (mesh, frame) => {
+          mesh.updateMatrixWorld(true); frame.updateMatrixWorld(true);
+          const frameInv = new THREE.Matrix4().copy(frame.matrixWorld).invert();
+          const bindInv = new THREE.Matrix4().copy(mesh.bindMatrix).invert();
+          const meshToFrame = new THREE.Matrix4().multiplyMatrices(frameInv, mesh.matrixWorld);
+          const out = new Map();
+          mesh.skeleton.bones.forEach((b, i) => {
+            const w = new THREE.Matrix4().copy(mesh.skeleton.boneInverses[i]).invert();        // monde au moment du bind
+            const inFrame = new THREE.Matrix4().multiplyMatrices(meshToFrame, new THREE.Matrix4().multiplyMatrices(bindInv, w));
+            out.set(b, { q: quatOf(inFrame), pos: posOf(inFrame) });
+          });
+          return out;
+        };
+
+        const srcCache = new WeakMap();
+        const prepare = (targetModel, targetMesh, srcRoot, srcMesh) => {
+          const tRest = restOf(targetMesh, targetModel);
+          let sRest = srcCache.get(srcMesh); if (!sRest) { sRest = restOf(srcMesh, srcRoot); srcCache.set(srcMesh, sRest); }
+          const tBy = new Map(), sBy = new Map();
+          targetMesh.skeleton.bones.forEach(b => tBy.set(norm(b.name), b));
+          srcMesh.skeleton.bones.forEach(b => sBy.set(norm(b.name), b));
+          const items = [], missing = [];
+          for (const [tn, sn, mode, childName] of SPEC) {
+            const t = tBy.get(norm(tn)), s = sBy.get(norm(sn));
+            if (!t || !s) { missing.push(tn + (t ? "" : " (cible)") + (s ? "" : " (source)")); continue; }
+            const it = { t, s, mode, tn };
+            if (mode === "swing") { const ct = tBy.get(norm(childName)), cs = sBy.get(norm(SPEC.find(x => x[0] === childName)[1])); if (!ct || !cs) { it.mode = "full"; } else { it.ct = ct; it.cs = cs; } }
+            items.push(it);
+          }
+          // Ordre : parents d'abord (ordre de profondeur dans la hiérarchie de la cible).
+          const depth = b => { let d = 0; for (let o = b; o && o !== targetModel; o = o.parent) d++; return d; };
+          items.sort((a, b) => depth(a.t) - depth(b.t));
+          return { tRest, sRest, items, missing };
+        };
+
+        // Retourne un THREE.AnimationClip dont les pistes se nomment « Os.quaternion » (mixer sur le modèle entier).
+        const retarget = (ctx, targetModel, targetMesh, srcRoot, srcMesh, srcClip, fps = 24) => {
+          const { tRest, sRest, items } = ctx;
+          const mixer = new THREE.AnimationMixer(srcRoot);
+          const action = mixer.clipAction(srcClip); action.play();
+          const frameInv = new THREE.Matrix4(), srcInv = new THREE.Matrix4();
+          targetModel.updateMatrixWorld(true);
+          const nF = Math.max(2, Math.round(srcClip.duration * fps) + 1);
+          const times = new Float32Array(nF), vals = items.map(() => new Float32Array(nF * 4));
+          // Orientation monde (dans le modèle) du parent hors-squelette (Armature…), constante.
+          const armQ = new Map();
+          items.forEach(it => { const p = it.t.parent; if (p && !p.isBone && !armQ.has(p)) { frameInv.copy(targetModel.matrixWorld).invert(); armQ.set(p, quatOf(new THREE.Matrix4().multiplyMatrices(frameInv, p.matrixWorld))); } });
+          const newW = new Map();   // os cible -> quaternion monde recalculé pour l'image courante
+          const worldOf = b => { if (newW.has(b)) return newW.get(b); const p = b.parent; const pq = p && p.isBone ? worldOf(p) : (armQ.get(p) || new THREE.Quaternion()); const r = tRest.get(b); const rp = p && p.isBone ? tRest.get(p).q : (armQ.get(p) || new THREE.Quaternion()); const q = pq.clone().multiply(rp.clone().invert()).multiply(r.q); newW.set(b, q); return q; };   // os non piloté : garde sa rotation locale de repos
+          for (let f = 0; f < nF; f++) {
+            const t = Math.min(srcClip.duration, f / fps); times[f] = t;
+            mixer.setTime(t); srcRoot.updateMatrixWorld(true);
+            srcInv.copy(srcRoot.matrixWorld).invert();
+            const sQ = new Map(), sP = new Map();
+            items.forEach(it => { _m.multiplyMatrices(srcInv, it.s.matrixWorld); sQ.set(it.s, quatOf(_m)); sP.set(it.s, posOf(_m)); });
+            newW.clear();
+            const delta = new Map();   // delta monde de chaque os piloté (pour les « leaf »)
+            items.forEach((it, i) => {
+              const tr = tRest.get(it.t), sr = sRest.get(it.s);
+              let q;
+              if (it.mode === "full") {
+                q = sQ.get(it.s).clone().multiply(sr.q.clone().invert()).multiply(tr.q);
+                delta.set(it.t, q.clone().multiply(tr.q.clone().invert()));
+              } else if (it.mode === "swing") {
+                const p = it.t.parent; const pq = p && p.isBone ? worldOf(p) : (armQ.get(p) || new THREE.Quaternion()); const rp = p && p.isBone ? tRest.get(p).q : (armQ.get(p) || new THREE.Quaternion());
+                const q0 = pq.clone().multiply(rp.clone().invert()).multiply(tr.q);        // sans mouvement propre
+                const restDirW = tRest.get(it.ct).pos.clone().sub(tr.pos).normalize();
+                const restDirLocal = restDirW.clone().applyQuaternion(tr.q.clone().invert());
+                const cur = restDirLocal.clone().applyQuaternion(q0).normalize();
+                const want = sP.get(it.cs).clone().sub(sP.get(it.s)).normalize();
+                q = new THREE.Quaternion().setFromUnitVectors(cur, want).multiply(q0);
+                delta.set(it.t, q.clone().multiply(tr.q.clone().invert()));
+              } else {   // leaf : suit son parent, plus son mouvement propre
+                const par = it.t.parent; const pd = par && delta.get(par) ? delta.get(par) : new THREE.Quaternion();
+                const srcPar = it.s.parent; const sd = (srcPar && sQ.has(srcPar) && sRest.get(srcPar)) ? sQ.get(srcPar).clone().multiply(sRest.get(srcPar).q.clone().invert()) : new THREE.Quaternion();
+                const own = sQ.get(it.s).clone().multiply(sr.q.clone().invert());
+                const rel = own.clone().multiply(sd.clone().invert());                       // mouvement propre dans le repère monde
+                q = rel.multiply(pd).multiply(tr.q);
+                delta.set(it.t, q.clone().multiply(tr.q.clone().invert()));
+              }
+              newW.set(it.t, q);
+            });
+            items.forEach((it, i) => {
+              const p = it.t.parent; const pq = p && p.isBone ? worldOf(p) : (armQ.get(p) || new THREE.Quaternion());
+              const local = pq.clone().invert().multiply(newW.get(it.t)).normalize();
+              vals[i].set([local.x, local.y, local.z, local.w], f * 4);
+            });
+          }
+          mixer.stopAllAction(); mixer.uncacheRoot(srcRoot);
+          const tracks = items.map((it, i) => new THREE.QuaternionKeyframeTrack(it.t.name + ".quaternion", times, vals[i]));
+          return new THREE.AnimationClip(srcClip.name, srcClip.duration, tracks);
+        };
+        return { prepare, retarget };
+      };
+      let UAL_SOURCE_ROOT = null, UAL_RT = null;
       const UAL_RETARGET_CACHE = Object.create(null);
       const retargetUalClips = (model, key) => {
-        if (!UAL_SOURCE_MESH) { diagOnce("retarget : pas de squelette UAL"); return {}; }
-        if (!THREE.SkeletonUtils || !THREE.SkeletonUtils.retargetClip) { diagOnce("retarget : SkeletonUtils.retargetClip ABSENT ; fonctions = " + Object.keys(THREE.SkeletonUtils || {}).join(",")); return {}; }
+        if (!UAL_SOURCE_MESH || !UAL_SOURCE_ROOT) { diagOnce("retarget : pas de squelette UAL"); return {}; }
+        // La police (swat.glb) a son propre rig (Shoulder.L, Wrist.L…) et ses propres Idle/Walk/Run : on garde ses animations natives.
+        if (key === "police") { diagOnce("police : animations natives conservées (rig différent)"); return {}; }
         if (UAL_RETARGET_CACHE[key]) return UAL_RETARGET_CACHE[key];
         let targetMesh = null;
         model.traverse(o => { if (!targetMesh && o.isSkinnedMesh) targetMesh = o; });
         if (!targetMesh) { diagOnce(key + " : aucun SkinnedMesh dans le modèle"); return {}; }
-        if (!targetMesh.name) targetMesh.name = "S2_AnimatedBody";
-        // Correspondance des os insensible à la casse et aux « _ » : « UpperArm_L » trouve « upperarm_l » et inversement.
-        const norm = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
-        const tNames = new Map(), sNames = new Map();
-        model.traverse(o => { if (o.isBone) tNames.set(norm(o.name), o.name); });
-        (UAL_SOURCE_MESH.skeleton ? UAL_SOURCE_MESH.skeleton.bones : []).forEach(b => sNames.set(norm(b.name), b.name));
-        const boneMap = {}, missing = []; let hipName = "pelvis";
-        for (const [targetName, sourceName] of Object.entries(UAL_BONE_MAP)) {
-          const t = tNames.get(norm(targetName)), sr = sNames.get(norm(sourceName));
-          if (t && sr) { boneMap[t] = sr; if (norm(targetName) === "hips") hipName = sr; } else missing.push(targetName + (t ? "" : " (cible)") + (sr ? "" : " (source)"));
-        }
-        const nMapped = Object.keys(boneMap).length;
-        diagOnce(key + " : " + nMapped + "/" + Object.keys(UAL_BONE_MAP).length + " os reliés" + (missing.length ? " ; manquants : " + missing.join(", ") : ""));
-        if (nMapped < 8) { diagOnce(key + " : correspondance d'os insuffisante\n  os du personnage : " + Array.from(tNames.values()).slice(0, 24).join(", ") + "\n  os UAL : " + Array.from(sNames.values()).slice(0, 24).join(", ")); return {}; }
+        if (!UAL_RT) UAL_RT = makeUalRetargeter(THREE);
         const out = {};
-        for (const name of UAL_CLIP_NAMES) {
-          const clip = UAL_SOURCE.animations.find(c => c.name === name);
-          if (!clip) continue;
-          try {
-            const converted = THREE.SkeletonUtils.retargetClip(targetMesh, UAL_SOURCE_MESH, clip, {
-              names: boneMap, hip: hipName, fps: 24,
-              preservePosition: true, preserveMatrix: true, preserveHipPosition: false
-            });
-            // retargetClip nomme ses pistes « .bones[Os].quaternion » (valable seulement si la racine du mixer est le SkinnedMesh) ;
-            // le mixer est ici sur le modèle entier : on les renomme « Os.quaternion » et on retire les positions
-            // (le déplacement est piloté par le code du jeu, pas par le bassin de la bibliothèque).
-            converted.tracks = converted.tracks
-              .filter(t => !t.name.endsWith(".position"))
-              .map(t => { t.name = t.name.replace(/^\.bones\[(.+?)\]\./, "$1."); return t; });
-            if (converted.tracks.length >= 8) out[name] = converted;
-          } catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); diagOnce(key + " : retarget " + name + " impossible (" + (e && e.message || e) + ")"); }
-        }
+        try {
+          const ctx = UAL_RT.prepare(model, targetMesh, UAL_SOURCE_ROOT, UAL_SOURCE_MESH);
+          diagOnce(key + " : " + ctx.items.length + "/" + 17 + " os reliés" + (ctx.missing.length ? " ; manquants : " + ctx.missing.join(", ") : ""));
+          if (ctx.items.length < 8) return {};
+          for (const name of UAL_CLIP_NAMES) {
+            const clip = UAL_SOURCE.animations.find(c => c.name === name);
+            if (!clip) continue;
+            try { out[name] = UAL_RT.retarget(ctx, model, targetMesh, UAL_SOURCE_ROOT, UAL_SOURCE_MESH, clip, 24); }
+            catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); diagOnce(key + " : retarget " + name + " impossible (" + (e && e.message || e) + ")"); }
+          }
+          // Les mixers natifs ne doivent pas rester sur la pose du dernier échantillon source.
+          UAL_SOURCE_ROOT.updateMatrixWorld(true);
+        } catch (e) { console.warn("[STA II] Retarget UAL:", key, e); diagOnce(key + " : retarget impossible (" + (e && e.message || e) + ")"); return {}; }
         diagOnce(key + " : " + Object.keys(out).length + "/" + UAL_CLIP_NAMES.length + " clips UAL convertis");
         UAL_RETARGET_CACHE[key] = out;
         return out;
@@ -1014,7 +1111,7 @@ export function createSta2Client(env) {
       // Installe les clips UAL que le personnage soit chargé avant ou après la bibliothèque.
       const installUalAnimations = actor => {
         if (!actor || !UAL_SOURCE_MESH || actor.ualActs.Idle_Loop || stop) return 0;
-        delete UAL_RETARGET_CACHE[actor.key];
+        // cache conservé : les clips ne dépendent que du rig (clé), pas de l instance
         const clips = retargetUalClips(actor.model, actor.key);
         let installed = 0;
         for (const [name, clip] of Object.entries(clips)) {
@@ -1758,6 +1855,7 @@ export function createSta2Client(env) {
             UAL_SOURCE_MESH = null;
             const ualRoot = UAL_SOURCE.scene || UAL_SOURCE.scenes && UAL_SOURCE.scenes[0] || UAL_SOURCE;   // le résultat de GLTFLoader est { scene, animations… } : on parcourt la scène
             if (ualRoot.updateMatrixWorld) ualRoot.updateMatrixWorld(true);
+            UAL_SOURCE_ROOT = ualRoot;
             ualRoot.traverse(o => { if (!UAL_SOURCE_MESH && o.isSkinnedMesh) UAL_SOURCE_MESH = o; });
             if (!UAL_SOURCE_MESH) { modelDiag("Bibliothèque UAL chargée, mais aucun squelette source trouvé."); return; }
             let installed = 0;

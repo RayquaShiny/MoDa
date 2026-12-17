@@ -959,7 +959,7 @@ export function createSta2Client(env) {
           // clé = os du personnage MoDa, valeur = os correspondant dans le rig UAL.
           if (match) boneMap[match] = sourceName;
         }
-        if (!boneMap.pelvis || !boneMap.spine_01) {
+        if (!Object.values(boneMap).includes("pelvis") || !Object.values(boneMap).includes("spine_01")) {
           console.warn("[STA II] Correspondance UAL incomplète pour", key, {
             mapped: boneMap, targetBones: Array.from(targetBones)
           });

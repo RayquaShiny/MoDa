@@ -969,11 +969,12 @@ export function createSta2Client(env) {
       };
       const UAL_RETARGET_CACHE = Object.create(null);
       const retargetUalClips = (model, key) => {
-        if (!UAL_SOURCE_MESH || !THREE.SkeletonUtils || !THREE.SkeletonUtils.retargetClip) return {};
+        if (!UAL_SOURCE_MESH) { diagOnce("retarget : pas de squelette UAL"); return {}; }
+        if (!THREE.SkeletonUtils || !THREE.SkeletonUtils.retargetClip) { diagOnce("retarget : SkeletonUtils.retargetClip ABSENT ; fonctions = " + Object.keys(THREE.SkeletonUtils || {}).join(",")); return {}; }
         if (UAL_RETARGET_CACHE[key]) return UAL_RETARGET_CACHE[key];
         let targetMesh = null;
         model.traverse(o => { if (!targetMesh && o.isSkinnedMesh) targetMesh = o; });
-        if (!targetMesh) return {};
+        if (!targetMesh) { diagOnce(key + " : aucun SkinnedMesh dans le modèle"); return {}; }
         if (!targetMesh.name) targetMesh.name = "S2_AnimatedBody";
         // Correspondance des os insensible à la casse et aux « _ » : « UpperArm_L » trouve « upperarm_l » et inversement.
         const norm = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -986,8 +987,8 @@ export function createSta2Client(env) {
           if (t && sr) { boneMap[t] = sr; if (norm(targetName) === "hips") hipName = sr; } else missing.push(targetName + (t ? "" : " (cible)") + (sr ? "" : " (source)"));
         }
         const nMapped = Object.keys(boneMap).length;
-        modelDiag(key + " : " + nMapped + "/" + Object.keys(UAL_BONE_MAP).length + " os reliés" + (missing.length ? " ; manquants : " + missing.join(", ") : ""));
-        if (nMapped < 8) { modelDiag(key + " : correspondance d'os insuffisante\n  os du personnage : " + Array.from(tNames.values()).slice(0, 24).join(", ") + "\n  os UAL : " + Array.from(sNames.values()).slice(0, 24).join(", ")); return {}; }
+        diagOnce(key + " : " + nMapped + "/" + Object.keys(UAL_BONE_MAP).length + " os reliés" + (missing.length ? " ; manquants : " + missing.join(", ") : ""));
+        if (nMapped < 8) { diagOnce(key + " : correspondance d'os insuffisante\n  os du personnage : " + Array.from(tNames.values()).slice(0, 24).join(", ") + "\n  os UAL : " + Array.from(sNames.values()).slice(0, 24).join(", ")); return {}; }
         const out = {};
         for (const name of UAL_CLIP_NAMES) {
           const clip = UAL_SOURCE.animations.find(c => c.name === name);
@@ -1004,9 +1005,9 @@ export function createSta2Client(env) {
               .filter(t => !t.name.endsWith(".position"))
               .map(t => { t.name = t.name.replace(/^\.bones\[(.+?)\]\./, "$1."); return t; });
             if (converted.tracks.length >= 8) out[name] = converted;
-          } catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); modelDiag(key + " : retarget " + name + " impossible (" + (e && e.message || e) + ")"); }
+          } catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); diagOnce(key + " : retarget " + name + " impossible (" + (e && e.message || e) + ")"); }
         }
-        modelDiag(key + " : " + Object.keys(out).length + "/" + UAL_CLIP_NAMES.length + " clips UAL convertis");
+        diagOnce(key + " : " + Object.keys(out).length + "/" + UAL_CLIP_NAMES.length + " clips UAL convertis");
         UAL_RETARGET_CACHE[key] = out;
         return out;
       };
@@ -1041,15 +1042,20 @@ export function createSta2Client(env) {
       const diagRender = () => {
         if (!DIAG_ON) return;
         if (!diagEl) { diagEl = document.createElement("pre"); diagEl.style.cssText = "position:fixed;left:4px;top:4px;z-index:99999;width:min(94vw,560px);max-height:48vh;overflow:auto;margin:0;padding:5px 7px;border-radius:8px;background:#000c;color:#9f9;font:10px/1.25 monospace;white-space:pre-wrap;pointer-events:none"; document.body.appendChild(diagEl); }
-        diagEl.textContent = "[DIAG STA II v396]\n" + diagLive + "\n---\n" + diagLines.join("\n");
+        diagEl.textContent = "[DIAG STA II v397]\n" + diagLive + "\n---\n" + diagLines.slice(-14).join("\n");
+        diagEl.scrollTop = diagEl.scrollHeight;
       };
+      const diagSeen = new Set(), diagOnce = msg => { if (!diagSeen.has(msg)) { diagSeen.add(msg); modelDiag(msg); } };
+      let diagPX = null, diagPZ = null;
       const modelDiag = msg => { console.info("[STA II] Modèles 3D :", msg); diagLines.push(String(msg)); if (diagLines.length > 30) diagLines.shift(); diagRender(); };
       if (DIAG_ON) setInterval(() => {   // état en direct du joueur
         try {
           const a = GLB.actor, f = n => (n === undefined ? "-" : (+n).toFixed(2));
-          diagLive = "UAL " + (UAL_SOURCE ? "chargée (" + UAL_SOURCE.animations.length + " clips)" : "NON chargée") + " | joueur : " + (a ? "modèle OK" : "pas de modèle 3D") +
-            (a ? " | clips UAL=" + Object.keys(a.ualActs).length + " natifs=" + Object.keys(a.acts).length + " | vitesse=" + f(a.speed) +
-            " | poids idle=" + f(a.ualWeights.Idle_Loop) + " walk=" + f(a.ualWeights.Walk_Loop) + " sprint=" + f(a.ualWeights.Sprint_Loop) + " | temps mixer=" + (GLB.mixer ? GLB.mixer.time.toFixed(1) : "-") : "");
+          const sp = diagPX === null ? 0 : Math.hypot(P.x - diagPX, P.z - diagPZ) / 0.5; diagPX = P.x; diagPZ = P.z;
+          const su = THREE.SkeletonUtils;
+          diagLive = "UAL " + (UAL_SOURCE ? "chargée (" + UAL_SOURCE.animations.length + " clips, squelette " + (UAL_SOURCE_MESH ? UAL_SOURCE_MESH.skeleton.bones.length + " os" : "ABSENT") + ")" : "NON chargée") +
+            " | retargetClip " + (su && su.retargetClip ? "OK" : "ABSENT") + "\njoueur : " + (a ? "modèle OK" : "pas de modèle 3D") + " | vitesse mesurée=" + sp.toFixed(1) +
+            (a ? " | clips UAL=" + Object.keys(a.ualActs).length + " natifs=" + Object.keys(a.acts).join("/") + "\npoids natifs idle=" + f(GLB.w && GLB.w.idle) + " walk=" + f(GLB.w && GLB.w.walk) + " run=" + f(GLB.w && GLB.w.run) + " | temps mixer=" + (GLB.mixer ? GLB.mixer.time.toFixed(1) : "-") : "");
         } catch (e) { diagLive = "diag : " + e.message; }
         diagRender();
       }, 500);
@@ -1758,7 +1764,7 @@ export function createSta2Client(env) {
               installed += installUalAnimations(actor);
             }
             modelDiag("Bibliothèque UAL chargée : " + UAL_SOURCE.animations.length + " animations ; " + installed + " clips installés sur les personnages.");
-          }).catch(err => console.warn("[STA II] Bibliothèque UAL ignorée :", err));
+          }).catch(err => { console.warn("[STA II] Bibliothèque UAL ignorée :", err); modelDiag("UAL ERREUR : " + (err && err.message || err)); });
           loader.load("./swat.glb", gl => { if (stop) return; modelCache.police = gl; modelTargets.forEach(attachCharacterModel); }, undefined, () => {});   // absent : les policiers gardent leur apparence actuelle
           // Remplace uniquement le premier pistolet du joueur par le GLB ajouté à la racine du dépôt.
           // Les autres armes et les armes des PNJ restent inchangées.

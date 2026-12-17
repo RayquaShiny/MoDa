@@ -955,7 +955,9 @@ export function createSta2Client(env) {
         const boneMap = {};
         for (const [sourceName, candidates] of Object.entries(UAL_BONE_CANDIDATES)) {
           const match = candidates.find(candidate => targetBones.has(candidate));
-          if (match) boneMap[sourceName] = match;
+          // SkeletonUtils.retargetClip attend une table CIBLE -> SOURCE :
+          // clé = os du personnage MoDa, valeur = os correspondant dans le rig UAL.
+          if (match) boneMap[match] = sourceName;
         }
         if (!boneMap.pelvis || !boneMap.spine_01) {
           console.warn("[STA II] Correspondance UAL incomplète pour", key, {

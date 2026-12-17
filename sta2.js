@@ -531,8 +531,9 @@ export function createSta2Client(env) {
             const root = source.clone(true), bounds = new THREE.Box3().setFromObject(root);
             const size = new THREE.Vector3(); bounds.getSize(size);
             const target = name === "fountain" ? 1.6 : name === "fountain_water" ? 0.935 : name === "fountain_leaves" ? 0.55 : name === "bench" ? 2.25 : name.startsWith("bush") ? (name === "bush_large" ? 1.8 : 1.35) : name === "park_rock" ? 0.8 : name === "park_flower" ? 0.75 : name === "park_grass" ? 0.9 : name === "park_mushroom" ? 0.45 : name === "park_log" ? 1.15 : name === "park_stump" ? 0.9 : 5.4;
-            const dimension = name === "bench" ? Math.max(size.x, size.z) : Math.max(0.001, size.y);
-            const scale = target / Math.max(0.001, dimension) * (sx || 1);
+            const isBush = name.startsWith("bush");
+            const dimension = name === "bench" || isBush ? Math.max(size.x, size.z) : Math.max(0.001, size.y);
+            const scale = isBush ? (name === "bush_large" ? 1.2 : 1.05) / Math.max(0.001, dimension) : target / Math.max(0.001, dimension) * (sx || 1);
             const center = new THREE.Vector3(); bounds.getCenter(center);
             const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = ry || 0; holder.scale.setScalar(scale);
             root.position.set(-center.x, -bounds.min.y, -center.z);
@@ -573,12 +574,19 @@ export function createSta2Client(env) {
           // Les fleurs et touffes procédurales du pack park-props sont retirées : elles ne viennent pas des ZIP.
           // Décor naturel supplémentaire : rochers, fleurs, herbes, champignons, troncs et souches des packs.
           const detailKinds = ["park_flower", "park_grass", "park_rock", "park_grass", "park_flower", "park_log", "park_stump"];
+          const occ = pk.occ || [];
           for (let i = 0; i < 44; i++) {
             const kind = detailKinds[i % detailKinds.length];
-            let px = (rnd2() - 0.5) * 16.4, pz = (rnd2() - 0.5) * 16.4;
-            if (!ok(px, pz)) continue;
             if (kind === "park_log" && i % 2) continue;
-            put(pk.grp, kind, px, 0.16, pz, rnd2() * Math.PI * 2, 0.7 + rnd2() * 0.55);
+            const sc = 0.7 + rnd2() * 0.55, dr = (kind === "park_log" ? 0.7 : 0.4) * sc;   // rayon approximatif du décor
+            let px = 0, pz = 0, found = false;
+            for (let t = 0; t < 12 && !found; t++) {   // jusqu'à 12 essais pour trouver une place libre
+              px = (rnd2() - 0.5) * 16.4; pz = (rnd2() - 0.5) * 16.4;
+              found = ok(px, pz) && occ.every(([ox, oz, r]) => Math.hypot(px - ox, pz - oz) > r + dr);
+            }
+            if (!found) continue;
+            occ.push([px, pz, dr]);
+            put(pk.grp, kind, px, 0.16, pz, rnd2() * Math.PI * 2, sc);
           }
           for (const [bx, by, bz, br] of pk.birds) put(pk.grp, "bird", bx, by, bz, br, 1.5);
         }
@@ -594,11 +602,30 @@ export function createSta2Client(env) {
           fl: [0xff7aa8, 0xffe14a, 0xffffff, 0xff9a3c, 0xb98cff].map(c => mat(c))
         });
         const grp = new THREE.Group(); grp.position.set(x, 0, z); scene.add(grp);   // tout est placé par rapport au centre du parc
-        parkGroups.push({ grp, W, birds: W ? [[4.9, 0.66, 4.9, 2.4], [-5.2, 0.15, -5.6, 0.8]] : [[-4.2, 0.66, 4.2, 3.9], [4.6, 0.15, 3.0, 5.2]] });   // oiseaux : un sur un banc, un au sol
+        const occ = [];   // registre d'occupation [x, z, rayon] : sert à décaler les massifs et à ne pas poser les petits décors sur les autres objets
+        parkGroups.push({ grp, W, occ, birds: W ? [[4.9, 0.66, 4.9, 2.4], [-5.2, 0.15, -5.6, 0.8]] : [[-4.2, 0.66, 4.2, 3.9], [4.6, 0.15, 3.0, 5.2]] });   // oiseaux : un sur un banc, un au sol
         const add = (geo, m, px, py, pz, cast) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = cast !== false; o.receiveShadow = true; grp.add(o); return o; };
         const flat = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.rotation.x = -Math.PI / 2; o.position.set(px, py, pz); o.receiveShadow = true; grp.add(o); return o; };
         const solid = (lx, lz, w, d, h) => boxes.push({ x0: x + lx - w / 2, x1: x + lx + w / 2, z0: z + lz - d / 2, z1: z + lz + d / 2, h });
         const cylG = (r1, r2, h, n) => new THREE.CylinderGeometry(r1, r2, h, n || 10);
+        const occupy = (ox, oz, r) => occ.push([ox, oz, r]);
+        const occupyRect = (cx, cz, w2, d2) => { const along = w2 >= d2, len = along ? w2 : d2, r = (along ? d2 : w2) / 2 + 0.1, n = Math.max(1, Math.ceil(len / (r * 1.6))); for (let k = 0; k < n; k++) { const off = (-len / 2) + (k + 0.5) * len / n; occupy(cx + (along ? off : 0), cz + (along ? 0 : off), Math.max(r, len / n / 2)); } };
+        // un massif est libre s'il ne touche ni allée, ni bord du parc, ni un objet déjà posé
+        const rectFree = (cx, cz, w2, d2) => {
+          if (Math.abs(cx) + w2 / 2 > 8.4 || Math.abs(cz) + d2 / 2 > 8.4) return false;
+          if (Math.abs(cx) - w2 / 2 < 1.6 || Math.abs(cz) - d2 / 2 < 1.6) return false;
+          for (const [ox, oz, r] of occ) { const dx = Math.max(Math.abs(cx - ox) - w2 / 2, 0), dz = Math.max(Math.abs(cz - oz) - d2 / 2, 0); if (Math.hypot(dx, dz) < r + 0.05) return false; }
+          return true;
+        };
+        // cherche l'emplacement libre le plus proche (en réduisant ou en tournant le massif si besoin) ; sinon garde la place d'origine
+        const bedSpot = (bx, bz, w2, d2) => {
+          for (const k of [1, 0.8, 0.65]) for (const sw of [false, true]) {
+            const ww = (sw ? d2 : w2) * k, dd = (sw ? w2 : d2) * k;
+            if (rectFree(bx, bz, ww, dd)) return [bx, bz, ww, dd];
+            for (let r = 0.25; r <= 6; r += 0.25) for (let a = 0; a < 32; a++) { const ang = a / 32 * Math.PI * 2, px = bx + Math.cos(ang) * r, pz = bz + Math.sin(ang) * r; if (rectFree(px, pz, ww, dd)) return [px, pz, ww, dd]; }
+          }
+          return [bx, bz, w2, d2];
+        };
 
         // sol : bandes de tonte, allées en croix qui mènent aux 4 entrées, rond central
         for (let k = -2; k <= 2; k++) flat(new THREE.PlaneGeometry(BLK - 1, 2), PM.stripe, 0, 0.162, k * 4);
@@ -621,23 +648,25 @@ export function createSta2Client(env) {
           else if (kd === "cherry") { for (const [ox, oy, oz, rr, mm] of [[0, 3.3, 0, 1.5, PM.pinkA], [0.9, 2.9, 0.3, 1.1, PM.pinkB], [-0.8, 3.0, -0.4, 1.2, PM.pinkA], [0.1, 4.0, 0.2, 0.95, PM.pinkB]]) add(new THREE.IcosahedronGeometry(rr * s2, 1), mm, tx + ox * s2, oy * s2, tz + oz * s2); }
           else { for (const [ox, oy, oz, rr, mm] of [[0, 3.6, 0, 1.7, leafA], [0.9, 3.1, 0.3, 1.2, leafB], [-0.8, 3.2, -0.4, 1.3, leafB], [0.1, 4.5, 0.2, 1.1, leafC]]) add(new THREE.IcosahedronGeometry(rr * s2, 1), mm, tx + ox * s2, oy * s2, tz + oz * s2); }
           if (kd !== "cherry") parkSwaps.push({ grp, items: grp.children.slice(f0), kind: kd === "pine" ? "tree_large" : "tree", x: tx, z: tz, ry: (hsh(Math.round(tx * 10), Math.round(tz * 10)) % 628) / 100, s: (kd === "pine" ? 1.1 : 1.3) * s2 });   // les cerisiers roses gardent leur forme simple
-          solid(tx, tz, 0.8, 0.8, 4);
+          solid(tx, tz, 0.8, 0.8, 4); occupy(tx, tz, 1.0 * s2 + 0.2);
         };
         const bush = (bx, bz, sc) => {
           const bb = add(new THREE.IcosahedronGeometry(0.4 * sc, 1), leafB, bx, 0.38 * sc + 0.15, bz); bb.scale.y = 0.75;
           { const big = hsh(Math.round(bx * 10), Math.round(bz * 10)) % 3 === 0; parkSwaps.push({ grp, items: [bb], kind: big ? "bush_large" : "bush", x: bx, z: bz, ry: (hsh(Math.round(bz * 10), Math.round(bx * 10)) % 628) / 100, s: (big ? 0.7 : 1.1) * sc }); }
           for (let f = 0; f < 3; f++) add(new THREE.SphereGeometry(0.08, 5, 4), PM.fl[(f + ((pr() * 5) | 0)) % 5], bx + (pr() - 0.5) * 0.6 * sc, 0.62 * sc + 0.15, bz + (pr() - 0.5) * 0.6 * sc, false);
+          occupy(bx, bz, 0.6 * sc + 0.1);
         };
         const bench = (bx, bz, ry) => {
           const g = new THREE.Group(); g.position.set(bx, 0.15, bz); g.rotation.y = ry; grp.add(g);
           parkSwaps.push({ grp, items: [g], kind: "bench", x: bx, z: bz, ry, s: 0.95 });
           const pt = (w2, h2, d2, mm, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), mm); o.position.set(px, py, pz); o.castShadow = true; g.add(o); };
           pt(1.8, 0.1, 0.5, PM.wood, 0, 0.5, 0); pt(1.8, 0.4, 0.08, PM.wood, 0, 0.85, -0.22); pt(0.1, 0.5, 0.45, PM.metal, -0.8, 0.25, 0); pt(0.1, 0.5, 0.45, PM.metal, 0.8, 0.25, 0);
-          solid(bx, bz, 1.3, 1.3, 0.75);
+          solid(bx, bz, 1.3, 1.3, 0.75); occupy(bx, bz, 1.2);
         };
-        const lamp = (lx, lz) => { const f0 = grp.children.length; add(cylG(0.07, 0.1, 3.4, 8), PM.metal, lx, 1.85, lz); add(new THREE.SphereGeometry(0.3, 10, 8), PM.lamp, lx, 3.7, lz, false); add(new THREE.BoxGeometry(0.5, 0.1, 0.5), PM.metal, lx, 3.98, lz); parkSwaps.push({ grp, items: grp.children.slice(f0), kind: "street_lantern", x: lx, z: lz, ry: 0, s: 0.88 }); solid(lx, lz, 0.3, 0.3, 3.5); };
-        const bin = (bx, bz) => { const bo = add(cylG(0.3, 0.26, 0.8, 10), mat(0x3e5a46), bx, 0.55, bz); parkSwaps.push({ grp, items: [bo], kind: "trashcan", x: bx, z: bz, ry: 0, s: 0.75 }); solid(bx, bz, 0.6, 0.6, 0.95); };
-        const bed = (bx, bz, w2, d2) => {   // massif de fleurs avec bordure
+        const lamp = (lx, lz) => { const f0 = grp.children.length; add(cylG(0.07, 0.1, 3.4, 8), PM.metal, lx, 1.85, lz); add(new THREE.SphereGeometry(0.3, 10, 8), PM.lamp, lx, 3.7, lz, false); add(new THREE.BoxGeometry(0.5, 0.1, 0.5), PM.metal, lx, 3.98, lz); parkSwaps.push({ grp, items: grp.children.slice(f0), kind: "street_lantern", x: lx, z: lz, ry: 0, s: 0.88 }); solid(lx, lz, 0.3, 0.3, 3.5); occupy(lx, lz, 0.5); };
+        const bin = (bx, bz) => { const bo = add(cylG(0.3, 0.26, 0.8, 10), mat(0x3e5a46), bx, 0.55, bz); parkSwaps.push({ grp, items: [bo], kind: "trashcan", x: bx, z: bz, ry: 0, s: 0.75 }); solid(bx, bz, 0.6, 0.6, 0.95); occupy(bx, bz, 0.55); };
+        const bed = (bx0, bz0, w0, d0) => {   // massif de fleurs avec bordure (décalé s'il tombait sur un banc, un arbre, une allée…)
+          const [bx, bz, w2, d2] = bedSpot(bx0, bz0, w0 + 0.2, d0 + 0.2).map((v, i) => i < 2 ? v : v - 0.2); occupyRect(bx, bz, w2 + 0.2, d2 + 0.2);
           add(new THREE.BoxGeometry(w2, 0.22, d2), PM.curb, bx, 0.26, bz); add(new THREE.BoxGeometry(w2 - 0.3, 0.24, d2 - 0.3), mat(0x5a3d26), bx, 0.27, bz, false);
           for (let n = 0; n < Math.round(w2 * d2 * 2.2); n++) add(new THREE.SphereGeometry(0.1, 5, 4), PM.fl[n % 5], bx + (pr() - 0.5) * (w2 - 0.5), 0.5 + pr() * 0.12, bz + (pr() - 0.5) * (d2 - 0.5), false);
         };
@@ -649,7 +678,7 @@ export function createSta2Client(env) {
           const gp = new THREE.Group(); gp.position.set(sx, 0.15, sz); gp.rotation.y = ry; grp.add(gp);
           for (const px of [-0.9, 0.9]) { const po = new THREE.Mesh(cylG(0.06, 0.06, 1.7, 6), PM.metal); po.position.set(px, 0.85, 0); gp.add(po); }
           const bd = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 0.08), [PM.metal, PM.metal, PM.metal, PM.metal, new THREE.MeshLambertMaterial({ map: t }), PM.metal]); bd.position.set(0, 1.45, 0); bd.castShadow = true; gp.add(bd);
-          solid(sx, sz, 2.2, 0.4, 1.9);
+          solid(sx, sz, 2.2, 0.4, 1.9); occupyRect(sx, sz, 2.4, 1.0);
         };
 
         for (const [lx, lz] of [[6.4, 2.3], [-6.4, -2.3], [2.3, -6.4], [-2.3, 6.4]]) lamp(lx, lz);
@@ -663,17 +692,17 @@ export function createSta2Client(env) {
           add(cylG(0.18, 0.28, 0.9, 8), PM.stone, 0, 3.0, 0); add(cylG(0.7, 0.35, 0.22, 14), PM.stone, 0, 3.5, 0); add(cylG(0.58, 0.58, 0.05, 14), PM.water, 0, 3.62, 0, false);
           add(new THREE.ConeGeometry(0.28, 1.3, 8, 1, true), PM.water, 0, 4.3, 0, false);
           parkSwaps.push({ grp, items: grp.children.slice(ff0), kind: "fountain", x: 0, z: 0, s: 1.45 });
-          solid(0, 0, 5.2, 5.2, 0.95); solid(0, 0, 1.0, 1.0, 4);
+          solid(0, 0, 5.2, 5.2, 0.95); solid(0, 0, 1.0, 1.0, 4); occupy(0, 0, 3.3);
           for (let n = 0; n < 20; n++) { const a = n / 20 * Math.PI * 2; bush(Math.cos(a) * 3.75, Math.sin(a) * 3.75, 0.9); }
           bench(4.9, 4.9, Math.atan2(-4.9, -4.9)); bench(-4.9, 4.9, Math.atan2(4.9, -4.9)); bench(-4.9, -4.9, Math.atan2(4.9, 4.9)); bench(4.9, -4.9, Math.atan2(-4.9, 4.9));
           // kiosque à musique (nord-est)
           const gx = 6.0, gz = -6.0;
-          flat(new THREE.CircleGeometry(2.4, 14), PM.woodL, gx, 0.18, gz);
+          flat(new THREE.CircleGeometry(2.4, 14), PM.woodL, gx, 0.18, gz); occupy(gx, gz, 2.7);
           for (let n = 0; n < 6; n++) { const a = n / 6 * Math.PI * 2 + 0.52; add(cylG(0.09, 0.09, 2.9, 6), PM.white, gx + Math.cos(a) * 2.0, 1.6, gz + Math.sin(a) * 2.0); solid(gx + Math.cos(a) * 2.0, gz + Math.sin(a) * 2.0, 0.35, 0.35, 3.2); }
           add(cylG(2.3, 2.3, 0.16, 6), PM.white, gx, 3.1, gz); add(new THREE.ConeGeometry(2.9, 1.5, 6), PM.red, gx, 3.95, gz); add(new THREE.SphereGeometry(0.16, 8, 6), PM.yellow, gx, 4.8, gz, false);
           // pique-nique (sud-ouest)
           add(new THREE.BoxGeometry(2.0, 0.08, 0.95), PM.wood, -6.2, 0.95, 6.0); for (const dz of [-0.85, 0.85]) add(new THREE.BoxGeometry(2.0, 0.07, 0.35), PM.wood, -6.2, 0.58, 6.0 + dz);
-          for (const dx of [-0.8, 0.8]) add(new THREE.BoxGeometry(0.1, 0.8, 1.7), PM.metal, -6.2 + dx, 0.55, 6.0); solid(-6.2, 6.0, 2.2, 2.0, 1.0);
+          for (const dx of [-0.8, 0.8]) add(new THREE.BoxGeometry(0.1, 0.8, 1.7), PM.metal, -6.2 + dx, 0.55, 6.0); solid(-6.2, 6.0, 2.2, 2.0, 1.0); occupyRect(-6.2, 6.0, 2.4, 2.2); occupy(-3.7, 6.9, 1.4);
           flat(new THREE.PlaneGeometry(2.2, 1.7), PM.red, -3.7, 0.18, 6.9).rotation.z = 0.3;
           // arbres, massifs et mobilier
           tree("oak", -7.4, -7.2, 1.15); tree("oak", -5.0, -8.1, 0.95); tree("cherry", 7.6, 6.0, 1.05); tree("cherry", 5.3, 7.9, 0.9); tree("pine", -8.1, -3.0, 1.0); tree("pine", 8.1, -2.9, 1.0);
@@ -685,13 +714,13 @@ export function createSta2Client(env) {
           // aire de jeux (nord-ouest) : bac à sable, balançoires, toboggan, bascule
           add(new THREE.BoxGeometry(3.6, 0.1, 0.2), PM.wood, -7.2, 0.3, -8.9); add(new THREE.BoxGeometry(3.6, 0.1, 0.2), PM.wood, -7.2, 0.3, -5.5);
           add(new THREE.BoxGeometry(0.2, 0.1, 3.6), PM.wood, -9.0, 0.3, -7.2); add(new THREE.BoxGeometry(0.2, 0.1, 3.6), PM.wood, -5.4, 0.3, -7.2);
-          flat(new THREE.PlaneGeometry(3.4, 3.4), PM.sand, -7.2, 0.19, -7.2);
+          flat(new THREE.PlaneGeometry(3.4, 3.4), PM.sand, -7.2, 0.19, -7.2); occupy(-7.2, -7.2, 2.7); occupyRect(-3.6, -8.0, 3.8, 1.2); occupyRect(-3.6, -4.4, 3.2, 0.8); occupy(0, 0, 4.7);
           for (const px of [-5.2, -2.0]) { add(cylG(0.07, 0.07, 2.8, 6), PM.blue, px, 1.55, -8.0); solid(px, -8.0, 0.3, 0.3, 3.0); }
           add(new THREE.BoxGeometry(3.5, 0.12, 0.12), PM.blue, -3.6, 2.9, -8.0);
           for (const sx of [-4.4, -2.8]) { for (const dx of [-0.2, 0.2]) add(new THREE.BoxGeometry(0.03, 2.4, 0.03), PM.metal, sx + dx, 1.7, -8.0, false); add(new THREE.BoxGeometry(0.5, 0.06, 0.22), PM.red, sx, 0.5, -8.0); }
           { const pl = add(new THREE.BoxGeometry(0.35, 0.12, 3.0), PM.woodL, -3.6, 0.7, -4.4); pl.rotation.z = 0.0; add(new THREE.CylinderGeometry(0.01, 0.35, 0.5, 3), PM.metal, -3.6, 0.45, -4.4); pl.rotation.x = 0; pl.rotation.y = Math.PI / 2; pl.rotation.z = 0.12; }
           // décor autour de la place + arbres, massifs, mobilier
-          for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2 + 0.39; add(cylG(0.28, 0.22, 0.4, 8), PM.stone, Math.cos(a) * 5.2, 0.35, Math.sin(a) * 5.2); add(new THREE.SphereGeometry(0.26, 6, 5), leafB, Math.cos(a) * 5.2, 0.7, Math.sin(a) * 5.2); }
+          for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2 + 0.39; add(cylG(0.28, 0.22, 0.4, 8), PM.stone, Math.cos(a) * 5.2, 0.35, Math.sin(a) * 5.2); add(new THREE.SphereGeometry(0.26, 6, 5), leafB, Math.cos(a) * 5.2, 0.7, Math.sin(a) * 5.2); occupy(Math.cos(a) * 5.2, Math.sin(a) * 5.2, 0.5); }
           bench(-4.2, 4.2, Math.atan2(4.2, -4.2)); bench(4.2, -4.2, Math.atan2(-4.2, 4.2));
           tree("cherry", 7.9, -7.4, 1.05); tree("cherry", 5.4, -8.1, 0.9); tree("oak", 8.2, -3.6, 1.0); tree("pine", -8.2, 1.0 + 4.0, 1.0); tree("pine", -3.5, 8.3, 0.95); tree("oak", 8.3, 3.3, 0.95); tree("oak", -4.2, -2.9, 0.9 );
           bed(5.4, -4.9, 3.2, 1.5); bed(-3.3, 2.9, 1.5, 2.6); bin(2.9, -7.9); bin(-2.9, 7.9);
@@ -946,18 +975,26 @@ export function createSta2Client(env) {
         model.traverse(o => { if (!targetMesh && o.isSkinnedMesh) targetMesh = o; });
         if (!targetMesh) return {};
         if (!targetMesh.name) targetMesh.name = "S2_AnimatedBody";
-        const targetBones = new Set();
-        model.traverse(o => { if (o.isBone) targetBones.add(o.name); });
-        const boneMap = {};
-        for (const [targetName, sourceName] of Object.entries(UAL_BONE_MAP)) if (targetBones.has(targetName)) boneMap[targetName] = sourceName;
-        if (!boneMap.Hips || !boneMap.Spine) console.warn("[STA II] Correspondance UAL incomplète pour", key, { mapped: boneMap, targetBones: Array.from(targetBones) });
+        // Correspondance des os insensible à la casse et aux « _ » : « UpperArm_L » trouve « upperarm_l » et inversement.
+        const norm = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
+        const tNames = new Map(), sNames = new Map();
+        model.traverse(o => { if (o.isBone) tNames.set(norm(o.name), o.name); });
+        (UAL_SOURCE_MESH.skeleton ? UAL_SOURCE_MESH.skeleton.bones : []).forEach(b => sNames.set(norm(b.name), b.name));
+        const boneMap = {}, missing = []; let hipName = "pelvis";
+        for (const [targetName, sourceName] of Object.entries(UAL_BONE_MAP)) {
+          const t = tNames.get(norm(targetName)), sr = sNames.get(norm(sourceName));
+          if (t && sr) { boneMap[t] = sr; if (norm(targetName) === "hips") hipName = sr; } else missing.push(targetName + (t ? "" : " (cible)") + (sr ? "" : " (source)"));
+        }
+        const nMapped = Object.keys(boneMap).length;
+        modelDiag(key + " : " + nMapped + "/" + Object.keys(UAL_BONE_MAP).length + " os reliés" + (missing.length ? " ; manquants : " + missing.join(", ") : ""));
+        if (nMapped < 8) { modelDiag(key + " : correspondance d'os insuffisante\n  os du personnage : " + Array.from(tNames.values()).slice(0, 24).join(", ") + "\n  os UAL : " + Array.from(sNames.values()).slice(0, 24).join(", ")); return {}; }
         const out = {};
         for (const name of UAL_CLIP_NAMES) {
           const clip = UAL_SOURCE.animations.find(c => c.name === name);
           if (!clip) continue;
           try {
             const converted = THREE.SkeletonUtils.retargetClip(targetMesh, UAL_SOURCE_MESH, clip, {
-              names: boneMap, hip: "pelvis", fps: 24,
+              names: boneMap, hip: hipName, fps: 24,
               preservePosition: true, preserveMatrix: true, preserveHipPosition: false
             });
             // retargetClip nomme ses pistes « .bones[Os].quaternion » (valable seulement si la racine du mixer est le SkinnedMesh) ;
@@ -967,8 +1004,9 @@ export function createSta2Client(env) {
               .filter(t => !t.name.endsWith(".position"))
               .map(t => { t.name = t.name.replace(/^\.bones\[(.+?)\]\./, "$1."); return t; });
             if (converted.tracks.length >= 8) out[name] = converted;
-          } catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); }
+          } catch (e) { console.warn("[STA II] Retarget animation impossible:", key, name, e); modelDiag(key + " : retarget " + name + " impossible (" + (e && e.message || e) + ")"); }
         }
+        modelDiag(key + " : " + Object.keys(out).length + "/" + UAL_CLIP_NAMES.length + " clips UAL convertis");
         UAL_RETARGET_CACHE[key] = out;
         return out;
       };
@@ -997,7 +1035,24 @@ export function createSta2Client(env) {
         return true;
       };
       // Les diagnostics restent dans la console : aucun HUD de debug ne s'affiche à l'écran.
-      const modelDiag = msg => console.info("[STA II] Modèles 3D :", msg);
+      // ===== HUD DE DIAGNOSTIC TEMPORAIRE (animations) : pour le retirer, passer DIAG_ON à false (ou supprimer ce bloc) =====
+      const DIAG_ON = true;
+      const diagLines = []; let diagEl = null, diagLive = "";
+      const diagRender = () => {
+        if (!DIAG_ON) return;
+        if (!diagEl) { diagEl = document.createElement("pre"); diagEl.style.cssText = "position:fixed;left:4px;top:4px;z-index:99999;width:min(94vw,560px);max-height:48vh;overflow:auto;margin:0;padding:5px 7px;border-radius:8px;background:#000c;color:#9f9;font:10px/1.25 monospace;white-space:pre-wrap;pointer-events:none"; document.body.appendChild(diagEl); }
+        diagEl.textContent = "[DIAG STA II v396]\n" + diagLive + "\n---\n" + diagLines.join("\n");
+      };
+      const modelDiag = msg => { console.info("[STA II] Modèles 3D :", msg); diagLines.push(String(msg)); if (diagLines.length > 30) diagLines.shift(); diagRender(); };
+      if (DIAG_ON) setInterval(() => {   // état en direct du joueur
+        try {
+          const a = GLB.actor, f = n => (n === undefined ? "-" : (+n).toFixed(2));
+          diagLive = "UAL " + (UAL_SOURCE ? "chargée (" + UAL_SOURCE.animations.length + " clips)" : "NON chargée") + " | joueur : " + (a ? "modèle OK" : "pas de modèle 3D") +
+            (a ? " | clips UAL=" + Object.keys(a.ualActs).length + " natifs=" + Object.keys(a.acts).length + " | vitesse=" + f(a.speed) +
+            " | poids idle=" + f(a.ualWeights.Idle_Loop) + " walk=" + f(a.ualWeights.Walk_Loop) + " sprint=" + f(a.ualWeights.Sprint_Loop) + " | temps mixer=" + (GLB.mixer ? GLB.mixer.time.toFixed(1) : "-") : "");
+        } catch (e) { diagLive = "diag : " + e.message; }
+        diagRender();
+      }, 500);
       let modelDiagAttached = 0;
       const modelDiagErrors = [];
       const loadScript = (urls, ready) => new Promise((ok, ko) => {
@@ -1028,6 +1083,7 @@ export function createSta2Client(env) {
         model.scale.setScalar(target.scale || 1);
         model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
         const mixer = new THREE.AnimationMixer(model), acts = {};
+        if (g === player) modelDiag(target.key + " (joueur) : clips natifs du GLB = [" + gl.animations.map(c => c.name).join(", ") + "]");
         gl.animations.forEach(clip => {
           const n = clip.name.toLowerCase().split(/[|:]/).pop().trim();
           if (n === "idle" || n === "walk" || n === "run") {
@@ -1621,6 +1677,37 @@ export function createSta2Client(env) {
   "kenney__tree_thin_dark": "./sta2-assets/kenney/Models/GLTF format/tree_thin_dark.glb",
   "kenney__tree_thin_fall": "./sta2-assets/kenney/Models/GLTF format/tree_thin_fall.glb"
 };
+          const UAL_URL = "./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb";
+          const animationLibraryPromise = new Promise(resolve => {
+            let settled = false, tries = 0;
+            const finish = value => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
+            const timer = setTimeout(() => { modelDiag("UAL : délai dépassé (60 s), animations non chargées"); console.warn("[STA II] Délai UAL dépassé : animations natives conservées."); finish(null); }, 60000);
+            const attempt = () => loader.load(tries ? encodeURI(UAL_URL) : UAL_URL, gl => finish(gl), undefined, err => {
+              console.warn("[STA II] Bibliothèque UAL indisponible (essai " + (tries + 1) + ")", err);
+              if (++tries < 2 && !settled) setTimeout(attempt, 600);
+              else { modelDiag("UAL : fichier introuvable ou illisible (" + UAL_URL + ")"); finish(null); }
+            });
+            attempt();
+          });
+          const characterModelsPromise = Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
+            let settled = false, timedOut = false;
+            const finish = () => { if (!settled) { settled = true; resolve(); } };
+            const timer = setTimeout(() => { timedOut = true; modelDiagErrors.push(key + ": délai dépassé après 40 s"); finish(); }, 40000);
+            loader.load(url, gl => { clearTimeout(timer); modelCache[key] = gl; if (timedOut && !stop) modelTargets.forEach(attachCharacterModel); finish(); }, undefined, err => {
+              clearTimeout(timer);
+              const xhr = err && err.target;
+              const status = xhr && typeof xhr.status === "number" ? xhr.status : null;
+              const type = err && err.type ? err.type : "événement d'erreur sans type";
+              const responseURL = xhr && xhr.responseURL ? xhr.responseURL : url;
+              const detail = "type=" + type + (status !== null ? " / HTTP=" + status : "") + " / enLigne=" + navigator.onLine + " / URL=" + responseURL;
+              modelDiagErrors.push(key + ": " + detail);
+              console.error("[STA II] Modèle 3D impossible à charger:", key, url, { event: err, status, responseURL, online: navigator.onLine });
+              finish();
+            });
+          })));
+          // Seuls les modèles réellement utilisés par applyParkModels() sont téléchargés (les ~350 autres, falaises, ponts, tentes…,
+          // saturaient le réseau et faisaient expirer la bibliothèque d'animations).
+          const PARK_NEEDED = /^(forest__Flat_Tree_(Park_(medium|large)_green|Oak_(medium|large)_green|Birch_(medium|large)_green|Simple_(medium|large)|Elm_green|Maple_red|(Pine|Spruce|Cypress)_(medium|large))|forest__Flat_Bush_(large|medium|small|Clumps_(large|medium|small)|with_Flowers)|bench__.+|forest__Flat_(Boulder_0[1-3]|Rock_0[1-6])|forest__Flat_Flowers_.+|forest__Flat_Grass_.+|forest__Flat_Fallen_Log.*|forest__Flat_Tree_Stump.*)$/;
           // Chaque ressource possède un délai maximal : un GLB bloqué par le réseau
           // ne doit jamais empêcher l'ouverture de STA II.
           const loadParkAsset = (url, key) => new Promise(resolve => {
@@ -1629,13 +1716,13 @@ export function createSta2Client(env) {
             const timer = setTimeout(() => {
               console.warn("[STA II] Délai dépassé pour le modèle de parc :", key, url);
               finish(null);
-            }, 12000);
+            }, 30000);
             loader.load(url, gl => finish(gl), undefined, err => {
               console.warn("[STA II] Modèle de parc indisponible:", key, url, err);
               finish(null);
             });
           });
-          const parkAssetsPromise = Promise.all(Object.entries(parkAssetFiles).map(async ([key, url]) => [
+          const parkAssetsPromise = Promise.all(Object.entries(parkAssetFiles).filter(([key]) => PARK_NEEDED.test(key)).map(async ([key, url]) => [
             key, await loadParkAsset(url, key)
           ])).then(entries => Object.fromEntries(entries.filter(([, gl]) => !!gl)));
           // Le décor est intégré au chargement global, mais les fichiers réseau bloqués
@@ -1650,31 +1737,6 @@ export function createSta2Client(env) {
               catch (e) { console.error("[STA II] Décor des parcs:", e); }
             }
           });
-          const animationLibraryPromise = new Promise(resolve => {
-            let settled = false;
-            const finish = value => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
-            const timer = setTimeout(() => { console.warn("[STA II] Délai UAL dépassé : animations natives conservées."); finish(null); }, 18000);
-            loader.load("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb", gl => finish(gl), undefined, err => {
-              console.warn("[STA II] Bibliothèque UAL indisponible, animations natives conservées.", err);
-              finish(null);
-            });
-          });
-          const characterModelsPromise = Promise.all(Object.entries(CHARACTER_MODELS).map(([key, url]) => new Promise(resolve => {
-            let settled = false, timedOut = false;
-            const finish = () => { if (!settled) { settled = true; resolve(); } };
-            const timer = setTimeout(() => { timedOut = true; modelDiagErrors.push(key + ": délai dépassé après 20 s"); finish(); }, 20000);
-            loader.load(url, gl => { clearTimeout(timer); modelCache[key] = gl; if (timedOut && !stop) modelTargets.forEach(attachCharacterModel); finish(); }, undefined, err => {
-              clearTimeout(timer);
-              const xhr = err && err.target;
-              const status = xhr && typeof xhr.status === "number" ? xhr.status : null;
-              const type = err && err.type ? err.type : "événement d'erreur sans type";
-              const responseURL = xhr && xhr.responseURL ? xhr.responseURL : url;
-              const detail = "type=" + type + (status !== null ? " / HTTP=" + status : "") + " / enLigne=" + navigator.onLine + " / URL=" + responseURL;
-              modelDiagErrors.push(key + ": " + detail);
-              console.error("[STA II] Modèle 3D impossible à charger:", key, url, { event: err, status, responseURL, online: navigator.onLine });
-              finish();
-            });
-          })));
           // Les personnages ne doivent jamais attendre la bibliothèque UAL :
           // si le gros fichier d'animations est lent ou bloqué, les modèles natifs s'affichent quand même.
           await characterModelsPromise;

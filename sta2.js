@@ -1042,7 +1042,7 @@ export function createSta2Client(env) {
       const diagRender = () => {
         if (!DIAG_ON) return;
         if (!diagEl) { diagEl = document.createElement("pre"); diagEl.style.cssText = "position:fixed;left:4px;top:4px;z-index:99999;width:min(94vw,560px);max-height:48vh;overflow:auto;margin:0;padding:5px 7px;border-radius:8px;background:#000c;color:#9f9;font:10px/1.25 monospace;white-space:pre-wrap;pointer-events:none"; document.body.appendChild(diagEl); }
-        diagEl.textContent = "[DIAG STA II v397]\n" + diagLive + "\n---\n" + diagLines.slice(-14).join("\n");
+        diagEl.textContent = "[DIAG STA II v398]\n" + diagLive + "\n---\n" + diagLines.slice(-14).join("\n");
         diagEl.scrollTop = diagEl.scrollHeight;
       };
       const diagSeen = new Set(), diagOnce = msg => { if (!diagSeen.has(msg)) { diagSeen.add(msg); modelDiag(msg); } };
@@ -1756,7 +1756,9 @@ export function createSta2Client(env) {
             if (!animationLibrary || stop) return;
             UAL_SOURCE = animationLibrary;
             UAL_SOURCE_MESH = null;
-            UAL_SOURCE.traverse(o => { if (!UAL_SOURCE_MESH && o.isSkinnedMesh) UAL_SOURCE_MESH = o; });
+            const ualRoot = UAL_SOURCE.scene || UAL_SOURCE.scenes && UAL_SOURCE.scenes[0] || UAL_SOURCE;   // le résultat de GLTFLoader est { scene, animations… } : on parcourt la scène
+            if (ualRoot.updateMatrixWorld) ualRoot.updateMatrixWorld(true);
+            ualRoot.traverse(o => { if (!UAL_SOURCE_MESH && o.isSkinnedMesh) UAL_SOURCE_MESH = o; });
             if (!UAL_SOURCE_MESH) { modelDiag("Bibliothèque UAL chargée, mais aucun squelette source trouvé."); return; }
             let installed = 0;
             for (const target of modelTargets) {

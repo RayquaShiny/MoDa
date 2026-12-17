@@ -518,12 +518,14 @@ export function createSta2Client(env) {
         };
         const put = (parent, name, x, y, z, ry, sx, sy, sz) => {
           const archived = archiveFor(name, x, z);
-          // Aucun modèle de secours provenant de park-props.glb : seuls les GLB des ZIP sont autorisés.
-          if (!archived) return null;
-          if (archived) {
-            const root = archived.scene.clone(true), bounds = new THREE.Box3().setFromObject(root);
+          // Les modèles des ZIP restent prioritaires. La fontaine d'origine de park-props.glb
+          // est le seul secours conservé, pour retrouver son apparence sans réintroduire les autres props.
+          const source = archived ? archived.scene : (name.startsWith("fountain") ? tpl[name] : null);
+          if (!source) return null;
+          {
+            const root = source.clone(true), bounds = new THREE.Box3().setFromObject(root);
             const size = new THREE.Vector3(); bounds.getSize(size);
-            const target = name === "bench" ? 2.25 : name.startsWith("bush") ? (name === "bush_large" ? 1.8 : 1.35) : name === "park_rock" ? 0.8 : name === "park_flower" ? 0.75 : name === "park_grass" ? 0.9 : name === "park_mushroom" ? 0.45 : name === "park_log" ? 1.15 : name === "park_stump" ? 0.9 : 5.4;
+            const target = name === "fountain" ? 1.6 : name === "fountain_water" ? 0.935 : name === "fountain_leaves" ? 0.55 : name === "bench" ? 2.25 : name.startsWith("bush") ? (name === "bush_large" ? 1.8 : 1.35) : name === "park_rock" ? 0.8 : name === "park_flower" ? 0.75 : name === "park_grass" ? 0.9 : name === "park_mushroom" ? 0.45 : name === "park_log" ? 1.15 : name === "park_stump" ? 0.9 : 5.4;
             const dimension = name === "bench" ? Math.max(size.x, size.z) : Math.max(0.001, size.y);
             const scale = target / Math.max(0.001, dimension) * (sx || 1);
             const center = new THREE.Vector3(); bounds.getCenter(center);
@@ -955,11 +957,11 @@ export function createSta2Client(env) {
         const boneMap = {};
         for (const [sourceName, candidates] of Object.entries(UAL_BONE_CANDIDATES)) {
           const match = candidates.find(candidate => targetBones.has(candidate));
-          // SkeletonUtils.retargetClip attend une table CIBLE -> SOURCE :
-          // clé = os du personnage MoDa, valeur = os correspondant dans le rig UAL.
-          if (match) boneMap[match] = sourceName;
+          // SkeletonUtils.retargetClip attend une table SOURCE -> CIBLE :
+          // clé = os du rig UAL, valeur = os correspondant dans le personnage MoDa.
+          if (match) boneMap[sourceName] = match;
         }
-        if (!Object.values(boneMap).includes("pelvis") || !Object.values(boneMap).includes("spine_01")) {
+        if (!boneMap.pelvis || !boneMap.spine_01) {
           console.warn("[STA II] Correspondance UAL incomplète pour", key, {
             mapped: boneMap, targetBones: Array.from(targetBones)
           });

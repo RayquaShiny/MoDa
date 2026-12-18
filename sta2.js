@@ -2413,7 +2413,7 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      let jumpH = 0, jumpV = 0, stepH = 0, stepV = 0, danceT = 0, idleT = 0;
+      let jumpH = 0, jumpV = 0, stepH = 0, stepV = 0, fallFrom = 0, danceT = 0, idleT = 0;
       // Escalade automatique façon GTA : accrochage puis hissage progressif.
       let climb = null, camBump = 0, climbFx = 0;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
@@ -2638,7 +2638,9 @@ export function createSta2Client(env) {
             const alongX = Math.abs(vx) >= Math.abs(vz);
             const cross = alongX ? P.z : P.x;
             const cMin = alongX ? b.z0 : b.x0, cMax = alongX ? b.z1 : b.x1;
-            if (cross < cMin + RAD * 0.45 || cross > cMax - RAD * 0.45) continue;
+            if (Math.abs(alongX ? vx : vz) < 0.82) continue;            // il faut courir franchement vers la face (pas la frôler en biais)
+            const mg = Math.min(RAD * 0.9, (cMax - cMin) * 0.3);          // et pas par un coin : on le contourne
+            if (cross < cMin + mg || cross > cMax - mg) continue;
             const face = alongX ? (vx > 0 ? b.x0 : b.x1) : (vz > 0 ? b.z0 : b.z1);
             const gap = alongX ? (vx > 0 ? face - P.x : P.x - face) : (vz > 0 ? face - P.z : P.z - face);
             if (gap < -RAD * 0.25 || gap > RAD + 0.38) continue;
@@ -2659,14 +2661,15 @@ export function createSta2Client(env) {
           if (b.h > 2.0 && !b.cl) continue;
           const insideX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
           const insideZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
-          if (insideX && insideZ) supported = Math.max(supported, b.top !== undefined ? b.top : b.h + 0.12);
+          const bt = b.top !== undefined ? b.top : b.h + 0.12;
+          if (insideX && insideZ && bt <= stepH + jumpH + 0.4) supported = Math.max(supported, bt);   // trop haut pour être « avalé » : on doit l'escalader (ou sauter assez haut)
         }
         if (climb) supported = Math.max(supported, climb.sy);
         if (!climb) {
           if (supported >= stepH) { stepH = supported; stepV = 0; }
           else {                                                     // on tombe d'un rebord : la chute accélère
-            stepV = Math.min(14, stepV + 22 / 60); const was = stepH; stepH = Math.max(supported, stepH - stepV / 60);
-            if (stepH <= supported) { if (was > 2 && stepV > 6) { camBump = Math.max(camBump, 0.12); landT = Math.max(landT, 0.4); } stepV = 0; }
+            if (stepV === 0) fallFrom = stepH; stepV = Math.min(14, stepV + 22 / 60); const was = stepH; stepH = Math.max(supported, stepH - stepV / 60);
+            if (stepH <= supported) { const drop = fallFrom - supported; if (drop > 3.5 && !swimming && !drv) { try { hurt(Math.min(60, Math.round((drop - 3.5) * 8))); } catch { } camBump = Math.max(camBump, 0.2); } if (was > 2 && stepV > 6) { camBump = Math.max(camBump, 0.12); landT = Math.max(landT, 0.4); } stepV = 0; }
           }
         }
         for (let it = 0; it < 2; it++) for (const b of boxes) {

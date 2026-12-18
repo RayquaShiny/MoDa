@@ -2524,7 +2524,7 @@ export function createSta2Client(env) {
         }, undefined, err => console.warn("[STA II] Modèle de voiture GLB indisponible, voitures de secours conservées.", err));
       });
       let drv = null, nearCar = -1;
-      let swimming = false, pY = 0, air = 10;
+      let swimming = false, pY = 0, air = 10, swimHead = 1.6, swimMoving = false;
       hud();
       const syncCar = (c, dt) => {
         c.m.g.rotation.order = "YXZ"; c.m.g.position.set(c.x, c.wy || 0, c.z); c.m.g.rotation.set(c.pt || 0, c.h, c.rl || 0);
@@ -2630,11 +2630,11 @@ export function createSta2Client(env) {
       // ---------- collisions (cercle contre rectangles) ----------
       const resolve = () => {
         // Déclenchement à l'approche d'une face : uniquement les rebords franchissables.
-        if (!climb && !drv && !swimming && jumpH <= 0.05 && Math.hypot(P.vx, P.vz) > 1.15) {
+        if (!climb && !drv && !swimming && Math.hypot(P.vx, P.vz) > 1.15) {   // à pied ou en plein saut (saut + escalade)
           const vx = P.vx / Math.hypot(P.vx, P.vz), vz = P.vz / Math.hypot(P.vx, P.vz);
           for (const b of boxes) {
-            const bTop = b.top !== undefined ? b.top : b.h + 0.12, rel = bTop - stepH;
-            if ((b.h > 2.0 && !b.cl) || rel < 0.6 || rel > 2.1) continue;
+            const bTop = b.top !== undefined ? b.top : b.h + 0.12, relG = bTop - stepH, rel = bTop - (stepH + jumpH);   // rel : ce qu'il reste à grimper depuis les pieds (en l'air compris)
+            if ((b.h > 2.0 && !b.cl) || relG < 0.6 || rel < (jumpH > 0.05 ? 0.35 : 0.6) || rel > 2.1) continue;
             const alongX = Math.abs(vx) >= Math.abs(vz);
             const cross = alongX ? P.z : P.x;
             const cMin = alongX ? b.z0 : b.x0, cMax = alongX ? b.z1 : b.x1;
@@ -2649,9 +2649,10 @@ export function createSta2Client(env) {
             const blocked = boxes.some(o => o !== b && tx > o.x0 - RAD * 0.65 && tx < o.x1 + RAD * 0.65 && tz > o.z0 - RAD * 0.65 && tz < o.z1 + RAD * 0.65 && (o.top !== undefined ? o.top : o.h + 0.12) >= bTop - 0.05);
             if (blocked) continue;
             const vault = rel < 1.05, mid = !vault && rel < 1.5, spd = Math.hypot(P.vx, P.vz);
-            climb = { box: b, sx: P.x, sz: P.z, sy: stepH, tx, tz, ty: b.top !== undefined ? b.top : b.h + 0.12, y: stepH, t: 0, vault, mid, nx: alongX ? Math.sign(vx) : 0, nz: alongX ? 0 : Math.sign(vz), spd,
+            climb = { box: b, sx: P.x, sz: P.z, sy: stepH + jumpH, tx, tz, ty: b.top !== undefined ? b.top : b.h + 0.12, y: stepH + jumpH, t: 0, vault, mid, nx: alongX ? Math.sign(vx) : 0, nz: alongX ? 0 : Math.sign(vz), spd,
               duration: vault ? Math.max(0.62, Math.min(0.8, 0.45 + rel * 0.33)) : mid ? 1.0 + (rel - 1.05) * 0.3 : Math.max(1.3, Math.min(1.6, 0.8 + rel * 0.4)) };
             climbFx = 0; probeClimb(b, climb);
+            jumpH = 0; jumpV = 0; jumpT = 0;      // le saut se fond dans l'escalade
             P.vx = P.vz = 0;
             break;
           }
@@ -4112,10 +4113,11 @@ export function createSta2Client(env) {
             for (const n in GLB.acts) GLB.acts[n].setEffectiveWeight(0);
             const ualTarget = { Idle_Loop: tg.idle, Walk_Loop: tg.walk, Sprint_Loop: tg.run };
             if (climb) { ualTarget.Idle_Loop = 1; ualTarget.Walk_Loop = 0; ualTarget.Sprint_Loop = 0; }
-            if (danceT > 0) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget.Dance_Loop = 1; }
+            if (sp > 0.5) swimMoving = true; else if (sp < 0.15) swimMoving = false;
+            if (swimming) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget[swimMoving ? "Swim_Fwd_Loop" : "Swim_Idle_Loop"] = 1; }
+            else if (danceT > 0) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget.Dance_Loop = 1; }
             else if (jumpH > 0.02) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget[jumpT < 0.16 ? "Jump_Start" : "Jump_Loop"] = 1; }
             else if (landT > 0.02) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget.Jump_Land = 1; }
-            else if (swimming) { for (const n in ualTarget) ualTarget[n] = 0; ualTarget[sp > 0.2 ? "Swim_Fwd_Loop" : "Swim_Idle_Loop"] = 1; }
             blendUal(actor, ualTarget, dt);
             if (actor.ualActs.Walk_Loop) actor.ualActs.Walk_Loop.timeScale = Math.max(0.65, Math.min(1.5, sp / 3.2));
             if (actor.ualActs.Sprint_Loop) actor.ualActs.Sprint_Loop.timeScale = Math.max(0.7, Math.min(1.6, sp / 6.5));
@@ -4128,11 +4130,15 @@ export function createSta2Client(env) {
           amb.restore();
           restoreClimbPose(GLB.actor);
           GLB.mixer.update(dt);
+          if (swimming && GLB.actor && GLB.actor.climbBones) {   // où est la tête dans l'anim de nage ? on cale le corps sur l'eau
+            const hb = GLB.actor.climbBones.head || GLB.actor.climbBones.hips;
+            if (hb) { GLB.actor.g.updateMatrixWorld(true); const rel = hb.getWorldPosition(new THREE.Vector3()).y - GLB.actor.g.getWorldPosition(new THREE.Vector3()).y; if (isFinite(rel)) swimHead += (Math.max(0.1, Math.min(2.2, rel)) - swimHead) * Math.min(1, dt * 6); }
+          }
           if (climb && GLB.actor) { player.position.set(P.x, 0.15 + pY + stepH, P.z); player.rotation.y = P.ry; poseModelClimb(GLB.actor, climb, RAD); }
           else if (GLB.actor && !drv && !(GLB.actor.ualActs && GLB.actor.ualActs.Jump_Loop)) poseModelJump(GLB.actor, dt, { air: jumpH > 0.02, vy: jumpV, jt: jumpT, land: landT, sf: Math.min(1, Math.hypot(P.vx, P.vz) / (SPEED * 1.3)) });
           pl.armL.rotation.x = 0;
           if (GLB.actor) {
-            GLB.actor.aimTarget = cur > 0 && (fireDown || aimT > 0) ? 1 : 0;
+            GLB.actor.aimTarget = !swimming && cur > 0 && (fireDown || aimT > 0) ? 1 : 0;
             GLB.actor.aimSupport = cur >= 2 && GLB.actor.aimTarget ? 1 : 0;
             poseModelAim(GLB.actor, GLB.actor.aimTarget, GLB.actor.aimSupport, dt);
           }
@@ -4144,7 +4150,7 @@ export function createSta2Client(env) {
         }
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
-        { const tY = swimming ? -1.25 : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
+        { const tY = swimming ? (GLB.actor && GLB.actor.climbBones ? Math.max(-2.4, Math.min(-0.4, -0.5 - swimHead)) : -1.25) : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
         if (danceT > 0) danceT = Math.max(0, danceT - dt);
         player.position.set(P.x, 0.15 + pY + stepH + jumpH - landT * 0.14 + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
         player.rotation.y = P.ry + (danceT > 0 ? Math.sin(tm * 5) * 0.48 : 0);

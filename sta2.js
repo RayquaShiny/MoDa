@@ -2413,7 +2413,7 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      let jumpH = 0, jumpV = 0, stepH = 0, stepV = 0, fallFrom = 0, danceT = 0, idleT = 0;
+      let jumpH = 0, jumpV = 0, stepH = 0, stepV = 0, fallFrom = 0, stepDt = 1 / 60, danceT = 0, idleT = 0;
       // Escalade automatique façon GTA : accrochage puis hissage progressif.
       let climb = null, camBump = 0, climbFx = 0;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
@@ -2668,7 +2668,7 @@ export function createSta2Client(env) {
         if (!climb) {
           if (supported >= stepH) { stepH = supported; stepV = 0; }
           else {                                                     // on tombe d'un rebord : la chute accélère
-            if (stepV === 0) fallFrom = stepH; stepV = Math.min(14, stepV + 22 / 60); const was = stepH; stepH = Math.max(supported, stepH - stepV / 60);
+            if (stepV === 0) { fallFrom = stepH; stepV = 3; } stepV = Math.min(26, stepV + 40 * stepDt); const was = stepH; stepH = Math.max(supported, stepH - stepV * stepDt);
             if (stepH <= supported) { const drop = fallFrom - supported; if (drop > 3.5 && !swimming && !drv) { try { hurt(Math.min(60, Math.round((drop - 3.5) * 8))); } catch { } camBump = Math.max(camBump, 0.2); } if (was > 2 && stepV > 6) { camBump = Math.max(camBump, 0.12); landT = Math.max(landT, 0.4); } stepV = 0; }
           }
         }
@@ -4063,7 +4063,7 @@ export function createSta2Client(env) {
             if (jumpBuf > 0) startJump();                              // appui juste avant l'arrivée : on rebondit tout de suite
           }
         }
-        camBump = Math.max(0, camBump - dt * 1.8);
+        camBump = Math.max(0, camBump - dt * 1.8); stepDt = Math.min(0.05, dt);
         if (yardBags.length) {   // planques du chantier : on les prend en montant dessus
           if (yardMask === null) { try { yardMask = +localStorage.getItem(SKEY + ".yard") || 0; } catch { yardMask = 0; } for (const b of yardBags) if (yardMask & (1 << b.id)) { b.found = true; b.g.visible = false; } }
           for (const b of yardBags) {

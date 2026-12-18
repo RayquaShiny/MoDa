@@ -413,7 +413,7 @@ export function createSta2Client(env) {
           for (let n = 0; n < 3; n++) { const co = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), mat(0x5a3e22)); co.position.set(tx + Math.cos(n * 2.1) * 0.3, ty - 0.4, Math.sin(n * 2.1) * 0.3); g.add(co); }
           scene.add(g); boxes.push({ x0: x - 0.4, x1: x + 0.4, z0: z - 0.4, z1: z + 0.4, h: 5 });
         };
-        const rock = (x, z, s, gold) => { const col = [0x7b7d82, 0x8c8a84, 0x6c7076][(rnd() * 3) | 0]; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), gold ? new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x4a3000, specular: 0xfff2b0, shininess: 70, flatShading: true }) : new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2, top: s * 1.05 - 0.15 }); };
+        const rock = (x, z, s, gold) => { const col = [0x7b7d82, 0x8c8a84, 0x6c7076][(rnd() * 3) | 0]; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), gold ? new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x4a3000, specular: 0xfff2b0, shininess: 70, flatShading: true }) : new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2, top: s * 1.05 - 0.15, mesh: r }); { const bx = boxes[boxes.length - 1]; try { r.updateMatrixWorld(true); const hit = new THREE.Raycaster(new THREE.Vector3(x, 12, z), new THREE.Vector3(0, -1, 0)).intersectObject(r)[0]; if (hit) bx.top = hit.point.y - 0.15; } catch { } } };
         for (let n = 0; n < 26; n++) {   // le long des 4 côtés de la plage
           const side = n % 4, t = (rnd() - 0.5) * (HALF * 2 - 8), off = HALF + 4.2 + rnd() * 3;
           const x = side < 2 ? t : (side === 2 ? off : -off), z = side < 2 ? (side === 0 ? off : -off) : t;
@@ -727,6 +727,46 @@ export function createSta2Client(env) {
           sign(3.4, -8.55, 0, "PARC DE L'EST");
         }
       };
+      // ---------- le chantier : caisses, conteneurs, échafaudage et plate-forme, avec des planques d'argent ----------
+      // Parcours : sol → caisses → conteneur → échafaudage → plate-forme. Chaque marche se grimpe avec la même animation d'escalade.
+      const yardBags = []; let yardMask = null;
+      {
+        const free = (cx, cz) => !boxes.some(b => b.x1 > cx - 4.6 && b.x0 < cx + 4.6 && b.z1 > cz - 10.6 && b.z0 < cz + 10.6);
+        const YX = 61; let YZ = null;
+        for (const z of [-8, 8, -24, 24, -36, 36, 0, -16, 16]) if (free(YX, z)) { YZ = z; break; }
+        if (YZ !== null) {
+          const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+          // bloc plein : visuel + collision grimpable (dessus exact : top = h)
+          const solid = (x, z, w, d, h, y0, m) => { const o = add(new THREE.BoxGeometry(w, h - y0, d), m, x, 0.15 + y0 + (h - y0) / 2, z); boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: h + 0.15, top: h, cl: true, mesh: o }); return o; };
+          const cx = YX, cz = YZ, rib = mat(0x1d1f24);
+          const container = (x, z, h0, col) => {   // conteneur de 2,6 m avec nervures et portes
+            solid(x, z, 2.4, 6, h0 + 2.6, h0, mat(col));
+            for (let k = -2; k <= 2; k++) add(new THREE.BoxGeometry(2.46, 2.4, 0.08), rib, x, 0.15 + h0 + 1.3, z + k * 1.1);
+            add(new THREE.BoxGeometry(2.1, 2.3, 0.1), mat(0x2a2d33), x, 0.15 + h0 + 1.3, z - 3.02);
+          };
+          const wood = mat(0xa8793a);
+          solid(cx - 1.95, cz - 3.3, 1.5, 1.5, 0.95, 0, wood);          // caisse basse
+          solid(cx - 1.95, cz - 1.8, 1.5, 1.5, 1.85, 0, mat(0x92672f));  // caisse haute, collée au conteneur
+          container(cx, cz - 1.5, 0, 0xb5452f);                          // conteneur (dessus à 2,6 m)
+          // échafaudage (dessus à 4,3 m) collé au bout du conteneur
+          { const x = cx, z = cz + 2.8, w = 2.6, d = 2.6, top = 4.3, m = mat(0x9aa0a8);
+            boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: top + 0.15, top, cl: true, mesh: add(new THREE.BoxGeometry(w, 0.16, d), mat(0xb8905a), x, 0.15 + top - 0.08, z) });
+            for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.CylinderGeometry(0.06, 0.06, top + 1, 6), m, x + a * (w / 2 - 0.06), 0.15 + (top + 1) / 2, z + b * (d / 2 - 0.06));
+            for (const lv of [1.2, 2.4, 3.6]) for (const sg of [-1, 1]) { add(new THREE.BoxGeometry(w, 0.06, 0.06), m, x, 0.15 + lv, z + sg * (d / 2 - 0.06)); add(new THREE.BoxGeometry(0.06, 0.06, d), m, x + sg * (w / 2 - 0.06), 0.15 + lv, z); }
+            for (const sg of [-1, 1]) { add(new THREE.BoxGeometry(w, 0.06, 0.06), m, x, 0.15 + top + 1, z + sg * (d / 2 - 0.06)); add(new THREE.BoxGeometry(0.06, 0.06, d), m, x + sg * (w / 2 - 0.06), 0.15 + top + 1, z); }
+          }
+          // plate-forme haute : deux conteneurs empilés (dessus à 5,9 m), collée à l'échafaudage
+          solid(cx, cz + 5.6, 2.6, 2.8, 5.9, 0, mat(0x2f6f9a)); add(new THREE.BoxGeometry(2.7, 0.1, 2.9), rib, cx, 0.15 + 2.95, cz + 5.6);
+          // quelques caisses décoratives hors parcours
+          solid(cx + 2.6, cz - 6.2, 1.2, 1.2, 0.9, 0, wood); solid(cx + 2.9, cz + 0.4, 1.2, 1.2, 0.9, 0, mat(0x7a5a2a));
+          // planques d'argent
+          const bagGeo = new THREE.BoxGeometry(0.5, 0.32, 0.34), bagMat = new THREE.MeshLambertMaterial({ color: 0x2e7d32, emissive: 0x0b3a10 }), bandMat = new THREE.MeshLambertMaterial({ color: 0xf2c94c, emissive: 0x5a4300 });
+          [[cx, cz - 3.4, 2.6, 250], [cx, cz + 2.8, 4.3, 400], [cx, cz + 6.2, 5.9, 1000]].forEach(([x, z, lvl, amt], id) => {
+            const g = new THREE.Group(); g.position.set(x, 0.15 + lvl + 0.3, z); g.add(new THREE.Mesh(bagGeo, bagMat)); const bd = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.08, 0.36), bandMat); g.add(bd); scene.add(g);
+            yardBags.push({ g, x, z, lvl, amt, id, found: false });
+          });
+        }
+      }
       const WH = { i: 3, j: 0 }, TW = { i: 0, j: 3 };
       for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
         const x = cc(i), z = cc(j), park = (i === 1 && j === 1) || (i === 3 && j === 2);
@@ -1134,7 +1174,7 @@ export function createSta2Client(env) {
       };
       // Les diagnostics restent dans la console : aucun HUD de debug ne s'affiche à l'écran.
       // ===== HUD DE DIAGNOSTIC TEMPORAIRE (animations) : pour le retirer, passer DIAG_ON à false (ou supprimer ce bloc) =====
-      const DIAG_ON = true;
+      const DIAG_ON = false;
       const diagLines = []; let diagEl = null, diagLive = "";
       const diagRender = () => {
         if (!DIAG_ON) return;
@@ -1243,6 +1283,19 @@ export function createSta2Client(env) {
         for (const [name, bone] of Object.entries(climbBones)) if (bone) climbBase[name] = bone.quaternion.clone();
         const actor = { g, key: target.key, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, ualActs, ualWeights, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
         if (climbBones.rightFoot) { g.updateMatrixWorld(true); actor.ankle = Math.max(0.04, Math.min(0.2, climbBones.rightFoot.getWorldPosition(new THREE.Vector3()).y - g.getWorldPosition(new THREE.Vector3()).y)); }
+        actor.legRef = new Map();
+        try {
+          model.updateMatrixWorld(true);
+          const qm = model.getWorldQuaternion(new THREE.Quaternion()).invert(), V3 = () => new THREE.Vector3();
+          const relInv = bone => bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(qm).invert();
+          for (const [a, b] of [[climbBones.rightLeg, climbBones.rightKnee], [climbBones.rightKnee, climbBones.rightFoot], [climbBones.leftLeg, climbBones.leftKnee], [climbBones.leftKnee, climbBones.leftFoot]]) {
+            if (!a || !b) continue;
+            const axis = b.getWorldPosition(V3()).sub(a.getWorldPosition(V3())).applyQuaternion(qm).normalize();
+            const ref = new THREE.Vector3(0, 0, 1).addScaledVector(axis, -axis.z);        // devant du genou au repos
+            if (ref.lengthSq() > 1e-3) actor.legRef.set(a, ref.normalize().applyQuaternion(relInv(a)));
+          }
+          for (const f of [climbBones.rightFoot, climbBones.leftFoot]) if (f) actor.legRef.set(f, new THREE.Vector3(0, 0, 1).applyQuaternion(relInv(f)));   // pointe du pied au repos
+        } catch (e) { actor.legRef = new Map(); }
         installUalAnimations(actor);
         g.userData.s2ModelLoaded = true; g.userData.s2Actor = actor; modelDiagAttached++;
         if (g === player) { GLB.mixer = mixer; GLB.acts = acts; GLB.w = actor.w; GLB.actor = actor; }
@@ -1285,7 +1338,7 @@ export function createSta2Client(env) {
         const pos = o => o.getWorldPosition(V());
         const up = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(c.nx, 0, c.nz), right = new THREE.Vector3(-c.nz, 0, c.nx);
         // Rebord : face de l'obstacle, à la hauteur où les pieds finiront.
-        const edge = new THREE.Vector3(c.tx - c.nx * (rad + 0.14), actor.g.position.y + (c.ty - c.y), c.tz - c.nz * (rad + 0.14));
+        const edge = new THREE.Vector3(c.fx, c.ledgeW, c.fz);
         const at = (d, side, y) => edge.clone().addScaledVector(fwd, d).addScaledVector(right, side).addScaledVector(up, y);
         const setWorld = (bone, q) => { bone.quaternion.copy(bone.parent.getWorldQuaternion(Q()).invert().multiply(q)); bone.updateMatrixWorld(true); };
         const turn = (bone, angle) => { if (bone) setWorld(bone, Q().setFromAxisAngle(right.clone().negate(), angle).multiply(bone.getWorldQuaternion(Q()))); };
@@ -1295,18 +1348,36 @@ export function createSta2Client(env) {
           setWorld(bone, Q().setFromUnitVectors(a, b).multiply(bone.getWorldQuaternion(Q())));
         };
         const under = (o, root) => { for (let p = o.parent; p; p = p.parent) if (p === root) return true; return false; };
+        // Empêche la jambe de vriller : le devant du genou garde la direction « pole » autour de l'axe de l'os.
+        const twist = (bone, child, want) => {
+          const ref = actor.legRef && actor.legRef.get(bone); if (!ref) return;
+          const ax = pos(child).sub(pos(bone)).normalize(), wq = bone.getWorldQuaternion(Q());
+          const r = ref.clone().applyQuaternion(wq).addScaledVector(ax, -ref.clone().applyQuaternion(wq).dot(ax)), p = want.clone().addScaledVector(ax, -want.dot(ax));
+          if (r.lengthSq() < 1e-6 || p.lengthSq() < 1e-6) return;
+          r.normalize(); p.normalize();
+          setWorld(bone, Q().setFromAxisAngle(ax, Math.atan2(ax.dot(r.clone().cross(p)), r.dot(p))).multiply(wq));
+        };
+        // Pied : la pointe regarde dans le sens de la marche, sans roulis.
+        const flatFoot = foot => {
+          const ref = actor.legRef && actor.legRef.get(foot); if (!ref) return;
+          const wq = foot.getWorldQuaternion(Q()), cur = ref.clone().applyQuaternion(wq);
+          setWorld(foot, Q().setFromUnitVectors(cur.normalize(), fwd).multiply(wq));
+        };
         // IK à deux os (épaule-coude-main ou hanche-genou-pied) ; « pole » indique où pointe le coude ou le genou.
-        const reach = (a, b, end, goal, pole, w) => {
+        const reach = (a, b, end, goal, pole, w, leg) => {
           if (!a || !b || !end || !under(b, a) || !under(end, b) || w < 0.001) return;
-          const qa = a.quaternion.clone(), qb = b.quaternion.clone();
+          const qa = a.quaternion.clone(), qb = b.quaternion.clone(), qe = end.quaternion.clone();
           const A = pos(a), J = pos(b), la = A.distanceTo(J), lb = J.distanceTo(pos(end));
           const dir = goal.clone().sub(A), d = Math.max(Math.abs(la - lb) + 0.01, Math.min(la + lb - 0.01, dir.length()));
           dir.normalize();
-          const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+          const side = pole.clone().addScaledVector(dir, -pole.dot(dir)); if (side.lengthSq() < 1e-4) side.copy(right).addScaledVector(dir, -right.dot(dir)); side.normalize();
           const cos = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d)));
           const joint = A.clone().addScaledVector(dir, la * cos).addScaledVector(side, la * Math.sqrt(1 - cos * cos));
-          aim(a, b, joint); aim(b, end, A.clone().addScaledVector(dir, d));
-          a.quaternion.copy(qa.slerp(a.quaternion.clone(), w)); b.quaternion.copy(qb.slerp(b.quaternion.clone(), w));
+          aim(a, b, joint);
+          if (leg) twist(a, b, pole);
+          aim(b, end, A.clone().addScaledVector(dir, d));
+          if (leg) { twist(b, end, pole); flatFoot(end); }
+          a.quaternion.copy(qa.slerp(a.quaternion.clone(), w)); b.quaternion.copy(qb.slerp(b.quaternion.clone(), w)); if (leg) end.quaternion.copy(qe.slerp(end.quaternion.clone(), w));
           a.updateMatrixWorld(true);
         };
         // Buste penché vers l'avant pendant le passage du poids sur le rebord ; la tête reste droite.
@@ -1335,10 +1406,10 @@ export function createSta2Client(env) {
             const wall = at(-0.08, s * 0.14, 0); wall.y = Math.min(edge.y - 0.2, actor.g.position.y + wallY);
             from.lerp(wall, onWall); w = Math.max(w, onWall);
           }
-          const k = climbRamp(t, win[0], win[1]), top = at(depth, s * 0.14, ankle);
+          const k = climbRamp(t, win[0], win[1]), top = at(depth, s * 0.14, ankle + c.topOff);
           const goal = from.clone().lerp(top, k * k);           // le pied monte d'abord, avance ensuite
           goal.y = from.y + (top.y - from.y) * (1 - (1 - k) * (1 - k)) + Math.sin(Math.PI * k) * 0.14;
-          reach(a, b, e, goal, fwd.clone().addScaledVector(right, s * 0.25), w * (1 - climbRamp(t, 0.9, 1)));
+          reach(a, b, e, goal, fwd.clone().addScaledVector(right, s * 0.25), w * (1 - climbRamp(t, 0.9, 1)), true);
         }
       };
       // Saut : impulsion (jambes qui poussent, bras qui balancent) → montée groupée → sommet (genoux repliés) →
@@ -2342,7 +2413,7 @@ export function createSta2Client(env) {
       // ---------- commandes ----------
       let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
-      let jumpH = 0, jumpV = 0, stepH = 0, danceT = 0, idleT = 0;
+      let jumpH = 0, jumpV = 0, stepH = 0, stepV = 0, danceT = 0, idleT = 0;
       // Escalade automatique façon GTA : accrochage puis hissage progressif.
       let climb = null, camBump = 0, climbFx = 0;
       const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "");
@@ -2514,13 +2585,56 @@ export function createSta2Client(env) {
         pY = -Math.min((c.sink || 0) + (c.fy || 0), 40);
         clampSea(); resolve(); clampSea();
       };
+      // Forme réelle de l'obstacle : on tire des rayons pour trouver le vrai dessus et la vraie face (rochers ronds…).
+      const probeRay = new THREE.Raycaster();
+      const probeClimb = (b, c) => {
+        const end = RAD + 0.14;
+        c.fx = c.tx - c.nx * end; c.fz = c.tz - c.nz * end; c.ledgeW = 0.15 + c.ty;
+        if (b.mesh) {
+          try {
+            b.mesh.updateMatrixWorld(true);
+            probeRay.set(new THREE.Vector3(c.tx, c.ledgeW + 3, c.tz), new THREE.Vector3(0, -1, 0)); probeRay.far = 8;
+            const down = probeRay.intersectObject(b.mesh, true)[0];
+            if (down) {
+              c.ledgeW = down.point.y;
+              for (const dy of [0.1, 0.35, 0.6]) {
+                probeRay.set(new THREE.Vector3(c.tx - c.nx * 3, c.ledgeW - dy, c.tz - c.nz * 3), new THREE.Vector3(c.nx, 0, c.nz)); probeRay.far = 6;
+                const side = probeRay.intersectObject(b.mesh, true)[0];
+                if (side) { c.fx = side.point.x; c.fz = side.point.z; break; }
+              }
+            }
+          } catch { }
+        }
+        c.endD = Math.max(0.3, (c.tx - c.fx) * c.nx + (c.tz - c.fz) * c.nz);
+        c.topOff = 0.15 + c.ty - c.ledgeW;
+      };
+      // Trajectoire du corps (position + hauteur) à l'instant t de l'escalade.
+      const climbTrack = (c, t) => {
+        const L = c.ty - c.sy, end = c.endD, d0 = (c.sx - c.fx) * c.nx + (c.sz - c.fz) * c.nz;
+        let dk, yk;
+        if (c.vault) {          // grande enjambée : un pied sur le support, on pousse dessus, l'autre suit
+          dk = [[0, d0], [0.35, -0.26], [0.72, 0.14], [1, end]];
+          yk = [[0, 0], [0.16, -0.07], [0.42, L * 0.22], [0.75, L * 0.9], [1, L]];
+        } else if (c.mid) {     // mains sur le rebord, petite impulsion, un genou puis l'autre
+          dk = [[0, d0], [0.22, -0.32], [0.55, -0.27], [0.78, 0.05], [1, end]];
+          yk = [[0, 0], [0.16, -0.09], [0.52, L - 0.62], [0.76, L - 0.3], [1, L]];
+        } else {                // saut d'accroche, traction, pied sur le rebord, on se redresse
+          const hang = Math.max(0, L - 1.7);
+          dk = [[0, d0], [0.18, -0.32], [0.55, -0.27], [0.76, -0.02], [1, end]];
+          yk = [[0, 0], [0.1, -0.1], [0.24, hang + 0.1], [0.32, hang + 0.04], [0.6, L - 0.8], [0.76, L - 0.4], [1, L]];
+        }
+        const d = climbCurve(dk, t), k = climbRamp(t, 0, 0.25);
+        const lat = c.nx ? c.sz + (c.tz - c.sz) * k : c.sx + (c.tx - c.sx) * k;
+        return { x: c.nx ? c.fx + c.nx * d : lat, z: c.nz ? c.fz + c.nz * d : lat, y: c.sy + climbCurve(yk, t) };
+      };
       // ---------- collisions (cercle contre rectangles) ----------
       const resolve = () => {
         // Déclenchement à l'approche d'une face : uniquement les rebords franchissables.
         if (!climb && !drv && !swimming && jumpH <= 0.05 && Math.hypot(P.vx, P.vz) > 1.15) {
           const vx = P.vx / Math.hypot(P.vx, P.vz), vz = P.vz / Math.hypot(P.vx, P.vz);
           for (const b of boxes) {
-            if (b.h < 0.58 || b.h > 2.0) continue;
+            const bTop = b.top !== undefined ? b.top : b.h + 0.12, rel = bTop - stepH;
+            if ((b.h > 2.0 && !b.cl) || rel < 0.6 || rel > 2.1) continue;
             const alongX = Math.abs(vx) >= Math.abs(vz);
             const cross = alongX ? P.z : P.x;
             const cMin = alongX ? b.z0 : b.x0, cMax = alongX ? b.z1 : b.x1;
@@ -2530,29 +2644,34 @@ export function createSta2Client(env) {
             if (gap < -RAD * 0.25 || gap > RAD + 0.38) continue;
             const tx = alongX ? face + Math.sign(vx) * (RAD + 0.14) : Math.max(b.x0 + RAD * 0.6, Math.min(b.x1 - RAD * 0.6, P.x));
             const tz = alongX ? Math.max(b.z0 + RAD * 0.6, Math.min(b.z1 - RAD * 0.6, P.z)) : face + Math.sign(vz) * (RAD + 0.14);
-            const blocked = boxes.some(o => o !== b && tx > o.x0 - RAD * 0.65 && tx < o.x1 + RAD * 0.65 && tz > o.z0 - RAD * 0.65 && tz < o.z1 + RAD * 0.65 && o.h >= b.h);
+            const blocked = boxes.some(o => o !== b && tx > o.x0 - RAD * 0.65 && tx < o.x1 + RAD * 0.65 && tz > o.z0 - RAD * 0.65 && tz < o.z1 + RAD * 0.65 && (o.top !== undefined ? o.top : o.h + 0.12) >= bTop - 0.05);
             if (blocked) continue;
-            const vault = b.h < 1.05, mid = !vault && b.h < 1.5, spd = Math.hypot(P.vx, P.vz);
+            const vault = rel < 1.05, mid = !vault && rel < 1.5, spd = Math.hypot(P.vx, P.vz);
             climb = { box: b, sx: P.x, sz: P.z, sy: stepH, tx, tz, ty: b.top !== undefined ? b.top : b.h + 0.12, y: stepH, t: 0, vault, mid, nx: alongX ? Math.sign(vx) : 0, nz: alongX ? 0 : Math.sign(vz), spd,
-              duration: vault ? Math.max(0.62, Math.min(0.8, 0.45 + b.h * 0.33)) : mid ? 1.0 + (b.h - 1.05) * 0.3 : Math.max(1.3, Math.min(1.6, 0.8 + b.h * 0.4)) };
-            climbFx = 0;
+              duration: vault ? Math.max(0.62, Math.min(0.8, 0.45 + rel * 0.33)) : mid ? 1.0 + (rel - 1.05) * 0.3 : Math.max(1.3, Math.min(1.6, 0.8 + rel * 0.4)) };
+            climbFx = 0; probeClimb(b, climb);
             P.vx = P.vz = 0;
             break;
           }
         }
         let supported = 0;
         for (const b of boxes) {
-          if (b.h > 2.0) continue;
+          if (b.h > 2.0 && !b.cl) continue;
           const insideX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
           const insideZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
           if (insideX && insideZ) supported = Math.max(supported, b.top !== undefined ? b.top : b.h + 0.12);
         }
         if (climb) supported = Math.max(supported, climb.sy);
-        if (supported > 0 && !climb) stepH = supported;
-        else if (!climb) stepH = Math.max(0, stepH - 5 * Math.min(0.1, 1 / 60));
+        if (!climb) {
+          if (supported >= stepH) { stepH = supported; stepV = 0; }
+          else {                                                     // on tombe d'un rebord : la chute accélère
+            stepV = Math.min(14, stepV + 22 / 60); const was = stepH; stepH = Math.max(supported, stepH - stepV / 60);
+            if (stepH <= supported) { if (was > 2 && stepV > 6) { camBump = Math.max(camBump, 0.12); landT = Math.max(landT, 0.4); } stepV = 0; }
+          }
+        }
         for (let it = 0; it < 2; it++) for (const b of boxes) {
           if (climb && b === climb.box) continue;
-          if (b.h <= 2.0 && stepH >= (b.top !== undefined ? b.top - 0.01 : b.h)) {
+          if ((b.h <= 2.0 || b.cl) && stepH >= (b.top !== undefined ? b.top - 0.01 : b.h)) {
             const onX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
             const onZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
             if (onX && onZ) continue;
@@ -2969,9 +3088,39 @@ export function createSta2Client(env) {
         tracer(sx, 1.4, sz, P.x + (hit ? 0 : (Math.random() - 0.5) * 3), hit ? 1.2 : Math.random() * 1.5, P.z + (hit ? 0 : (Math.random() - 0.5) * 3), cMat);
         puff(sx, 1.4, sz, 0.9, 0.06); if (hit) hurt(k.rifle ? 7 : 5);
       };
+      // Un policier qui court sur un obstacle bas (muret, caisse, rocher) saute par-dessus au lieu de rester bloqué.
+      const tryCopHop = (k, nt) => {
+        const mx = nt[0] - k.x, mz = nt[1] - k.z, md = Math.hypot(mx, mz); if (md < 1.5) return false;
+        const alongX = Math.abs(mx) >= Math.abs(mz), sx = Math.sign(alongX ? mx : mz);
+        for (const b of boxes) {
+          if (b.cl || b.h > 1.5 || b.h < 0.5) continue;
+          const cx = clamp1(k.x, b.x0, b.x1), cz = clamp1(k.z, b.z0, b.z1);
+          if (Math.hypot(k.x - cx, k.z - cz) > RAD + 0.25) continue;
+          const crossIn = alongX ? (k.z > b.z0 && k.z < b.z1) : (k.x > b.x0 && k.x < b.x1);
+          if (!crossIn) continue;
+          const thick = alongX ? b.x1 - b.x0 : b.z1 - b.z0; if (thick > 4) continue;
+          const towards = alongX ? (sx > 0 ? k.x < b.x0 : k.x > b.x1) : (sx > 0 ? k.z < b.z0 : k.z > b.z1); if (!towards) continue;
+          const tx = alongX ? (sx > 0 ? b.x1 + RAD + 0.2 : b.x0 - RAD - 0.2) : k.x, tz = alongX ? k.z : (sx > 0 ? b.z1 + RAD + 0.2 : b.z0 - RAD - 0.2);
+          if (boxes.some(o => o !== b && tx > o.x0 - RAD * 0.8 && tx < o.x1 + RAD * 0.8 && tz > o.z0 - RAD * 0.8 && tz < o.z1 + RAD * 0.8)) continue;
+          const top = b.top !== undefined ? b.top : b.h + 0.12;
+          k.hop = { sx: k.x, sz: k.z, tx, tz, t: 0, dur: 0.5 + top * 0.25, peak: top + 0.2 };
+          return true;
+        }
+        return false;
+      };
       const copUpdate = (k, dt) => {
         const g = k.c.g;
         if (k.dead) { k.fall = Math.min(1, k.fall + dt * 3); g.rotation.x = -k.fall * 1.5; k.rm -= dt; if (k.rm <= 0) { k.on = false; g.visible = false; g.rotation.x = 0; } return; }
+        if (k.hop) {   // saut par-dessus un obstacle bas
+          const h = k.hop; h.t = Math.min(1, h.t + dt / h.dur);
+          const e = h.t * h.t * (3 - 2 * h.t);
+          k.x = h.sx + (h.tx - h.sx) * e; k.z = h.sz + (h.tz - h.sz) * e;
+          k.ry += ang(k.ry, Math.atan2(h.tx - h.sx, h.tz - h.sz)) * Math.min(1, dt * 14);
+          g.position.set(k.x, 0.15 + Math.sin(Math.PI * h.t) * h.peak, k.z); g.rotation.y = k.ry;
+          if (g.userData.s2Actor) g.userData.s2Actor.speed = 5.2;
+          if (h.t >= 1) k.hop = null;
+          return;
+        }
         const TP = disg.hidden ? { x: disg.lx, z: disg.lz } : P, dx = TP.x - k.x, dz = TP.z - k.z, d = Math.hypot(dx, dz);
         if (disg.on && Math.hypot(P.x - k.x, P.z - k.z) < 2.2) revealDisguise(true);   // un policier tombe nez à nez avec le caillou
         k.look -= dt; if (k.look <= 0) { k.look = 0.3; k.los = !disg.hidden && d < 65 && clear(k.x, k.z, P.x, P.z); k.nt = k.los ? [P.x, P.z] : nav(k.x, k.z, TP.x, TP.z); }
@@ -2980,6 +3129,7 @@ export function createSta2Client(env) {
           const rg = k.rifle ? 22 : 12; atk = k.los && d < (k.rifle ? 70 : 45);
           if (atk && d < rg) { sp = 2; const s = Math.sin(tm * 0.8 + k.id); k.x += -dz / d * s * sp * dt; k.z += dx / d * s * sp * dt; face = Math.atan2(dx, dz); }
           else { const mx = k.nt[0] - k.x, mz = k.nt[1] - k.z, md = Math.hypot(mx, mz) || 1; sp = 5.2; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; face = atk ? Math.atan2(dx, dz) : Math.atan2(mx, mz); }
+          if (sp > 3 && tryCopHop(k, k.nt)) return;
           const [ox, oz] = circleVsBoxes(k.x, k.z, RAD); k.x += ox; k.z += oz; clampLand(k, 1.2);
           if (atk) { k.sh -= dt; if (k.sh <= 0) { k.sh = (k.rifle ? 0.55 : 1.1) + Math.random() * 0.5; copShoot(k, d); } }
           if (!drv && Math.hypot(P.x - k.x, P.z - k.z) < 1.8) nearCop = true;   // distance au VRAI joueur (pas au point de recherche quand il est caché sous le costume)
@@ -3911,33 +4061,24 @@ export function createSta2Client(env) {
           }
         }
         camBump = Math.max(0, camBump - dt * 1.8);
+        if (yardBags.length) {   // planques du chantier : on les prend en montant dessus
+          if (yardMask === null) { try { yardMask = +localStorage.getItem(SKEY + ".yard") || 0; } catch { yardMask = 0; } for (const b of yardBags) if (yardMask & (1 << b.id)) { b.found = true; b.g.visible = false; } }
+          for (const b of yardBags) {
+            if (b.found) continue;
+            b.g.rotation.y += dt * 1.6; b.g.position.y = 0.15 + b.lvl + 0.3 + Math.sin(tm * 3 + b.id) * 0.05;
+            if (!climb && Math.abs(stepH - b.lvl) < 0.6 && Math.hypot(P.x - b.x, P.z - b.z) < 1.1) {
+              b.found = true; b.g.visible = false; yardMask |= 1 << b.id; try { localStorage.setItem(SKEY + ".yard", String(yardMask)); } catch { }
+              story.money += b.amt; hud(); saveStory(); note("💰 Planque trouvée : +" + b.amt + " $");
+            }
+          }
+        }
         if (climb) {
           climb.t = Math.min(1, climb.t + dt / climb.duration);
           const t = climb.t, cl = v => Math.max(0, Math.min(1, v)), ease = v => { v = cl(v); return v * v * (3 - 2 * v); };
           P.ry += ang(P.ry, Math.atan2(climb.nx, climb.nz)) * Math.min(1, dt * 16);   // le perso fait face au mur
           {
-            // Distance au rebord (négative = devant l'obstacle) et hauteur du corps, étape par étape.
-            const L = climb.ty - climb.sy, end = RAD + 0.14;
-            const fx = climb.tx - climb.nx * end, fz = climb.tz - climb.nz * end;
-            const d0 = (climb.sx - fx) * climb.nx + (climb.sz - fz) * climb.nz;
-            let dk, yk;
-            if (climb.vault) {          // grande enjambée : un pied sur le caillou, on pousse dessus, l'autre suit
-              dk = [[0, d0], [0.35, -0.26], [0.72, 0.14], [1, end]];
-              yk = [[0, 0], [0.16, -0.07], [0.42, L * 0.22], [0.75, L * 0.9], [1, L]];
-            } else if (climb.mid) {     // mains sur le rebord, petite impulsion, un genou puis l'autre
-              dk = [[0, d0], [0.22, -0.32], [0.55, -0.27], [0.78, 0.05], [1, end]];
-              yk = [[0, 0], [0.16, -0.09], [0.52, L - 0.62], [0.76, L - 0.3], [1, L]];
-            } else {                    // saut d'accroche, traction, pied sur le rebord, on se redresse
-              const hang = Math.max(0, L - 1.7);
-              dk = [[0, d0], [0.18, -0.32], [0.55, -0.27], [0.76, -0.02], [1, end]];
-              yk = [[0, 0], [0.1, -0.1], [0.24, hang + 0.1], [0.32, hang + 0.04], [0.6, L - 0.8], [0.76, L - 0.4], [1, L]];
-            }
-            const d = climbCurve(dk, t), k = ease(t / 0.25);
-            const lat = climb.nx ? climb.sz + (climb.tz - climb.sz) * k : climb.sx + (climb.tx - climb.sx) * k;
-            P.x = climb.nx ? fx + climb.nx * d : lat; P.z = climb.nz ? fz + climb.nz * d : lat;
-            stepH = climb.sy + climbCurve(yk, t);
-            climb.y = stepH;
-            if (!climb.vault && climbFx < 1 && t >= 0.2) { climbFx = 1; camBump = Math.max(camBump, 0.05); try { puff(fx, climb.ty, fz, 0.7, 0.35, 0xcfc8b8); } catch { } }
+            const tr = climbTrack(climb, t); P.x = tr.x; P.z = tr.z; stepH = tr.y; climb.y = stepH;
+            if (!climb.vault && climbFx < 1 && t >= 0.2) { climbFx = 1; camBump = Math.max(camBump, 0.05); try { puff(climb.fx, climb.ty, climb.fz, 0.7, 0.35, 0xcfc8b8); } catch { } }
           }
           P.vx = P.vz = 0;
           if (climb.t >= 1) {

@@ -18,9 +18,42 @@ const PAL = { r: "#e8453c", y: "#ffd23f", b: "#4285f4", g: "#34a853", O: "#d99a1
 
 // ---------- sprites ----------
 const cache = new Map();
+// Véritable planche de sprites Dino (jour/nuit) fournie dans le dépôt.
+const dinoSheet = new Image();
+let dinoSheetReady = false;
+dinoSheet.onload = () => { dinoSheetReady = true; cache.clear(); };
+dinoSheet.src = "./IMG_4185.jpeg";
+const DINO_CROPS = {
+  dino_idle: [46, 399, 118, 132, 0],
+  dino_blink: [460, 399, 118, 132, 0],
+  dino_run1: [184, 399, 118, 132, 0],
+  dino_run2: [322, 399, 118, 132, 0],
+  dino_dead: [1037, 399, 118, 132, 1],
+  duck_a: [38, 570, 164, 78, 0],
+  duck_b: [212, 570, 164, 78, 0],
+  duck_dead: [800, 570, 164, 78, 1]
+};
 function spr(name, mode) {
   const k = name + mode; let c = cache.get(k); if (c) return c;
-  const rows = ART[name]; c = document.createElement("canvas"); c.width = rows[0].length * S; c.height = rows.length * S;
+  const rows = ART[name];
+  c = document.createElement("canvas");
+  const crop = DINO_CROPS[name];
+  if (crop && dinoSheetReady) {
+    const [sx, sy, sw0, sh0, nightOnly] = crop;
+    const night = mode === "n";
+    // Les variantes nuit sont dessinées à droite de la planche.
+    const nx = name.startsWith("duck") ? 602 : 619;
+    const dx = night ? (nightOnly ? sx : nx + (sx - (name.startsWith("duck") ? 38 : 46))) : sx;
+    c.width = Math.round(sw0 * S / 1.5); c.height = Math.round(sh0 * S / 1.5);
+    const x = c.getContext("2d");
+    x.imageSmoothingEnabled = false;
+    x.drawImage(dinoSheet, dx, sy, sw0, sh0, 0, 0, c.width, c.height);
+    const pixels = x.getImageData(0, 0, c.width, c.height), p = pixels.data;
+    for (let i = 0; i < p.length; i += 4) if (p[i] > 242 && p[i+1] > 242 && p[i+2] > 242) p[i+3] = 0;
+    x.putImageData(pixels, 0, 0);
+    cache.set(k, c); return c;
+  }
+  c.width = rows[0].length * S; c.height = rows.length * S;
   const x = c.getContext("2d");
   for (let j = 0; j < rows.length; j++) for (let i = 0; i < rows[j].length; i++) {
     const ch = rows[j][i]; if (ch === "." || ch === " ") continue;

@@ -13,6 +13,7 @@ import {startCandy,createCandyClient} from "./candy.js";
 import {createSta2Client} from "./sta2.js";
 import {createFishClient} from "./fishgrow.js";
 import {createVoice} from "./voice.js";
+import {createDinoClient} from "./dino.js";
 import {createAdvent,REWARDS,isVipAccount,fillVipName,VIP_EMOJI} from "./advent.js";
 
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
@@ -345,7 +346,10 @@ const mkLobby=game=>async()=>{
   await set(R(`lobbies/${c}`),{host:me.uid,game,status:"lobby",opts:{sp:1,wr:0,bo:1},players:{[me.uid]:{name:me.name,color:COLORS[0],ready:true,...ownTag()}}});
   onDisconnect(R(`lobbies/${c}`)).remove();enter(c);
 };
-$("tsnake").onclick=mkLobby("snake");$("tcandy").onclick=()=>joinCandy();$("tsta").onclick=()=>joinSta();$("tsurv").onclick=mkLobby("surv");$("tbr").onclick=mkLobby("br");$("ttk").onclick=mkLobby("tk");$("tlab").onclick=mkLobby("lab");$("tsim").onclick=mkLobby("sim");$("tsumo").onclick=mkLobby("sumo");$("tbarre").onclick=mkLobby("barre");$("tfruit").onclick=mkLobby("fruit");$("tamog").onclick=mkLobby("amog");$("tblockdash").onclick=mkLobby("blockdash");$("tfish").onclick=()=>joinFish();$("thighway").onclick=()=>joinHighway();$("tsta2").onclick=()=>joinSta2();
+$("tdino").onclick=()=>{if(isMaintained("dino"))return toast(maintMsg("dino"));joinDino()};$("tsnake").onclick=mkLobby("snake");$("tcandy").onclick=()=>joinCandy();$("tsta").onclick=()=>joinSta();$("tsurv").onclick=mkLobby("surv");$("tbr").onclick=mkLobby("br");$("ttk").onclick=mkLobby("tk");$("tlab").onclick=mkLobby("lab");$("tsim").onclick=mkLobby("sim");$("tsumo").onclick=mkLobby("sumo");$("tbarre").onclick=mkLobby("barre");$("tfruit").onclick=mkLobby("fruit");$("tamog").onclick=mkLobby("amog");$("tblockdash").onclick=mkLobby("blockdash");$("tfish").onclick=()=>joinFish();$("thighway").onclick=()=>joinHighway();$("tsta2").onclick=()=>joinSta2();
+// ---------- Dino Game : runner solo (jeu fermé par défaut) ----------
+async function joinDino(){if(isMaintained("dino"))return toast(maintMsg("dino"));if(code)await leaveLobby();const c=rcode();try{await set(R(`lobbies/${c}`),{host:me.uid,game:"dino",status:"playing",opts:{},players:{[me.uid]:{name:me.name,color:COLORS[0],ready:true,...ownTag()}}})}catch(e){return err(e)}onDisconnect(R(`lobbies/${c}`)).remove();enter(c)}
+function enterDinoGame(){return createDinoClient({canvas:$("cv"),score:$("score"),overlay:$("ov"),exit:$("gexit")})}
 // ---------- Highway Builder : jeu solo en 3D, pas de lobby à remplir (un lobby privé « en cours » est créé pour toi) ----------
 async function joinHighway(){
   if(isMaintained("highway"))return toast(maintMsg("highway"));
@@ -2179,7 +2183,7 @@ function startStats(){
 function renderStats(D){
   const pr=D.presence||{},us=D.users||{},lobs=Object.entries(D.lobbies||{}),fr=D.friends||{},now=Date.now();
   const online=Object.keys(pr).filter(u=>pr[u]),made=Object.values(us).map(u=>u.createdAt||0),nUsers=Object.keys(us).length;
-  const GN={tk:["💥","Tanks"],snake:["🐍","Snake"],surv:["🧟","Survie coop"],br:["🔫","Battle Royale"],lab:["🧩","Évasion coop"],sim:["⛏️","Mine Simulator"],sumo:["🤼","Sumo Arena"],barre:["🌀","La barre malicieuse"],fruit:["🍎","Fruit Forager"],amog:["🚀","Amog Us"],blockdash:["🧱","Block Dash"],fish:["🐟","Feed & Grow: Fish"],highway:["🛣️","Highway Builder"],candy:["🍬","Sell Candy"],sta:["","STA I"],sta2:["","STA II"]};
+  const GN={dino:"🦖 Dino Game",tk:["💥","Tanks"],snake:["🐍","Snake"],surv:["🧟","Survie coop"],br:["🔫","Battle Royale"],lab:["🧩","Évasion coop"],sim:["⛏️","Mine Simulator"],sumo:["🤼","Sumo Arena"],barre:["🌀","La barre malicieuse"],fruit:["🍎","Fruit Forager"],amog:["🚀","Amog Us"],blockdash:["🧱","Block Dash"],fish:["🐟","Feed & Grow: Fish"],highway:["🛣️","Highway Builder"],candy:["🍬","Sell Candy"],sta:["","STA I"],sta2:["","STA II"]};
   const ago=t=>{if(!t)return"date inconnue";const m=Math.floor((now-t)/6e4);return m<1?"à l'instant":m<60?`il y a ${m} min`:m<1440?`il y a ${Math.floor(m/60)} h`:`il y a ${Math.floor(m/1440)} j`};
   const card=([ic,v,l])=>{const d=h("div");d.className="stat";const i=h("span",ic);i.className="ic";d.append(i,h("b",String(v)),h("span",l));return d};
   const playing=lobs.filter(([,l])=>l&&l.status==="playing"),open=lobs.filter(([,l])=>l&&l.status==="lobby");
@@ -2476,11 +2480,11 @@ function drawTk(now){
 
 // ---------- Panneau admin (owners) : onglet 2 du menu Stats ----------
 
-const GAME_NAMES={snake:"Snake",surv:"Survie coop",br:"Battle Royale",lab:"Évasion coop",sim:"Mine Simulator",tk:"Tanks",sumo:"Sumo Arena",barre:"La barre malicieuse",fruit:"Fruit Forager",amog:"Amog Us",blockdash:"Block Dash",fish:"Feed & Grow: Fish",highway:"Highway Builder",sta:"STA I",sta2:"STA II",candy:"Sell Candy"};
-const GAME_TILES={snake:"tsnake",surv:"tsurv",br:"tbr",lab:"tlab",sim:"tsim",tk:"ttk",sumo:"tsumo",barre:"tbarre",fruit:"tfruit",amog:"tamog",blockdash:"tblockdash",fish:"tfish",highway:"thighway",sta:"tsta",sta2:"tsta2",candy:"tcandy"};
+const GAME_NAMES={dino:"Dino Game",snake:"Snake",surv:"Survie coop",br:"Battle Royale",lab:"Évasion coop",sim:"Mine Simulator",tk:"Tanks",sumo:"Sumo Arena",barre:"La barre malicieuse",fruit:"Fruit Forager",amog:"Amog Us",blockdash:"Block Dash",fish:"Feed & Grow: Fish",highway:"Highway Builder",sta:"STA I",sta2:"STA II",candy:"Sell Candy"};
+const GAME_TILES={dino:"tdino",snake:"tsnake",surv:"tsurv",br:"tbr",lab:"tlab",sim:"tsim",tk:"ttk",sumo:"tsumo",barre:"tbarre",fruit:"tfruit",amog:"tamog",blockdash:"tblockdash",fish:"tfish",highway:"thighway",sta:"tsta",sta2:"tsta2",candy:"tcandy"};
 // État de maintenance : variable À PART (stD est vidé à chaque ouverture du panneau stats, ce qui effaçait la maintenance)
 let maint=null,unMaint=null,maintTry=0,maintRetry=0;   // maint=null : pas encore lu
-const DEFAULT_MAINT={sta:true};                       // jeux en maintenance tant qu'un owner ne les a pas ouverts
+const DEFAULT_MAINT={sta:true,dino:true,dino_c:true,dino_h:true};                       // jeux en maintenance tant qu'un owner ne les a pas ouverts
 const maintenance=()=>({...DEFAULT_MAINT,...(maint||{})});
 const rawMaint=g=>!!maintenance()[g];                                  // état réel (panneau admin)
 const rawClosed=g=>!!maintenance()[g+"_c"];                           // jeu FERMÉ : clé stats/maintenance/<jeu>_c (comme la maintenance, mais réservé aux owners)

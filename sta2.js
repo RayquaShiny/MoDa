@@ -2105,8 +2105,17 @@ export function createSta2Client(env) {
       let extra = saved ? { own: saved.own, ammo: saved.ammo, px: saved.px, pz: saved.pz } : null;
       const restorePos = e => { if (e && Number.isFinite(+e.px) && Number.isFinite(+e.pz) && Math.abs(+e.px) < ISL + 6 && Math.abs(+e.pz) < ISL + 6) { P.x = +e.px; P.z = +e.pz; } };
       restorePos(extra);
+      // ================= SAISON 2 « LES CENDRES » : état de la progression (le décor, les cinématiques et les missions sont plus bas) =================
+      const ARC_UNLOCK = 42;   // étape de la saison 1 à atteindre pour voir apparaître Kessler (42 = saison 1 terminée ; mets 0 pour tester tout de suite)
+      const ARC_N = 5, ARC_T = ["🧥 L'homme au manteau gris", "🚗 Le chauffeur", "🚓 Le convoi", "🩺 Le docteur", "🔥 Cendres"];
+      const KES = { x: -54, z: 22 };   // point de rendez-vous de Kessler (ouest de la ville)
+      const arcDec = n => ({ n: Math.max(0, Math.min(ARC_N, Math.floor(n / 100))), ph: Math.max(0, n % 100) });
+      let arc = saved && Number.isFinite(+saved.arcv) ? arcDec(+saved.arcv) : { n: 0, ph: 0 };   // n = chapitre, ph = étape (0 = on attend Kessler)
+      const arcEnc = () => arc.n * 100 + arc.ph;
+      const arcOn = () => arc.ph > 0 && arc.n < ARC_N;   // une mission de Kessler est en cours
+      const arcRT = { obj: "", tgt: null, hub: null, cam: null, tick: null };   // branché plus bas
       const getExtra = () => { try { return { own: own.slice(), ammo: ammo.slice() }; } catch { return extra ? { own: extra.own, ammo: extra.ammo } : {}; } };
-      const payload = () => { const e = getExtra(); return { step: story.step, money: story.money, phone: story.phone, msgs: story.msgs.map(m => ({ id: m.id, read: !!m.read })), own: e.own || null, ammo: e.ammo || null, px: Math.round((inside ? inside.out.x : P.x) * 10) / 10, pz: Math.round((inside ? inside.out.z : P.z) * 10) / 10, t: Date.now() }; };
+      const payload = () => { const e = getExtra(); return { step: story.step, money: story.money, phone: story.phone, msgs: story.msgs.map(m => ({ id: m.id, read: !!m.read })), arcv: arcEnc(), own: e.own || null, ammo: e.ammo || null, px: Math.round((inside ? inside.out.x : P.x) * 10) / 10, pz: Math.round((inside ? inside.out.z : P.z) * 10) / 10, t: Date.now() }; };
       const uid = me && me.uid;
       let dbT = 0;
       const saveDb = () => {
@@ -2127,10 +2136,11 @@ export function createSta2Client(env) {
         progressLoaded = Promise.race([env.get(env.R("users/" + uid + "/sta2")), new Promise((_, ko) => setTimeout(ko, 6000))]).then(snap => {
           const v = snap && snap.val && snap.val();
           if (stop || !v || typeof v.step !== "number") return;
+          if (+v.arcv > arcEnc()) { arc = arcDec(+v.arcv); hud(); }
           if (better(v, { step: story.step, t: saved ? +saved.t || 0 : 0 })) { story = normStory(v); extra = { own: v.own, ammo: v.ammo, px: v.px, pz: v.pz }; restorePos(extra); applyExtra(); hud(); resumeMsgs(); }
         }).catch(() => { });
       }
-      const chTitle = () => story.step <= 3 ? "📦 Livraison urgente" : story.step <= 6 ? "📞 Premier contact" : story.step <= 10 ? "🏦 Le casse" : story.step <= 14 ? "🚗 Voiture de collection" : story.step <= 18 ? "🏥 Le témoin" : story.step <= 22 ? "🗂️ Dossier brûlant" : story.step <= 26 ? "🏃 Le coureur" : story.step <= 30 ? "💼 Les mallettes" : story.step <= 34 ? "🏁 Contre la montre" : story.step <= 38 ? "📦 Colis fragile" : "🏛️ Le coup final";
+      const chTitle = () => (arcOn() || (arcRT.hub && arcRT.hub())) ? ARC_T[arc.n] : story.step <= 3 ? "📦 Livraison urgente" : story.step <= 6 ? "📞 Premier contact" : story.step <= 10 ? "🏦 Le casse" : story.step <= 14 ? "🚗 Voiture de collection" : story.step <= 18 ? "🏥 Le témoin" : story.step <= 22 ? "🗂️ Dossier brûlant" : story.step <= 26 ? "🏃 Le coureur" : story.step <= 30 ? "💼 Les mallettes" : story.step <= 34 ? "🏁 Contre la montre" : story.step <= 38 ? "📦 Colis fragile" : "🏛️ Le coup final";
       const ENDMSG = { 10: ["m3", "Marco"], 14: ["m4", "Vince"], 18: ["m5", "Marco"], 22: ["m6", "Marco"], 26: ["m7", "Vince"], 30: ["m8", "Marco"], 34: ["m9", "Vince"], 38: ["m10", "Marco"] };
       let job = null;   // livraison express (petit boulot libre)
       let side = null;  // quête secondaire en cours
@@ -2140,6 +2150,8 @@ export function createSta2Client(env) {
       let inside = null, busy = false;   // intérieur de bâtiment où l'on se trouve ; fondu enchaîné en cours
       const objective = () => {
         if (inside) return inside.taken ? "Sors du bâtiment" : inside.obj;
+        if (arcOn()) return arcRT.obj;
+        if (arcRT.hub && arcRT.hub()) return "Parle à Kessler, à l'ouest de la ville (K sur la carte)";
         if (side) return side.q.pts[side.i].o;
         if (job) return "Livraison express : colis à la Tour Mercier";
         const s = story.step;
@@ -2161,7 +2173,7 @@ export function createSta2Client(env) {
       const CHS = [[0, 3], [4, 6], [7, 10], [11, 14], [15, 18], [19, 22], [23, 26], [27, 30], [31, 34], [35, 38], [39, 42]], CEND = [99, 99, 10, 14, 18, 22, 26, 30, 34, 38, 42];
       const hud = () => {
         setT(q("s2qt"), chTitle()); setT(q("s2qo"), objective());
-        setT(q("s2qd"), story.step === 42 ? "La suite arrive bientôt…" : "");
+        setT(q("s2qd"), story.step === 42 && arc.n >= ARC_N ? "Fin de la saison 2 · à suivre…" : "");
         setT(q("s2mon"), "$" + story.money.toLocaleString("fr-FR"));
         { const mon = q("s2mon"), qdE = q("s2qd"); qdE.className = "";
           if (lastMoney !== null && story.money !== lastMoney) {
@@ -2273,6 +2285,7 @@ export function createSta2Client(env) {
       };
       const storyTgt = () => {
         if (inside) return inside.taken ? inside.exitPos : inside.tpos;
+        if (arcOn()) return arcRT.tgt ? arcRT.tgt() : null;
         const s = story.step;
         if (s === 1) return POS.wh; if (s === 2) return POS.tw; if (s === 5 || s === 9 || s === 17) return POS.vince; if (s === 7) return POS.bk;
         if (s === 23 || s === 24) return RN && !RN.off ? { x: RN.x, z: RN.z } : null;
@@ -3389,7 +3402,7 @@ export function createSta2Client(env) {
         return c;
       };
       const places = () => [
-        ["M", POS.marco, "#2e9e7a", "Marco"], story.step >= 5 && ["V", POS.vince, "#c4493d", "Vince"],
+        arcRT.hub && arcRT.hub() && ["K", KES, "#9aa3ad", "Kessler"], ["M", POS.marco, "#2e9e7a", "Marco"], story.step >= 5 && ["V", POS.vince, "#c4493d", "Vince"],
         ["E", POS.wh, "#d98a1c", "Entrepôt"], ["T", POS.tw, "#3f7fd6", "Tour Mercier"], ["$", POS.bk, "#c9a017", "Banque"],
         ["+", POS.hosp, "#d63a3a", "Hôpital"], ["P", POS.pd, "#3456b0", "Commissariat"], ["A", SHOP.gun, "#ff9a3c", "Ammu-Nation"], ["F", SHOP.food, "#e8c547", "Fast-food"], ...SQ.filter(d => d.c.g.visible && !d.rock).map(d => ["!", d.at, "#ffd24a", d.name])].filter(Boolean);
       const radar = () => {
@@ -3455,7 +3468,7 @@ export function createSta2Client(env) {
             if (c.hp < 20) { if (c === drv && !c.warn) { c.warn = true; note("🔥 La voiture va exploser ! Sors (E) !"); } dmgCar(c, dt * 3); }
           }
         }
-        jobTick(dt); sideTick(dt); missionTick(dt); disgTick(dt);
+        jobTick(dt); sideTick(dt); missionTick(dt); disgTick(dt); if (arcRT.tick) arcRT.tick(dt);
         if (shopOpen && (drv || deadT > 0 || wanted > 0 || !inside || inside.key !== "gun" || Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) > 5)) closeShop();
         let cl = false; for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 25) cl = true; for (const c of pcars) if (c.on && c.ai && Math.hypot(c.x - P.x, c.z - P.z) < 25) cl = true;
         heat = Math.max(0, heat - dt * (disg.hidden ? 0.35 : cl ? 0.02 : 0.09)); wanted = Math.ceil(heat - 1e-6);
@@ -3557,6 +3570,7 @@ export function createSta2Client(env) {
         story.money -= 60; hp = 100; hud(); saveStory(); note("🍔 Santé rétablie (−60 $)");
       };
       ACT.job = () => {
+        if (arcOn()) return note("Termine d'abord ta mission en cours");
         if (wanted > 0) return note("Pas maintenant : la police te cherche !");
         job = { t: 150 }; hud(); banner("📦 LIVRAISON EXPRESS", "Tour Mercier · 150 s");
       };
@@ -3603,7 +3617,7 @@ export function createSta2Client(env) {
         });
         d.c.g.visible = d.l.visible = !sqDone.includes(d.id);
         ACT["q_" + d.id] = () => {
-          if (side || job) return note("Termine d'abord ta mission en cours");
+          if (side || job || arcOn()) return note("Termine d'abord ta mission en cours");
           if (wanted > 0) return note("Pas maintenant : la police te cherche !");
           say(d.talk.map(t => [d.name, t]), () => { side = { q: d, i: 0, t: d.time || 0 }; hud(); banner("❗ QUÊTE SECONDAIRE", d.title); });
         };
@@ -3621,6 +3635,448 @@ export function createSta2Client(env) {
         story.money += d.pay; hud(); saveStory(); banner("✅ " + d.title.toUpperCase(), "+" + d.pay + " $");
         if (d.fin) d.fin(); if (d.thanks) say(d.thanks.map(t => [d.name, t]), d.id === "gold" ? () => banner("🪨 COSTUME DE CAILLOU", coarse ? "Ouvre ton 📱 : appli Caillou" : "Appuie sur R (ou appli Caillou du 📱)") : undefined);
       };
+
+
+      // ================= SAISON 2 « LES CENDRES » : Kessler, cinématiques et missions façon GTA =================
+      // - Un plan de cinématique = { c: caméra, c2: caméra de fin (travelling), l: cible, l2: cible de fin, t: durée, lines: [[qui, texte]], fx(), title, blk, sir }.
+      // - Une mission = CH[n] avec des phases : go (aller quelque part), cine, tail (filer), chase (poursuivre), evade (semer la police), talk (parler à Kessler).
+      // - Kessler n'apparaît qu'une fois la saison 1 terminée (ARC_UNLOCK plus haut ; mets 0 pour tester tout de suite).
+      const arcStyle = document.createElement("style"); arcStyle.id = "s2arcstyle";
+      arcStyle.textContent = `
+#s2cine{position:absolute;inset:0;pointer-events:none;display:none;z-index:40;overflow:hidden}
+#s2cine.on{display:block}
+#s2cine .bar{position:absolute;left:0;right:0;height:0;background:#000;transition:height .7s ease}
+#s2cine.on .bar{height:12%}
+#s2cine .bt{top:0}#s2cine .bb{bottom:0}
+#s2cine .fd{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .6s}
+#s2cine .sub{position:absolute;left:50%;bottom:13.5%;transform:translateX(-50%);width:min(88%,760px);text-align:center;color:#fff;font:600 clamp(12px,2.5vw,19px)/1.35 'Bricolage Grotesque',system-ui,sans-serif;text-shadow:0 2px 6px #000,0 0 3px #000;opacity:0;transition:opacity .25s}
+#s2cine .sub b{display:block;font-size:.7em;letter-spacing:.18em;text-transform:uppercase;color:#ffd24a;margin-bottom:2px}
+#s2cine .ttl{position:absolute;left:0;right:0;top:36%;text-align:center;color:#fff;font:800 clamp(24px,6vw,54px)/1.1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:.14em;text-shadow:0 4px 18px #000;opacity:0;transition:opacity 1s}
+#s2cine .ttl small{display:block;font-size:.3em;letter-spacing:.4em;color:#ffd24a;margin-bottom:.6em}
+#s2cine .skip{position:absolute;right:10px;top:calc(12% + 8px);pointer-events:auto;padding:5px 12px;border-radius:14px;border:1px solid #ffffff55;background:#000a;color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer}
+#s2ui.cineOn .s2q,#s2ui.cineOn #s2rad,#s2ui.cineOn #s2mon,#s2ui.cineOn .s2tag,#s2ui.cineOn .s2srv{display:none!important}`;
+      document.head.appendChild(arcStyle); offList.push(() => arcStyle.remove());
+
+      // ---------- Kessler au point de rendez-vous ----------
+      const P1 = { x: KES.x, z: KES.z + 3.4 };   // où se tient le joueur pendant les cinématiques au point de rendez-vous
+      const kc = makeChar({ shirt: 0x4a4f57, pants: 0x23262b, skin: 0xd9a577, hair: 0x3b3b3b, hairStyle: "short", beard: true, coat: 0x6f747c, shoes: 0x151515 });
+      registerCharacter(kc.g, "business-man", 1); if (!kc.g.parent) scene.add(kc.g);
+      kc.g.position.set(KES.x, 0.15, KES.z); kc.g.visible = false;
+      const kl = label("! Kessler", "#ffd24a", 3); kl.position.set(KES.x, 2.7, KES.z); kl.visible = false; scene.add(kl);
+
+      // ---------- acteurs de cinématique (créés à la demande) ----------
+      const ASPEC = {
+        kes: ["business-man", { shirt: 0x4a4f57, pants: 0x23262b, skin: 0xd9a577, hair: 0x3b3b3b, hairStyle: "short", beard: true, coat: 0x6f747c, shoes: 0x151515 }],
+        mer: ["business-man", { shirt: 0xf2f2f2, pants: 0x1d1f24, skin: 0xf0bd98, hair: 0xb0b0b0, hairStyle: "short", coat: 0x1d1f24 }],
+        bra: ["casual-man", { shirt: 0x1f3a8a, pants: 0x1d2f5e, skin: 0xe0a47c, hair: 0x22160f, hairStyle: "short", cap: 0x1f3a8a }],
+        gas: ["construction-worker", { shirt: 0x2d2d33, pants: 0x1d1f24, skin: 0xc68642, hair: 0x111111, hairStyle: "short", cap: 0x222222 }],
+        ine: ["doctor", { shirt: 0xf2f2f2, pants: 0x3a3a46, skin: 0xe0a47c, hair: 0x3a2a1c, hairStyle: "long" }],
+        cp1: ["casual-man", { shirt: 0x1f3a8a, pants: 0x1d2f5e, skin: 0xc68642, hair: 0x111111, hairStyle: "short", cap: 0x1f3a8a }],
+        cp2: ["business-man", { shirt: 0x1f3a8a, pants: 0x1d2f5e, skin: 0xe0ac69, hair: 0x2a1a10, hairStyle: "short", cap: 0x1f3a8a }]
+      };
+      const AC = {};
+      const actor = id => {
+        if (AC[id]) return AC[id];
+        const sp = ASPEC[id], c = makeChar(sp[1]); registerCharacter(c.g, sp[0], 1);
+        if (!c.g.parent) scene.add(c.g);
+        c.g.visible = false; c.g.position.set(900, 0.15, 900);
+        return (AC[id] = { c, g: c.g, x: 900, z: 900, ry: 0, tx: null, tz: 0, sp: 3, ph: 0, hide: false });
+      };
+      const actPut = (id, x, z, ry) => { const a = actor(id); a.x = x; a.z = z; a.ry = ry || 0; a.tx = null; a.hide = false; a.g.visible = true; a.g.position.set(x, 0.15, z); a.g.rotation.y = a.ry; return a; };
+      const actWalk = (id, x, z, sp, hide) => { const a = actor(id); a.tx = x; a.tz = z; a.sp = sp || 3; a.hide = !!hide; };
+      const actHide = id => { const a = AC[id]; if (!a) return; a.g.visible = false; a.tx = null; a.x = a.z = 900; a.g.position.set(900, 0.15, 900); const m = a.g.userData.s2Actor; if (m) m.speed = 0; };
+      const actAll = () => { for (const k in AC) actHide(k); };
+      const actTick = dt => {
+        for (const k in AC) {
+          const a = AC[k]; if (!a.g.visible) continue;
+          let sp = 0;
+          if (a.tx != null) {
+            const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
+            if (d < 0.12) { a.tx = null; if (a.hide) { actHide(k); continue; } }
+            else { sp = Math.min(a.sp, d / Math.max(dt, 0.001)); a.x += dx / d * sp * dt; a.z += dz / d * sp * dt; a.ry += ang(a.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 8); }
+          }
+          const c = a.c, m = a.g.userData.s2Actor; a.ph += sp * dt * 1.6;
+          const sw = Math.sin(a.ph) * Math.min(1, sp / 2.5) * 0.8;
+          if (c.legL) { c.legL.rotation.x = sw; c.legR.rotation.x = -sw; c.armL.rotation.x = -sw; c.armR.rotation.x = sw; }
+          if (m) m.speed = Math.min(6.5, sp * 1.7);
+          a.g.position.set(a.x, 0.15, a.z); a.g.rotation.y = a.ry;
+        }
+      };
+      // voitures de décor (police de la Préfecture) et voiture « suivie » (limousine, voiture de Gaspard, fourgon, voiture de Brandt)
+      const DCARS = [];
+      const decCar = (i, x, z, h, col) => { let d = DCARS[i]; if (!d) { d = DCARS[i] = makeCar(col || 0xeeeeee).g; } d.visible = true; d.position.set(x, 0, z); d.rotation.y = h; return d; };
+      const decHide = () => DCARS.forEach(d => { if (d) d.visible = false; });
+      const LCARS = {};
+      const L = { g: null, key: "", x: 0, z: 0, h: 0, route: null, len: 0, s: 0, vs: 0, v: 9, auto: false, done: false };
+      const polyLen = pts => { let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return d; };
+      const routePos = (pts, s) => {
+        let a = pts[0];
+        for (let i = 1; i < pts.length; i++) {
+          const b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (s <= d) { const t = d ? s / d : 0; return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, h: Math.atan2(b[0] - a[0], b[1] - a[1]) }; }
+          s -= d; a = b;
+        }
+        const b = pts[pts.length - 1], p = pts[pts.length - 2] || b;
+        return { x: b[0], z: b[1], h: Math.atan2(b[0] - p[0], b[1] - p[1]) };
+      };
+      const leadSet = (key, col, sc, route, v) => {
+        if (L.g && L.key !== key) L.g.visible = false;
+        if (!LCARS[key]) { const m = makeCar(col); if (sc) m.g.scale.set(sc[0], sc[1], sc[2]); LCARS[key] = m.g; }
+        L.g = LCARS[key]; L.key = key; L.g.visible = true;
+        L.route = route; L.len = polyLen(route); L.s = 0; L.vs = 0; L.v = v; L.auto = false; L.done = false;
+        const r = routePos(route, 0); L.x = r.x; L.z = r.z; L.h = r.h; L.g.position.set(L.x, 0, L.z); L.g.rotation.y = L.h;
+      };
+      const leadHide = () => { if (L.g) L.g.visible = false; L.route = null; L.auto = false; L.vs = 0; };
+      const leadTick = (dt, f) => {
+        if (!L.g || !L.route) return;
+        L.vs += (L.v * f - L.vs) * Math.min(1, dt * 2.5);
+        if (L.vs > 0.02) L.s = Math.min(L.len, L.s + L.vs * dt);
+        const r = routePos(L.route, L.s); L.x = r.x; L.z = r.z; L.h += ang(L.h, r.h) * Math.min(1, dt * 7); L.done = L.s >= L.len - 0.01;
+        L.g.position.set(L.x, 0, L.z); L.g.rotation.y = L.h;
+      };
+      // itinéraire aléatoire sur le quadrillage des rues (intersections tous les 28 m) : change à chaque tentative
+      const genRoute = (pts, prev, hops) => {
+        pts = pts.slice(); let cx = pts[pts.length - 1][0], cz = pts[pts.length - 1][1], px = prev ? prev[0] : null, pz = prev ? prev[1] : null;
+        for (let k = 0; k < hops; k++) {
+          const o = [[28, 0], [-28, 0], [0, 28], [0, -28]].map(d => [cx + d[0], cz + d[1]]).filter(p => Math.abs(p[0]) <= 56 && Math.abs(p[1]) <= 56 && !(p[0] === px && p[1] === pz));
+          const n = pick(o); px = cx; pz = cz; cx = n[0]; cz = n[1]; pts.push([cx, cz]);
+        }
+        return pts;
+      };
+      const ROUTE1 = [[-28, 42], [-28, 0], [28, 0], [28, 28], [56, 28], [56, -28], [42, -28]];   // limousine : Tour Mercier → entrepôt
+      const ROUTE3 = [[10, 0], [28, 0], [28, 28], [56, 28], [56, -28], [28, -28], [0, -28], [-28, -28], [-56, -28]];   // fourgon : commissariat → incinérateur
+      // point placé par rapport à une voiture : f = devant, r = côté, y = hauteur
+      const rel = (o, f, r, y) => [o.x + Math.sin(o.h) * f + Math.cos(o.h) * r, y, o.z + Math.cos(o.h) * f - Math.sin(o.h) * r];
+
+      // ---------- moteur de cinématiques ----------
+      const cineEl = document.createElement("div"); cineEl.id = "s2cine";
+      cineEl.innerHTML = '<div class="fd"></div><div class="bar bt"></div><div class="bar bb"></div><div class="ttl"></div><div class="sub"><b></b><span></span></div><button class="skip" type="button">Passer ▶▶</button>';
+      ui.appendChild(cineEl);
+      const cE = { fd: cineEl.querySelector(".fd"), ttl: cineEl.querySelector(".ttl"), sub: cineEl.querySelector(".sub"), who: cineEl.querySelector(".sub b"), txt: cineEl.querySelector(".sub span") };
+      let cine = null;
+      offList.push(() => { cine = null; });
+      const lerp3 = (a, b, e) => b ? [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e] : a;
+      const cineCam = () => {
+        if (!cine) return false;
+        const s = cine.shots[cine.i]; if (!s) return false;
+        const u = Math.min(1, cine.st / s.t), e = u * u * (3 - 2 * u), c = lerp3(s.c, s.c2, e), l = lerp3(s.l, s.l2, e);
+        cam.position.set(c[0], c[1], c[2]); cam.lookAt(l[0], l[1], l[2]);
+        return true;
+      };
+      const cineEnd = () => {
+        const c = cine; if (!c) return; cine = null;
+        cE.fd.style.opacity = 0; cE.ttl.style.opacity = 0; cE.sub.style.opacity = 0;
+        cineEl.classList.remove("on"); ui.classList.remove("dlgOn", "cineOn"); busy = false;
+        if (c.done) { try { c.done(); } catch (e) { console.error("[STA II] fin de cinématique :", e); } }
+      };
+      const cineNext = () => {
+        const c = cine; if (!c) return;
+        c.i++; c.st = 0; c.ln = -1;
+        if (c.i >= c.shots.length) return cineEnd();
+        const s = c.shots[c.i];
+        if (s.blk !== undefined) cE.fd.style.opacity = s.blk ? 1 : 0;
+        cE.ttl.innerHTML = s.title || ""; cE.ttl.style.opacity = s.title ? 1 : 0;
+        cE.sub.style.opacity = 0;
+        if (s.fx) { try { s.fx(); } catch (e) { console.warn("[STA II] cinématique :", e); } }
+      };
+      const cineStart = (shots, done, o) => {
+        if (cine) return;
+        o = o || {};
+        for (const s of shots) {
+          if (s.lines) s.ld = s.lines.map(l => Math.max(2.4, 1.2 + l[1].length * 0.05));
+          if (!s.t) s.t = s.ld ? s.ld.reduce((a, b) => a + b, 0) + 0.2 : 3;
+        }
+        if (phOpen) phShow(false);
+        if (shopOpen) closeShop();
+        if (o.calm !== false) { heat = 0; wanted = 0; }   // pas de tirs de police pendant une cinématique
+        cine = { shots, i: -1, st: 0, ln: -1, done, sir: 0, sirK: 0 };
+        busy = true; ui.classList.add("dlgOn", "cineOn"); cineEl.classList.add("on");
+        cineNext();
+      };
+      const cineSkip = () => { if (cine) { cine.i = cine.shots.length; cineEnd(); } };
+      const cineTick = dt => {
+        const c = cine; if (!c) return;
+        const s = c.shots[c.i]; if (!s) return;
+        c.st += dt;
+        if (s.sir && (c.sir -= dt) <= 0) { c.sir = 0.2; c.sirK ^= 1; puff(s.sir[0], 1.7, s.sir[1], 2.6, 0.3, c.sirK ? 0xff2a2a : 0x2a6aff); }
+        if (s.lines) {
+          let t = c.st, k = 0; while (k < s.ld.length - 1 && t >= s.ld[k]) { t -= s.ld[k]; k++; }
+          if (k !== c.ln) { c.ln = k; const l = s.lines[k]; cE.who.style.display = l[0] ? "" : "none"; cE.who.textContent = l[0]; cE.txt.textContent = l[1]; }
+          cE.sub.style.opacity = c.st > s.t - 0.25 ? 0 : 1;
+        } else cE.sub.style.opacity = 0;
+        if (c.st >= s.t) cineNext();
+      };
+      tap(cineEl.querySelector(".skip"), cineSkip);
+      on(window, "keydown", e => { if (cine && (e.key === "Escape" || e.key === "Enter")) cineSkip(); });
+      // dialogue en champ / contre-champ : chaque réplique [qui, texte, côté] a son plan (côté 1 = B parle, 0 = A parle ; qui vide = narration)
+      const convo = (A, B, lines) => lines.map((ln, i) => {
+        const sp = ln[2] === 0 ? A : B, ot = ln[2] === 0 ? B : A;
+        let dx = sp.x - ot.x, dz = sp.z - ot.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+        const sg = i % 2 ? 1 : -1, cx = ot.x - dx * 1.5 - dz * 0.8 * sg, cz = ot.z - dz * 1.5 + dx * 0.8 * sg;
+        return { c: [cx, 1.7, cz], c2: [cx + dx * 0.35, 1.66, cz + dz * 0.35], l: [sp.x, 1.55, sp.z], lines: [[ln[0], ln[1]]] };
+      });
+      const hubSet = () => { P.x = P1.x; P.z = P1.z; P.ry = Math.PI; P.vx = P.vz = 0; kc.g.visible = true; kc.g.rotation.y = 0; };
+      const hubCine = (title, lines, done) => {
+        hubSet();
+        cineStart([{ c: [-63, 2.3, 14], c2: [-60.5, 1.9, 19.5], l: [KES.x, 1.5, KES.z + 1.5], t: title ? 4.6 : 2.6, title: title || null }, ...convo(P1, KES, lines)], done);
+      };
+
+      // ---------- scènes (une fonction = une cinématique) ----------
+      const sceneLimo = () => {   // chap. 1 : Mercier monte dans sa limousine, qui démarre
+        leadSet("limo", 0x14161a, [1, 1, 1.22], ROUTE1, 9);
+        cineStart([
+          { c: [-25.6, 1.8, 50], c2: [-26, 1.6, 47], l: [-29.4, 1.2, 42.4], fx: () => { actPut("mer", -31.2, 42.5, Math.PI / 2); actWalk("mer", -29.6, 41.7, 2.6, true); }, lines: [["Mercier", "Gaspard, au dépôt. Et pas un mot à qui que ce soit."]] },
+          { c: [-26, 1.5, 36.5], c2: [-26, 1.5, 30], l: [-28, 1, 39], l2: [-28, 1, 22], t: 3.6, fx: () => { L.auto = true; } }
+        ], () => { L.auto = false; actHide("mer"); arcNext(); });
+      };
+      const sceneWarehouse = () => {   // chap. 1 : Mercier et le commissaire Brandt à l'entrepôt
+        cineStart([
+          { c: [26.8, 2, -30.4], c2: [29.6, 1.9, -29.8], l: [41.5, 1.4, -28.6], fx: () => { actPut("mer", 41.2, -27, Math.PI); actWalk("mer", 40.4, -29.6, 2.4); actPut("bra", 31.5, -26.5, Math.PI / 2); actWalk("bra", 38.6, -29.4, 3); },
+            lines: [["Kessler (téléphone)", "Là. Le grand en uniforme, c'est le commissaire Brandt. C'est lui qui a signé mon renvoi."]] },
+          { c: [33.2, 1.7, -30.8], c2: [34, 1.65, -30.4], l: [39.5, 1.55, -29.5], fx: () => { actFacePair(); },
+            lines: [["Mercier", "Le registre ne doit plus exister demain matin, commissaire."], ["Brandt", "Il quitte le commissariat ce soir, en convoi. Mon incinérateur n'a jamais rien trahi."], ["Mercier", "J'ai déjà payé pour un incendie. Pas d'erreur cette fois."]] },
+          { c: [26.8, 3.4, -21.5], l: [41, 1.3, -29], lines: [["Kessler (téléphone)", "Brandt et Mercier, main dans la main. Reviens me voir, je t'attends."]] }
+        ], () => { actHide("mer"); actHide("bra"); leadHide(); arcNext(); });
+      };
+      const actFacePair = () => { const m = actor("mer"), b = actor("bra"); m.ry = Math.atan2(b.x - m.x, b.z - m.z); b.ry = Math.atan2(m.x - b.x, m.z - b.z); };
+      const sceneSpot = () => {   // chap. 2 : Gaspard te reconnaît et s'enfuit
+        leadSet("gas", 0x2f6f4f, null, genRoute([[0, -22], [0, -28]], [0, 0], 14), 15);
+        cineStart([
+          { c: [3.1, 1.8, -6.5], c2: [3, 1.75, -8.8], l: [0.6, 1.4, -14.2], fx: () => { actPut("gas", 0.7, -14.3, 0); }, lines: [["Gaspard", "Encore une nuit de chien…"]] },
+          { c: [2.4, 1.7, -11.8], l: [0.7, 1.6, -14.3], lines: [["", "Il lève les yeux. Il t'a reconnu : tu étais derrière sa limousine toute la soirée."]] },
+          { c: [3.2, 1.7, -10.5], c2: [3.2, 1.7, -14], l: [0.4, 1.2, -17], l2: [0.1, 1.1, -21], t: 3.4, fx: () => { actWalk("gas", 0.2, -21.4, 6, true); }, lines: [["Gaspard", "Pas moi ! Je n'ai rien fait !"]] }
+        ], () => { actHide("gas"); arcNext(); });
+      };
+      const sceneCaught = () => {   // chap. 2 : Gaspard cale, il parle
+        const o = { x: L.x, z: L.z, h: L.h }, gp = rel(o, 0.6, 2.6, 0);
+        cineStart([
+          { c: rel(o, -7, 2.8, 1.9), c2: rel(o, -5.4, 2.4, 1.8), l: rel(o, 0, 0.5, 1.2), fx: () => { for (let k = 0; k < 6; k++) puff(o.x + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 0.8, o.z + (Math.random() - 0.5) * 2, 1.4, 0.8, 0xb8b8b8); actPut("gas", gp[0], gp[2], Math.atan2(o.x - gp[0], o.z - gp[2])); },
+            lines: [["", "La voiture de Gaspard cale en pleine rue. Il en sort, les mains en l'air."], ["Gaspard", "D'accord, d'accord ! Ne me faites pas de mal !"]] },
+          { c: rel(o, -3.2, 3.3, 1.7), c2: rel(o, -2.6, 3.1, 1.68), l: [gp[0], 1.55, gp[2]],
+            lines: [["Gaspard", "Brandt a ordonné un convoi blindé, ce soir, depuis le commissariat. Direction l'incinérateur."], ["Gaspard", "Dans la mallette, il y a le dossier Aurore. Et des photos. Des photos d'une femme."], ["Gaspard", "Je ne sais pas qui c'est, je le jure ! Laissez-moi partir !"], ["", "Tu le relâches. Il détale sans se retourner."]] }
+        ], () => { actHide("gas"); leadHide(); arcNext(); });
+      };
+      const sceneConvoy = () => {   // chap. 3 : le fourgon blindé quitte le commissariat
+        leadSet("van", 0x6b7480, [1.1, 1.22, 1.18], ROUTE3, 13);
+        cineStart([
+          { c: [3, 2.2, 2.6], c2: [3.6, 2, 2.2], l: [11, 1.3, 0.2], lines: [["Kessler (téléphone)", "Le voilà. Fourgon gris, deux hommes à bord. Ne le lâche pas."]] },
+          { c: [3.6, 2, 2.2], c2: [4.5, 2.2, 2.8], l: [11, 1.2, 0], l2: [24, 1.2, 0], t: 3, fx: () => { L.auto = true; } }
+        ], () => { L.auto = false; arcNext(); });
+      };
+      const sceneRam = () => {   // chap. 3 : tu éperonnes le fourgon, tu prends la mallette
+        const o = { x: L.x, z: L.z, h: L.h }, g1 = rel(o, 1.6, 2.4, 0), g2 = rel(o, -1.4, 2.6, 0), a1 = rel(o, 8, 2.4, 0), a2 = rel(o, -8, 2.6, 0);
+        cineStart([
+          { c: rel(o, -7, 2.6, 1.7), c2: rel(o, -5.5, 2.2, 1.6), l: rel(o, 0, 0, 1.2), t: 2.8, fx: () => { for (let k = 0; k < 8; k++) puff(o.x + (Math.random() - 0.5) * 3, 0.8 + Math.random(), o.z + (Math.random() - 0.5) * 3, 1.6, 0.8, 0xb8b8b8); },
+            lines: [["", "Tu percutes le fourgon de plein fouet. Il part en travers et cale."]] },
+          { c: rel(o, 3.8, -3.1, 1.5), c2: rel(o, 3.2, -2.7, 1.45), l: rel(o, -0.5, 0, 1.2), fx: () => { actPut("cp1", g1[0], g1[2], 0); actWalk("cp1", a1[0], a1[2], 5.5, true); actPut("cp2", g2[0], g2[2], 0); actWalk("cp2", a2[0], a2[2], 5.5, true); },
+            lines: [["Garde", "On se replie ! Prévenez le commissaire !"]] },
+          { c: rel(o, -2.6, 1.9, 1.6), c2: rel(o, -2.2, 1.7, 1.55), l: rel(o, -2, 0, 1.1),
+            lines: [["", "Tu arraches la portière arrière : la mallette est là. Tu fais sauter le verrou."], ["", "Pas de registre. Un dossier « AURORE », et des photos : une femme en blouse blanche devant l'hôpital. Au dos : « À éliminer avant l'aube »."],
+              ["Kessler (téléphone)", "Décris-la-moi."], ["Kessler (téléphone)", "…Inès. C'est impossible. Je l'ai enterrée de mes mains."], ["Kessler (téléphone)", "Fonce à l'hôpital ! Avant que Brandt ne la trouve !"]] }
+        ], () => { actHide("cp1"); actHide("cp2"); leadHide(); heat = Math.max(heat, 3); lost = 0; calmT = 0; wanted = Math.ceil(heat - 1e-6); arcNext(); });
+      };
+      const sceneHosp = () => {   // chap. 4 : Inès est vivante
+        const I = { x: -41.6, z: 25.5 }, K2 = { x: -43.6, z: 26.3 };
+        const cv = convo(K2, I, [
+          ["Inès", "Noé… Tu as vieilli.", 1],
+          ["Kessler", "Tu es vivante. Dix ans, Inès. Dix ans que je te croyais morte !", 0],
+          ["Inès", "Ce soir-là, j'avais trouvé le registre dans le bureau de Mercier. Il a fait verrouiller les portes du théâtre. C'était moi qu'il voulait faire taire.", 1],
+          ["Inès", "Je n'ai pas osé me montrer : Brandt tenait toute la police. J'ai changé de nom, j'ai soigné des gens, j'ai attendu.", 1],
+          ["Inès", "Le registre, je l'ai caché là où personne ne creuserait : sous la scène du théâtre.", 1],
+          ["Kessler", "La place ronde du parc de l'est.", 0]]);
+        cv[0].fx = () => { actPut("kes", K2.x, K2.z, Math.atan2(I.x - K2.x, I.z - K2.z)); actPut("ine", I.x, I.z, Math.atan2(K2.x - I.x, K2.z - I.z)); };
+        cineStart([
+          { c: [-51, 2.6, 31.5], c2: [-48, 2.2, 30.3], l: [-42, 1.4, 25.6], fx: () => { actPut("ine", I.x, I.z, Math.PI * 0.9); actPut("kes", -52.5, 26.8, Math.PI / 2); actWalk("kes", K2.x, K2.z, 6); }, lines: [["Kessler", "Inès !"]] },
+          ...cv,
+          { c: [-47.5, 2, 30], c2: [-46.5, 2, 30], l: [-31, 2.6, 28], sir: [-33, 28], lines: [["", "Des sirènes, de plus en plus proches. Brandt a lancé toute la police sur vos traces."], ["Inès", "Au parc de l'est. Vite !"]] }
+        ], () => { actHide("kes"); actHide("ine"); arcNext(); });
+      };
+      const scenePark = () => {   // chap. 4 : la boîte sous la scène, Brandt arrive et s'enfuit
+        vc.g.visible = false; vl.visible = false;   // Vince s'efface le temps de la scène
+        leadSet("brandt", 0x1f2a44, null, genRoute([[28, 10], [28, 0]], [28, 28], 18), 17);
+        const A = { x: 43, z: 15.2 }, B = { x: 45, z: 16.6 };
+        const cv = convo(A, B, [
+          ["Inès", "C'était la scène. J'ai scellé la boîte dessous, la nuit où je me suis enfuie.", 1],
+          ["", "Vous soulevez la dalle à trois. Dessous : une boîte métallique rouillée.", 1],
+          ["Inès", "Les virements, les noms, la signature de Mercier. Et celle de Brandt.", 1],
+          ["Kessler", "Dix ans d'attente, dans une boîte à gâteaux.", 0]]);
+        cineStart([
+          { c: [35.5, 2.3, 7], c2: [38, 1.9, 9.2], l: [44, 1.2, 16], t: 4.2, fx: () => { actPut("kes", A.x, A.z, Math.atan2(1, 1)); actPut("ine", B.x, B.z, Math.atan2(-2, -1.4)); }, lines: [["", "Au centre de la place ronde, une dalle de pierre. Une inscription presque effacée : AURORE."]] },
+          ...cv,
+          { c: [41, 1.7, 19.5], c2: [40.4, 1.7, 19], l: [36.5, 1.6, 12.5], sir: [29, 8], fx: () => { actPut("bra", 30.5, 10.4, Math.PI / 2); actWalk("bra", 36.5, 12.6, 3); decCar(0, 29.8, 4.6, Math.PI); },
+            lines: [["Brandt", "Ne bougez plus, Kessler. Posez cette boîte."], ["Kessler", "Dix ans, commissaire. Dix ans que tu dors tranquille."], ["Inès", "La Préfecture a reçu les copies il y a une heure. Mercier est déjà en garde à vue."]] },
+          { c: [35.5, 2.2, 8], c2: [34, 2.2, 5.5], l: [30, 1.3, 11], l2: [28, 1.2, 4], t: 3.4, sir: [29, 8], fx: () => { actWalk("bra", 28.6, 10.6, 6, true); L.auto = true; }, lines: [["", "Brandt recule, blême. Il court vers sa voiture et démarre en trombe !"]] }
+        ], () => { L.auto = false; actAll(); decHide(); vc.g.visible = vl.visible = story.step >= 5; arcNext(); });
+      };
+      const sceneFinale = () => {   // chap. 5 : Brandt est arrêté, fin de la saison
+        const o = { x: L.x, z: L.z, h: L.h }, pB = rel(o, 0.8, 2.6, 0), pK = rel(o, -4.6, 1.5, 0), pI = rel(o, -4.9, -0.4, 0), c1 = rel(o, -15, 1.6, 0), c2 = rel(o, 14, -1.6, 0), pA = rel(o, -7.5, -0.6, 0);
+        const A = { x: pK[0], z: pK[2] }, B = { x: pB[0], z: pB[2] };
+        const cv = convo(A, B, [
+          ["Brandt", "Aucun juge ne croira un flic radié et une morte !", 1],
+          ["Kessler", "Cinquante pages signées de ta main, Brandt. Onze noms, dont le tien.", 0],
+          ["Brandt", "J'ai fait régner l'ordre dans cette ville !", 1],
+          ["Kessler", "Tu as fait brûler un théâtre. Donne-moi ton insigne.", 0],
+          ["", "Les hommes de la Préfecture l'encerclent. Brandt lève les mains.", 1]]);
+        cv[0].fx = () => { actPut("bra", pB[0], pB[2], Math.atan2(A.x - B.x, A.z - B.z)); actPut("kes", pK[0], pK[2], Math.atan2(B.x - A.x, B.z - A.z)); actPut("ine", pI[0], pI[2], Math.atan2(B.x - pI[0], B.z - pI[2])); };
+        cineStart([
+          { c: rel(o, -9, 3, 2.4), c2: rel(o, -7, 2.6, 2), l: rel(o, 0, 0, 1.2), sir: [c1[0], c1[2]], t: 3.4,
+            fx: () => { for (let k = 0; k < 6; k++) puff(o.x + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 0.8, o.z + (Math.random() - 0.5) * 2, 1.4, 0.9, 0xb8b8b8); decCar(0, c1[0], c1[2], o.h); decCar(1, c2[0], c2[2], o.h + Math.PI); },
+            lines: [["", "La voiture de Brandt finit sa course contre un lampadaire. Des sirènes : la Préfecture arrive."]] },
+          ...cv,
+          ...convo({ x: pA[0], z: pA[2] }, A, [
+            ["Kessler", "Le parc portera un jour son nom : Aurore. Merci, toi qu'on n'attendait pas.", 1],
+            ["Inès", "Dix ans qu'on attendait quelqu'un comme toi. Merci.", 1]]),
+          { c: rel(o, -6, 3, 2.2), c2: rel(o, -20, 10, 14), l: rel(o, -4.5, 1, 1.4), l2: rel(o, -4.5, 0.5, 3), t: 6, title: "<small>FIN DE LA SAISON 2</small>LES CENDRES", sir: [c2[0], c2[2]] },
+          { c: rel(o, -20, 10, 14), l: rel(o, -4.5, 0.5, 3), t: 2.6, blk: 1, title: "À SUIVRE…" }
+        ], () => { actAll(); decHide(); leadHide(); arcNext(); });
+      };
+
+      // ---------- chapitres ----------
+      const mkIntro = (n, title, lines) => () => hubCine(title, lines, () => { arcGo(1); banner("CHAPITRE " + (n + 1) + " · SAISON 2", ARC_T[n].replace(/^\S+\s/, "")); });
+      const CH = [
+        { pay: 2000,
+          intro: mkIntro(0, "<small>STA II · SAISON 2</small>LES CENDRES", [
+            ["Kessler", "Tu ne me connais pas. Moi, je te connais depuis la Tour Mercier."],
+            ["Kessler", "Le coffre que tu as vidé… Mercier n'a pas appelé la police. Un homme cambriolé, ça hurle. Lui, il s'est tu."],
+            ["Kessler", "Je m'appelle Noé Kessler, ex-inspecteur. Il y a dix ans, le théâtre Aurore a brûlé : onze morts. Mercier a rasé les ruines, et on m'a rayé de la police."],
+            ["Kessler", "Il existe un registre : chaque virement, chaque pot-de-vin, chaque nom. Ton casse l'a forcé à le sortir de sa cachette. Ce soir, il va le déplacer."],
+            ["Kessler", "Ses hommes me connaissent. Toi, personne ne te regarde. Suis sa limousine sans te faire repérer. Deux mille dollars, et la vérité."],
+            ["Kessler", "Sortie de service de la Tour Mercier. Et ne lui colle pas au pare-chocs."]]),
+          outro: [["Kessler", "Brandt et Mercier, main dans la main. Dix ans que je m'en doutais."], ["Kessler", "Voilà tes 2 000 $. Ce n'est que le début."]],
+          ph: [
+            { t: "go", x: -28, z: 55, r: 9, car: true, o: "Rejoins la Tour Mercier en voiture, sortie de service" },
+            { t: "cine", retry: 1, run: sceneLimo },
+            { t: "tail", retry: 1, v: 9, o: "Suis la limousine" },
+            { t: "cine", retry: 1, run: sceneWarehouse },
+            { t: "talk", o: "Retourne voir Kessler (K sur la carte)" }] },
+        { pay: 3000, chain: true,
+          intro: mkIntro(1, null, [
+            ["Kessler", "Le chauffeur de la limousine s'appelle Gaspard. Quinze ans au service de Mercier : il entend tout."],
+            ["Kessler", "Il boit un café au fast-food, chaque soir à la même heure. Il sait où Brandt envoie le registre."],
+            ["Kessler", "S'il te voit venir, il fuira. Ne le laisse pas filer."]]),
+          outro: [["Kessler", "Un convoi blindé… et des photos d'une femme ? Je n'aime pas ça du tout."], ["Kessler", "Voilà 3 000 $. Le fourgon part du commissariat dans un instant : prépare-toi."]],
+          ph: [
+            { t: "go", x: 0, z: -14, r: 6, o: "Va au fast-food : Gaspard y boit son café" },
+            { t: "cine", retry: 1, run: sceneSpot },
+            { t: "chase", retry: 1, name: "Gaspard", v: 15, time: 80 },
+            { t: "cine", retry: 1, run: sceneCaught },
+            { t: "talk", o: "Retourne voir Kessler (K sur la carte)" }] },
+        { pay: 5000, chain: true,
+          intro: mkIntro(2, null, [
+            ["Kessler", "Le convoi quitte le commissariat dans quelques minutes : un fourgon gris, deux hommes."],
+            ["Kessler", "Ne tire sur personne : percute-le, bloque-le, prends la mallette. Ensuite, tu disparais."],
+            ["Kessler", "Place-toi au carrefour devant le commissariat. En voiture."]]),
+          ph: [
+            { t: "go", x: 3, z: 2.5, r: 8, car: true, o: "Place-toi en voiture au carrefour, devant le commissariat" },
+            { t: "cine", retry: 1, run: sceneConvoy },
+            { t: "chase", retry: 1, name: "le fourgon", v: 13, time: 75, ram: true },
+            { t: "cine", retry: 1, run: sceneRam },
+            { t: "evade", heat: 3, o: "Sème la police (0 étoile)" }] },
+        { pay: 6000, auto: true,
+          ph: [
+            { t: "go", x: POS.hosp.x, z: POS.hosp.z, r: 8, o: "Fonce à l'hôpital !" },
+            { t: "cine", retry: 1, run: sceneHosp },
+            { t: "evade", heat: 3, o: "Sème la police (0 étoile)" },
+            { t: "go", x: 44, z: 16, r: 8, o: "Rejoins Kessler et Inès au parc de l'est" },
+            { t: "cine", retry: 4, run: scenePark }] },
+        { pay: 15000, auto: true,
+          ph: [
+            { t: "chase", retry: 1, name: "Brandt", v: 17, time: 100, heat: 2 },
+            { t: "cine", retry: 1, run: sceneFinale }] }
+      ];
+      // ---------- moteur de missions ----------
+      const arcCh = () => CH[arc.n];
+      const arcPh = () => { const ch = CH[arc.n]; return ch && arc.ph > 0 ? ch.ph[arc.ph - 1] : null; };
+      let st = { close: 0, hit: 0, t: 0, w: 0, started: false };
+      const setObj = t => { if (arcRT.obj !== t) { arcRT.obj = t; setT(q("s2qo"), t); } };
+      const arcEnter = () => {
+        const p = arcPh(); if (!p) return;
+        st = { close: 0, hit: 0, t: p.time || 0, w: 0, started: false };
+        arcRT.obj = p.o || "";
+        if (p.t === "evade") { heat = Math.max(heat, p.heat || 3); lost = 0; calmT = 0; wanted = Math.ceil(heat - 1e-6); banner("🚨 RECHERCHÉ", "Sème la police"); }
+        else if (p.t === "chase") {
+          if (!L.route) leadSet(p.name === "Brandt" ? "brandt" : "gas", p.name === "Brandt" ? 0x1f2a44 : 0x2f6f4f, null, p.name === "Brandt" ? genRoute([[28, 10], [28, 0]], [28, 28], 18) : genRoute([[0, -22], [0, -28]], [0, 0], 14), p.v);
+          if (p.heat) { heat = Math.max(heat, p.heat); lost = 0; calmT = 0; wanted = Math.ceil(heat - 1e-6); }
+          banner("🚗 POURSUITE", p.name);
+        } else if (p.t === "cine") p.run();
+      };
+      const arcGo = ph => { arc.ph = ph; saveStory(); arcEnter(); hud(); };
+      const arcNext = () => { if (arc.ph >= arcCh().ph.length) return arcEndChapter(); arcGo(arc.ph + 1); };
+      const arcFail = (p, a, b) => { banner(a, b); leadHide(); arcGo(p.retry || 1); };
+      const arcEndChapter = () => {
+        const ch = arcCh(); story.money += ch.pay; leadHide();
+        banner("🏁 Chapitre " + (arc.n + 1) + " terminé", "+" + ch.pay.toLocaleString("fr-FR") + " $");
+        arc.n++; arc.ph = 0; arcRT.obj = ""; saveStory(); hud();
+        if (arc.n < ARC_N && CH[arc.n].auto) { const n = arc.n; setTimeout(() => { if (!stop && arc.n === n && arc.ph === 0) { arcGo(1); banner("CHAPITRE " + (n + 1) + " · SAISON 2", ARC_T[n].replace(/^\S+\s/, "")); } }, 2800); }
+      };
+      ACT.kessler = () => {
+        if (cine) return;
+        if (side || job) return note("Termine d'abord ta mission en cours");
+        if (wanted > 0) return note("Pas maintenant : la police te cherche !");
+        const p = arcPh(), ch = arcCh();
+        if (arc.ph === 0) return ch.intro();
+        if (p && p.t === "talk") return say(ch.outro, () => { arcEndChapter(); if (arc.n < ARC_N && CH[arc.n].chain) CH[arc.n].intro(); });
+        say([["Kessler", "On n'a pas le temps de discuter. Au travail."]]);
+      };
+      arcRT.hub = () => { if (story.step < ARC_UNLOCK || arc.n >= ARC_N) return false; if (arc.ph === 0) return true; const p = arcPh(); return !!p && p.t === "talk"; };
+      arcRT.tgt = () => {
+        const p = arcPh(); if (!p) return null;
+        if (p.t === "go") return { x: p.x, z: p.z };
+        if (p.t === "talk") return KES;
+        if ((p.t === "tail" || p.t === "chase") && L.route && L.g && L.g.visible) return { x: L.x, z: L.z };
+        return null;
+      };
+      arcRT.cam = cineCam;
+      const hubTick = () => {
+        const v = !!arcRT.hub(); if (kc.g.visible !== v) kc.g.visible = v;
+        kl.visible = v && !cine;
+        if (v && !cine) { const dx = P.x - KES.x, dz = P.z - KES.z; if (Math.hypot(dx, dz) < 12) kc.g.rotation.y += ang(kc.g.rotation.y, Math.atan2(dx, dz)) * 0.12; }
+      };
+      // la voiture suivie avance selon la distance du joueur : elle t'attend si tu es loin, jamais si tu es à pied
+      const runLead = (p, dt) => {
+        const d = drv ? Math.hypot(drv.x - L.x, drv.z - L.z) : Math.hypot(P.x - L.x, P.z - L.z);
+        let f = 0;
+        if (drv) f = p.t === "tail" ? (d > 55 ? 0 : d > 32 ? (55 - d) / 23 : 1) : (d < 45 ? 1 : Math.max(0.3, 1 - (d - 45) / 70));
+        leadTick(dt, f);
+        if (p.t === "chase" && L.done && Math.random() < dt * 6) puff(L.x, 1.3, L.z, 1.2, 0.7, 0xb8b8b8);
+        return d;
+      };
+      let arcDead = false;
+      arcRT.tick = dt => {
+        cineTick(dt); actTick(dt); hubTick();
+        if (cine) { if (L.auto) leadTick(dt, 1); return; }
+        if (deadT > 0) {
+          if (!arcDead) { arcDead = true; const p = arcPh(); if (p && (p.t === "tail" || p.t === "chase")) arcFail(p, "💀 ÉCHEC", "Retente ta chance"); }
+          return;
+        }
+        arcDead = false;
+        if (!arcOn() || inside || dlg) return;
+        const p = arcPh(); if (!p) return;
+        if (p.t === "go") {
+          if (Math.hypot(P.x - p.x, P.z - p.z) < (p.r || 6) && (!p.car || drv)) arcNext();
+        } else if (p.t === "tail") {
+          const d = runLead(p, dt);
+          if (!drv) setObj("Remonte en voiture pour suivre la limousine");
+          else {
+            if (d < 7.5 && L.vs > 1) st.close += dt; else st.close = Math.max(0, st.close - dt * 0.6);
+            setObj("Suis la limousine, discrètement · " + Math.round(d) + " m · " + (d < 12 ? "🔴 trop près" : d > 45 ? "🟠 trop loin" : "🟢 bonne distance"));
+            if (st.close > 2.2) return arcFail(p, "👁️ REPÉRÉ", "Le chauffeur t'a vu dans son rétroviseur");
+          }
+          if (L.done && d < 70) arcNext();
+        } else if (p.t === "chase") {
+          if (drv) st.started = true;
+          const d = runLead(p, dt);
+          if (st.started) st.t -= dt;
+          setObj(drv ? "Rattrape " + p.name + " · " + Math.round(d) + " m · ⏱️ " + Math.max(0, Math.ceil(st.t)) + " s" : "Prends une voiture pour poursuivre " + p.name + " !");
+          if (st.started && st.t <= 0) return arcFail(p, "⏱️ TROP TARD", p.name + " t'a semé");
+          if (drv && d < 6.5) { st.hit += dt; if (st.hit > 1 || (p.ram && Math.abs(drv.v) > 8 && d < 4.2)) arcNext(); } else st.hit = Math.max(0, st.hit - dt);
+        } else if (p.t === "evade") {
+          st.w += dt;
+          if (st.w > 1.5 && wanted === 0) arcNext();
+        }
+      };
+      // reprise d'une sauvegarde : on repart de la dernière étape « jouable »
+      if (arcOn()) { const p = arcPh(); if (p && (p.t === "cine" || p.t === "tail" || p.t === "chase")) arc.ph = p.retry || 1; arcEnter(); }
 
 
       // ================= chapitres 7 à 10 : le coureur, les mallettes, la course, le colis fragile =================
@@ -4346,6 +4802,7 @@ export function createSta2Client(env) {
           if (tip.textContent !== tt) { tip.textContent = tt; tip.style.opacity = 1; clearTimeout(tipTm); tipTm = setTimeout(() => { tip.style.opacity = 0; }, 8000); } }
         if (!drv) { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }
         if (!drv && story.step >= 5) { const dd = Math.hypot(P.x - VINCE.x, P.z - VINCE.z); if (dd < cd) { cand = "vince"; cd = dd; } }
+        if (!drv && !cine && arcRT.hub && arcRT.hub()) { const dd = Math.hypot(P.x - KES.x, P.z - KES.z); if (dd < cd) { cand = "kessler"; cd = dd; } }
         if (!drv && sg && story.step === 7) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "bk"; cd = dd; } }
         if (!drv && sg && (story.step === 1 || story.step === 35)) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "wh"; cd = dd; } }
         if (!drv && sg && (story.step === 2 || story.step === 39)) { const dd = Math.hypot(P.x - sg.x, P.z - sg.z); if (dd < cd) { cand = "tw"; cd = dd; } }
@@ -4359,7 +4816,7 @@ export function createSta2Client(env) {
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
@@ -4380,8 +4837,10 @@ export function createSta2Client(env) {
           if (solid(ox + dx * t, oy + dy * t, oz + dz * t, 0.3)) { want = Math.max(0.5, t - 0.35); break; }
         }
         if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * 3);
-        cam.position.set(ox + dx * camD, Math.max(0.35 + dep, oy + dy * camD) - camBump * 0.6, oz + dz * camD);
-        cam.lookAt(ox, (drv ? 1.3 : 1.6) + camOff, oz);
+        if (!(arcRT.cam && arcRT.cam())) {   // pendant une cinématique, la caméra est pilotée par le plan en cours
+          cam.position.set(ox + dx * camD, Math.max(0.35 + dep, oy + dy * camD) - camBump * 0.6, oz + dz * camD);
+          cam.lookAt(ox, (drv ? 1.3 : 1.6) + camOff, oz);
+        }
         uwEl.style.opacity = cam.position.y < -0.55 ? Math.min(0.92, 0.4 + (-0.55 - cam.position.y) / 30) : 0;
         player.visible = !drv && camD > 1.0 && !disg.on;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);

@@ -49,12 +49,25 @@ function spr(name, mode) {
     x.imageSmoothingEnabled = false;
     x.drawImage(dinoSheet, dx, sy, sw0, sh0, 0, 0, c.width, c.height);
     const pixels = x.getImageData(0, 0, c.width, c.height), p = pixels.data;
-    // Détoure la couleur de fond réelle de chaque vignette (le turquoise de la planche),
-    // au lieu de supprimer le blanc : le contour blanc du dinosaure doit rester visible.
+    // Retire uniquement le fond blanc connecté aux bords du cadrage.
+    // Le détourage par couleur globale effaçait aussi des pixels du sprite.
+    const w = c.width, h = c.height;
     const br = p[0], bg = p[1], bb = p[2];
-    for (let i = 0; i < p.length; i += 4) {
-      const dr = p[i] - br, dg = p[i+1] - bg, db = p[i+2] - bb;
-      if (dr*dr + dg*dg + db*db < 55*55) p[i+3] = 0;
+    const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
+    let head = 0, tail = 0;
+    const add = (idx) => {
+      if (idx < 0 || idx >= w*h || seen[idx]) return;
+      const k = idx * 4, dr = p[k]-br, dg = p[k+1]-bg, db = p[k+2]-bb;
+      if (dr*dr + dg*dg + db*db > 70*70) return;
+      seen[idx] = 1; queue[tail++] = idx;
+    };
+    for (let xx=0; xx<w; xx++) { add(xx); add((h-1)*w+xx); }
+    for (let yy=0; yy<h; yy++) { add(yy*w); add(yy*w+w-1); }
+    while (head < tail) {
+      const idx = queue[head++], px = idx % w, py = (idx / w) | 0;
+      p[idx*4+3] = 0;
+      if (px) add(idx-1); if (px<w-1) add(idx+1);
+      if (py) add(idx-w); if (py<h-1) add(idx+w);
     }
     x.putImageData(pixels, 0, 0);
     cache.set(k, c); return c;

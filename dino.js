@@ -30,7 +30,7 @@ export function createDinoClient({canvas,score,overlay,exit}){
   ctx.restore();
   if(!dead){addScore();if(scoreNow>best&&scoreNow%100===0){xp+=2;localStorage.setItem("moda.dino.xp",xp)}}raf=requestAnimationFrame(frame)}
  const kd=e=>key(e,true),ku=e=>key(e,false),click=()=>jumpNow();
- function enter(){canvas.width=800;canvas.height=560;overlay.style.whiteSpace="pre-line";overlay.style.fontSize="min(38px,7vw)";overlay.textContent="DINO GAME\nAppuie pour commencer";const start=()=>{if(!raf)reset()};canvas.addEventListener("pointerdown",start);addEventListener("keydown",kd);addEventListener("keyup",ku);exit.addEventListener("click",stop);clean=()=>{canvas.removeEventListener("pointerdown",start);removeEventListener("keydown",kd);removeEventListener("keyup",ku);exit.removeEventListener("click",stop)};return stop}
+ function enter(){canvas.width=800;canvas.height=560;overlay.style.whiteSpace="pre-line";overlay.style.fontSize="min(38px,7vw)";overlay.textContent="DINO GAME\nAppuie pour commencer";const start=()=>{if(dead||!raf)reset();else jumpNow()};canvas.addEventListener("pointerdown",start);addEventListener("keydown",kd);addEventListener("keyup",ku);exit.addEventListener("click",stop);clean=()=>{canvas.removeEventListener("pointerdown",start);removeEventListener("keydown",kd);removeEventListener("keyup",ku);exit.removeEventListener("click",stop)};return stop}
  function stop(){cancelAnimationFrame(raf);raf=0;clean();overlay.textContent="";score.replaceChildren();window.__dinoY=undefined}
  return enter();
 }

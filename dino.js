@@ -49,7 +49,13 @@ function spr(name, mode) {
     x.imageSmoothingEnabled = false;
     x.drawImage(dinoSheet, dx, sy, sw0, sh0, 0, 0, c.width, c.height);
     const pixels = x.getImageData(0, 0, c.width, c.height), p = pixels.data;
-    for (let i = 0; i < p.length; i += 4) if (p[i] > 242 && p[i+1] > 242 && p[i+2] > 242) p[i+3] = 0;
+    // Détoure la couleur de fond réelle de chaque vignette (le turquoise de la planche),
+    // au lieu de supprimer le blanc : le contour blanc du dinosaure doit rester visible.
+    const br = p[0], bg = p[1], bb = p[2];
+    for (let i = 0; i < p.length; i += 4) {
+      const dr = p[i] - br, dg = p[i+1] - bg, db = p[i+2] - bb;
+      if (dr*dr + dg*dg + db*db < 55*55) p[i+3] = 0;
+    }
     x.putImageData(pixels, 0, 0);
     cache.set(k, c); return c;
   }

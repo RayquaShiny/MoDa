@@ -3654,6 +3654,21 @@ export function createSta2Client(env) {
 #s2cine .ttl{position:absolute;left:0;right:0;top:36%;text-align:center;color:#fff;font:800 clamp(24px,6vw,54px)/1.1 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:.14em;text-shadow:0 4px 18px #000;opacity:0;transition:opacity 1s}
 #s2cine .ttl small{display:block;font-size:.3em;letter-spacing:.4em;color:#ffd24a;margin-bottom:.6em}
 #s2cine .skip{position:absolute;right:10px;top:calc(12% + 8px);pointer-events:auto;padding:5px 12px;border-radius:14px;border:1px solid #ffffff55;background:#000a;color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer}
+#s2cine .vg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 52%,rgba(0,0,0,.55) 100%)}
+#s2cine .cg{position:absolute;inset:0;mix-blend-mode:soft-light;opacity:0;transition:opacity 1s,background 1s}
+#s2cine .gr{position:absolute;inset:-20%;opacity:.09;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");animation:s2grain .5s steps(1) infinite}
+@keyframes s2grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}}
+#s2cine .plc{position:absolute;left:5%;bottom:calc(12% + 14px);color:#fff;font:700 clamp(10px,2vw,14px)/1.3 'Bricolage Grotesque',system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;text-shadow:0 2px 6px #000;opacity:0;transform:translateX(-14px);transition:opacity .6s,transform .6s;border-left:3px solid #ffd24a;padding-left:10px}
+#s2cine .plc.on{opacity:1;transform:none}
+#s2cine .plc small{display:block;font-weight:600;letter-spacing:.14em;opacity:.7}
+#s2cine .ttl{letter-spacing:.14em;animation:s2trk 6s ease-out both}
+@keyframes s2trk{from{letter-spacing:.04em}to{letter-spacing:.2em}}
+#s2cine .sub i{font-style:italic;color:#e8e8e8}
+#s2cine .fl{position:absolute;inset:0;background:#fff;opacity:0}
+#s2cine .sub .tb{opacity:0}
+#s2cine .tg{position:absolute;left:10px;top:calc(12% + 8px);display:flex;gap:6px;pointer-events:auto}
+#s2cine .tg button{padding:5px 10px;border-radius:14px;border:1px solid #ffffff55;background:#000a;color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer}
+#s2cine .tg button.off{opacity:.45;text-decoration:line-through}
 #s2ui.cineOn .s2q,#s2ui.cineOn #s2rad,#s2ui.cineOn #s2mon,#s2ui.cineOn .s2tag,#s2ui.cineOn .s2srv{display:none!important}`;
       document.head.appendChild(arcStyle); offList.push(() => arcStyle.remove());
 
@@ -3680,9 +3695,38 @@ export function createSta2Client(env) {
         const sp = ASPEC[id], c = makeChar(sp[1]); registerCharacter(c.g, sp[0], 1);
         if (!c.g.parent) scene.add(c.g);
         c.g.visible = false; c.g.position.set(900, 0.15, 900);
-        return (AC[id] = { c, g: c.g, x: 900, z: 900, ry: 0, tx: null, tz: 0, sp: 3, ph: 0, hide: false });
+        return (AC[id] = { id, c, g: c.g, x: 900, z: 900, ry: 0, tx: null, tz: 0, sp: 3, ph: 0, hide: false });
       };
-      const actPut = (id, x, z, ry) => { const a = actor(id); a.x = x; a.z = z; a.ry = ry || 0; a.tx = null; a.hide = false; a.g.visible = true; a.g.position.set(x, 0.15, z); a.g.rotation.y = a.ry; return a; };
+      const actPut = (id, x, z, ry) => { const a = actor(id); a.x = x; a.z = z; a.ry = ry || 0; a.tx = null; a.hide = false; a.pose = null; a.g.visible = true; a.g.position.set(x, 0.15, z); a.g.rotation.y = a.ry; return a; };
+      const actPose = (id, p) => { const a = actor(id); a.pose = p || null; };
+      const NID = { "Kessler": "kes", "Mercier": "mer", "Brandt": "bra", "Inès": "ine", "Gaspard": "gas", "Garde": "cp1" };
+      const posOf = id => { const a = AC[id]; if (a && a.g.visible) return a; if (id === "kes" && kc.g.visible) return { x: KES.x, z: KES.z }; return null; };
+      const smo = (v, t, k) => v + (t - v) * Math.min(1, k);
+      // vie des personnages : respiration, regard vers l'interlocuteur, gestes en parlant, poses (mains en l'air, penché, téléphone)
+      const animIdle = (a, dt, sp) => {
+        const c = a.c; a.it = (a.it || 0) + dt; if (a.seed === undefined) a.seed = Math.random() * 6; const T = a.it + a.seed;
+        const moving = sp > 0.3, id = a.id, talking = !!cine && !cine.ending && cine.spk === id && !moving;
+        let tx = null, tz = 0;
+        if (cine && !moving) {
+          let o = cine.spk && cine.spk !== id ? posOf(cine.spk) : null;
+          if (!o) { let bd = 1e9; for (const k in AC) { const b = AC[k]; if (k === id || !b.g.visible) continue; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < bd && d < 14) { bd = d; o = b; } } if (!o && id === "kes") o = { x: P.x, z: P.z }; if (!o && Math.hypot(P.x - a.x, P.z - a.z) < 14) o = { x: P.x, z: P.z }; }
+          if (o) { tx = o.x; tz = o.z; }
+        }
+        let hy = 0;
+        if (tx != null) { const d = ang(a.ry, Math.atan2(tx - a.x, tz - a.z)); if (Math.abs(d) > 0.4) a.ry += d * Math.min(1, dt * 2.6); hy = Math.max(-0.7, Math.min(0.7, d)); }
+        a.hy = smo(a.hy || 0, hy, dt * 5);
+        if (c.head) { c.head.rotation.y = a.hy + Math.sin(T * 0.6) * 0.04; c.head.rotation.x = smo(c.head.rotation.x, (a.pose === "bend" ? 0.5 : 0) + (talking ? Math.sin(T * 5.5) * 0.05 : Math.sin(T * 0.8) * 0.02), dt * 6); }
+        if (moving) return;
+        if (c.torso) { c.torso.scale.y = 1 + Math.sin(T * 1.9) * 0.012; c.torso.rotation.x = smo(c.torso.rotation.x, a.pose === "bend" ? 0.45 : 0, dt * 4); }
+        let aL = Math.sin(T * 1.3) * 0.04, aR = -aL;
+        if (a.pose === "hands") { aL = aR = -2.7; }
+        else if (a.pose === "phone") { aR = -2.2; aL = 0; }
+        else if (a.pose === "bend") { aL = aR = -1.1; }
+        else if (talking) { aR = -0.7 + Math.sin(T * 3.1) * 0.45; aL = -0.3 + Math.sin(T * 2.3 + 1) * 0.3; }
+        a.aL = smo(a.aL === undefined ? 0 : a.aL, aL, dt * 8); a.aR = smo(a.aR === undefined ? 0 : a.aR, aR, dt * 8);
+        if (c.armL) { c.armL.rotation.x = a.aL; c.armR.rotation.x = a.aR; }
+        a.g.position.y = 0.15 + (talking ? Math.abs(Math.sin(T * 3.1)) * 0.012 : Math.sin(T * 1.9) * 0.004);
+      };
       const actWalk = (id, x, z, sp, hide) => { const a = actor(id); a.tx = x; a.tz = z; a.sp = sp || 3; a.hide = !!hide; };
       const actHide = id => { const a = AC[id]; if (!a) return; a.g.visible = false; a.tx = null; a.x = a.z = 900; a.g.position.set(900, 0.15, 900); const m = a.g.userData.s2Actor; if (m) m.speed = 0; };
       const actAll = () => { for (const k in AC) actHide(k); };
@@ -3699,9 +3743,12 @@ export function createSta2Client(env) {
           const sw = Math.sin(a.ph) * Math.min(1, sp / 2.5) * 0.8;
           if (c.legL) { c.legL.rotation.x = sw; c.legR.rotation.x = -sw; c.armL.rotation.x = -sw; c.armR.rotation.x = sw; }
           if (m) m.speed = Math.min(6.5, sp * 1.7);
-          a.g.position.set(a.x, 0.15, a.z); a.g.rotation.y = a.ry;
+          animIdle(a, dt, sp);
+          a.g.position.x = a.x; a.g.position.z = a.z; a.g.rotation.y = a.ry; if (sp > 0.3) a.g.position.y = 0.15;
         }
+        if (cine && kc.g.visible && !(AC.kes && AC.kes.g.visible)) { if (!KS.c) { KS.c = kc; KS.g = kc.g; KS.id = "kes"; KS.x = KES.x; KS.z = KES.z; } KS.ry = kc.g.rotation.y; animIdle(KS, dt, 0); kc.g.rotation.y = KS.ry; }
       };
+      const KS = {};
       // voitures de décor (police de la Préfecture) et voiture « suivie » (limousine, voiture de Gaspard, fourgon, voiture de Brandt)
       const DCARS = [];
       const decCar = (i, x, z, h, col) => { let d = DCARS[i]; if (!d) { d = DCARS[i] = makeCar(col || 0xeeeeee).g; } d.visible = true; d.position.set(x, 0, z); d.rotation.y = h; return d; };
@@ -3748,36 +3795,241 @@ export function createSta2Client(env) {
       // point placé par rapport à une voiture : f = devant, r = côté, y = hauteur
       const rel = (o, f, r, y) => [o.x + Math.sin(o.h) * f + Math.cos(o.h) * r, y, o.z + Math.cos(o.h) * f - Math.sin(o.h) * r];
 
+      // ---------- son et voix des cinématiques ----------
+      // - Voix : si le fichier sta2-assets/voices/<clé>.mp3 existe, il est joué ; sinon la voix du navigateur (français) lit la réplique.
+      //   La clé d'une réplique = vKey(personnage, texte) : voir le fichier voix-sta2-script.md pour la liste complète des noms de fichiers.
+      // - Son : ambiance, bruitages et sirènes sont générés par le code (WebAudio), aucun fichier à ajouter.
+      const VOICE_DIR = "./sta2-assets/voices/";
+      const vNorm = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const vKey = (nm, text) => {
+        const who = vNorm(nm.replace(/\s*\([^)]*\)\s*$/, "")).replace(/[^a-z0-9]+/g, "") || "narrateur";
+        const slug = vNorm(text).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28).replace(/-+$/, "");
+        let h = 5381; for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+        return who + "_" + slug + "_" + ("0000" + h.toString(16)).slice(-4);
+      };
+      const CS = { voice: true, snd: true };
+      try { const v = JSON.parse(localStorage.getItem("s2cinecfg") || "{}"); if (v.voice === false) CS.voice = false; if (v.snd === false) CS.snd = false; } catch { }
+      const csSave = () => { try { localStorage.setItem("s2cinecfg", JSON.stringify(CS)); } catch { } };
+      const CA = { ctx: null, out: null, mus: null, sfx: null, vox: null, noise: null, bed: null, mood: null, sir: null, eng: null, duck: -1 };
+      const caInit = () => {
+        if (CA.ctx) { if (CA.ctx.state === "suspended") CA.ctx.resume().catch(() => { }); return CA.ctx; }
+        const Ctor = window.AudioContext || window.webkitAudioContext; if (!Ctor) return null;
+        let x; try { x = new Ctor(); } catch { return null; }
+        CA.ctx = x;
+        const comp = x.createDynamicsCompressor(); comp.connect(x.destination);
+        CA.out = x.createGain(); CA.out.gain.value = 0.9; CA.out.connect(comp);
+        CA.mus = x.createGain(); CA.mus.gain.value = 0; CA.mus.connect(CA.out);
+        CA.sfx = x.createGain(); CA.sfx.gain.value = 0.9; CA.sfx.connect(CA.out);
+        CA.vox = x.createGain(); CA.vox.gain.value = 1; CA.vox.connect(CA.out);
+        const n = x.sampleRate * 2, b = x.createBuffer(1, n, x.sampleRate), d = b.getChannelData(0);   // bruit rose, 2 s, partagé
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
+        CA.noise = b;
+        return x;
+      };
+      // les navigateurs n'autorisent le son qu'après un geste : on prépare tout au premier appui
+      const caUnlock = () => { caInit(); };
+      ["pointerdown", "keydown", "touchend"].forEach(ev => { window.addEventListener(ev, caUnlock, true); offList.push(() => window.removeEventListener(ev, caUnlock, true)); });
+      if (window.speechSynthesis) { try { speechSynthesis.getVoices(); } catch { } }
+      const caNoise = loop => { const n = CA.ctx.createBufferSource(); n.buffer = CA.noise; n.loop = !!loop; return n; };
+      const caTone = (type, f0, f1, t0, dur, vol, dest) => {
+        const x = CA.ctx, o = x.createOscillator(), g = x.createGain();
+        o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(dest || CA.sfx); o.start(t0); o.stop(t0 + dur + 0.05);
+      };
+      const caBurst = (t0, dur, f0, f1, q, vol, type, dest) => {
+        const x = CA.ctx, n = caNoise(true), f = x.createBiquadFilter(), g = x.createGain();
+        f.type = type || "lowpass"; f.Q.value = q || 0.7; f.frequency.setValueAtTime(f0, t0); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.02, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        n.connect(f); f.connect(g); g.connect(dest || CA.sfx); n.start(t0, Math.random() * 1.2); n.stop(t0 + dur + 0.05);
+      };
+      // nappes d'ambiance : un accord grave, du vent, parfois un battement de cœur ; chaque ambiance (mood) a sa couleur
+      const BEDS = {
+        day: { f: [130.8, 196, 261.6, 329.6], lp: 900, lv: 0.5, w: 0.08, wf: 700 },
+        dusk: { f: [98, 146.8, 174.6, 233.1], lp: 700, lv: 0.6, w: 0.12, wf: 500 },
+        night: { f: [55, 82.4, 98, 130.8], lp: 520, lv: 0.7, w: 0.2, wf: 380, pulse: 1.25 },
+        cold: { f: [82.4, 123.5, 196, 246.9], lp: 800, lv: 0.55, w: 0.22, wf: 1400 },
+        warm: { f: [130.8, 196, 261.6, 392], lp: 1100, lv: 0.5, w: 0.05, wf: 600 },
+        red: { f: [61.7, 87.3, 92.5, 123.5], lp: 600, lv: 0.7, w: 0.14, wf: 450, pulse: 0.9 }
+      };
+      const caThump = (vol, dest) => { const t = CA.ctx.currentTime; caTone("sine", 62, 38, t, 0.28, vol, dest); caTone("sine", 62, 38, t + 0.22, 0.24, vol * 0.7, dest); };
+      const caKill = b => { if (!b) return; try { b.g.gain.setTargetAtTime(0, CA.ctx.currentTime, 0.5); } catch { } clearInterval(b.iv); setTimeout(() => b.src.forEach(o => { try { o.stop(); } catch { } }), 3500); };
+      const caMood = m => {
+        if (!CS.snd || !caInit() || CA.mood === m) return;
+        CA.mood = m; caKill(CA.bed);
+        const x = CA.ctx, t = x.currentTime, B = BEDS[m] || BEDS.day, src = [];
+        const g = x.createGain(); g.gain.value = 0; g.connect(CA.mus);
+        const lp = x.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = B.lp; lp.Q.value = 0.7; lp.connect(g);
+        const lfo = x.createOscillator(), lg = x.createGain(); lfo.frequency.value = 0.07 + Math.random() * 0.05; lg.gain.value = B.lp * 0.35; lfo.connect(lg); lg.connect(lp.frequency); lfo.start(); src.push(lfo);
+        B.f.forEach((f, i) => [-7, 7].forEach(dt => { const o = x.createOscillator(), og = x.createGain(); o.type = f < 100 ? "sawtooth" : "triangle"; o.frequency.value = f; o.detune.value = dt; og.gain.value = 0.22 / B.f.length * (i === 0 ? 1.4 : 1); o.connect(og); og.connect(lp); o.start(); src.push(o); }));
+        const w = caNoise(true), wb = x.createBiquadFilter(), wg = x.createGain(); wb.type = "bandpass"; wb.frequency.value = B.wf; wb.Q.value = 0.8; wg.gain.value = B.w;
+        w.connect(wb); wb.connect(wg); wg.connect(g); w.start(t, Math.random() * 1.5); src.push(w);
+        const wl = x.createOscillator(), wlg = x.createGain(); wl.frequency.value = 0.13; wlg.gain.value = B.wf * 0.4; wl.connect(wlg); wlg.connect(wb.frequency); wl.start(); src.push(wl);
+        g.gain.setTargetAtTime(B.lv, t, 1.2);
+        CA.bed = { g, src, iv: B.pulse ? setInterval(() => { if (CA.ctx && CS.snd) caThump(0.18, g); }, B.pulse * 1000) : 0 };
+      };
+      const caStart = () => {
+        if (!CS.snd || !caInit()) return;
+        const t = CA.ctx.currentTime; CA.mus.gain.cancelScheduledValues(t); CA.mus.gain.setTargetAtTime(0.55, t, 0.5); CA.duck = 0.55;
+      };
+      const caStop = hard => {
+        caKill(CA.bed); CA.bed = null; CA.mood = null; caSiren(false);
+        if (!CA.ctx) return;
+        const t = CA.ctx.currentTime;
+        try { CA.mus.gain.cancelScheduledValues(t); CA.mus.gain.setTargetAtTime(0, t, hard ? 0.02 : 0.6); } catch { }
+        if (CA.eng) { try { CA.eng.gain.cancelScheduledValues(t); CA.eng.gain.setTargetAtTime(0, t, 0.25); } catch { } CA.eng = null; }
+      };
+      const caSiren = on => {   // « pin-pon » de la police française
+        if (!on) { const o = CA.sir; if (!o) return; CA.sir = null; clearInterval(o.iv); try { o.g.gain.setTargetAtTime(0, CA.ctx.currentTime, 0.15); } catch { } setTimeout(() => { try { o.o.stop(); } catch { } }, 800); return; }
+        if (CA.sir || !CS.snd || !caInit()) return;
+        const x = CA.ctx, o = x.createOscillator(), f = x.createBiquadFilter(), g = x.createGain();
+        o.type = "square"; f.type = "lowpass"; f.frequency.value = 1500; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(CA.sfx); o.start();
+        g.gain.setTargetAtTime(0.07, x.currentTime, 0.4);
+        let hi = 0; const tgl = () => { hi ^= 1; o.frequency.setTargetAtTime(hi ? 585 : 440, x.currentTime, 0.02); }; tgl();
+        CA.sir = { o, g, iv: setInterval(tgl, 460) };
+      };
+      const caEngine = (t0, dur) => {   // moteur qui monte en régime puis s'éloigne
+        const x = CA.ctx, o = x.createOscillator(), o2 = x.createOscillator(), f = x.createBiquadFilter(), g = x.createGain(), l = x.createOscillator(), lg = x.createGain();
+        o.type = "sawtooth"; o2.type = "square"; f.type = "lowpass";
+        f.frequency.setValueAtTime(220, t0); f.frequency.linearRampToValueAtTime(520, t0 + dur * 0.7);
+        o.frequency.setValueAtTime(42, t0); o.frequency.linearRampToValueAtTime(96, t0 + dur);
+        o2.frequency.setValueAtTime(21, t0); o2.frequency.linearRampToValueAtTime(48, t0 + dur);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.5); g.gain.setValueAtTime(0.22, t0 + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        l.frequency.value = 17; lg.gain.value = 0.04; l.connect(lg); lg.connect(g.gain);
+        o.connect(f); o2.connect(f); f.connect(g); g.connect(CA.sfx);
+        [o, o2, l].forEach(n => { n.start(t0); n.stop(t0 + dur + 0.1); });
+        CA.eng = g;
+      };
+      const caSnd = (name, d, s) => {
+        if (!CS.snd || !caInit()) return;
+        const t = CA.ctx.currentTime + (d || 0.01);
+        switch (name) {
+          case "door": caTone("sine", 130, 55, t, 0.18, 0.7); caBurst(t, 0.12, 900, 200, 0.8, 0.35, "lowpass"); caBurst(t + 0.2, 0.08, 1400, 500, 2, 0.15, "bandpass"); break;
+          case "crash":
+            caBurst(t, 0.9, 4000, 180, 0.7, 0.95, "lowpass"); caTone("sine", 95, 32, t, 1.0, 0.95); caTone("square", 210, 55, t, 0.3, 0.25);
+            caBurst(t + 0.04, 0.5, 2200, 900, 7, 0.45, "bandpass");
+            for (let i = 0; i < 5; i++) caTone("sine", 2600 + Math.random() * 3400, 1800, t + 0.12 + i * 0.07 + Math.random() * 0.05, 0.12, 0.08);
+            caBurst(t + 0.5, 1.2, 600, 100, 0.8, 0.25, "lowpass"); break;
+          case "ring": for (let g = 0; g < 2; g++) for (let i = 0; i < 4; i++) { const tt = t + g * 1.25 + i * 0.16; caTone("sine", 1046, 1046, tt, 0.09, 0.22); caTone("sine", 784, 784, tt, 0.09, 0.14); } break;
+          case "sms": caTone("sine", 1318, 1318, t, 0.12, 0.25); caTone("sine", 1760, 1760, t + 0.14, 0.2, 0.25); break;
+          case "click": caBurst(t, 0.03, 3000, 2000, 1, 0.4, "highpass"); caBurst(t + 0.05, 0.02, 2500, 1500, 1, 0.25, "highpass"); break;
+          case "boom": caTone("sine", 58, 28, t, 2.2, 0.9); caBurst(t, 1.6, 500, 60, 0.8, 0.7, "lowpass"); caBurst(t + 0.1, 2.2, 2000, 6000, 1, 0.06, "bandpass"); break;
+          case "stone": caBurst(t, 1.5, 260, 110, 1.4, 0.55, "bandpass"); caBurst(t, 1.5, 90, 60, 0.7, 0.5, "lowpass"); caTone("sine", 70, 40, t + 1.45, 0.25, 0.7); break;
+          case "engine": caEngine(t, (s && s.t) || 4); break;
+        }
+      };
+      // voix : fichier enregistré si présent, sinon voix du navigateur ; chaque personnage a sa hauteur et son rythme
+      const VP = { cur: null, miss: new Set() };
+      const VPROF = { kessler: { p: 0.72, r: 0.94, m: 1 }, mercier: { p: 0.9, r: 0.9, m: 1 }, brandt: { p: 0.55, r: 1.0, m: 1 }, ines: { p: 1.22, r: 0.98, m: 0 }, gaspard: { p: 0.85, r: 1.1, m: 1 }, garde: { p: 1.0, r: 1.08, m: 1 } };
+      const vPick = (m, name) => {
+        const all = window.speechSynthesis ? speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)) : []; if (!all.length) return null;
+        const fem = /am[eé]lie|audrey|marie|julie|hortense|denise|eloise|vivienne|brigitte|sylvie|female|femme|google fran/i, mal = /thomas|paul|henri|claude|antoine|remy|jean|male|homme/i;
+        let pool = all.filter(v => (m ? mal : fem).test(v.name)); if (!pool.length) pool = all;
+        let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        return pool[h % pool.length];
+      };
+      const voiceStop = () => {
+        const v = VP.cur; VP.cur = null; if (!v) return;
+        v.stopped = true; v.speaking = false;
+        if (v.a) { try { v.a.pause(); v.a.removeAttribute("src"); v.a.load(); } catch { } }
+        if (v.tts && window.speechSynthesis) { try { speechSynthesis.cancel(); } catch { } }
+      };
+      const voiceSay = (nm, text) => {
+        voiceStop();
+        const base = nm.replace(/\s*\([^)]*\)\s*$/, ""), key = vKey(nm, text), phone = /\((au )?t[ée]l[ée]phone\)|\(sms\)/i.test(nm);
+        const v = { key, speaking: false, src: "", dur: 0, est: 0.9 + text.length * 0.072, t0: performance.now(), stopped: false };
+        v.ok = () => (performance.now() - v.t0) / 1000 < (v.dur ? v.dur + 1.5 : v.src === "tts" ? v.est * 1.9 + 2 : 5);
+        VP.cur = v;
+        if (!CS.voice) return v;
+        const tts = () => {   // la narration (sans personnage) reste en sous-titres tant qu'aucun fichier n'existe
+          if (!base || !window.speechSynthesis || v.stopped) { v.speaking = false; return; }
+          const pr = VPROF[vNorm(base).replace(/[^a-z]/g, "")] || { p: 1, r: 1, m: 1 };
+          const u = new SpeechSynthesisUtterance(text); u.lang = "fr-FR"; u.pitch = pr.p; u.rate = pr.r;
+          const vo = vPick(pr.m, base); if (vo) u.voice = vo;
+          u.onend = u.onerror = () => { v.speaking = false; };
+          v.src = "tts"; v.tts = true; v.speaking = true; v.t0 = performance.now();
+          try { speechSynthesis.speak(u); } catch { v.speaking = false; }
+        };
+        if (VP.miss.has(key)) { tts(); return v; }
+        const a = new Audio(VOICE_DIR + key + ".mp3"); a.preload = "auto"; v.a = a; v.speaking = true; v.src = "file";
+        let failed = false;
+        const fail = () => { if (failed || v.stopped) return; failed = true; VP.miss.add(key); v.a = null; v.speaking = false; v.src = ""; try { a.pause(); } catch { } tts(); };
+        a.addEventListener("error", fail);
+        a.addEventListener("loadedmetadata", () => { if (isFinite(a.duration)) v.dur = a.duration; });
+        a.addEventListener("ended", () => { v.speaking = false; });
+        try {   // la voix passe par WebAudio : filtre « téléphone » pour les appels et les SMS
+          const x = caInit();
+          if (x) {
+            const sn = x.createMediaElementSource(a); let last = sn;
+            if (phone) { const hp = x.createBiquadFilter(), lp = x.createBiquadFilter(), pg = x.createGain(); hp.type = "highpass"; hp.frequency.value = 420; lp.type = "lowpass"; lp.frequency.value = 3200; pg.gain.value = 1.5; sn.connect(hp); hp.connect(lp); lp.connect(pg); last = pg; }
+            last.connect(CA.vox);
+          }
+        } catch { }
+        const p = a.play(); if (p && p.catch) p.catch(fail);
+        return v;
+      };
+      offList.push(() => { voiceStop(); caStop(true); try { if (CA.ctx) CA.ctx.close(); } catch { } CA.ctx = null; });
+
       // ---------- moteur de cinématiques ----------
       const cineEl = document.createElement("div"); cineEl.id = "s2cine";
-      cineEl.innerHTML = '<div class="fd"></div><div class="bar bt"></div><div class="bar bb"></div><div class="ttl"></div><div class="sub"><b></b><span></span></div><button class="skip" type="button">Passer ▶▶</button>';
+      cineEl.innerHTML = '<div class="cg"></div><div class="vg"></div><div class="gr"></div><div class="fd"></div><div class="plc"></div><div class="bar bt"></div><div class="bar bb"></div><div class="ttl"></div><div class="sub"><b></b><span><span class="ta"></span><span class="tb"></span></span></div><div class="fl"></div><div class="tg"><button class="tv" type="button">🗣️ Voix</button><button class="ts" type="button">🎵 Son</button></div><button class="skip" type="button">Passer ▶▶</button>';
       ui.appendChild(cineEl);
-      const cE = { fd: cineEl.querySelector(".fd"), ttl: cineEl.querySelector(".ttl"), sub: cineEl.querySelector(".sub"), who: cineEl.querySelector(".sub b"), txt: cineEl.querySelector(".sub span") };
+      const cE = { fd: cineEl.querySelector(".fd"), ttl: cineEl.querySelector(".ttl"), sub: cineEl.querySelector(".sub"), who: cineEl.querySelector(".sub b"), txt: cineEl.querySelector(".sub span"), cg: cineEl.querySelector(".cg"), plc: cineEl.querySelector(".plc"), fl: cineEl.querySelector(".fl"), ta: cineEl.querySelector(".ta"), tb: cineEl.querySelector(".tb"), tv: cineEl.querySelector(".tv"), ts: cineEl.querySelector(".ts") };
+      const cineFlash = a => { cE.fl.style.transition = "none"; cE.fl.style.opacity = a; void cE.fl.offsetWidth; cE.fl.style.transition = "opacity .5s ease-out"; cE.fl.style.opacity = 0; };
+      const csApply = () => { cE.tv.classList.toggle("off", !CS.voice); cE.ts.classList.toggle("off", !CS.snd); };
+      csApply();
+      tap(cE.tv, () => { CS.voice = !CS.voice; csSave(); csApply(); if (!CS.voice) voiceStop(); });
+      tap(cE.ts, () => {
+        CS.snd = !CS.snd; csSave(); csApply();
+        if (!CS.snd) return caStop(true);
+        if (cine && !cine.ending) { const sh = cine.shots[cine.i]; caStart(); caMood(cine.mood); caSiren(!!(sh && sh.sir)); }
+      });
+      const MOODS = { day: [null, 1.05], dusk: ["rgba(255,140,60,.35)", 1.0], night: ["rgba(40,70,160,.45)", 0.9], cold: ["rgba(90,150,200,.35)", 1.0], warm: ["rgba(255,190,110,.3)", 1.08], red: ["rgba(200,40,40,.35)", 0.95] };
+      const WHO = { "Kessler": "#ffd24a", "Mercier": "#ff6a5a", "Brandt": "#6fa8ff", "Inès": "#6fe09a", "Gaspard": "#ffa24a", "Garde": "#c9c9c9" };
+      let cineBase = { fov: 62, exp: 1.05 };
       let cine = null;
       offList.push(() => { cine = null; });
       const lerp3 = (a, b, e) => b ? [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e] : a;
       const cineCam = () => {
         if (!cine) return false;
-        const s = cine.shots[cine.i]; if (!s) return false;
-        const u = Math.min(1, cine.st / s.t), e = u * u * (3 - 2 * u), c = lerp3(s.c, s.c2, e), l = lerp3(s.l, s.l2, e);
-        cam.position.set(c[0], c[1], c[2]); cam.lookAt(l[0], l[1], l[2]);
+        const s = cine.shots[Math.min(cine.i, cine.shots.length - 1)]; if (!s) return false;
+        const u = Math.min(1, cine.u || 0), e = u * u * u * (u * (u * 6 - 15) + 10), c = lerp3(s.c, s.c2, e), l = lerp3(s.l, s.l2, e), T = cine.tt;
+        const sh = s.shake || 0.012, kk = cine.kick || 0, kx = kk * (Math.sin(T * 41) * 0.09 + Math.sin(T * 23 + 2) * 0.06), ky = kk * Math.sin(T * 37 + 1) * 0.07;   // léger tremblé « caméra à l'épaule » + secousse d'impact
+        cam.position.set(c[0] + Math.sin(T * 1.3) * sh + Math.sin(T * 3.1) * sh * 0.4 + kx, c[1] + Math.sin(T * 1.7 + 1) * sh * 0.7 + ky, c[2] + Math.cos(T * 1.1) * sh);
+        cam.lookAt(l[0] + Math.sin(T * 0.9) * sh * 1.5, l[1] + Math.sin(T * 1.9) * sh, l[2] + Math.cos(T * 1.4) * sh * 1.5);
+        if (s.roll !== undefined) cam.rotateZ(s.roll + ((s.roll2 !== undefined ? s.roll2 : s.roll) - s.roll) * e);   // plan penché (tension)
+        const f = s.fov ? s.fov + ((s.fov2 || s.fov) - s.fov) * e : cineBase.fov;
+        if (Math.abs(cam.fov - f) > 0.05) { cam.fov = f; cam.updateProjectionMatrix(); }
         return true;
       };
       const cineEnd = () => {
-        const c = cine; if (!c) return; cine = null;
-        cE.fd.style.opacity = 0; cE.ttl.style.opacity = 0; cE.sub.style.opacity = 0;
-        cineEl.classList.remove("on"); ui.classList.remove("dlgOn", "cineOn"); busy = false;
-        if (c.done) { try { c.done(); } catch (e) { console.error("[STA II] fin de cinématique :", e); } }
+        const c = cine; if (!c || c.ending) return;
+        c.ending = true; caStop(); voiceStop(); cE.fd.style.opacity = 1; cE.ttl.style.opacity = 0; cE.sub.style.opacity = 0; cE.plc.classList.remove("on");
+        setTimeout(() => {   // fondu au noir, puis retour au jeu
+          if (cine === c) cine = null; else if (cine) return;
+          cE.fd.style.opacity = 0; cE.cg.style.opacity = 0;
+          if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
+          renderer.toneMappingExposure = cineBase.exp;
+          cineEl.classList.remove("on"); ui.classList.remove("dlgOn", "cineOn"); busy = false;
+          if (c.done) { try { c.done(); } catch (e) { console.error("[STA II] fin de cinématique :", e); } }
+        }, 380);
       };
       const cineNext = () => {
         const c = cine; if (!c) return;
-        c.i++; c.st = 0; c.ln = -1;
+        c.i++; c.st = 0; c.ln = -1; c.u = 0; voiceStop();
         if (c.i >= c.shots.length) return cineEnd();
         const s = c.shots[c.i];
+        if (c.dipping) { c.dipping = 0; setTimeout(() => { if (cine === c && !c.ending) cE.fd.style.opacity = 0; }, 90); setTimeout(() => { cE.fd.style.transition = "opacity .6s"; }, 450); }
         if (s.blk !== undefined) cE.fd.style.opacity = s.blk ? 1 : 0;
+        if (s.mood !== undefined || c.i === 0) { const m = MOODS[s.mood || c.mood || "day"] || MOODS.day; if (s.mood) c.mood = s.mood; cE.cg.style.background = m[0] || "transparent"; cE.cg.style.opacity = m[0] ? 1 : 0; renderer.toneMappingExposure = m[1]; caMood(c.mood); }
+        if (s.place) { cE.plc.innerHTML = s.place; cE.plc.classList.add("on"); c.plcT = 4.5; }
         cE.ttl.innerHTML = s.title || ""; cE.ttl.style.opacity = s.title ? 1 : 0;
         cE.sub.style.opacity = 0;
         if (s.fx) { try { s.fx(); } catch (e) { console.warn("[STA II] cinématique :", e); } }
+        caSiren(!!s.sir);
+        if (s.kick) { c.kick = s.kick; cineFlash(s.flash || s.kick * 0.5); }
+        if (s.snd) [].concat(s.snd).forEach(k => { const p = String(k).split("@"); caSnd(p[0], +p[1] || 0, s); });
       };
       const cineStart = (shots, done, o) => {
         if (cine) return;
@@ -3789,21 +4041,40 @@ export function createSta2Client(env) {
         if (phOpen) phShow(false);
         if (shopOpen) closeShop();
         if (o.calm !== false) { heat = 0; wanted = 0; }   // pas de tirs de police pendant une cinématique
-        cine = { shots, i: -1, st: 0, ln: -1, done, sir: 0, sirK: 0 };
-        busy = true; ui.classList.add("dlgOn", "cineOn"); cineEl.classList.add("on");
-        cineNext();
+        cine = { spk: null, shots, i: -1, st: 0, ln: -1, done, sir: 0, sirK: 0, tt: 0, ending: false, mood: o.mood || "day", plcT: 0, u: 0, kick: 0, shown: -1, vo: null, dipping: 0 };
+        cineBase.exp = 1.05; cE.fd.style.transition = "opacity .6s"; cE.fd.style.opacity = 1;   // fondu d'ouverture
+        busy = true; ui.classList.add("dlgOn", "cineOn"); cineEl.classList.add("on"); caStart();
+        cineNext(); if (!(shots[0] && shots[0].blk)) setTimeout(() => { if (cine && !cine.ending && cine.i === 0) cE.fd.style.opacity = 0; }, 60);
       };
       const cineSkip = () => { if (cine) { cine.i = cine.shots.length; cineEnd(); } };
       const cineTick = dt => {
         const c = cine; if (!c) return;
         const s = c.shots[c.i]; if (!s) return;
-        c.st += dt;
+        if (c.ending) return;
+        c.st += dt; c.tt += dt; c.kick *= Math.exp(-dt * 3.2); if (c.kick < 0.01) c.kick = 0;
+        c.u += (1 - c.u) * Math.min(1, dt / Math.max(dt, s.t - c.st + dt));   // la caméra arrive pile à la fin du plan, même si la voix l'a rallongé
+        if (c.plcT > 0 && (c.plcT -= dt) <= 0) cE.plc.classList.remove("on");
         if (s.sir && (c.sir -= dt) <= 0) { c.sir = 0.2; c.sirK ^= 1; puff(s.sir[0], 1.7, s.sir[1], 2.6, 0.3, c.sirK ? 0xff2a2a : 0x2a6aff); }
         if (s.lines) {
           let t = c.st, k = 0; while (k < s.ld.length - 1 && t >= s.ld[k]) { t -= s.ld[k]; k++; }
-          if (k !== c.ln) { c.ln = k; const l = s.lines[k]; cE.who.style.display = l[0] ? "" : "none"; cE.who.textContent = l[0]; cE.txt.textContent = l[1]; }
+          if (k !== c.ln) {
+            c.ln = k; c.shown = -1; const l = s.lines[k]; const nm = l[0].replace(/ \([^)]*\)$/, "");
+            cE.who.style.display = l[0] ? "" : "none"; cE.who.textContent = l[0]; cE.who.style.color = WHO[nm] || "#ffd24a"; c.spk = l[0] ? NID[nm] || null : null;
+            cE.txt.style.fontStyle = l[0] ? "" : "italic"; cE.txt.style.opacity = l[0] ? 1 : .9;
+            c.vo = voiceSay(l[0], l[1]);
+            if (/\((au )?t[ée]l[ée]phone\)|\(sms\)/i.test(l[0])) caSnd("click", 0);
+          }
+          // la voix peut durer plus longtemps que prévu : on retient la réplique (et le plan) jusqu'à la fin de la phrase
+          const v = c.vo;
+          if (v && v.speaking && t > s.ld[k] - 0.4 && v.ok()) { s.ld[k] = t + 0.4; const need = s.ld.reduce((x, y) => x + y, 0) + 0.2; if (s.t < need) s.t = need; }
+          const full = s.lines[k][1], rev = ((v && v.src) ? (v.dur || v.est) : 0.9 + full.length * 0.05) * 0.95;
+          const n = Math.min(full.length, Math.ceil(full.length * Math.min(1, t / Math.max(0.5, rev))));
+          if (n !== c.shown) { c.shown = n; cE.ta.textContent = full.slice(0, n); cE.tb.textContent = full.slice(n); }
           cE.sub.style.opacity = c.st > s.t - 0.25 ? 0 : 1;
         } else cE.sub.style.opacity = 0;
+        const nx = c.shots[c.i + 1];   // « dip to black » : fondu au noir avant un plan marqué dip (saut de temps)
+        if (nx && nx.dip && !c.dipping && c.st > s.t - 0.3) { c.dipping = 1; cE.fd.style.transition = "opacity .3s"; cE.fd.style.opacity = 1; }
+        if (CA.ctx && CA.mus) { const want = (c.vo && c.vo.speaking) ? 0.2 : 0.55; if (want !== CA.duck && CS.snd) { CA.duck = want; CA.mus.gain.setTargetAtTime(want, CA.ctx.currentTime, 0.2); } }   // la musique baisse quand quelqu'un parle
         if (c.st >= s.t) cineNext();
       };
       tap(cineEl.querySelector(".skip"), cineSkip);
@@ -3812,83 +4083,84 @@ export function createSta2Client(env) {
       const convo = (A, B, lines) => lines.map((ln, i) => {
         const sp = ln[2] === 0 ? A : B, ot = ln[2] === 0 ? B : A;
         let dx = sp.x - ot.x, dz = sp.z - ot.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
-        const sg = i % 2 ? 1 : -1, cx = ot.x - dx * 1.5 - dz * 0.8 * sg, cz = ot.z - dz * 1.5 + dx * 0.8 * sg;
-        return { c: [cx, 1.7, cz], c2: [cx + dx * 0.35, 1.66, cz + dz * 0.35], l: [sp.x, 1.55, sp.z], lines: [[ln[0], ln[1]]] };
+        const sg = i % 2 ? 1 : -1, cx = ot.x - dx * 1.35 - dz * 0.75 * sg, cz = ot.z - dz * 1.35 + dx * 0.75 * sg;
+        return { c: [cx, 1.72, cz], c2: [cx + dx * 0.5, 1.66, cz + dz * 0.5], l: [sp.x, 1.62, sp.z], fov: 40, fov2: 34, shake: 0.006, lines: [[ln[0], ln[1]]] };
       });
+      const dipFirst = arr => { arr[0].dip = 1; return arr; };
       const hubSet = () => { P.x = P1.x; P.z = P1.z; P.ry = Math.PI; P.vx = P.vz = 0; kc.g.visible = true; kc.g.rotation.y = 0; };
       const hubCine = (title, lines, done) => {
         hubSet();
-        cineStart([{ c: [-63, 2.3, 14], c2: [-60.5, 1.9, 19.5], l: [KES.x, 1.5, KES.z + 1.5], t: title ? 4.6 : 2.6, title: title || null }, ...convo(P1, KES, lines)], done);
+        cineStart([{ c: [-63, 2.3, 14], c2: [-60.5, 1.9, 19.5], l: [KES.x, 1.5, KES.z + 1.5], t: title ? 4.6 : 2.6, title: title || null, snd: title ? "boom@.8" : undefined, mood: "dusk", fov: 52, fov2: 44, place: "Point de rendez-vous<small>Quartier ouest · Kessler</small>" }, ...convo(P1, KES, lines)], done);
       };
 
       // ---------- scènes (une fonction = une cinématique) ----------
       const sceneLimo = () => {   // chap. 1 : Mercier monte dans sa limousine, qui démarre
         leadSet("limo", 0x14161a, [1, 1, 1.22], ROUTE1, 9);
         cineStart([
-          { c: [-25.6, 1.8, 50], c2: [-26, 1.6, 47], l: [-29.4, 1.2, 42.4], fx: () => { actPut("mer", -31.2, 42.5, Math.PI / 2); actWalk("mer", -29.6, 41.7, 2.6, true); }, lines: [["Mercier", "Gaspard, au dépôt. Et pas un mot à qui que ce soit."]] },
-          { c: [-26, 1.5, 36.5], c2: [-26, 1.5, 30], l: [-28, 1, 39], l2: [-28, 1, 22], t: 3.6, fx: () => { L.auto = true; } }
+          { c: [-25.6, 1.8, 50], c2: [-26, 1.6, 47], l: [-29.4, 1.2, 42.4], mood: "night", fov: 48, snd: "door@1.3", place: "Tour Mercier<small>Sortie de service · 21 h 40</small>", fx: () => { actPut("mer", -31.2, 42.5, Math.PI / 2); actWalk("mer", -29.6, 41.7, 2.6, true); }, lines: [["Mercier", "Gaspard, à l'entrepôt. Et pas un mot à qui que ce soit."]] },
+          { c: [-26, 1.5, 36.5], c2: [-26, 1.5, 30], l: [-28, 1, 39], l2: [-28, 1, 22], t: 3.6, fov: 55, fov2: 46, snd: "engine", fx: () => { L.auto = true; } }
         ], () => { L.auto = false; actHide("mer"); arcNext(); });
       };
       const sceneWarehouse = () => {   // chap. 1 : Mercier et le commissaire Brandt à l'entrepôt
         cineStart([
           { c: [26.8, 2, -30.4], c2: [29.6, 1.9, -29.8], l: [41.5, 1.4, -28.6], fx: () => { actPut("mer", 41.2, -27, Math.PI); actWalk("mer", 40.4, -29.6, 2.4); actPut("bra", 31.5, -26.5, Math.PI / 2); actWalk("bra", 38.6, -29.4, 3); },
-            lines: [["Kessler (téléphone)", "Là. Le grand en uniforme, c'est le commissaire Brandt. C'est lui qui a signé mon renvoi."]] },
+            mood: "night", fov: 46, place: "Entrepôt du port<small>22 h 05</small>", lines: [["", "Un grand type en uniforme bleu nuit attend la limousine. Tu reconnais le portrait que Kessler t'a fait : le commissaire Brandt."]] },
           { c: [33.2, 1.7, -30.8], c2: [34, 1.65, -30.4], l: [39.5, 1.55, -29.5], fx: () => { actFacePair(); },
-            lines: [["Mercier", "Le registre ne doit plus exister demain matin, commissaire."], ["Brandt", "Il quitte le commissariat ce soir, en convoi. Mon incinérateur n'a jamais rien trahi."], ["Mercier", "J'ai déjà payé pour un incendie. Pas d'erreur cette fois."]] },
-          { c: [26.8, 3.4, -21.5], l: [41, 1.3, -29], lines: [["Kessler (téléphone)", "Brandt et Mercier, main dans la main. Reviens me voir, je t'attends."]] }
+            lines: [["Mercier", "Le dossier Aurore ne doit plus exister demain matin, commissaire."], ["Brandt", "Il quitte le commissariat ce soir, en convoi. Mon incinérateur n'a jamais rien trahi."], ["Mercier", "J'ai déjà payé pour un incendie. Pas d'erreur cette fois."]] },
+          { c: [26.8, 3.4, -21.5], l: [41, 1.3, -29], dip: 1, lines: [["", "Tu en as assez entendu. Kessler doit apprendre ça, et vite."]] }
         ], () => { actHide("mer"); actHide("bra"); leadHide(); arcNext(); });
       };
       const actFacePair = () => { const m = actor("mer"), b = actor("bra"); m.ry = Math.atan2(b.x - m.x, b.z - m.z); b.ry = Math.atan2(m.x - b.x, m.z - b.z); };
-      const sceneSpot = () => {   // chap. 2 : Gaspard te reconnaît et s'enfuit
-        leadSet("gas", 0x2f6f4f, null, genRoute([[0, -22], [0, -28]], [0, 0], 14), 15);
+      const GPH = { x: 0.2, z: -13.2 };   // le téléphone de Gaspard, posé sur le muret du fast-food
+      const sceneCall = () => {   // chap. 2 : Gaspard, au téléphone avec Brandt, pose son portable et s'éloigne
         cineStart([
-          { c: [3.1, 1.8, -6.5], c2: [3, 1.75, -8.8], l: [0.6, 1.4, -14.2], fx: () => { actPut("gas", 0.7, -14.3, 0); }, lines: [["Gaspard", "Encore une nuit de chien…"]] },
-          { c: [2.4, 1.7, -11.8], l: [0.7, 1.6, -14.3], lines: [["", "Il lève les yeux. Il t'a reconnu : tu étais derrière sa limousine toute la soirée."]] },
-          { c: [3.2, 1.7, -10.5], c2: [3.2, 1.7, -14], l: [0.4, 1.2, -17], l2: [0.1, 1.1, -21], t: 3.4, fx: () => { actWalk("gas", 0.2, -21.4, 6, true); }, lines: [["Gaspard", "Pas moi ! Je n'ai rien fait !"]] }
+          { c: [3.1, 1.8, -6.5], c2: [3, 1.75, -8.8], l: [0.6, 1.4, -14.2], mood: "night", fov: 46, snd: "ring", place: "Fast-food de la 3e Rue<small>22 h 30</small>", fx: () => { actPut("gas", 0.7, -14.3, 0); actPose("gas", "phone"); },
+            lines: [["", "Gaspard, le chauffeur de Mercier, boit son café seul. Son téléphone sonne."], ["Gaspard (au téléphone)", "Oui, commissaire… J'ai déposé Mercier. Non, personne ne m'a suivi."]] },
+          { c: [2.4, 1.7, -11.8], l: [0.7, 1.6, -14.3], fov: 38, fx: () => actPose("gas", null), lines: [["", "Il raccroche, pose son portable sur le muret et se dirige vers les toilettes du fast-food."]] },
+          { c: [3.2, 1.7, -10.5], c2: [3.2, 1.7, -12], l: [0.4, 1.2, -17], l2: [0.2, 0.9, -13.4], t: 3.6, fx: () => { actWalk("gas", 0.2, -21.4, 2.2, true); }, lines: [["", "Tu as quelques dizaines de secondes avant son retour."]] }
         ], () => { actHide("gas"); arcNext(); });
       };
-      const sceneCaught = () => {   // chap. 2 : Gaspard cale, il parle
-        const o = { x: L.x, z: L.z, h: L.h }, gp = rel(o, 0.6, 2.6, 0);
+      const sceneSms = () => {   // chap. 2 : le message de Brandt
         cineStart([
-          { c: rel(o, -7, 2.8, 1.9), c2: rel(o, -5.4, 2.4, 1.8), l: rel(o, 0, 0.5, 1.2), fx: () => { for (let k = 0; k < 6; k++) puff(o.x + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 0.8, o.z + (Math.random() - 0.5) * 2, 1.4, 0.8, 0xb8b8b8); actPut("gas", gp[0], gp[2], Math.atan2(o.x - gp[0], o.z - gp[2])); },
-            lines: [["", "La voiture de Gaspard cale en pleine rue. Il en sort, les mains en l'air."], ["Gaspard", "D'accord, d'accord ! Ne me faites pas de mal !"]] },
-          { c: rel(o, -3.2, 3.3, 1.7), c2: rel(o, -2.6, 3.1, 1.68), l: [gp[0], 1.55, gp[2]],
-            lines: [["Gaspard", "Brandt a ordonné un convoi blindé, ce soir, depuis le commissariat. Direction l'incinérateur."], ["Gaspard", "Dans la mallette, il y a le dossier Aurore. Et des photos. Des photos d'une femme."], ["Gaspard", "Je ne sais pas qui c'est, je le jure ! Laissez-moi partir !"], ["", "Tu le relâches. Il détale sans se retourner."]] }
-        ], () => { actHide("gas"); leadHide(); arcNext(); });
+          { c: [1.6, 1.25, -11.2], c2: [1.1, 1.05, -12.2], l: [GPH.x, 0.8, GPH.z], mood: "cold", fov: 36, fov2: 30, shake: 0.004, lines: [["", "L'écran est encore allumé. Dernier message, signé « B. » :"]] },
+          { c: [1.1, 1.05, -12.2], l: [GPH.x, 0.8, GPH.z], fov: 30, snd: "sms", lines: [["Brandt (SMS)", "Convoi blindé ce soir, 22 h, depuis le commissariat. Destination : l'incinérateur. Dossier Aurore et photos. Détruisez tout."], ["Brandt (SMS)", "Si la femme parle avant l'aube, nous sommes tous finis."]] },
+          { c: [3.2, 1.7, -8], c2: [2.8, 1.7, -9.5], l: [0, 1.3, -14], mood: "night", fov: 50, dip: 1, lines: [["", "Tu reposes le téléphone et tu t'éloignes avant que Gaspard ne revienne."]] }
+        ], () => { arcNext(); });
       };
       const sceneConvoy = () => {   // chap. 3 : le fourgon blindé quitte le commissariat
         leadSet("van", 0x6b7480, [1.1, 1.22, 1.18], ROUTE3, 13);
         cineStart([
-          { c: [3, 2.2, 2.6], c2: [3.6, 2, 2.2], l: [11, 1.3, 0.2], lines: [["Kessler (téléphone)", "Le voilà. Fourgon gris, deux hommes à bord. Ne le lâche pas."]] },
-          { c: [3.6, 2, 2.2], c2: [4.5, 2.2, 2.8], l: [11, 1.2, 0], l2: [24, 1.2, 0], t: 3, fx: () => { L.auto = true; } }
+          { c: [3, 2.2, 2.6], c2: [3.6, 2, 2.2], l: [11, 1.3, 0.2], mood: "night", fov: 46, snd: "click", place: "Commissariat central<small>22 h</small>", lines: [["Kessler (téléphone)", "Le voilà. Fourgon gris, deux hommes à bord. Ne le lâche pas."]] },
+          { c: [3.6, 2, 2.2], c2: [4.5, 2.2, 2.8], l: [11, 1.2, 0], l2: [24, 1.2, 0], t: 3, snd: "engine", fx: () => { L.auto = true; } }
         ], () => { L.auto = false; arcNext(); });
       };
       const sceneRam = () => {   // chap. 3 : tu éperonnes le fourgon, tu prends la mallette
         const o = { x: L.x, z: L.z, h: L.h }, g1 = rel(o, 1.6, 2.4, 0), g2 = rel(o, -1.4, 2.6, 0), a1 = rel(o, 8, 2.4, 0), a2 = rel(o, -8, 2.6, 0);
         cineStart([
-          { c: rel(o, -7, 2.6, 1.7), c2: rel(o, -5.5, 2.2, 1.6), l: rel(o, 0, 0, 1.2), t: 2.8, fx: () => { for (let k = 0; k < 8; k++) puff(o.x + (Math.random() - 0.5) * 3, 0.8 + Math.random(), o.z + (Math.random() - 0.5) * 3, 1.6, 0.8, 0xb8b8b8); },
+          { c: rel(o, -7, 2.6, 1.7), c2: rel(o, -5.5, 2.2, 1.6), l: rel(o, 0, 0, 1.2), t: 2.8, snd: "crash", kick: 1, flash: 0.7, fx: () => { for (let k = 0; k < 8; k++) puff(o.x + (Math.random() - 0.5) * 3, 0.8 + Math.random(), o.z + (Math.random() - 0.5) * 3, 1.6, 0.8, 0xb8b8b8); },
             lines: [["", "Tu percutes le fourgon de plein fouet. Il part en travers et cale."]] },
           { c: rel(o, 3.8, -3.1, 1.5), c2: rel(o, 3.2, -2.7, 1.45), l: rel(o, -0.5, 0, 1.2), fx: () => { actPut("cp1", g1[0], g1[2], 0); actWalk("cp1", a1[0], a1[2], 5.5, true); actPut("cp2", g2[0], g2[2], 0); actWalk("cp2", a2[0], a2[2], 5.5, true); },
             lines: [["Garde", "On se replie ! Prévenez le commissaire !"]] },
-          { c: rel(o, -2.6, 1.9, 1.6), c2: rel(o, -2.2, 1.7, 1.55), l: rel(o, -2, 0, 1.1),
-            lines: [["", "Tu arraches la portière arrière : la mallette est là. Tu fais sauter le verrou."], ["", "Pas de registre. Un dossier « AURORE », et des photos : une femme en blouse blanche devant l'hôpital. Au dos : « À éliminer avant l'aube »."],
-              ["Kessler (téléphone)", "Décris-la-moi."], ["Kessler (téléphone)", "…Inès. C'est impossible. Je l'ai enterrée de mes mains."], ["Kessler (téléphone)", "Fonce à l'hôpital ! Avant que Brandt ne la trouve !"]] }
+          { c: rel(o, -2.6, 1.9, 1.6), c2: rel(o, -2.2, 1.7, 1.55), l: rel(o, -2, 0, 1.1), dip: 1,
+            lines: [["", "Tu arraches la portière arrière : la mallette est là. Tu fais sauter le verrou."], ["", "Un dossier « AURORE » : l'enquête de Kessler. Et des photos récentes : une femme en blouse blanche devant l'hôpital. Au dos : « À éliminer avant l'aube »."],
+              ["Kessler (téléphone)", "Décris-la-moi."], ["Kessler (téléphone)", "…Inès. C'est impossible. Je suis allé à ses obsèques."], ["Kessler (téléphone)", "Fonce à l'hôpital ! Avant que Brandt ne la trouve !"]] }
         ], () => { actHide("cp1"); actHide("cp2"); leadHide(); heat = Math.max(heat, 3); lost = 0; calmT = 0; wanted = Math.ceil(heat - 1e-6); arcNext(); });
       };
       const sceneHosp = () => {   // chap. 4 : Inès est vivante
         const I = { x: -41.6, z: 25.5 }, K2 = { x: -43.6, z: 26.3 };
         const cv = convo(K2, I, [
           ["Inès", "Noé… Tu as vieilli.", 1],
-          ["Kessler", "Tu es vivante. Dix ans, Inès. Dix ans que je te croyais morte !", 0],
-          ["Inès", "Ce soir-là, j'avais trouvé le registre dans le bureau de Mercier. Il a fait verrouiller les portes du théâtre. C'était moi qu'il voulait faire taire.", 1],
+          ["Kessler", "Tu es vivante. Dix ans, Inès ! J'étais à tes obsèques !", 0],
+          ["Inès", "J'étais comptable du théâtre. Cette nuit-là, j'ai trouvé dans le bureau de Mercier un registre : chaque pot-de-vin, chaque nom.", 1],
+          ["Inès", "Quand le feu a pris, les portes étaient verrouillées de l'extérieur. Je me suis enfuie par le sous-sol de service, le registre sous le bras. On m'a crue morte parmi les victimes.", 1],
           ["Inès", "Je n'ai pas osé me montrer : Brandt tenait toute la police. J'ai changé de nom, j'ai soigné des gens, j'ai attendu.", 1],
-          ["Inès", "Le registre, je l'ai caché là où personne ne creuserait : sous la scène du théâtre.", 1],
-          ["Kessler", "La place ronde du parc de l'est.", 0]]);
+          ["Inès", "Quand on a aménagé le parc de l'est, j'ai enterré le registre au centre exact de l'ancienne scène, juste avant qu'on pose la dalle en mémoire des victimes.", 1],
+          ["Kessler", "La place ronde du parc de l'est. Personne n'aurait jamais l'idée d'y creuser.", 0]]);
         cv[0].fx = () => { actPut("kes", K2.x, K2.z, Math.atan2(I.x - K2.x, I.z - K2.z)); actPut("ine", I.x, I.z, Math.atan2(K2.x - I.x, K2.z - I.z)); };
         cineStart([
-          { c: [-51, 2.6, 31.5], c2: [-48, 2.2, 30.3], l: [-42, 1.4, 25.6], fx: () => { actPut("ine", I.x, I.z, Math.PI * 0.9); actPut("kes", -52.5, 26.8, Math.PI / 2); actWalk("kes", K2.x, K2.z, 6); }, lines: [["Kessler", "Inès !"]] },
+          { c: [-51, 2.6, 31.5], c2: [-48, 2.2, 30.3], l: [-42, 1.4, 25.6], mood: "cold", fov: 50, place: "Hôpital<small>23 h 10</small>", fx: () => { actPut("ine", I.x, I.z, Math.PI * 0.9); actPut("kes", -52.5, 26.8, Math.PI / 2); actWalk("kes", K2.x, K2.z, 6); }, lines: [["Kessler", "Inès !"]] },
           ...cv,
-          { c: [-47.5, 2, 30], c2: [-46.5, 2, 30], l: [-31, 2.6, 28], sir: [-33, 28], lines: [["", "Des sirènes, de plus en plus proches. Brandt a lancé toute la police sur vos traces."], ["Inès", "Au parc de l'est. Vite !"]] }
+          { c: [-47.5, 2, 30], c2: [-46.5, 2, 30], l: [-31, 2.6, 28], sir: [-33, 28], dip: 1, lines: [["", "Des sirènes, de plus en plus proches. Brandt a compris pour la mallette : toute la police est lancée sur vos traces."], ["Kessler", "Je l'emmène par les petites rues. Rejoins-nous au parc de l'est, vite !"]] }
         ], () => { actHide("kes"); actHide("ine"); arcNext(); });
       };
       const scenePark = () => {   // chap. 4 : la boîte sous la scène, Brandt arrive et s'enfuit
@@ -3896,16 +4168,21 @@ export function createSta2Client(env) {
         leadSet("brandt", 0x1f2a44, null, genRoute([[28, 10], [28, 0]], [28, 28], 18), 17);
         const A = { x: 43, z: 15.2 }, B = { x: 45, z: 16.6 };
         const cv = convo(A, B, [
-          ["Inès", "C'était la scène. J'ai scellé la boîte dessous, la nuit où je me suis enfuie.", 1],
-          ["", "Vous soulevez la dalle à trois. Dessous : une boîte métallique rouillée.", 1],
+          ["Inès", "C'était la scène. J'ai enterré la boîte juste dessous, avant qu'on pose la dalle.", 1],
+          ["", "Vous soulevez la dalle à trois. Dessous : une vieille boîte en fer rouillée.", 1],
           ["Inès", "Les virements, les noms, la signature de Mercier. Et celle de Brandt.", 1],
-          ["Kessler", "Dix ans d'attente, dans une boîte à gâteaux.", 0]]);
+          ["", "Inès photographie chaque page et envoie tout, aussitôt, à la Préfecture.", 1],
+          ["Kessler", "Dix ans d'attente, dans une vieille boîte en fer.", 0]]);
+        cv[1].fx = () => { actPose("kes", "bend"); actPose("ine", "bend"); }; cv[1].snd = "stone@.6";
+        cv[2].fx = () => { actPose("kes", null); actPose("ine", null); };
+        cv[3].fx = () => actPose("ine", "phone");
+        cv[4].fx = () => actPose("ine", null);
         cineStart([
-          { c: [35.5, 2.3, 7], c2: [38, 1.9, 9.2], l: [44, 1.2, 16], t: 4.2, fx: () => { actPut("kes", A.x, A.z, Math.atan2(1, 1)); actPut("ine", B.x, B.z, Math.atan2(-2, -1.4)); }, lines: [["", "Au centre de la place ronde, une dalle de pierre. Une inscription presque effacée : AURORE."]] },
+          { c: [35.5, 2.3, 7], c2: [38, 1.9, 9.2], l: [44, 1.2, 16], t: 4.2, mood: "night", fov: 50, place: "Parc de l'est<small>Minuit</small>", fx: () => { actPut("kes", A.x, A.z, Math.atan2(1, 1)); actPut("ine", B.x, B.z, Math.atan2(-2, -1.4)); }, lines: [["", "Au centre de la place ronde, une dalle de pierre. Une inscription presque effacée : AURORE."]] },
           ...cv,
-          { c: [41, 1.7, 19.5], c2: [40.4, 1.7, 19], l: [36.5, 1.6, 12.5], sir: [29, 8], fx: () => { actPut("bra", 30.5, 10.4, Math.PI / 2); actWalk("bra", 36.5, 12.6, 3); decCar(0, 29.8, 4.6, Math.PI); },
-            lines: [["Brandt", "Ne bougez plus, Kessler. Posez cette boîte."], ["Kessler", "Dix ans, commissaire. Dix ans que tu dors tranquille."], ["Inès", "La Préfecture a reçu les copies il y a une heure. Mercier est déjà en garde à vue."]] },
-          { c: [35.5, 2.2, 8], c2: [34, 2.2, 5.5], l: [30, 1.3, 11], l2: [28, 1.2, 4], t: 3.4, sir: [29, 8], fx: () => { actWalk("bra", 28.6, 10.6, 6, true); L.auto = true; }, lines: [["", "Brandt recule, blême. Il court vers sa voiture et démarre en trombe !"]] }
+          { c: [41, 1.7, 19.5], c2: [40.4, 1.7, 19], l: [36.5, 1.6, 12.5], sir: [29, 8], roll: 0.05, roll2: 0.015, fx: () => { actPut("bra", 30.5, 10.4, Math.PI / 2); actWalk("bra", 36.5, 12.6, 3); decCar(0, 29.8, 4.6, Math.PI); },
+            lines: [["Brandt", "Ne bougez plus, Kessler. Posez cette boîte."], ["Kessler", "Dix ans, commissaire. Dix ans que tu dors tranquille."], ["Inès", "Tout est déjà parti à la Préfecture, commissaire. Il est trop tard."]] },
+          { c: [35.5, 2.2, 8], c2: [34, 2.2, 5.5], l: [30, 1.3, 11], l2: [28, 1.2, 4], t: 3.4, sir: [29, 8], snd: "engine", kick: 0.35, flash: 0.15, fx: () => { actWalk("bra", 28.6, 10.6, 6, true); L.auto = true; }, lines: [["", "Brandt recule, blême. Il court vers sa voiture et démarre en trombe !"]] }
         ], () => { L.auto = false; actAll(); decHide(); vc.g.visible = vl.visible = story.step >= 5; arcNext(); });
       };
       const sceneFinale = () => {   // chap. 5 : Brandt est arrêté, fin de la saison
@@ -3917,17 +4194,19 @@ export function createSta2Client(env) {
           ["Brandt", "J'ai fait régner l'ordre dans cette ville !", 1],
           ["Kessler", "Tu as fait brûler un théâtre. Donne-moi ton insigne.", 0],
           ["", "Les hommes de la Préfecture l'encerclent. Brandt lève les mains.", 1]]);
+        const cp1 = rel(o, -9, 6, 0), cp2 = rel(o, -9, -5, 0), q1 = rel(o, -2.5, 3.8, 0), q2 = rel(o, -2.6, -2.2, 0);
+        cv[4].fx = () => { actPose("bra", "hands"); actPut("cp1", cp1[0], cp1[2], 0); actWalk("cp1", q1[0], q1[2], 3.6); actPut("cp2", cp2[0], cp2[2], 0); actWalk("cp2", q2[0], q2[2], 3.6); };
         cv[0].fx = () => { actPut("bra", pB[0], pB[2], Math.atan2(A.x - B.x, A.z - B.z)); actPut("kes", pK[0], pK[2], Math.atan2(B.x - A.x, B.z - A.z)); actPut("ine", pI[0], pI[2], Math.atan2(B.x - pI[0], B.z - pI[2])); };
         cineStart([
-          { c: rel(o, -9, 3, 2.4), c2: rel(o, -7, 2.6, 2), l: rel(o, 0, 0, 1.2), sir: [c1[0], c1[2]], t: 3.4,
+          { c: rel(o, -9, 3, 2.4), c2: rel(o, -7, 2.6, 2), l: rel(o, 0, 0, 1.2), sir: [c1[0], c1[2]], t: 3.4, mood: "red", fov: 52, place: "Quartier nord<small>Quelques minutes plus tard</small>",
             fx: () => { for (let k = 0; k < 6; k++) puff(o.x + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 0.8, o.z + (Math.random() - 0.5) * 2, 1.4, 0.9, 0xb8b8b8); decCar(0, c1[0], c1[2], o.h); decCar(1, c2[0], c2[2], o.h + Math.PI); },
             lines: [["", "La voiture de Brandt finit sa course contre un lampadaire. Des sirènes : la Préfecture arrive."]] },
           ...cv,
-          ...convo({ x: pA[0], z: pA[2] }, A, [
+          ...dipFirst(convo({ x: pA[0], z: pA[2] }, A, [
             ["Kessler", "Le parc portera un jour son nom : Aurore. Merci, toi qu'on n'attendait pas.", 1],
-            ["Inès", "Dix ans qu'on attendait quelqu'un comme toi. Merci.", 1]]),
-          { c: rel(o, -6, 3, 2.2), c2: rel(o, -20, 10, 14), l: rel(o, -4.5, 1, 1.4), l2: rel(o, -4.5, 0.5, 3), t: 6, title: "<small>FIN DE LA SAISON 2</small>LES CENDRES", sir: [c2[0], c2[2]] },
-          { c: rel(o, -20, 10, 14), l: rel(o, -4.5, 0.5, 3), t: 2.6, blk: 1, title: "À SUIVRE…" }
+            ["Inès", "Dix ans qu'on attendait quelqu'un comme toi. Merci.", 1]])),
+          { snd: "boom@.3", mood: "warm", fov: 50, fov2: 58, c: rel(o, -6, 3, 2.2), c2: rel(o, -20, 10, 14), l: rel(o, -4.5, 1, 1.4), l2: rel(o, -4.5, 0.5, 3), t: 6, title: "<small>FIN DE LA SAISON 2</small>LES CENDRES", sir: [c2[0], c2[2]] },
+          { c: rel(o, -20, 10, 14), l: rel(o, -4.5, 0.5, 3), t: 2.6, blk: 1, snd: "boom", title: "À SUIVRE…" }
         ], () => { actAll(); decHide(); leadHide(); arcNext(); });
       };
 
@@ -3939,8 +4218,8 @@ export function createSta2Client(env) {
             ["Kessler", "Tu ne me connais pas. Moi, je te connais depuis la Tour Mercier."],
             ["Kessler", "Le coffre que tu as vidé… Mercier n'a pas appelé la police. Un homme cambriolé, ça hurle. Lui, il s'est tu."],
             ["Kessler", "Je m'appelle Noé Kessler, ex-inspecteur. Il y a dix ans, le théâtre Aurore a brûlé : onze morts. Mercier a rasé les ruines, et on m'a rayé de la police."],
-            ["Kessler", "Il existe un registre : chaque virement, chaque pot-de-vin, chaque nom. Ton casse l'a forcé à le sortir de sa cachette. Ce soir, il va le déplacer."],
-            ["Kessler", "Ses hommes me connaissent. Toi, personne ne te regarde. Suis sa limousine sans te faire repérer. Deux mille dollars, et la vérité."],
+            ["Kessler", "Ton casse l'a paniqué : il veut détruire tout ce qui peut le relier à l'incendie, à commencer par mon vieux dossier d'enquête, « AURORE », que le commissaire Brandt garde depuis qu'on m'a viré. Brandt : grand, uniforme bleu nuit. C'est lui qui a signé mon renvoi."],
+            ["Kessler", "Ses hommes me connaissent. Toi, personne ne te regarde. Suis la limousine de Mercier sans te faire repérer : elle te mènera à Brandt. Deux mille dollars, et la vérité."],
             ["Kessler", "Sortie de service de la Tour Mercier. Et ne lui colle pas au pare-chocs."]]),
           outro: [["Kessler", "Brandt et Mercier, main dans la main. Dix ans que je m'en doutais."], ["Kessler", "Voilà tes 2 000 $. Ce n'est que le début."]],
           ph: [
@@ -3952,14 +4231,14 @@ export function createSta2Client(env) {
         { pay: 3000, chain: true,
           intro: mkIntro(1, null, [
             ["Kessler", "Le chauffeur de la limousine s'appelle Gaspard. Quinze ans au service de Mercier : il entend tout."],
-            ["Kessler", "Il boit un café au fast-food, chaque soir à la même heure. Il sait où Brandt envoie le registre."],
-            ["Kessler", "S'il te voit venir, il fuira. Ne le laisse pas filer."]]),
-          outro: [["Kessler", "Un convoi blindé… et des photos d'une femme ? Je n'aime pas ça du tout."], ["Kessler", "Voilà 3 000 $. Le fourgon part du commissariat dans un instant : prépare-toi."]],
+            ["Kessler", "Il boit un café au fast-food, chaque soir à la même heure, et Brandt l'appelle sans cesse. Son téléphone doit en dire long."],
+            ["Kessler", "N'engage pas la conversation : il te reconnaîtrait. Quand il s'éloigne, jette un œil à son portable, puis disparais. Il ne doit rien remarquer."]]),
+          outro: [["Kessler", "Un convoi blindé pour détruire mon dossier… et une femme qui doit « parler avant l'aube » ? Je n'aime pas ça du tout."], ["Kessler", "Voilà 3 000 $. Le fourgon part du commissariat dans un instant : prépare-toi."]],
           ph: [
-            { t: "go", x: 0, z: -14, r: 6, o: "Va au fast-food : Gaspard y boit son café" },
-            { t: "cine", retry: 1, run: sceneSpot },
-            { t: "chase", retry: 1, name: "Gaspard", v: 15, time: 80 },
-            { t: "cine", retry: 1, run: sceneCaught },
+            { t: "go", x: 0, z: -14, r: 9, o: "Va au fast-food : Gaspard y boit son café" },
+            { t: "cine", retry: 1, run: sceneCall },
+            { t: "go", x: GPH.x, z: GPH.z, r: 1.9, foot: true, prop: true, time: 45, retry: 2, failT: "👁️ REPÉRÉ", failMsg: "Gaspard est revenu : recommence", o: "Prends discrètement le téléphone de Gaspard (à pied)" },
+            { t: "cine", retry: 1, run: sceneSms },
             { t: "talk", o: "Retourne voir Kessler (K sur la carte)" }] },
         { pay: 5000, chain: true,
           intro: mkIntro(2, null, [
@@ -3976,9 +4255,8 @@ export function createSta2Client(env) {
           ph: [
             { t: "go", x: POS.hosp.x, z: POS.hosp.z, r: 8, o: "Fonce à l'hôpital !" },
             { t: "cine", retry: 1, run: sceneHosp },
-            { t: "evade", heat: 3, o: "Sème la police (0 étoile)" },
-            { t: "go", x: 44, z: 16, r: 8, o: "Rejoins Kessler et Inès au parc de l'est" },
-            { t: "cine", retry: 4, run: scenePark }] },
+            { t: "go", x: 44, z: 16, r: 8, time: 100, retry: 3, failT: "🚧 TROP TARD", failMsg: "La police a bloqué les rues : recommence", o: "Rejoins Kessler et Inès au parc de l'est avant le bouclage" },
+            { t: "cine", retry: 3, run: scenePark }] },
         { pay: 15000, auto: true,
           ph: [
             { t: "chase", retry: 1, name: "Brandt", v: 17, time: 100, heat: 2 },
@@ -3989,8 +4267,14 @@ export function createSta2Client(env) {
       const arcPh = () => { const ch = CH[arc.n]; return ch && arc.ph > 0 ? ch.ph[arc.ph - 1] : null; };
       let st = { close: 0, hit: 0, t: 0, w: 0, started: false };
       const setObj = t => { if (arcRT.obj !== t) { arcRT.obj = t; setT(q("s2qo"), t); } };
+      const propM = new THREE.Group();   // marqueur lumineux d'un objet à ramasser
+      { const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.2), new THREE.MeshBasicMaterial({ color: 0x111111 })); b.position.y = 0.05; propM.add(b);
+        const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 3.2, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x66e0ff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide })); bm.position.y = 1.6; propM.add(bm);
+        propM.visible = false; scene.add(propM); offList.push(() => scene.remove(propM)); }
       const arcEnter = () => {
+        propM.visible = false;
         const p = arcPh(); if (!p) return;
+        if (p.prop) { propM.position.set(p.x, 0.7, p.z); propM.visible = true; }
         st = { close: 0, hit: 0, t: p.time || 0, w: 0, started: false };
         arcRT.obj = p.o || "";
         if (p.t === "evade") { heat = Math.max(heat, p.heat || 3); lost = 0; calmT = 0; wanted = Math.ceil(heat - 1e-6); banner("🚨 RECHERCHÉ", "Sème la police"); }
@@ -4044,16 +4328,22 @@ export function createSta2Client(env) {
       let arcDead = false;
       arcRT.tick = dt => {
         cineTick(dt); actTick(dt); hubTick();
+        if (propM.visible) { propM.rotation.y += dt * 2; propM.position.y = 0.7 + Math.sin(performance.now() / 300) * 0.05; }
         if (cine) { if (L.auto) leadTick(dt, 1); return; }
         if (deadT > 0) {
-          if (!arcDead) { arcDead = true; const p = arcPh(); if (p && (p.t === "tail" || p.t === "chase")) arcFail(p, "💀 ÉCHEC", "Retente ta chance"); }
+          if (!arcDead) { arcDead = true; const p = arcPh(); if (p && (p.t === "tail" || p.t === "chase" || (p.t === "go" && p.time))) arcFail(p, "💀 ÉCHEC", "Retente ta chance"); }
           return;
         }
         arcDead = false;
         if (!arcOn() || inside || dlg) return;
         const p = arcPh(); if (!p) return;
         if (p.t === "go") {
-          if (Math.hypot(P.x - p.x, P.z - p.z) < (p.r || 6) && (!p.car || drv)) arcNext();
+          if (p.time) {
+            st.t -= dt; setObj(p.o + " · ⏱️ " + Math.max(0, Math.ceil(st.t)) + " s");
+            if (st.t <= 0) return arcFail(p, p.failT || "⏱️ TROP TARD", p.failMsg || "Recommence");
+          }
+          if (p.foot && drv) setObj("Descends de ta voiture pour agir discrètement");
+          else if (Math.hypot(P.x - p.x, P.z - p.z) < (p.r || 6) && (!p.car || drv) && (!p.foot || !drv)) arcNext();
         } else if (p.t === "tail") {
           const d = runLead(p, dt);
           if (!drv) setObj("Remonte en voiture pour suivre la limousine");
@@ -4076,7 +4366,7 @@ export function createSta2Client(env) {
         }
       };
       // reprise d'une sauvegarde : on repart de la dernière étape « jouable »
-      if (arcOn()) { const p = arcPh(); if (p && (p.t === "cine" || p.t === "tail" || p.t === "chase")) arc.ph = p.retry || 1; arcEnter(); }
+      if (arcOn()) { const p = arcPh(); if (p && (p.t === "cine" || p.t === "tail" || p.t === "chase" || (p.t === "go" && p.time))) arc.ph = p.retry || 1; arcEnter(); }
 
 
       // ================= chapitres 7 à 10 : le coureur, les mallettes, la course, le colis fragile =================

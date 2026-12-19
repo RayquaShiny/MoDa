@@ -49,7 +49,7 @@ function spr(name, mode) {
     x.imageSmoothingEnabled = false;
     x.drawImage(dinoSheet, dx, sy, sw0, sh0, 0, 0, c.width, c.height);
     const pixels = x.getImageData(0, 0, c.width, c.height), p = pixels.data;
-    // Retire uniquement le fond blanc connecté aux bords du cadrage.
+    // Retire le fond blanc et ses halos JPEG connectés aux bords, sans toucher aux pixels gris du Dino.
     // Le détourage par couleur globale effaçait aussi des pixels du sprite.
     const w = c.width, h = c.height;
     const br = p[0], bg = p[1], bb = p[2];
@@ -58,7 +58,7 @@ function spr(name, mode) {
     const add = (idx) => {
       if (idx < 0 || idx >= w*h || seen[idx]) return;
       const k = idx * 4, dr = p[k]-br, dg = p[k+1]-bg, db = p[k+2]-bb;
-      if (dr*dr + dg*dg + db*db > 70*70) return;
+      if (dr*dr + dg*dg + db*db > 125*125) return;
       seen[idx] = 1; queue[tail++] = idx;
     };
     for (let xx=0; xx<w; xx++) { add(xx); add((h-1)*w+xx); }

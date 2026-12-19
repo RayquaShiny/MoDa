@@ -703,6 +703,7 @@ setInterval(()=>{
   else return;
   voice.setPos(o[me.uid]||null,o,r)},200);
 function enterGame(c){
+  if(lobby&&lobby.game==="dino"){show("game");st=pv=null;gk="dino";held.clear();lastMv="";scoreKey="";document.body.dataset.g="dino";wake();orientHint();unState=enterDinoGame();return}
   if(lobby&&lobby.game==="candy"){show("game");st=pv=null;gk="candy";held.clear();lastMv="";scoreKey="";document.body.dataset.g="candy";wake();orientHint();unState=enterCandyGame(c);return}
   if(lobby&&lobby.game==="highway"){show("game");st=pv=null;gk="highway";held.clear();lastMv="";scoreKey="";document.body.dataset.g="highway";wake();orientHint();unState=enterHighwayGame(c);return}
   if(lobby&&lobby.game==="sta2"){show("game");st=pv=null;gk="sta2";held.clear();lastMv="";scoreKey="";document.body.dataset.g="sta2";wake();orientHint();unState=enterSta2Game(c);return}

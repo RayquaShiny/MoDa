@@ -3012,7 +3012,7 @@ export function createSta2Client(env) {
         return best;
       };
       const hitCop = (k, dmg) => {
-        if (k.dead) return; if (k.ped) { k.hp -= dmg; k.flee = 6; if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 5; story.money += 4 + ((Math.random() * 7) | 0); hud(); addW(0.9); } return; } k.hp -= dmg; addW(0.1);
+        if (k.dead) return; if (k.ped) { k.hp -= dmg; k.flee = 6; scare(k.x, k.z, 24, k.hp <= 0 ? 7 : 5); if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 5; story.money += 4 + ((Math.random() * 7) | 0); hud(); addW(0.9); } return; } k.hp -= dmg; addW(0.1);
         if (k.hp <= 0) { k.dead = true; k.fall = 0; k.rm = 4; addW(0.8); story.money += 20; hud(); if (own[1]) ammo[1] = Math.min(ammo[1] + 6, WP[1].am * 3); }
       };
       const fire = () => {
@@ -3021,7 +3021,7 @@ export function createSta2Client(env) {
         if (w.mel) { cool = w.rt; addW(0.02); let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); } return; }
         const rg = inside && inside.range;   // stand de tir de l'Ammu-Nation : munitions illimitées, aucune alerte
         if (ammo[cur] <= 0 && !rg) { cool = 0.35; note("Plus de munitions !"); return; }
-        if (!rg) { ammo[cur]--; alarmT = 4; }
+        if (!rg) { ammo[cur]--; alarmT = 4; scare(P.x, P.z, 42, 5.5); }
         cool = w.rt;
         const mx = P.x + Math.sin(P.ry) * 0.75, my = 1.45, mz = P.z + Math.cos(P.ry) * 0.75, o = cam.position;
         for (let n = 0; n < (w.pel || 1); n++) {
@@ -3154,14 +3154,82 @@ export function createSta2Client(env) {
         hairStyle: f ? pick(["long", "bun", "short"]) : pick(["short", "short", "bald", "afro"]), skirt: f && Math.random() < 0.4 ? pick([0x7a2e4a, 0x2e4a7a, 0x222222]) : 0,
         coat: Math.random() < 0.2 ? pick([0x3a3f4a, 0x6b4a2b, 0x7a1f1f]) : 0, bag: Math.random() < 0.3 ? pick([0x2e4a7a, 0x7a2e2e, 0x222222]) : 0,
         cap: Math.random() < 0.2 ? pick([0xc0392b, 0x2e86c1, 0x222222]) : null, beard: !f && Math.random() < 0.2, shades: Math.random() < 0.15, long: Math.random() < 0.5, s: 0.9 + Math.random() * 0.2 }; };
-      // passants : ils marchent en boucle sur les trottoirs autour d'un bloc, et s'enfuient si ça tire ou si une voiture fonce
+      // passants : ils suivent un réseau de trottoirs (coins de blocs reliés par des passages piétons), s'arrêtent, regardent,
+      // traversent quand la rue est libre, esquivent les voitures lancées et paniquent en groupe quand ça tire ou qu'on blesse quelqu'un
       const peds = [], PH = 8.7, PL = PH * 2, cI = v => Math.max(0, Math.min(3, Math.round(v / PITCH + 1.5)));
       const perim = u => { u = ((u % (4 * PL)) + 4 * PL) % (4 * PL); const s = (u / PL) | 0, t = u - s * PL - PH; return s === 0 ? [t, -PH] : s === 1 ? [PH, t] : s === 2 ? [-t, PH] : [-PH, -t]; };
-      const snapPed = (k) => { k.bx = cc(cI(k.x)); k.bz = cc(cI(k.z)); let bu = 0, bd = 1e9; for (let u = 0; u < 4 * PL; u += 1.5) { const p = perim(u), d = Math.hypot(k.bx + p[0] - k.x, k.bz + p[1] - k.z); if (d < bd) { bd = d; bu = u; } } k.u = bu; };
-      const mkPed = (ch) => { const c = ch || makeChar(pedOpts()); const k = { c, ped: true, on: true, dead: false, hp: 30, x: 0, z: 0, ry: Math.random() * 6, ph: 0, flee: 0, fall: 0, rm: 0, dir: Math.random() < 0.5 ? 1 : -1, spd: 1.2 + Math.random() * 0.8 }; peds.push(k); registerCharacter(c.g, pick(["casual-man", "casual-woman", "business-man", "business-woman", "runner-woman", "doctor", "construction-worker"]), 1); return k; };
+      const PN4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const SWK = i => cc(i >> 1) + ((i & 1) ? PH : -PH);            // coordonnée d'un coin de trottoir (0..7)
+      const pedSegD = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, l = vx * vx + vz * vz || 1, t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / l)); return Math.hypot(px - ax - vx * t, pz - az - vz * t); };
+      // la rue est-elle libre pour traverser de (ax,az) à (bx,bz) ? on prédit où seront les voitures dans les 3 prochaines secondes
+      const crossSafe = (ax, az, bx, bz) => {
+        for (const c of cars) {
+          if (c.x > 800 || c.dead || Math.abs(c.v) < 2) continue;
+          for (let t = 0; t <= 3; t += 0.5) if (pedSegD(c.x + Math.sin(c.h) * c.v * t, c.z + Math.cos(c.h) * c.v * t, ax, az, bx, bz) < 3.6) return false;
+        }
+        return true;
+      };
+      // prochain coin : tout droit de préférence, demi-tour rare, traversée selon le goût du passant (k.xp)
+      const pickNext = (k) => {
+        const i = k.ni, j = k.nj, opts = []; let tot = 0;
+        for (const [di, dj] of PN4) {
+          const a = i + di, b = j + dj; if (a < 0 || b < 0 || a > 7 || b > 7) continue;
+          const cross = ((di ? Math.min(i, a) : Math.min(j, b)) & 1) === 1;
+          let w = (a === k.pi && b === k.pj) ? 0.12 : (k.pi !== undefined && a - i === i - k.pi && b - j === j - k.pj ? 2.2 : 1);
+          if (cross) w *= k.xp;
+          opts.push([a, b, w, cross]); tot += w;
+        }
+        let r = Math.random() * tot, o = opts[opts.length - 1];
+        for (const q of opts) if ((r -= q[2]) <= 0) { o = q; break; }
+        k.pi = i; k.pj = j; k.ni = o[0]; k.nj = o[1]; k.nx = SWK(o[0]); k.nz = SWK(o[1]); k.cross = o[3]; k.waitT = 0;
+      };
+      // après une fuite ou un blocage : on rejoint le coin de trottoir le plus proche qu'on peut atteindre en ligne droite
+      const renav = (k) => {
+        let best = [0, 0], bd = 1e9, bc = null, bcd = 1e9;
+        for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+          const x = SWK(i), z = SWK(j), d = Math.hypot(x - k.x, z - k.z);
+          if (d < bd) { bd = d; best = [i, j]; }
+          if (d < bcd && d > 0.3 && clear(k.x, k.z, x, z)) { bcd = d; bc = [i, j]; }
+        }
+        const n = bc || best; k.ni = n[0]; k.nj = n[1]; k.pi = k.pj = undefined; k.nx = SWK(n[0]); k.nz = SWK(n[1]); k.cross = false; k.waitT = 0; k.st = "walk";
+      };
+      const mkPed = (ch) => { const c = ch || makeChar(pedOpts()); const k = { c, ped: true, on: true, dead: false, hp: 30, x: 0, z: 0, ry: Math.random() * 6, ph: 0, flee: 0, fall: 0, rm: 0, dir: Math.random() < 0.5 ? 1 : -1, spd: 1.2 + Math.random() * 0.8,
+          st: "walk", t: 0, look: false, lookCd: Math.random() * 10, watch: 0, hd: Math.random() * 6, hT: 0, waitT: 0, stk: 0, px: 0, pz: 0, cross: false,
+          xp: 0.5 + Math.random() * 1.5,                      // goût pour traverser les rues
+          brave: Math.random() < 0.1 ? 1 : Math.random() * 0.6,   // les braves restent regarder au lieu de fuir
+          curious: Math.random() < 0.35 }; peds.push(k); registerCharacter(c.g, pick(["casual-man", "casual-woman", "business-man", "business-woman", "runner-woman", "doctor", "construction-worker"]), 1); return k; };
       const spawnPed = (k) => {
-        for (let n = 0; n < 12; n++) { k.bx = cc((Math.random() * 4) | 0); k.bz = cc((Math.random() * 4) | 0); k.u = Math.random() * 4 * PL; const p = perim(k.u); k.x = k.bx + p[0]; k.z = k.bz + p[1]; if (Math.hypot(k.x - P.x, k.z - P.z) > 25) break; }
-        k.dead = false; k.hp = 30; k.flee = 0; k.c.g.rotation.x = 0; k.c.g.visible = true; k.c.g.position.set(k.x, 0.15, k.z);
+        for (let n = 0; n < 12; n++) {
+          const i = (Math.random() * 8) | 0, j = (Math.random() * 8) | 0;
+          k.ni = i; k.nj = j; k.pi = k.pj = undefined; pickNext(k);
+          const sx = SWK(i), sz = SWK(j), f = k.cross ? 0 : Math.random() * 0.8;
+          k.x = sx + (k.nx - sx) * f; k.z = sz + (k.nz - sz) * f;
+          if (Math.hypot(k.x - P.x, k.z - P.z) > 25) break;
+        }
+        k.dead = false; k.hp = 30; k.flee = 0; k.thx = undefined; k.st = "walk"; k.look = false; k.watch = 0; k.stk = 0; k.px = k.x; k.pz = k.z;
+        k.c.g.rotation.x = 0; k.c.g.visible = true; k.c.g.position.set(k.x, 0.15, k.z);
+      };
+      // un événement violent à (x,z) : les passants proches (qui voient ou entendent) s'enfuient, les braves regardent
+      const scare = (x, z, r, secs) => {
+        for (const o of peds) {
+          if (o.dead || o.runner || !o.on || o.x > 800) continue;
+          const d = Math.hypot(o.x - x, o.z - z); if (d > r) continue;
+          let s = secs * (1 - d / r * 0.5); if (!clear(o.x, o.z, x, z)) s *= 0.5;   // sans la voir, on fuit moins longtemps
+          if (o.brave > 0.85 && d > 7) { o.watch = 3; continue; }
+          if (o.flee < s) { o.flee = s; o.thx = x; o.thz = z; }
+        }
+      };
+      // cap de fuite : à l'opposé de la menace, mais en contournant murs et voitures
+      const fleeHeading = (k, tx, tz) => {
+        const base = Math.atan2(k.x - tx, k.z - tz); let best = base, bs = -1e9;
+        for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
+          const a = base + off, ex = k.x + Math.sin(a) * 5, ez = k.z + Math.cos(a) * 5;
+          let s = Math.cos(off) * 2 - Math.abs(ang(k.hd, a)) * 0.35;
+          if (!clear(k.x, k.z, ex, ez)) s -= 4;
+          for (const c of cars) if (c.x < 800 && Math.abs(c.v) > 3 && Math.hypot(c.x - ex, c.z - ez) < 4) { s -= 3; break; }
+          if (s > bs) { bs = s; best = a; }
+        }
+        k.hd = best;
       };
       for (let n = 0; n < 12; n++) spawnPed(mkPed());
       const pedUpdate = (k, dt) => {
@@ -3170,11 +3238,56 @@ export function createSta2Client(env) {
         if (k.dead) { k.fall = Math.min(1, k.fall + dt * 3); g.rotation.x = -k.fall * 1.5; if ((k.rm -= dt) <= 0) spawnPed(k); return; }
         const dx = P.x - k.x, dz = P.z - k.z, d = Math.hypot(dx, dz) || 1;
         if (drv && Math.abs(drv.v) > 5 && Math.hypot(k.x - drv.x, k.z - drv.z) < 2.1) { hitCop(k, 200); return; }
-        if (k.flee <= 0 && ((alarmT > 0 && d < 35) || (drv && Math.abs(drv.v) > 6 && d < 7))) k.flee = 4 + Math.random() * 2;
-        let sp, face;
-        if (k.flee > 0) { sp = 5; k.x -= dx / d * sp * dt; k.z -= dz / d * sp * dt; face = Math.atan2(-dx, -dz); if ((k.flee -= dt) <= 0) snapPed(k); }
-        else { const t = perim(k.u + k.dir * 1.2), mx = k.bx + t[0] - k.x, mz = k.bz + t[1] - k.z, md = Math.hypot(mx, mz) || 1; sp = k.spd; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; if (md < 2) k.u += k.dir * sp * dt; face = Math.atan2(mx, mz); }
+        k.lookCd -= dt; if (k.watch > 0) k.watch -= dt;
+        // voiture lancée sur ma trajectoire : je m'écarte ; si c'est un chauffard ou la police, je m'affole
+        let dod = null;
+        for (const c of cars) {
+          if (c.x > 800 || c.dead || Math.abs(c.v) < 3.5) continue;
+          const ex = k.x - c.x, ez = k.z - c.z; if (ex * ex + ez * ez > 400) continue;
+          const f1 = Math.sin(c.h), f2 = Math.cos(c.h), ah = ex * f1 + ez * f2, lt = ex * f2 - ez * f1;
+          if (ah > 0.5 && ah < 5 + Math.abs(c.v) * 0.9 && Math.abs(lt) < 2.8) {
+            const sg = lt >= 0 ? 1 : -1; dod = [sg * f2, -sg * f1];
+            if ((c === drv || !c.civ) && k.flee < 2.5) { k.flee = 2.5; k.thx = c.x; k.thz = c.z; }
+            break;
+          }
+        }
+        if (drv && Math.abs(drv.v) > 6 && d < 7 && k.flee < 3) { k.flee = 3; k.thx = drv.x; k.thz = drv.z; }
+        let sp = 0, face = k.ry;
+        if (k.flee > 0) {
+          const tx = (alarmT > 0 || k.thx === undefined) ? P.x : k.thx, tz = (alarmT > 0 || k.thx === undefined) ? P.z : k.thz;
+          sp = 4.6 + k.spd * 0.5;
+          if ((k.hT -= dt) <= 0) { k.hT = 0.2; fleeHeading(k, tx, tz); }
+          k.x += Math.sin(k.hd) * sp * dt; k.z += Math.cos(k.hd) * sp * dt; face = k.hd;
+          if ((k.flee -= dt) <= 0) { k.flee = 0; k.thx = undefined; renav(k); }
+        } else if (dod) {
+          sp = 5.4; k.x += dod[0] * sp * dt; k.z += dod[1] * sp * dt; face = Math.atan2(dod[0], dod[1]);
+        } else if (k.watch > 0) {
+          face = Math.atan2(dx, dz);
+        } else if (k.st === "idle") {
+          if (k.look) face = Math.atan2(dx, dz);
+          if ((k.t -= dt) <= 0) { k.st = "walk"; k.look = false; }
+        } else {
+          if (k.nx === undefined) renav(k);
+          let mx = k.nx - k.x, mz = k.nz - k.z, md = Math.hypot(mx, mz) || 1;
+          if (md < 0.7) {
+            if (Math.random() < 0.12) { k.st = "idle"; k.t = 2 + Math.random() * 5; k.look = false; }   // une pause : téléphone, discussion…
+            else { pickNext(k); mx = k.nx - k.x; mz = k.nz - k.z; md = Math.hypot(mx, mz) || 1; }
+          } else if (k.curious && k.lookCd <= 0 && d < 7) {   // curieux : s'arrête pour regarder le joueur
+            k.st = "idle"; k.look = true; k.t = 1.5 + Math.random() * 2; k.lookCd = 30;
+          }
+          if (k.st === "walk") {
+            face = Math.atan2(mx, mz);
+            // au bord d'un passage : on attend que la rue soit libre (7 s maximum)
+            const waiting = k.cross && k.pi !== undefined && k.waitT < 7 && Math.hypot(k.x - SWK(k.pi), k.z - SWK(k.pj)) < 1 && !crossSafe(SWK(k.pi), SWK(k.pj), k.nx, k.nz);
+            if (waiting) k.waitT += dt; else { sp = k.spd; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; }
+          }
+        }
+        // les passants ne se traversent pas entre eux
+        for (const o of peds) { if (o === k || o.dead || o.runner || o.x > 800) continue; const ex = k.x - o.x, ez = k.z - o.z, dd = Math.hypot(ex, ez); if (dd < 0.8 && dd > 0.001) { k.x += ex / dd * (0.8 - dd) * 0.5; k.z += ez / dd * (0.8 - dd) * 0.5; } }
         const [ox, oz] = circleVsBoxes(k.x, k.z, 0.35); k.x += ox; k.z += oz; clampLand(k, 1.2);
+        // coincé contre un obstacle : on recalcule le trajet
+        if (sp > 0.5 && Math.hypot(k.x - k.px, k.z - k.pz) < sp * dt * 0.25) { if ((k.stk += dt) > 1.5) { k.stk = 0; if (k.flee > 0) k.hd = Math.random() * 6.28; else renav(k); } } else k.stk = 0;
+        k.px = k.x; k.pz = k.z;
         k.ph += sp * dt * 1.6; const sw = Math.sin(k.ph) * Math.min(1, sp / 4) * 0.8, c = k.c; if (g.userData.s2Actor) g.userData.s2Actor.speed = sp;
         c.legL.rotation.x = sw; c.legR.rotation.x = -sw; c.armL.rotation.x = -sw; c.armR.rotation.x = sw;
         k.ry += ang(k.ry, face) * Math.min(1, dt * 8); g.position.set(k.x, 0.15, k.z); g.rotation.y = k.ry;
@@ -3196,16 +3309,42 @@ export function createSta2Client(env) {
       };
       const trafficCar = (c, dt) => {
         const A = c.a, B = c.b, ax = RL[A[0]], az = RL[A[1]]; let dx = RL[B[0]] - ax, dz = RL[B[1]] - az; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        if (!c.nxt || Math.abs(c.nxt[0] - B[0]) + Math.abs(c.nxt[1] - B[1]) !== 1 || (c.nxt[0] === A[0] && c.nxt[1] === A[1])) c.nxt = nextNode(A, B);
         const along = (c.x - ax) * dx + (c.z - az) * dz;
-        if (along > L - 3.5) { c.a = B; c.b = nextNode(A, B); return; }
-        const tx = ax + dx * (along + 7) - dz * 2.2, tz = az + dz * (along + 7) + dx * 2.2, err = ang(c.h, Math.atan2(tx - c.x, tz - c.z)), f1 = Math.sin(c.h), f2 = Math.cos(c.h);
-        let jx = clamp1(-err * 2.5, -1, 1), jy = c.v < (Math.abs(err) > 0.5 ? 4 : 8) ? 0.7 : 0, blk = false;
-        const chk = (ox, oz) => { const ex = ox - c.x, ez = oz - c.z, ah = ex * f1 + ez * f2, lt = Math.abs(ex * f2 - ez * f1); if (ah > 0 && ah < 9 && lt < 2.2) blk = true; };
+        if (along > L - 3.5) { c.a = B; c.b = c.nxt; c.nxt = nextNode(B, c.b); return; }
+        const turning = c.nxt[0] - B[0] !== B[0] - A[0] || c.nxt[1] - B[1] !== B[1] - A[1];
+        // vitesse voulue : chaque conducteur a la sienne, on ralentit avant un virage, on fonce quand ça tire autour de soi
+        let vt = c.vmax || (c.vmax = 7 + Math.random() * 3);
+        if (turning && along > L - 16) vt = Math.min(vt, 4.5);
+        if (!(c.pan > 0) && alarmT > 0 && Math.hypot(P.x - c.x, P.z - c.z) < 30) c.pan = 5;
+        if (c.pan > 0) { c.pan -= dt; vt = 13; }
+        // la police fonce gyrophare allumé : on se range à droite et on s'arrête
+        let pull = 0;
+        if (wanted > 0) for (const p of pcars) if (p.on && p.ai && !p.dead && Math.abs(p.v) > 3) { const pd = Math.hypot(p.x - c.x, p.z - c.z); if (pd < 24) { pull = pd < 14 ? 2 : 1; break; } }
+        if (pull) vt = pull === 2 ? 0 : Math.min(vt, 3);
+        const off = pull ? 3 : 2.2;
+        const tx = ax + dx * (along + 7) - dz * off, tz = az + dz * (along + 7) + dx * off, err = ang(c.h, Math.atan2(tx - c.x, tz - c.z)), f1 = Math.sin(c.h), f2 = Math.cos(c.h);
+        let jx = clamp1(-err * 2.5, -1, 1), jy = c.v < (Math.abs(err) > 0.5 ? Math.min(4, vt) : vt) ? 0.7 : (c.v > vt + 2 ? -0.5 : 0), blk = false;
+        // obstacle devant : la distance de freinage grandit avec la vitesse
+        const look = 6 + Math.max(0, c.v) * 0.9;
+        const chk = (ox, oz) => { const ex = ox - c.x, ez = oz - c.z, ah = ex * f1 + ez * f2, lt = Math.abs(ex * f2 - ez * f1); if (ah > 0 && ah < look && lt < 2.2) blk = true; };
         for (const o of cars) if (o !== c && o.x < 800) chk(o.x, o.z);
         if (!drv) chk(P.x, P.z); for (const k of peds) if (!k.dead) chk(k.x, k.z);
+        // carrefour : on cède le passage aux voitures qui arrivent de la droite (ou qui sont déjà dans le carrefour)
+        const obs = blk;
+        if (!(c.pan > 0) && along > L - 13 && along < L - 3.6) {
+          const bx = RL[B[0]], bz = RL[B[1]], Rx = -dz, Rz = dx;
+          for (const o of cars) {
+            if (o === c || o.x > 800 || o.dead) continue;
+            const ox = o.x - bx, oz = o.z - bz, d2 = ox * ox + oz * oz; if (d2 > 144) continue;
+            const hx = Math.sin(o.h), hz = Math.cos(o.h); if (Math.abs(hx * dx + hz * dz) > 0.5) continue;   // même axe : pas un croisement
+            const side = (o.x - c.x) * Rx + (o.z - c.z) * Rz;
+            if (d2 < 25 || (-(ox * hx + oz * hz) > 0 && side > 0 && Math.abs(o.v) > 0.8)) { blk = true; break; }
+          }
+        }
         c.bt = Math.max(0, (c.bt || 0) + (blk ? dt : -dt)); if (c.bt > 4) { c.ign = 3; c.bt = 0; } if (c.ign > 0) { c.ign -= dt; blk = false; }
         if (blk) jy = c.v > 1 ? -0.8 : 0;
-        if (blk && c.bt > 1.2) amb.honk(c);
+        if (obs && c.bt > 1.2) amb.honk(c);
         if (Math.abs(c.v) < 1 && jy > 0) c.stk += dt; else c.stk = Math.max(0, c.stk - dt);
         if (c.stk > 1.5) { c.rev = 1; c.stk = 0; } if (c.rev > 0) { c.rev -= dt; jy = -0.8; jx = -jx; }
         driveCar(c, jx, jy, dt);

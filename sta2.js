@@ -2524,7 +2524,7 @@ export function createSta2Client(env) {
         }, undefined, err => console.warn("[STA II] Modèle de voiture GLB indisponible, voitures de secours conservées.", err));
       });
       let drv = null, nearCar = -1;
-      let swimming = false, pY = 0, air = 10, swimHead = 1.6, swimMoving = false;
+      let swimming = false, pY = 0, air = 10, swimHead = 1.0, swimMoving = false, swimSnap = true;
       hud();
       const syncCar = (c, dt) => {
         c.m.g.rotation.order = "YXZ"; c.m.g.position.set(c.x, c.wy || 0, c.z); c.m.g.rotation.set(c.pt || 0, c.h, c.rl || 0);
@@ -4130,10 +4130,18 @@ export function createSta2Client(env) {
           amb.restore();
           restoreClimbPose(GLB.actor);
           GLB.mixer.update(dt);
-          if (swimming && GLB.actor && GLB.actor.climbBones) {   // où est la tête dans l'anim de nage ? on cale le corps sur l'eau
-            const hb = GLB.actor.climbBones.head || GLB.actor.climbBones.hips;
-            if (hb) { GLB.actor.g.updateMatrixWorld(true); const rel = hb.getWorldPosition(new THREE.Vector3()).y - GLB.actor.g.getWorldPosition(new THREE.Vector3()).y; if (isFinite(rel)) swimHead += (Math.max(0.1, Math.min(2.2, rel)) - swimHead) * Math.min(1, dt * 6); }
+          if (swimming && GLB.actor && GLB.actor.climbBones) {   // où est le torse dans l'anim de nage ? on cale le corps sur l'eau
+            // Les clips retargetés n'ont que des rotations : le bassin reste à hauteur de hanche et le corps pivote autour.
+            // On mesure donc le niveau réel du torse (tête + buste + bassin), pas seulement la tête, et on prend la valeur
+            // tout de suite à l'entrée dans l'eau (avant : départ à 1,6 m + lissage lent, le corps restait sous la surface).
+            const B = GLB.actor.climbBones;
+            GLB.actor.g.updateMatrixWorld(true);
+            const gy = GLB.actor.g.getWorldPosition(new THREE.Vector3()).y;
+            let sum = 0, cnt = 0;
+            for (const nm of ["head", "chest", "hips"]) { const b = B[nm]; if (b) { const r = b.getWorldPosition(new THREE.Vector3()).y - gy; if (isFinite(r)) { sum += r; cnt++; } } }
+            if (cnt) { const rel = Math.max(0.05, Math.min(2.2, sum / cnt)); swimHead = swimSnap ? rel : swimHead + (rel - swimHead) * Math.min(1, dt * 8); swimSnap = false; }
           }
+          if (!swimming) swimSnap = true;
           if (climb && GLB.actor) { player.position.set(P.x, 0.15 + pY + stepH, P.z); player.rotation.y = P.ry; poseModelClimb(GLB.actor, climb, RAD); }
           else if (GLB.actor && !drv && !(GLB.actor.ualActs && GLB.actor.ualActs.Jump_Loop)) poseModelJump(GLB.actor, dt, { air: jumpH > 0.02, vy: jumpV, jt: jumpT, land: landT, sf: Math.min(1, Math.hypot(P.vx, P.vz) / (SPEED * 1.3)) });
           pl.armL.rotation.x = 0;
@@ -4150,7 +4158,7 @@ export function createSta2Client(env) {
         }
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
-        { const tY = swimming ? (GLB.actor && GLB.actor.climbBones ? Math.max(-2.4, Math.min(-0.4, -0.5 - swimHead)) : -1.25) : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
+        { const tY = swimming ? (GLB.actor && GLB.actor.climbBones ? Math.max(-3, Math.min(-0.4, -0.75 - swimHead)) : -1.25) : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
         if (danceT > 0) danceT = Math.max(0, danceT - dt);
         player.position.set(P.x, 0.15 + pY + stepH + jumpH - landT * 0.14 + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
         player.rotation.y = P.ry + (danceT > 0 ? Math.sin(tm * 5) * 0.48 : 0);

@@ -44,7 +44,7 @@ function spr(name, mode) {
     // Les variantes nuit sont dessinées à droite de la planche.
     const nx = name.startsWith("duck") ? 602 : 619;
     const dx = night ? (nightOnly ? sx : nx + (sx - (name.startsWith("duck") ? 38 : 46))) : sx;
-    c.width = Math.round(sw0 * S / 1.5); c.height = Math.round(sh0 * S / 1.5);
+    c.width = rows[0].length * S; c.height = rows.length * S;
     const x = c.getContext("2d");
     x.imageSmoothingEnabled = false;
     x.drawImage(dinoSheet, dx, sy, sw0, sh0, 0, 0, c.width, c.height);

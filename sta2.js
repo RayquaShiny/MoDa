@@ -2524,7 +2524,7 @@ export function createSta2Client(env) {
         }, undefined, err => console.warn("[STA II] Modèle de voiture GLB indisponible, voitures de secours conservées.", err));
       });
       let drv = null, nearCar = -1;
-      let swimming = false, pY = 0, air = 10, swimHead = 1.0, swimMoving = false, swimSnap = true;
+      let swimming = false, pY = 0, air = 10, swimHead = 1.0, swimTgt = -0.48, swimMoving = false, swimSnap = true;
       hud();
       const syncCar = (c, dt) => {
         c.m.g.rotation.order = "YXZ"; c.m.g.position.set(c.x, c.wy || 0, c.z); c.m.g.rotation.set(c.pt || 0, c.h, c.rl || 0);
@@ -4136,10 +4136,18 @@ export function createSta2Client(env) {
             // tout de suite à l'entrée dans l'eau (avant : départ à 1,6 m + lissage lent, le corps restait sous la surface).
             const B = GLB.actor.climbBones;
             GLB.actor.g.updateMatrixWorld(true);
-            const gy = GLB.actor.g.getWorldPosition(new THREE.Vector3()).y;
-            let sum = 0, cnt = 0;
-            for (const nm of ["head", "chest", "hips"]) { const b = B[nm]; if (b) { const r = b.getWorldPosition(new THREE.Vector3()).y - gy; if (isFinite(r)) { sum += r; cnt++; } } }
-            if (cnt) { const rel = Math.max(0.05, Math.min(2.2, sum / cnt)); swimHead = swimSnap ? rel : swimHead + (rel - swimHead) * Math.min(1, dt * 8); swimSnap = false; }
+            const gy = GLB.actor.g.getWorldPosition(new THREE.Vector3()).y, rl = {};
+            for (const nm of ["head", "chest", "hips"]) { const bn = B[nm]; if (bn) { const r = bn.getWorldPosition(new THREE.Vector3()).y - gy; if (isFinite(r)) rl[nm] = r; } }
+            const ks = Object.keys(rl);
+            if (ks.length) {
+              const mean = ks.reduce((t, n) => t + rl[n], 0) / ks.length;
+              // à plat ventre (crawl) la tête est au niveau des hanches ; en surplace (UAL Swim_Idle) le corps est debout, tête bien plus haut
+              const u = rl.head !== undefined && rl.hips !== undefined ? Math.max(0, Math.min(1, (rl.head - rl.hips - 0.25) / 0.25)) : 0;
+              const anchor = Math.max(0.05, Math.min(2.2, mean + (rl.head !== undefined ? (rl.head - mean) * u : 0)));
+              const tgt = -0.48 + 0.1 * u;   // crawl : dos juste au-dessus de l'eau ; surplace : tête et épaules hors de l'eau
+              const kk = swimSnap ? 1 : Math.min(1, dt * 8);
+              swimHead += (anchor - swimHead) * kk; swimTgt += (tgt - swimTgt) * kk; swimSnap = false;
+            }
           }
           if (!swimming) swimSnap = true;
           if (climb && GLB.actor) { player.position.set(P.x, 0.15 + pY + stepH, P.z); player.rotation.y = P.ry; poseModelClimb(GLB.actor, climb, RAD); }
@@ -4158,7 +4166,7 @@ export function createSta2Client(env) {
         }
         if (story.step === 2) { pl.armL.rotation.x = pl.armR.rotation.x = -1.1; }   // il porte le colis à deux mains
         if (cur > 0) { const a = fireDown || aimT > 0; pl.armR.rotation.x = a ? -1.5 : -0.35; if (a && cur >= 2) pl.armL.rotation.x = -1.2; }
-        { const tY = swimming ? (GLB.actor && GLB.actor.climbBones ? Math.max(-3, Math.min(-0.4, -0.75 - swimHead)) : -1.25) : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
+        { const tY = swimming ? (GLB.actor && GLB.actor.climbBones ? Math.max(-3.2, Math.min(-0.3, swimTgt - 0.15 - swimHead)) : -1.25) : 0, mx = pY < tY ? 9 : 4; pY += Math.max(-mx * dt, Math.min(mx * dt, tY - pY)); }
         if (danceT > 0) danceT = Math.max(0, danceT - dt);
         player.position.set(P.x, 0.15 + pY + stepH + jumpH - landT * 0.14 + (danceT > 0 ? Math.abs(Math.sin(tm * 7)) * 0.16 : swimming ? Math.sin(tm * 3) * 0.05 : Math.abs(Math.sin(P.ph)) * 0.06 * Math.min(1, sp / SPEED)), P.z);
         player.rotation.y = P.ry + (danceT > 0 ? Math.sin(tm * 5) * 0.48 : 0);
@@ -4171,7 +4179,7 @@ export function createSta2Client(env) {
           if (uw && deadT <= 0) { airEl.style.display = "block"; airEl.textContent = "🫧 Air : " + Math.ceil(air) + " s" + (drv ? " — SORS DE LA VOITURE (E) !" : ""); } else airEl.style.display = "none";
         }
         fight(dt);
-        if (!inside) amb.update(dt, { player, pl, dead: deadT > 0, guns: myGuns.concat(playerColt), showGun: () => selW(cur), P, drv, swimming, cars, pcars, peds, wanted, shooting: alarmT > 0 });
+        if (!inside) amb.update(dt, { animSwim: !!(GLB.actor && GLB.actor.ualActs && GLB.actor.ualActs.Swim_Fwd_Loop && GLB.actor.ualActs.Swim_Idle_Loop), player, pl, dead: deadT > 0, guns: myGuns.concat(playerColt), showGun: () => selW(cur), P, drv, swimming, cars, pcars, peds, wanted, shooting: alarmT > 0 });
         updateCharacterModels(dt);
         for (const c of cars) if (c !== drv && c.m.g.position.x !== c.x) syncCar(c, dt);
 

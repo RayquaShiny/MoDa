@@ -277,6 +277,10 @@ export function createAmbiance(THREE, env) {
     if (swimW <= 0) { if (gunsHidden) { gunsHidden = false; s.showGun(); } return; }
     for (const g of s.guns) if (g) g.visible = false;
     gunsHidden = true;
+    // Le jeu joue déjà de vraies animations de nage (UAL : crawl à plat ventre / surplace) et cale la hauteur lui-même.
+    // Dans ce cas on ne touche plus au modèle : l'ancienne pose procédurale (inclinaison du joueur jusqu'à 75°, hauteur,
+    // bras et jambes forcés) s'ajoutait au crawl déjà couché et retournait le personnage : on ne voyait plus que les fesses.
+    if (s.animSwim) { player.rotation.x = 0; player.rotation.z = 0; return; }
     if (!rig || !rig.armR) {
       rig = findRig(player);
       if (rig.head && swimW < 0.2) { player.updateWorldMatrix(true, true); const h = rig.head.getWorldPosition(new THREE.Vector3()).y - player.position.y; if (h > 0.8 && h < 2.5) headH = h; }

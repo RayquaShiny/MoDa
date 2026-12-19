@@ -13,7 +13,7 @@ import {startCandy,createCandyClient} from "./candy.js";
 import {createSta2Client} from "./sta2.js";
 import {createFishClient} from "./fishgrow.js";
 import {createVoice} from "./voice.js";
-import {createAdvent,REWARDS} from "./advent.js";
+import {createAdvent,REWARDS,isVipAccount,fillVipName,VIP_EMOJI} from "./advent.js";
 
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
@@ -295,14 +295,14 @@ function watchSocial(){
       const j=h("button","Rejoindre",async()=>{await remove(R(`invites/${me.uid}/${f}`));joinLobby(d.code)});j.className="mini";r.append(j);b.append(r)})}));
   let un=[];presUn.push(()=>un.forEach(f=>f()));
   // Décoration d'un ami : badge et couleur choisis dans l'onglet Badges (users/<uid>/advent {sel,col}), validés comme le fait advent.js
-  const advDeco=a=>{a=a||{};const it=REWARDS.filter(r=>a["d"+r.d]).flatMap(r=>r.items);
-    return{b:it.some(i=>i.k==="badge"&&i.e===a.sel)?a.sel:"",c:it.some(i=>i.k==="color"&&i.c===a.col)?a.col:""}};
+  const advDeco=(a,name)=>{a=a||{};const it=REWARDS.filter(r=>a["d"+r.d]).flatMap(r=>r.items),vip=isVipAccount(name,a);
+    return{b:it.some(i=>i.k==="badge"&&i.e===a.sel)||(vip&&a.sel===VIP_EMOJI)?a.sel:"",c:it.some(i=>i.k==="color"&&i.c===a.col)?a.col:"",v:vip&&a.roleDeco==="vip"}};
   presUn.push(onValue(R(`friends/${me.uid}`),s=>{
     un.forEach(f=>f());un=[];const box=$("friends");box.replaceChildren();
     for(const f of Object.keys(s.val()||{})){
       const row=h("div"),dot=h("span","●"),nm=h("span","?");dot.className="dot";
       const st={name:"?",ow:false,te:false,adv:null};
-      const paint=()=>{const d=advDeco(st.adv);nm.textContent=(st.ow?"🛡️ ":st.te?"🔨 ":"")+st.name+(d.b?" "+d.b:"");nm.style.color=d.c||"";roleClass(nm,st.ow,st.te)};
+      const paint=()=>{const d=advDeco(st.adv,st.name);if(d.v){fillVipName(nm,st.name,d.b,(st.ow?"🛡️ ":st.te?"🔨 ":""));nm.style.color="";roleClass(nm,false,false);return}nm.textContent=(st.ow?"🛡️ ":st.te?"🔨 ":"")+st.name+(d.b?" "+d.b:"");nm.style.color=d.c||"";roleClass(nm,st.ow,st.te)};
       const inv=h("button","Inviter",async()=>{if(!code)return toast("Crée d'abord un lobby");await set(R(`invites/${f}/${me.uid}`),{code,name:me.name});toast("Invitation envoyée")});inv.className="mini";
       row.append(dot,nm," ",inv);box.append(row);
       const watch=(p,fn)=>un.push(onValue(R(p),x=>{fn(x);paint()},()=>{}));   // en direct : si l'ami change de badge / couleur, la liste suit
@@ -327,8 +327,9 @@ function withBots(l){ // joueurs réels + bots (ids « bot_1 », « bot_2 »…,
   return pl}
 let spec=false; // admin qui regarde une partie sans y jouer (pas dans la liste des joueurs)
 const specTag=document.createElement("div");specTag.style.cssText="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:60;padding:4px 12px;border-radius:999px;background:#000a;color:#fff;font:700 13px sans-serif;pointer-events:none";specTag.textContent="👁️ Observateur";specTag.hidden=true;document.body.append(specTag);
-const ownTag=()=>me&&me.owner?{ow:1}:me&&me.tester?{te:1}:{}; // badge 🛡️ (owner) ou 🔨 (testeur) affiché en lobby (purement visuel)
-const isStaff=()=>!!(me&&(me.owner||me.tester));   // owners + testeurs : passent la maintenance et voient les vrais noms de jeux
+const ownTag=()=>me&&me.owner?{ow:1}:{...(me&&me.tester?{te:1}:{}),...adv.vipTag()}; // badge 🛡️ (owner) ou 🔨 (testeur) affiché en lobby (purement visuel)
+const isVipAcc=()=>!!(me&&me.vip);   // rôle VIP (kalapa370, case 20 de l'avent) : accès à tous les jeux, même fermés / en maintenance / en compte à rebours
+const isStaff=()=>!!(me&&(me.owner||me.tester))||isVipAcc();   // owners + testeurs + VIP : passent la maintenance et voient les vrais noms de jeux
 const SID=Math.random().toString(36).slice(2,10)+Date.now().toString(36); // identifiant de CET onglet/appareil : si le même compte se connecte ailleurs sur STA / Fish, la session la plus ancienne se ferme (sinon deux appareils écrivent le même joueur et font bugger le serveur)
 let gStart=Date.now();
 // Compte une partie terminée : total, par jeu (nombre + secondes) et par heure UTC (open=true : partie sans fin, durée ignorée)
@@ -425,7 +426,8 @@ function enter(c){
 function renderLobby(){
   const b=$("players"),host=lobby.host===me.uid,pl=lobby.players||{};b.replaceChildren();
   Object.entries(pl).forEach(([u,p])=>{const r=h("div",null);r.className="pl";const sw=h("span");sw.className="sw";sw.style.background=p.color;
-    const nm=h("span",(p.ow?"🛡️ ":p.te?"🔨 ":"")+p.name+(u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:""));roleClass(nm,!!p.ow,!!p.te);r.append(sw,nm,h("span",p.ready?"✔ prêt":"…"));b.append(r)});
+    const nm=h("span",(p.ow?"🛡️ ":p.te?"🔨 ":"")+p.name+(u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:""));roleClass(nm,!!p.ow,!!p.te);
+    if(p.vp&&!p.ow){fillVipName(nm,p.name,String(p.ve||"").slice(0,8),"");nm.append((u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:""));roleClass(nm,false,false)}r.append(sw,nm,h("span",p.ready?"✔ prêt":"…"));b.append(r)});
   $("ready").hidden=host;$("ready").textContent=pl[me.uid]?.ready?"Pas prêt":"Prêt";
   $("ltitle").textContent=(rawHide(lobby.game)&&!isStaff())?"❓ ???":{snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",tk:"💥 Tanks",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",sta2:"STA II",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish",highway:"🛣️ Highway Builder",candy:"Sell Candy"}[lobby.game]||"Lobby";
   $("opts").style.display=lobby.game==="snake"?"":"none";
@@ -2143,7 +2145,11 @@ $("annSend").onclick=async()=>{
 function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.classList.toggle("neon",on);
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",on?"#050204":(window.__season?window.__season.tc:"#14102b"))}
 // ---------- Calendrier de l'avent (advent.js) : onglet 🎄 Avent, 24 cases + la case 25 de Noël (STA II), ouverture le 1er décembre 2026 à minuit (Paris) ----------
-const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,openSta2:()=>joinSta2()});
+const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,openSta2:()=>joinSta2(),onVip:()=>{try{paintMaintenance();if(code&&lobby&&cur==="lobby")renderLobby()}catch{}},onDeco:()=>syncVipTag()});
+// Pseudo VIP en lobby : si la décoration / l'emoji change pendant qu'on est dans un lobby, on met à jour notre étiquette (vp / ve)
+function syncVipTag(){if(!me||!code||!lobby)return;const p=(lobby.players||{})[me.uid];if(!p)return;const t=adv.vipTag();
+  if((p.vp||null)===(t.vp||null)&&(p.ve||null)===(t.ve||null))return;
+  update(R(`lobbies/${code}/players/${me.uid}`),{vp:t.vp||null,ve:t.ve||null}).catch(()=>{})}
 // ---------- Onglet Settings (accueil) ----------
 function micUI(){const on=micOk();$("micSw").setAttribute("aria-checked",String(on));
   $("micHint").textContent=on?"Activé : tu parles dans le chat vocal des jeux (ton navigateur peut demander l'autorisation du micro).":"Désactivé : aucun jeu ne demande ton micro. Tu entends toujours les autres, mais ils ne t'entendent pas."}
@@ -2479,17 +2485,17 @@ const maintenance=()=>({...DEFAULT_MAINT,...(maint||{})});
 const rawMaint=g=>!!maintenance()[g];                                  // état réel (panneau admin)
 const rawClosed=g=>!!maintenance()[g+"_c"];                           // jeu FERMÉ : clé stats/maintenance/<jeu>_c (comme la maintenance, mais réservé aux owners)
 const isOwner=()=>!!(me&&me.owner);
-const isMaintained=g=>(rawMaint(g)&&!isStaff())||(rawClosed(g)&&!isOwner());   // accès bloqué : maintenance → owners + testeurs passent ; fermé → owners seulement
+const isMaintained=g=>(rawMaint(g)&&!isStaff())||(rawClosed(g)&&!isOwner()&&!isVipAcc());   // accès bloqué : maintenance → owners + testeurs + VIP passent ; fermé → owners + VIP seulement
 const rawHide=g=>!!maintenance()[g+"_h"];                              // nom caché (« ??? ») : clé stats/maintenance/<jeu>_h, indépendante de la maintenance
 const gname=g=>rawHide(g)&&!isStaff()?"???":(GAME_NAMES[g]||"Ce jeu");   // les owners voient toujours le vrai nom
 const maintMsg=g=>rawClosed(g)&&!isOwner()?`${gname(g)} est actuellement fermé.`:`${gname(g)} est actuellement en maintenance.`;
 function paintMaintenance(){
  const state=maintenance();
  Object.entries(GAME_TILES).forEach(([g,id])=>{
-  const el=$(id);if(!el)return;const cl=!!state[g+"_c"],mt=!!state[g],on=mt||cl,ow=isStaff()&&(!cl||isOwner());el.classList.toggle("soon",on);el.classList.toggle("closed",cl);el.setAttribute("aria-disabled",String(on&&!ow));
+  const el=$(id);if(!el)return;const cl=!!state[g+"_c"],mt=!!state[g],on=mt||cl,ow=isStaff()&&(!cl||isOwner()||isVipAcc());el.classList.toggle("soon",on);el.classList.toggle("closed",cl);el.setAttribute("aria-disabled",String(on&&!ow));
   const hid=rawHide(g),mask=hid&&!ow,tn=[...el.childNodes].find(n=>n.nodeType===3);
   if(tn){if(!el.dataset.nm)el.dataset.nm=tn.textContent;tn.textContent=mask?"???":el.dataset.nm+(hid?" 🙈":"")}   // « ??? » pour les joueurs ; les owners gardent le vrai nom + 🙈
-  const small=el.querySelector("small");if(small){if(!small.dataset.normal)small.dataset.normal=small.textContent;small.textContent=cl?(ow?"🔒 Fermé · accès owner":"🔒 Fermé"):mt?(ow?(me.owner?"Maintenance · accès owner":"Maintenance · accès testeur"):"Sous maintenance"):mask?"???":small.dataset.normal;}
+  const small=el.querySelector("small");if(small){if(!small.dataset.normal)small.dataset.normal=small.textContent;small.textContent=cl?(ow?(me.owner?"🔒 Fermé · accès owner":"🔒 Fermé · accès VIP"):"🔒 Fermé"):mt?(ow?(me.owner?"Maintenance · accès owner":me.tester?"Maintenance · accès testeur":"Maintenance · accès VIP"):"Sous maintenance"):mask?"???":small.dataset.normal;}
  });
 }
 function onMaintChange(){

@@ -188,7 +188,7 @@ export function createSta2Client(env) {
   function enter() {
     if (cleanup) { try { cleanup(); } catch { } cleanup = null; }   // jamais deux parties en même temps (sinon fuite de contextes WebGL et de boucles)
     const me = env.getMe();
-    const owner = !!(me && me.owner);
+    const owner = !!(me && (me.owner || me.vip));   // owners et VIP : jeu complet tout de suite, sans compte à rebours
     const nowS = () => (env.serverNow ? env.serverNow() : Date.now());   // heure du serveur Firebase (changer l'heure du téléphone ne débloque rien)
     let unlocked = owner || nowS() >= TARGET;
     const gw = $("gw");

@@ -9,6 +9,15 @@ import * as C from "./simcore.js";
 export const ADV_YEAR = 2026;
 export const openAt = d => Date.UTC(ADV_YEAR, 11, d) - 3600000;   // minuit à Paris (UTC+1 en décembre)
 const PET = { lutin: 12, renne: 13, pere: 14, pingouin: 15, bonhomme: 16 };   // indices dans PETS (simcore.js)
+// Rôle VIP : réservé au compte « kalapa370 », débloqué en récupérant la case du 20 décembre (en plus de la récompense de base)
+export const VIP_NAME = "kalapa370", VIP_DAY = 20, VIP_EMOJI = "💸";
+export const isVipAccount = (name, a) => String(name || "").toLowerCase() === VIP_NAME && !!(a && a["d" + VIP_DAY]);
+// Pseudo VIP : nom en jaune brillant + emoji. Le 💸 garde ses couleurs ; tout autre emoji prend la couleur du pseudo.
+export function fillVipName(el, name, badge, prefix) {
+  el.textContent = ""; if (prefix) el.append(prefix);
+  const n = document.createElement("span"); n.className = "role-vip"; n.textContent = name; el.append(n);
+  if (badge) { el.append(" "); const e = document.createElement("span"); e.className = "vip-emo" + (badge === VIP_EMOJI ? "" : " vip-tint"); e.textContent = badge; el.append(e); }
+}
 export const FX = { flake: { c: "❄", n: "Flocons classiques" }, star: { c: "✨", n: "Étincelles" }, gift: { c: "🎁", n: "Pluie de cadeaux" } };
 
 // Une récompense = une liste d'éléments :
@@ -54,6 +63,7 @@ export function itemText(it) {
     case "snow": return "❄️ Neige sur l'accueil (réglable dans 🎨 Personnalisation)";
     case "snowfx": return `✨ Style de neige : ${FX[it.s].n} (🎨 Personnalisation)`;
     case "sta2": return "🎮 STA II complet débloqué : accès immédiat au jeu !";
+    case "vip": return "💸 Rôle VIP : pseudo jaune brillant, emoji 💸 et accès à tous les jeux (⚙️ Settings)";
     case "coin": return `⛏️ Mine Simulator : environ ${it.n} améliorations d'outil en pièces`;
     case "tool": return `⛏️ Mine Simulator : +${it.n} niveaux d'outil`;
     case "bag": return `🎒 Mine Simulator : +${it.n} niveaux de sac`;
@@ -77,6 +87,13 @@ export function createAdvent(env) {
   const isOpen = d => now() >= openAt(d) && now() < openAt(d + 1);
   const has = d => !!cl["d" + d];
   const path = (...a) => R(`users/${getMe().uid}/${a.join("/")}`);
+  // ----- rôle VIP (compte kalapa370, case 20) -----
+  const vipName = () => { const m = getMe(); return !!m && String(m.name || "").toLowerCase() === VIP_NAME; };
+  const isVip = () => vipName() && has(VIP_DAY);
+  const vipDecoOn = () => isVip() && cl.roleDeco === "vip";
+  const itemsOf = r => r.d === VIP_DAY && vipName() ? r.items.concat([{ k: "vip" }]) : r.items;   // récompense de base + VIP, seulement pour kalapa370
+  let vipLast = false;
+  function syncVip() { const m = getMe(); if (!m) return; const v = isVip(); m.vip = v; if (v !== vipLast) { vipLast = v; try { env.onVip && env.onVip(v); } catch { } } }
 
   // ----- petits utilitaires de sauvegarde (les jeux relisent leur sauvegarde à chaque entrée) -----
   async function readSim() { return C.sanitize((await get(path("sim"))).val()); }
@@ -103,6 +120,7 @@ export function createAdvent(env) {
       case "snow": return "❄️ Neige débloquée : règle-la dans 🎨 Personnalisation";
       case "snowfx": return `✨ Style de neige « ${FX[it.s].n} » débloqué : 🎨 Personnalisation`;
       case "sta2": return "🎮 STA II complet est maintenant débloqué pour ton compte !";
+      case "vip": return "💸 Rôle VIP débloqué : équipe-le dans Settings";
     }
     return "";
   }
@@ -115,7 +133,7 @@ export function createAdvent(env) {
     if (!tx.committed) { toast("Déjà récupéré 🎁"); return false; }
     undo = [];
     try {
-      const out = []; for (const it of r.items) { try { out.push(await give(it)); } catch (e) { console.error("[MoDa Avent] élément de récompense en échec", { day: d, item: it, error: e }); throw e; } }
+      const out = []; for (const it of itemsOf(r)) { try { out.push(await give(it)); } catch (e) { console.error("[MoDa Avent] élément de récompense en échec", { day: d, item: it, error: e }); throw e; } }
       msg = "🎁 " + out.join(" · ");
       try { beep && beep(660, .15, "triangle", .05, 990); } catch { }
       toast(msg);
@@ -135,7 +153,7 @@ export function createAdvent(env) {
   function snowOn() { try { return localStorage.getItem("moda.snow") !== "0"; } catch { return true; } }
   // ----- cadeaux cosmétiques : tout est déduit des cases récupérées, la sélection est dans users/<uid>/advent { sel, col, fx } -----
   const cosm = k => REWARDS.filter(r => has(r.d)).flatMap(r => r.items.filter(i => i.k === k));
-  const badgesUnlocked = () => cosm("badge").map(i => i.e);
+  const badgesUnlocked = () => cosm("badge").map(i => i.e).concat(isVip() ? [VIP_EMOJI] : []);
   const colorsUnlocked = () => cosm("color").map(i => i.c);
   const fxUnlocked = () => ["flake", ...cosm("snowfx").map(i => i.s)];
   const curBadge = () => tBadge || (badgesUnlocked().includes(cl.sel) ? cl.sel : "");
@@ -157,6 +175,11 @@ export function createAdvent(env) {
   }
   function applyBadge() {
     const w = $("who"); if (!w || !getMe()) return;
+    const mv = getMe();
+    if (vipDecoOn()) {   // pseudo VIP : jaune brillant, emoji rendu à part (💸 garde ses couleurs, les autres prennent le jaune)
+      fillVipName(w, mv.name, curBadge()); w.dataset.vipOn = "1"; lastBadge = ""; w.style.color = ""; applyRoleDeco(); return;
+    }
+    if (w.dataset.vipOn) { delete w.dataset.vipOn; w.textContent = mv.name + (mv.owner ? " ★" : mv.tester ? " 🔨" : ""); lastBadge = ""; }
     let t = w.textContent; if (lastBadge && t.endsWith(" " + lastBadge)) t = t.slice(0, -(lastBadge.length + 1));
     const b = curBadge(); lastBadge = b; w.textContent = t + (b ? " " + b : ""); w.style.color = curCol(); applyRoleDeco();
   }
@@ -260,7 +283,7 @@ export function createAdvent(env) {
       box.lastChild.className = "hint"; return box;
     }
     const big = h("div", r.e); big.className = "advemo"; box.append(big, h("b", r.n));
-    r.items.forEach(it => { const p = h("div", itemText(it)); p.className = "hint"; box.append(p); });
+    itemsOf(r).forEach(it => { const p = h("div", itemText(it)); p.className = "hint"; box.append(p); });
     const row = h("div"); row.className = "row"; row.style.justifyContent = "center";
     if (op || got) {
       const b = h("button", got ? "✅ Déjà récupéré" : "🎁 Récupérer", () => claim(sel)); b.type = "button"; b.disabled = got; row.append(b);
@@ -284,21 +307,28 @@ export function createAdvent(env) {
     const g = h("div"); g.className = "bdgrid"; tiles.forEach(x => g.append(x)); root.append(g);
   }
   async function chooseRoleDeco(value) {
-    const m = getMe(); if (!m || (value === "owner" && !m.owner) || (value === "tester" && !m.tester)) return;
+    const m = getMe(); if (!m || (value === "owner" && !m.owner) || (value === "tester" && !m.tester) || (value === "vip" && !isVip())) return;
     try { await update(path("advent"), { roleDeco: value || null }); }
     catch { toast("Impossible de changer cette décoration"); }
   }
   function renderRoleDeco() {
     const root = $("setRoleDeco"), heading = $("setRoleDecoH"), m = getMe(); if (!root) return;
-    const allowed = !!(m && (m.owner || m.tester));
+    const vip = isVip(), allowed = !!(m && (m.owner || m.tester || vip));
     root.textContent = ""; root.hidden = !allowed; if (heading) heading.hidden = !allowed; if (!allowed) return;
-    const role = m.owner ? "owner" : "tester", title = m.owner ? "🌈 Owner" : "🔨 Testeur";
-    const active = cl.roleDeco === role;
-    const tiles = [
-      tile("🚫", "Aucun", !cl.roleDeco ? "sel" : "", () => chooseRoleDeco(""), "Aucune décoration de rôle"),
-      tile(m.owner ? "🌈" : "🔨", title, active ? "sel" : "", () => chooseRoleDeco(role), title)
-    ];
-    section(root, "✨ Décorations de rôle", "Ces décorations remplacent le badge de Noël lorsqu'elles sont équipées.", tiles);
+    const tiles = [tile("🚫", "Aucun", !cl.roleDeco ? "sel" : "", () => chooseRoleDeco(""), "Aucune décoration de rôle")];
+    if (m.owner || m.tester) {
+      const role = m.owner ? "owner" : "tester", title = m.owner ? "🌈 Owner" : "🔨 Testeur";
+      tiles.push(tile(m.owner ? "🌈" : "🔨", title, cl.roleDeco === role ? "sel" : "", () => chooseRoleDeco(role), title));
+    }
+    if (vip) tiles.push(tile("💸", "VIP", cl.roleDeco === "vip" ? "sel" : "", () => chooseRoleDeco("vip"), "Décoration VIP"));
+    section(root, "✨ Décorations de rôle", "Ces décorations remplacent la couleur de pseudo de Noël lorsqu'elles sont équipées.", tiles);
+    if (vip) {   // emoji VIP : même emplacement que les badges de Noël (un seul emoji à côté du pseudo)
+      const b = curBadge();
+      section(root, "💸 Emoji VIP", "Le 💸 garde ses couleurs. Avec la décoration VIP, tout autre emoji (🎄…) prend la couleur jaune du pseudo.", [
+        tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; update(path("advent"), { sel: null }).catch(() => toast("Impossible de changer cet emoji")); }, "Aucun emoji"),
+        tile(VIP_EMOJI, b === VIP_EMOJI ? "Équipé" : "Équiper", b === VIP_EMOJI ? "sel" : "", () => { tBadge = ""; update(path("advent"), { sel: VIP_EMOJI }).catch(() => toast("Impossible de changer cet emoji")); }, "Emoji 💸")
+      ]);
+    }
   }
   function renderBadges() {
     const root = $("badgeBox"); if (!root || !getMe()) return;
@@ -319,6 +349,7 @@ export function createAdvent(env) {
     }
     const b = curBadge(), c = curCol();
     const pv = h("div", m.name + (m.owner ? " ★" : m.tester ? " 🔨" : "") + (b ? " " + b : "")); pv.className = "bdprev"; if (c) pv.style.color = c;
+    if (vipDecoOn()) { fillVipName(pv, m.name, b); pv.style.color = ""; }
     const ph = h("div", "Aperçu de ton pseudo"); ph.className = "hint"; ph.style.textAlign = "center"; root.append(pv, ph);
     // Badges
     const bt = [tile("🚫", "Aucun", b ? "" : "sel", () => { tBadge = ""; update(path("advent"), { sel: null }).catch(() => toast("Impossible de changer ce badge")); }, "Aucun badge")];
@@ -328,12 +359,13 @@ export function createAdvent(env) {
       bt.push(tile(i.e, on ? (b === i.e ? "Équipé" : "Choisir") : st === "can" ? `Case ${r.d} 🎁` : `Case ${r.d}`, (on ? "" : st === "can" ? "can" : "lock") + (b === i.e ? " sel" : ""),
         on ? () => { tBadge = ""; update(path("advent"), { sel: i.e }).catch(() => toast("Impossible de changer ce badge")); } : () => toast(st === "can" ? `Récupère d'abord la case ${r.d} dans l'onglet 🎄 Avent` : `Ce badge s'ouvre le ${r.d} décembre`), `Badge ${i.e}`));
     }));
+    if (isVip()) bt.push(tile(VIP_EMOJI, b === VIP_EMOJI ? "Équipé" : "VIP", b === VIP_EMOJI ? "sel" : "", () => { tBadge = ""; update(path("advent"), { sel: VIP_EMOJI }).catch(() => toast("Impossible de changer ce badge")); }, "Emoji VIP 💸"));
     section(root, `🏅 Badge (${badgesUnlocked().length} / ${bt.length - 1})`, "Affiché à côté de ton pseudo.", bt);
-    // Couleurs : conservées mais verrouillées pendant une décoration Owner/Testeur.
-    const roleActive = (m.owner && cl.roleDeco === "owner") || (m.tester && cl.roleDeco === "tester");
+    // Couleurs : conservées mais verrouillées pendant une décoration de rôle (Owner / Testeur / VIP).
+    const roleActive = (m.owner && cl.roleDeco === "owner") || (m.tester && cl.roleDeco === "tester") || vipDecoOn();
     const sw = col => { const s = h("span"); s.className = "bdsw"; s.style.background = col; return s; };
-    const colorHint = roleActive ? "🔒 Déséquipe la décoration Owner/Testeur pour modifier la couleur. Ta couleur actuelle sera conservée." : "Visible en haut de l’écran."; 
-    const colorTile = (emoji, sub, cls, fn, label) => tile(emoji, sub, cls + (roleActive ? " lock" : ""), roleActive ? () => toast("🔒 Déséquipe d’abord la décoration Owner/Testeur.") : fn, label);
+    const colorHint = roleActive ? "🔒 Déséquipe la décoration de rôle pour modifier la couleur. Ta couleur actuelle sera conservée." : "Visible en haut de l’écran."; 
+    const colorTile = (emoji, sub, cls, fn, label) => tile(emoji, sub, cls + (roleActive ? " lock" : ""), roleActive ? () => toast("🔒 Déséquipe d’abord la décoration de rôle.") : fn, label);
     const ct = [colorTile(sw("var(--ink)"), "Normal", c ? "" : "sel", () => { tCol = ""; setPref("col", ""); }, "Couleur normale")];
     REWARDS.forEach(r => r.items.filter(i => i.k === "color").forEach(i => {
       const st = state(r.d), on = st === "got";
@@ -414,10 +446,10 @@ export function createAdvent(env) {
     start() {
       if (started) return; started = true; cl = {};
       un.push(onValue(R(".info/serverTimeOffset"), s => { off = +s.val() || 0; christmasThemeTick(); if (!welcomed) { welcomed = true; welcome(); } dot(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }));
-      un.push(onValue(path("advent"), s => { cl = s.val() || {}; dot(); applySnow(); applyBadge(); if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }, () => { }));
+      un.push(onValue(path("advent"), s => { cl = s.val() || {}; syncVip(); dot(); applySnow(); applyBadge(); try { env.onDeco && env.onDeco(); } catch { } if (panelOn) render(); if (panelB) renderBadges(); if (panelR) renderRoleDeco(); }, () => { }));
       loop(); christmasThemeTick();
     },
-    stop() { started = false; welcomed = false; clearTimeout(xTimer); xPhase = 0; xBuilt = false; pv = false; pvGot = false; if (christmasTheme) { setSeasonSafe(previousSeason); document.documentElement.removeAttribute("data-xmas"); christmasTheme = false; } clearXmasUI(); panelOn = false; panelB = false; panelR = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; lastBadge = ""; lastFx = ""; tSnow = false; tBadge = ""; tCol = ""; tFx = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; const w = $("who"); if (w) w.style.color = ""; },
+    stop() { started = false; welcomed = false; clearTimeout(xTimer); xPhase = 0; xBuilt = false; pv = false; pvGot = false; if (christmasTheme) { setSeasonSafe(previousSeason); document.documentElement.removeAttribute("data-xmas"); christmasTheme = false; } clearXmasUI(); panelOn = false; panelB = false; panelR = false; un.forEach(f => { try { f(); } catch { } }); un = []; clearInterval(tk); tk = 0; cl = {}; { const mm = getMe(); if (mm) mm.vip = false; } vipLast = false; lastBadge = ""; lastFx = ""; tSnow = false; tBadge = ""; tCol = ""; tFx = ""; sel = 0; const s = $("snow"); if (s) s.textContent = ""; const d = $("advDot"); if (d) d.hidden = true; const w = $("who"); if (w) w.style.color = ""; },
     open() { panelOn = true; clearTimeout(xTimer); xPhase = 0; xBuilt = false; const bx = $("advBox"); if (bx) delete bx.dataset.x25; if (!sel) { const f = REWARDS.find(r => isOpen(r.d) && !has(r.d)); if (f) sel = f.d; } render(); },
     welcome,
     previewXmas,
@@ -429,6 +461,7 @@ export function createAdvent(env) {
     openRoleDeco() { panelR = true; renderRoleDeco(); },
     closeRoleDeco() { panelR = false; },
     refreshBadge: applyBadge,
+    vipTag: () => vipDecoOn() ? { vp: 1, ...(curBadge() ? { ve: curBadge() } : {}) } : {},   // étiquette VIP écrite dans le lobby (purement visuelle)
     refreshRoleDeco: applyRoleDeco,
     isOver: () => !pv && now() >= openAt(26)   // l'avent est fini le 26 décembre à minuit (Paris) : la personnalisation passe dans Settings
   };

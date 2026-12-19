@@ -497,7 +497,12 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
 .role-tester{background:linear-gradient(100deg,#67e8f9,#8b7bff,#e18bff,#67e8f9);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:testerGlow 3.8s ease-in-out infinite;filter:drop-shadow(0 0 4px #7c83ff66)}
 @keyframes ownerRainbow{to{background-position:300% 0}}
 @keyframes testerGlow{0%,100%{background-position:0 50%;filter:drop-shadow(0 0 3px #67e8f966)}50%{background-position:100% 50%;filter:drop-shadow(0 0 7px #b58affaa)}}
-@media(prefers-reduced-motion:reduce){.role-owner,.role-tester{animation:none}}
+/* Rôle VIP : pseudo jaune brillant. Le 💸 garde ses couleurs ; tout autre emoji (🎄…) prend la couleur du pseudo */
+.role-vip{font-weight:900;display:inline-block;background:linear-gradient(100deg,#ffd900,#fff48a,#ffe600,#ffc400,#ffd900);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:vipShine 3s linear infinite;filter:drop-shadow(0 0 5px #ffe60099)}
+.vip-emo{display:inline-block}
+.vip-tint{color:transparent!important;text-shadow:0 0 0 #ffe21a}
+@keyframes vipShine{to{background-position:250% 0}}
+@media(prefers-reduced-motion:reduce){.role-owner,.role-tester,.role-vip{animation:none}}
 
 </style>
 <script>
@@ -629,7 +634,7 @@ html.neon .bdg{border:1px solid #ff1f4b88}html.neon .advd{border:1px solid #ff1f
   <div id="hBadge" hidden><div class="panel"><h2>🎨 Personnalisation</h2><p class="sub">Choisis le badge et la couleur de ton pseudo, et règle la neige. Tout se débloque avec le calendrier de l'avent.</p><div class="hint" id="persoMove" style="margin-bottom:10px">📌 Passe dans Settings le 26 décembre à 00:00</div><div id="badgeSlot"><div id="badgeBox"></div></div></div></div>
   <div id="hSet" hidden><div class="panel"><h2>Settings</h2>
    <div class="setrow"><div><b>🎙️ Micro (chat vocal)</b><div class="hint" id="micHint"></div></div><button type="button" class="tgl" id="micSw" role="switch" aria-checked="true" aria-label="Autoriser le micro dans les jeux"></button></div>
-   <h3 class="gh" id="setRoleDecoH">✨ Décorations Owner / Testeur</h3><div id="setRoleDeco"></div>
+   <h3 class="gh" id="setRoleDecoH">✨ Rôles &amp; décorations</h3><div id="setRoleDeco"></div>
    <h3 class="gh" id="setPersoH" hidden>🎨 Personnalisation de Noël</h3><div id="setPerso" hidden></div>
   </div></div>
   <div id="hGames">

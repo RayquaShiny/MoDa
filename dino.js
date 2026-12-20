@@ -49,25 +49,37 @@ function spr(name, mode) {
     x.imageSmoothingEnabled = false;
     x.drawImage(dinoSheet, dx, sy, sw0, sh0, 0, 0, c.width, c.height);
     const pixels = x.getImageData(0, 0, c.width, c.height), p = pixels.data;
-    // Retire le fond blanc et ses halos JPEG connectés aux bords, sans toucher aux pixels gris du Dino.
-    // Le détourage par couleur globale effaçait aussi des pixels du sprite.
-    const w = c.width, h = c.height;
-    const br = p[0], bg = p[1], bb = p[2];
-    const seen = new Uint8Array(w * h), queue = new Int32Array(w * h);
-    let head = 0, tail = 0;
-    const add = (idx) => {
-      if (idx < 0 || idx >= w*h || seen[idx]) return;
-      const k = idx * 4, dr = p[k]-br, dg = p[k+1]-bg, db = p[k+2]-bb;
-      if (dr*dr + dg*dg + db*db > 125*125) return;
-      seen[idx] = 1; queue[tail++] = idx;
-    };
-    for (let xx=0; xx<w; xx++) { add(xx); add((h-1)*w+xx); }
-    for (let yy=0; yy<h; yy++) { add(yy*w); add(yy*w+w-1); }
-    while (head < tail) {
-      const idx = queue[head++], px = idx % w, py = (idx / w) | 0;
-      p[idx*4+3] = 0;
-      if (px) add(idx-1); if (px<w-1) add(idx+1);
-      if (py) add(idx-w); if (py<h-1) add(idx+w);
+    // Détourage robuste : on ne garde QUE le Dino (plus grosse forme), tout le reste (fond, halos JPEG,
+    // poussières grises, morceaux de sprites voisins, zones coincées sous le menton) devient transparent.
+    const w = c.width, h = c.height, N = w * h;
+    const lum = i => (p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 3;
+    // fond = médiane de la luminance sur le pourtour
+    const edge = []; for (let xx = 0; xx < w; xx++) { edge.push(lum(xx), lum((h - 1) * w + xx)) } for (let yy = 0; yy < h; yy++) { edge.push(lum(yy * w), lum(yy * w + w - 1)) }
+    edge.sort((u, v) => u - v); const lb = edge[edge.length >> 1];
+    // contraste du Dino = 85e centile de l'écart au fond, seuil = moitié
+    const dist = new Float32Array(N); for (let i = 0; i < N; i++) dist[i] = Math.abs(lum(i) - lb);
+    const sorted = Float32Array.from(dist).sort(); const thr = Math.max(30, sorted[Math.floor(N * .85)] * .5);
+    const solid = new Uint8Array(N); for (let i = 0; i < N; i++) if (dist[i] > thr) solid[i] = 1;
+    // plus grosse composante connexe (8 voisins)
+    const lab = new Int32Array(N), stack = new Int32Array(N); let best = 0, bestSize = 0, nl = 0;
+    for (let s0 = 0; s0 < N; s0++) {
+      if (!solid[s0] || lab[s0]) continue;
+      nl++; let sp = 0, size = 0; stack[sp++] = s0; lab[s0] = nl;
+      while (sp) {
+        const i = stack[--sp]; size++; const px = i % w, py = (i / w) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue; const nx = px + dx, ny = py + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const j = ny * w + nx; if (solid[j] && !lab[j]) { lab[j] = nl; stack[sp++] = j }
+        }
+      }
+      if (size > bestSize) { bestSize = size; best = nl }
+    }
+    // le Dino prend exactement la couleur du jeu (nette, sans gris parasite) ; le reste est transparent
+    const mcol = MAIN[mode];
+    for (let i = 0; i < N; i++) {
+      const k4 = i * 4;
+      if (best && lab[i] === best) { p[k4] = mcol[0]; p[k4 + 1] = mcol[1]; p[k4 + 2] = mcol[2]; p[k4 + 3] = 255 }
+      else p[k4 + 3] = 0;
     }
     x.putImageData(pixels, 0, 0);
     cache.set(k, c); return c;

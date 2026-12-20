@@ -1,5 +1,6 @@
 // dino.js — « Dino game » de MoDa : le jeu hors-ligne de Chrome, version 100× plus dure.
-// Solo, canvas 2D (#cv, 800×560). Progression (record, os, améliorations) sauvegardée dans users/<uid>/dino.
+// Mode Aventure (solo) + Défi entre potes (lobbys de 2 à 10 joueurs, dernier en vie). Canvas 2D (#cv, 800×560).
+// Progression solo (record, os, améliorations) sauvegardée dans users/<uid>/dino ; les lobbys vivent dans dinoLobbies/.
 // Les sprites sont redessinés en pixel art (même style que le jeu officiel) et générés par sprites.py.
 const ART = {"dino_idle":["..............########","..............#o######","..............########","..............########","..............########","..............#####...","..............#######.","............#########.","............#######...","#..........########...","#.........##########..","##........##########..","##.......###########.#","###......###########.#","###.....##########..#.","####....#########.....",".####..#########......","..#############.......","...###########........","....##########........","....###..###..........","....##...##...........","....##...##...........","....##...##...........","....##...###..........","....###..###.........."],"dino_blink":["..............########","..............########","..............########","..............########","..............########","..............#####...","..............#######.","............#########.","............#######...","#..........########...","#.........##########..","##........##########..","##.......###########.#","###......###########.#","###.....##########..#.","####....#########.....",".####..#########......","..#############.......","...###########........","....##########........","....###..###..........","....##...##...........","....##...##...........","....##...##...........","....##...###..........","....###..###.........."],"dino_run1":["..............########","..............#o######","..............########","..............########","..............########","..............#####...","..............#######.","............#########.","............#######...","#..........########...","#.........##########..","##........##########..","##.......###########.#","###......###########.#","###.....##########..#.","####....#########.....",".####..#########......","..#############.......","...###########........","....##########........","....###..###..........","....##...##...........","....###..##...........",".........##...........",".........##...........",".........###.........."],"dino_run2":["..............########","..............#o######","..............########","..............########","..............########","..............#####...","..............#######.","............#########.","............#######...","#..........########...","#.........##########..","##........##########..","##.......###########.#","###......###########.#","###.....##########..#.","####....#########.....",".####..#########......","..#############.......","...###########........","....##########........","....###..###..........","....##...##...........","....##..###...........","....##................","....##................","....###..............."],"dino_dead":["..............########","..............#o#o####","..............##o#####","..............#o#o####","..............########","..............#####...","..............#...###.","............#########.","............#######...","#..........########...","#.........##########..","##........##########..","##.......###########.#","###......###########.#","###.....##########..#.","####....#########.....",".####..#########......","..#############.......","...###########........","....##########........","....###..###..........","....##...##...........","....##...##...........","....##...##...........","....##...###..........","....###..###.........."],"duck_a":["......................###########","......................#o#########","......................###########","......................###########","..##..........############.######","..###........##############......","..#####....################......","..##########################.....","...########################......","....#######################......","......###################........","........##############...........",".......###..###..................",".......##...##..................."],"duck_b":["......................###########","......................#o#########","......................###########","......................###########","..##..........############.######","..###........##############......","..#####....################......","..##########################.....","...########################......","....#######################......","......###################........","........##############...........",".......###...##..................",".......##....###................."],"duck_dead":["......................###########","......................#o#o#######","......................###########","......................###########","..##..........############.######","..###........##############......","..#####....################......","..##########################.....","...########################......","....#######################......","......###################........","........##############...........",".......###..###..................",".......##...##..................."],"cactus_s":[".......###......", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####...#.", "......#####..###", "......#####..###", "......#####..###", ".#....#####..###", "###...#####..###", "###...#####..###", "###...#####..###", "###...#####..###", "###...#####..###", "###...#####..###", "###...#####..###", "###...##########", "###...#########.", "###...########..", "###...#####.....", "###########.....", ".##########.....", "..#########.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####....."],"cactus_s2":[".......###......", "......#####.....", "......#####.....", "......#####.....", "......#####.....", ".###..#####...#.", "####..#####..###", "####..#####..###", "####..#####..###", "####..#####..###", "####..#####..###", "####..#####..###", "####..#####..###", "###########..###", "###########..###", ".##########..###", "..#########..###", "...########..###", "......#####..###", "......##########", "......#########.", "......########..", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####.....", "......#####....."],"cactus_l":["..........#####..........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.....###.", ".........#######....#####", "..##.....#######....#####", ".####....#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "######...#######....#####", "########################.", "#######################..", ".######################..", "..####################...", "...#################.....", "....############.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######........."],"cactus_l2":["..........#####..........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".###.....#######.........", "#####....#######.........", "#####....#######.....##..", "#####....#######....####.", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", "#####....#######...######", ".########################", "..#######################", "..######################.", "...####################..", ".....#################...", ".........############....", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######.........", ".........#######........."],"ptero_a":["...............",".............#.","...........##..","..........###..",".........####..",".......#####...",".....#######...","##o##########..",".##############","..#..#######.#.","...............","...............","..............."],"ptero_b":["...............","...............","...............",".....#######...","##o##########..",".##############","..#..#######.#.","......######...","........####...",".........####..","...........##..","............##.","..............."],"cloud":["......###......","...###...##....",".##.......####.","#............##",".#############."],"star_a":[".#.","###",".#."],"star_b":["..#..","..#..","#####","..#..","..#.."],"moon0":[".....###.....","...#######...","..#########..","..##########.","...#########.","...##########","...##########","...##########","...#########.","..##########.","..#########..","...#######...",".....###....."],"moon1":[".....###.....","....######...",".....######..","......######.","......######.","......#######","......#######","......#######","......######.","......######.",".....######..","....######...",".....###....."],"moon2":[".....###.....",".......###...","........###..",".........###.",".........###.",".........####",".........####",".........####",".........###.",".........###.","........###..",".......###...",".....###....."],"moon3":[".....###.....","...#######...","..#########..",".###########.",".###########.","#############","#############","#############",".###########.",".###########.","..#########..","...#######...",".....###....."],"moon4":[".....###.....","...###.......","..###........",".###.........",".###.........","####.........","####.........","####.........",".###.........",".###.........","..###........","...###.......",".....###....."],"moon5":[".....###.....","...######....","..######.....",".######......",".######......","#######......","#######......","#######......",".######......",".######......","..######.....","...######....",".....###....."],"moon6":[".....###.....","...#######...","..#########..",".##########..",".#########...","##########...","##########...","##########...",".#########...",".##########..","..#########..","...#######...",".....###....."],"restart":["....#####...","..###...###.",".##.......##","##.........#","#####......#",".####......#","..###......#","...#.......#",".##.......##","..###...###.","....#####..."],"heart":[".rr.rr.","rrrrrrr","rrrrrrr",".rrrrr.","..rrr..","...r..."],"heart_e":[".ee.ee.","eeeeeee","eeeeeee",".eeeee.","..eee..","...e..."],"shield":["bbbbbbb","bwwbbbb","bwbbbbb","bbbbbbb","bbbbbbb",".bbbbb.","..bbb..","...b..."],"bone":["OO...OO","OOOOOOO",".OOOOO.","OOOOOOO","OO...OO"],"bone_big":["OOO.....OOO","OOOOOOOOOOO","OOwOOOOOOOO","OOOOOOOOOOO","OOO.....OOO"],"magnet":["rr...rr.","rr...rr.","rr...rr.","ee...ee.","eee.eee.",".eeeee..","..eee...","........"],"clock":["..ccccc..",".ccwwwcc.","ccwwcwwcc","ccwwcwwcc","ccwwccwcc","ccwwwwwcc",".ccwwwcc.","..ccccc.."],"star_pu":["....y....","....y....","...yyy...","yyyyyyyyy",".yyyyyyy.","..yyyyy..",".yyy.yyy.",".yy...yy."],"x2":["ggggggggg","gwgwgwwwg","ggwggggwg","gwgwgwwwg","gggggwggg","gwgwgwwwg","ggggggggg"],"boulder":[".....####.....","...########...","..##########..",".######o#####.",".###oo#######.","##############","##############","##############","#########oo###",".##o######o##.",".###o########.","..##########..","...########...",".....####....."],"tumble":["....####....","..########..",".#######o##.",".##oo######.","############","#######oo###","#####o######","##o#########",".##o####oo#.",".#####o####.","..###o####..","....####...."],"meteor":[".........O..","........OO..",".......OOO..","......rOOO..",".....rrOOy..","....rrOOyy..","...rrOOOy...","..rrOOOy....",".rrOOOy.....","rrOOy.......","rOy.........","y..........."],"wifi":[".........gg",".........gg","......gg.gg","......gg.gg","...gg.gg.gg","...gg.gg.gg","gg.gg.gg.gg","gg.gg.gg.gg"],"explode":["..O..y..O..","...OyyyO...",".O.yyyyy.O.","..yyOOOyy..","yyyOOrOOyyy","..yyOOOyy..",".O.yyyyy.O.","...OyyyO...","..O..y..O.."]};
 const FONT = {"A":"01110 10001 10001 11111 10001 10001 10001","B":"11110 10001 10001 11110 10001 10001 11110","C":"01110 10001 10000 10000 10000 10001 01110","D":"11110 10001 10001 10001 10001 10001 11110","E":"11111 10000 10000 11110 10000 10000 11111","F":"11111 10000 10000 11110 10000 10000 10000","G":"01110 10001 10000 10111 10001 10001 01111","H":"10001 10001 10001 11111 10001 10001 10001","I":"01110 00100 00100 00100 00100 00100 01110","J":"00111 00010 00010 00010 00010 10010 01100","K":"10001 10010 10100 11000 10100 10010 10001","L":"10000 10000 10000 10000 10000 10000 11111","M":"10001 11011 10101 10101 10001 10001 10001","N":"10001 11001 10101 10011 10001 10001 10001","O":"01110 10001 10001 10001 10001 10001 01110","P":"11110 10001 10001 11110 10000 10000 10000","Q":"01110 10001 10001 10001 10101 10010 01101","R":"11110 10001 10001 11110 10100 10010 10001","S":"01111 10000 10000 01110 00001 00001 11110","T":"11111 00100 00100 00100 00100 00100 00100","U":"10001 10001 10001 10001 10001 10001 01110","V":"10001 10001 10001 10001 10001 01010 00100","W":"10001 10001 10001 10101 10101 11011 10001","X":"10001 10001 01010 00100 01010 10001 10001","Y":"10001 10001 01010 00100 00100 00100 00100","Z":"11111 00001 00010 00100 01000 10000 11111","0":"01110 10001 10011 10101 11001 10001 01110","1":"00100 01100 00100 00100 00100 00100 01110","2":"01110 10001 00001 00010 00100 01000 11111","3":"11110 00001 00001 01110 00001 00001 11110","4":"00010 00110 01010 10010 11111 00010 00010","5":"11111 10000 11110 00001 00001 10001 01110","6":"00110 01000 10000 11110 10001 10001 01110","7":"11111 00001 00010 00100 01000 01000 01000","8":"01110 10001 10001 01110 10001 10001 01110","9":"01110 10001 10001 01111 00001 00010 01100"," ":"00000 00000 00000 00000 00000 00000 00000",".":"00000 00000 00000 00000 00000 01100 01100",":":"00000 01100 01100 00000 01100 01100 00000",",":"00000 00000 00000 00000 01100 00100 01000","!":"00100 00100 00100 00100 00100 00000 00100","?":"01110 10001 00001 00010 00100 00000 00100","-":"00000 00000 00000 11111 00000 00000 00000","+":"00000 00100 00100 11111 00100 00100 00000","x":"00000 00000 10001 01010 00100 01010 10001","/":"00001 00010 00010 00100 01000 01000 10000","%":"11001 11010 00010 00100 01000 01011 10011","(":"00010 00100 01000 01000 01000 00100 00010",")":"01000 00100 00010 00010 00010 00100 01000","'":"00100 00100 01000 00000 00000 00000 00000",">":"01000 00100 00010 00001 00010 00100 01000","<":"00010 00100 01000 10000 01000 00100 00010","=":"00000 00000 11111 00000 11111 00000 00000","*":"00000 10101 01110 11111 01110 10101 00000","[":"01110 01000 01000 01000 01000 01000 01110","]":"01110 00010 00010 00010 00010 00010 01110"};
@@ -12,6 +13,7 @@ const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a
 
 // ---------- couleurs : jour / nuit ----------
 const MAIN = { d: [83, 83, 83], n: [172, 172, 172] }, BG = { d: [247, 247, 247], n: [32, 33, 36] };
+const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const hex = a => "#" + a.map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
 const lerpC = (a, b, t) => hex(a.map((v, i) => v + (b[i] - v) * t));
 const PAL = { r: "#e8453c", y: "#ffd23f", b: "#4285f4", g: "#34a853", O: "#d99a1e", c: "#3ec8e6", n: "#8d5a2b", e: "#bdbdbd", w: "#ffffff" };
@@ -34,13 +36,13 @@ const DINO_CROPS = { // [x, y, largeur, hauteur] mesurés sur la planche ; tout 
   duck_b: [211, 565, 163, 81],
   duck_dead: [37, 565, 163, 81]
 };
-function spr(name, mode) {
-  const k = name + mode; let c = cache.get(k); if (c) return c;
+function spr(name, mode, colr) {
+  const k = name + mode + (colr || ""); let c = cache.get(k); if (c) return c;
   const rows = ART[name];
   c = document.createElement("canvas");
   const crop = DINO_CROPS[name];
   if (crop && dinoSheetReady) {
-    const [sx, sy, sw0, sh0] = crop, mcol = MAIN[mode];
+    const [sx, sy, sw0, sh0] = crop, mcol = colr ? rgbOf(colr) : MAIN[mode];
     // 1) découpe à la résolution d'origine : on garde seulement le Dino, recoloré à la couleur du jeu
     const src = document.createElement("canvas"); src.width = sw0; src.height = sh0;
     const sctx = src.getContext("2d"); sctx.drawImage(dinoSheet, sx, sy, sw0, sh0, 0, 0, sw0, sh0);
@@ -85,7 +87,7 @@ function spr(name, mode) {
   const x = c.getContext("2d");
   for (let j = 0; j < rows.length; j++) for (let i = 0; i < rows[j].length; i++) {
     const ch = rows[j][i]; if (ch === "." || ch === " ") continue;
-    x.fillStyle = ch === "#" ? hex(MAIN[mode]) : ch === "o" ? hex(BG[mode]) : (PAL[ch] || "#f0f");
+    x.fillStyle = ch === "#" ? (colr || hex(MAIN[mode])) : ch === "o" ? hex(BG[mode]) : (PAL[ch] || "#f0f");
     x.fillRect(R(i), R(j), R(i + 1) - R(i), R(j + 1) - R(j));
   }
   cache.set(k, c); return c;
@@ -136,7 +138,7 @@ function makeGame(env) {
   const TOUCH = (typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches) || ("ontouchstart" in window);
 
   // ----- données du compte -----
-  let data = { best: 0, bestC: 0, bones: 0, up: {}, runs: 0, dist: 0, deaths: 0, boss: 0 }, ready = false, newRec = false;
+  let data = { best: 0, bones: 0, up: {}, runs: 0, dist: 0, deaths: 0, boss: 0 }, ready = false, newRec = false;
   const up = k => (data.up && data.up[k]) | 0;
   async function load() {
     try { const v = (await get(R(`users/${me.uid}/dino`))).val(); if (v) data = { ...data, ...v, up: { ...(v.up || {}) } }; } catch { }
@@ -146,7 +148,7 @@ function makeGame(env) {
     bank();
     if (!me) return Promise.resolve();
     const d = data;
-    return Promise.resolve(update(R(`users/${me.uid}/dino`), { best: d.best | 0, bestC: d.bestC | 0, bones: d.bones | 0, up: d.up || {}, runs: d.runs | 0, dist: Math.round(d.dist || 0), deaths: d.deaths | 0, boss: d.boss | 0 })).catch(() => { });
+    return Promise.resolve(update(R(`users/${me.uid}/dino`), { best: d.best | 0, bones: d.bones | 0, up: d.up || {}, runs: d.runs | 0, dist: Math.round(d.dist || 0), deaths: d.deaths | 0, boss: d.boss | 0 })).catch(() => { });
   }
   function bank() { if (G && G.bones > G.banked) { data.bones += G.bones - G.banked; G.banked = G.bones; } }
 
@@ -183,7 +185,7 @@ function makeGame(env) {
   const sfx = k => { try { SFX[k]() } catch { } };
 
   // ----- état -----
-  let scr = "title", mode = "adv", G = null, T = 0, raf = 0, last = 0, acc = 0, alive = true, shake = 0, flashT = 0, lockT = 0, shopMsg = "", shopMsgT = 0, shopMsgCol = "#e8453c", shopScroll = 0, shopDrag = null;
+  let scr = "title", G = null, T = 0, raf = 0, last = 0, acc = 0, alive = true, shake = 0, flashT = 0, lockT = 0, shopMsg = "", shopMsgT = 0, shopMsgCol = "#e8453c", shopScroll = 0, shopDrag = null;
   const K = { jump: false, duck: false };
   const ptr = new Map();           // pointeurs tactiles : id → rôle
   let buttons = [];                // boutons cliquables de l'écran courant
@@ -193,11 +195,10 @@ function makeGame(env) {
   for (let i = 0; i < 26; i++) world.stars.push({ x: rnd(0, W), y: rnd(30, 330), t: ri(2), ph: rnd(0, 6.3) });
 
   const maxHp = () => 3 + up("hp");
-  function newRun(m) {
-    mode = m;
-    const adv = m === "adv", mh = adv ? maxHp() : 1;
+  function newRun() {
+    const adv = true, mh = maxHp();
     G = {
-      mode: m, adv, chaos: false, rev: false, wifi: 0, regT: 0, t: 0, speed: 7, sm: 1, dist: 0, sf: 0, bonus: 0, score: 0, zone: 1, blink: 0,
+      mode: "adv", adv, chaos: false, rev: false, wifi: 0, regT: 0, t: 0, speed: 7, sm: 1, dist: 0, sf: 0, bonus: 0, score: 0, zone: 1, blink: 0,
       hp: mh, mh, inv: 0, jbuf: 0, shield: adv && up("shd") > 0, shRegen: 0, banked: 0, bones: 0, kills: 0,
       d: { x: 110, y: GY, vy: 0, on: true, duck: false, jumps: 0, coyote: 0, dash: 0, dashCd: 0, roarCd: 0, fr: 0, ft: 0, pitImm: 0, jumping: false, dead: false },
       fx: { slow: 0, star: 0, x2: 0, mag: 0 },
@@ -229,7 +230,7 @@ function makeGame(env) {
   }
   function doJump() {
     const D = G.d;
-    if (D.dead) return;
+    if (D.dead || G.cd > 0) return;
     if (D.on || D.coyote > 0) { jump(); G.jbuf = 0; }
     else if (G.adv && up("dj") && D.jumps < 1) { D.jumps++; D.vy = -13.8; D.jumping = true; sfx("djump"); puff(D.x + 30, D.y - 10, 7, "#ffd23f"); G.jbuf = 0; }
     else G.jbuf = 7;
@@ -269,7 +270,7 @@ function makeGame(env) {
     sfx("die"); scr = "dead"; lockT = 45; shake = 18;
     bank(); data.deaths++; data.dist += G.dist;
     const sc = G.score; newRec = false;
-    if (G.adv) { if (sc > data.best) { data.best = sc; newRec = true } } else if (sc > data.bestC) { data.bestC = sc; newRec = true }
+    if (sc > data.best) { data.best = sc; newRec = true }
     G.over = 0; save();
   }
 
@@ -525,7 +526,7 @@ function makeGame(env) {
   // ----- dessin -----
   const mainCol = () => lerpC(MAIN.d, MAIN.n, world.nt), bgCol = () => lerpC(BG.d, BG.n, world.nt), md = () => world.nt > .5 ? "n" : "d";
   function ds(name, x, y, o) {
-    o = o || {}; const im = spr(name, o.m || md()), w = im.width * (o.sc || 1), h = im.height * (o.sc || 1);
+    o = o || {}; const im = spr(name, o.m || md(), o.col), w = im.width * (o.sc || 1), h = im.height * (o.sc || 1);
     ctx.save(); if (o.a != null) ctx.globalAlpha = o.a;
     if (o.rot) { ctx.translate(Math.round(x + w / 2), Math.round(y + h / 2)); ctx.rotate(o.rot); ctx.drawImage(im, -w / 2, -h / 2, w, h) }
     else if (o.flip) { ctx.translate(Math.round(x + w), Math.round(y)); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, w, h) }
@@ -561,7 +562,7 @@ function makeGame(env) {
     const nt = world.nt, bg = bgCol(), mc = mainCol();
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
     if (nt > .02) { ctx.globalAlpha = nt; for (const s of world.stars) { if ((T + s.ph * 20) % 90 < 70) ds(s.t ? "star_b" : "star_a", s.x, s.y, { m: "n" }) } ctx.globalAlpha = 1; ds("moon" + world.moon, world.moonX, 60, { a: nt, m: "n" }) }
-    for (const c of world.clouds) { if (scr === "title" && c.y < 150) continue; ds("cloud", c.x, c.y, { a: .9 }) }
+    for (const c of world.clouds) { if ((scr === "title" || scr === "lobbies" || scr === "room" || scr === "mpend") && c.y < 150) continue; ds("cloud", c.x, c.y, { a: .9 }) }
     groundSeg();
     if (live) { // fosses
       for (const o of G.obs) if (o.t === "pit") {
@@ -575,6 +576,7 @@ function makeGame(env) {
   function dinoSprite() {
     const D = G.d;
     if (D.dead) return D.duck ? "duck_dead" : "dino_dead";
+    if (G.cd > 0) return "dino_idle";
     if (D.dash > 0 || D.duck) return D.fr ? "duck_b" : "duck_a";
     if (!D.on) return "dino_idle";
     return D.fr ? "dino_run1" : "dino_run2";
@@ -583,7 +585,7 @@ function makeGame(env) {
     const D = G.d, n = dinoSprite(), duck = n.startsWith("duck"), h = duck ? DKH : DH;
     let a = 1; if (G.inv > 0 && !D.dead && (G.inv >> 2) % 2) a = .35;
     if (G.fx.star > 0 && !D.dead) { ctx.save(); ctx.globalAlpha = .35; ctx.fillStyle = ["#ffd23f", "#e8453c", "#34a853", "#4285f4"][(T >> 2) & 3]; ctx.fillRect(D.x - 6, D.y - h - 6, (duck ? DKW : DW) + 12, h + 8); ctx.restore() }
-    ds(n, D.x, D.y - h, { a });
+    ds(n, D.x, D.y - h, { a, col: G.mp ? myCol() : undefined });
     if (G.shield && !D.dead) { ctx.save(); ctx.globalAlpha = .3 + .1 * Math.sin(T * .15); ctx.strokeStyle = "#4285f4"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(D.x + 33, D.y - 36, 50, 56, 0, 0, 6.3); ctx.stroke(); ctx.globalAlpha = .1; ctx.fillStyle = "#4285f4"; ctx.fill(); ctx.restore() }
   }
   function drawRun() {
@@ -602,7 +604,9 @@ function makeGame(env) {
       ds("meteor", m.x, m.y);
     }
     if (G.boss) drawBoss();
+    if (G.mp) drawGhosts();
     drawDino();
+    if (G.mp) drawTag();
     for (const s of G.shots) { const a = clamp(s.life / 12, 0, 1); ctx.save(); ctx.globalAlpha = a; const ssc = Math.round(7 * (s.k || 1)); txt(")", s.x, s.y + 4 - Math.round((ssc - 7) * 3.5), ssc, "#e8453c"); txt(")", s.x - 16, s.y + 10, 5, mc); txt(")", s.x - 30, s.y + 16, 3, mc); ctx.restore() }
     for (const p of G.parts) { ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.c; ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s) } ctx.globalAlpha = 1;
     drawWeather();
@@ -634,7 +638,7 @@ function makeGame(env) {
       for (const [k, ic, tot] of fxl) if (G.fx[k] > 0) { ds(ic, 14, y); ctx.fillStyle = "#bdbdbd"; ctx.fillRect(48, y + 8, 50, 6); ctx.fillStyle = mc; ctx.fillRect(48, y + 8, 50 * G.fx[k] / tot, 6); y += 28 }
     }
     // score
-    const hi = adv ? data.best : data.bestC, blinkOff = G.blink > 0 && (G.blink >> 3) % 2 === 1;
+    const hi = data.best, blinkOff = G.blink > 0 && (G.blink >> 3) % 2 === 1;
     let x = W - 14;
     if (!blinkOff) txt(num(G.score), x, 14, 3, mc, "r");
     txt("HI " + num(Math.max(hi, G.score)), x - 5 * 18 - 30, 14, 3, md() === "n" ? "#6d6d6d" : "#9a9a9a", "r");
@@ -665,16 +669,17 @@ function makeGame(env) {
     if ((T >> 5) % 2 === 0) txt(TOUCH ? "TOUCHE L'ECRAN POUR JOUER" : "APPUIE SUR ESPACE POUR JOUER", W / 2, 200, 3, mc, "c");
     const L = TOUCH ? ["TOUCHE : SAUTER (MAINTIENS = PLUS HAUT)", "BAISSER : ZONE EN BAS A GAUCHE", "SOUFFLE ET ROULADE : BOUTONS EN BAS A DROITE"] : ["ESPACE / HAUT : SAUTER (MAINTIENS = PLUS HAUT)", "BAS : SE BAISSER / PLONGER EN L'AIR", "X : SOUFFLE   C : ROULADE   P : PAUSE"];
     L.forEach((s, i) => txt(s, W / 2, 262 + i * 22, 2, "#9a9a9a", "c"));
-    const adv = mode === "adv";
-    txt(adv ? "RECORD AVENTURE " + num(data.best) : "RECORD CLASSIQUE " + num(data.bestC), W / 2, 350, 2, mc, "c");
-    button(120, 462, 260, 56, adv ? "MODE AVENTURE" : "MODE CLASSIQUE", "mode", "[M] CHANGER");
-    button(420, 462, 260, 56, "BOUTIQUE", "shop", "[B] " + data.bones + " OS");
+    txt("RECORD AVENTURE " + num(data.best), W / 2, 350, 2, mc, "c");
+    button(24, 462, 240, 56, "MODE AVENTURE", "start", "[ESPACE] SOLO");
+    button(280, 462, 270, 56, "DEFI ENTRE POTES", "mp", "[D] 2 A 10 JOUEURS");
+    button(566, 462, 210, 56, "BOUTIQUE", "shop", "[B] " + data.bones + " OS");
   }
   // ----- boutique (avec versions : v1.00, v2.00 ...) -----
   const shopV = () => Math.min(SHOP_MAX, up("shopv"));
   const visUps = () => { const sv = shopV(), r = []; UPS.forEach((u, i) => { if ((u.v | 0) <= sv) r.push(i) }); return r };
   const shopContentH = () => 4 + visUps().length * 56 + 6 + WIFI_H + 12;
-  const clampScroll = v => Math.max(0, Math.min(v, shopContentH() - (LIST_B - LIST_T)));
+  const scrollArea = () => scr === "shop" ? [LIST_T, LIST_B, shopContentH()] : scr === "lobbies" ? [LB_T, LB_B, lobRows.length * LB_H + 8] : null;
+  const clampScroll = v => { const a = scrollArea(); return a ? Math.max(0, Math.min(v, Math.max(0, a[2] - (a[1] - a[0])))) : 0 };
   function drawShop() {
     const mc = mainCol(), night = md() === "n", sv = shopV(), vis = visUps(); ctx.fillStyle = bgCol(); ctx.fillRect(0, 0, W, H);
     shopScroll = clampScroll(shopScroll);
@@ -724,16 +729,447 @@ function makeGame(env) {
     buttons.push({ x: W / 2 - 40, y: 120, w: 80, h: 60, act: "again" });
     if (newRec && (T >> 4) % 2) txt("NOUVEAU RECORD !", W / 2, 192, 3, "#e8453c", "c");
     const secs = Math.round((Date.now() - G.tstart) / 1000);
-    txt("SCORE " + num(G.score) + "     RECORD " + num(G.adv ? data.best : data.bestC), W / 2, 226, 3, mc, "c");
+    txt("SCORE " + num(G.score) + "     RECORD " + num(data.best), W / 2, 226, 3, mc, "c");
     if (G.adv) {
       txt("OS +" + G.bones + "   ZONE " + G.zone + "   COMBO MAX " + G.bestCombo, W / 2, 262, 2, mc, "c");
       txt("DISTANCE " + (G.dist / 400).toFixed(0) + " M   TEMPS " + secs + " S   OBSTACLES DETRUITS " + G.kills, W / 2, 284, 2, "#9a9a9a", "c");
       if (G.wifi) txt("BARRES WIFI +" + G.wifi, W / 2, 308, 2, "#34a853", "c");
-    } else txt("DISTANCE " + (G.dist / 400).toFixed(0) + " M   TEMPS " + secs + " S", W / 2, 262, 2, "#9a9a9a", "c");
+    }
     if (lockT <= 0) {
       button(60, 452, 200, 56, "REJOUER", "again", "[ESPACE]"); button(300, 452, 200, 56, "BOUTIQUE", "shop", "[B]"); button(540, 452, 200, 56, "MENU", "menu", "[M]");
     }
   }
+  // ======================================================================
+  // ----- DEFI ENTRE POTES : lobbys (2 a 10 joueurs), le dernier en vie gagne -----
+  // Firebase : dinoLobbies/rooms/<id> = { name, max, status: wait|play|over, round, seed, go, win, created,
+  //   players: { <uid>: { n: pseudo, c: couleur 0-9, j: ordre d'arrivee, hb: battement, d: mort 0/1, sc: score, y, k: pose } } }
+  //   dinoLobbies/ping/<uid> sert seulement a mesurer l'ecart avec l'horloge du serveur.
+  // Pas d'ecoute temps reel : chacun lit la salle ~6 fois/s (get) et ecrit son etat ~10 fois/s (update).
+  // Le monde est deterministe (graine commune) : tout le monde affronte exactement les memes obstacles.
+  const ROOMS = "dinoLobbies/rooms", SV = { ".sv": "timestamp" };
+  const DCOL = [["ROUGE", "#e8453c"], ["BLEU", "#2f6df0"], ["VERT", "#2fa84f"], ["JAUNE", "#f2c200"], ["ORANGE", "#ff8a1f"], ["VIOLET", "#9b4fd6"], ["ROSE", "#ff6fb5"], ["CYAN", "#19b8d9"], ["MARRON", "#8d5a2b"], ["GRIS", "#8e8e8e"]];
+  const MP_POSE = ["dino_idle", "dino_run1", "dino_run2", "duck_a", "duck_b", "dino_dead", "duck_dead"];
+  const LB_T = 112, LB_B = 392, LB_H = 52;
+  let srvOff = 0, roomId = null, room = null, roster = [], lobRows = [], lobMax = 4, lobBusy = false, joinBusy = false, hbTimer = 0;
+  let runRound = -1, netBusy = false, wrBusy = false, resList = [], lobSeen = 0, mpPlace = 0;
+  const ghosts = new Map();
+  const now = () => Date.now() + srvOff;
+  const pseudo = () => String((me && (me.name || me.pseudo || me.username || me.displayName || me.nick)) || "JOUEUR").slice(0, 10);
+  const colOf = i => (DCOL[i | 0] || DCOL[0])[1];
+  const myCol = () => { const p = roster.find(q => me && q.id === me.uid); return colOf(p ? p.c : 0) };
+  const roomRef = sub => R(ROOMS + "/" + roomId + (sub ? "/" + sub : ""));
+  const pRef = () => roomRef("players/" + me.uid);
+  const isHost = () => !!(me && roster[0] && roster[0].id === me.uid);
+
+  async function syncClock() {
+    try { const r = R("dinoLobbies/ping/" + me.uid); await update(r, { t: SV }); const v = (await get(r)).val(); if (v && v.t) srvOff = v.t - Date.now() } catch { }
+  }
+  // joueurs presents (battement de coeur recent), dans l'ordre d'arrivee : le 1er est l'hote
+  function rosterOf(v, t) {
+    const thr = v.status === "play" ? 7000 : 12000, out = [];
+    for (const id in (v.players || {})) {
+      const p = v.players[id]; if (!p || p.n == null || t - (p.hb || 0) > thr) continue;
+      out.push({ ...p, id });
+    }
+    out.sort((a, b) => (a.j || 0) - (b.j || 0) || (a.id < b.id ? -1 : 1));
+    return out;
+  }
+  // classement : en vie d'abord, puis par score (le score croit avec le temps survecu)
+  function rankOf(v) {
+    const live = new Set(rosterOf(v, now()).map(p => p.id)), out = [];
+    for (const id in (v.players || {})) { const p = v.players[id]; if (p && p.n != null) out.push({ ...p, id, alive: live.has(id) && !p.d }) }
+    out.sort((a, b) => (b.alive - a.alive) || ((b.sc | 0) - (a.sc | 0)) || (a.id < b.id ? -1 : 1));
+    return out;
+  }
+  function liveRows() {
+    if (!room) return [];
+    const rows = rankOf(room).map(p => p.id === me.uid ? { ...p, alive: !G.d.dead, sc: G.score } : p);
+    rows.sort((a, b) => (b.alive - a.alive) || ((b.sc | 0) - (a.sc | 0)) || (a.id < b.id ? -1 : 1));
+    return rows;
+  }
+
+  // ----- liste des salons -----
+  async function openLobbies() {
+    if (!ready) return;
+    if (!me) return warn("CONNECTE-TOI POUR JOUER A PLUSIEURS");
+    scr = "lobbies"; shopScroll = 0; lobRows = []; lobSeen = 0;
+    await syncClock(); refreshRooms();
+  }
+  async function refreshRooms() {
+    if (lobBusy) return; lobBusy = true;
+    try {
+      const all = (await get(R(ROOMS))).val() || {}, t = now(), rows = [], junk = {};
+      for (const id in all) {
+        const r = all[id], ros = rosterOf(r, t);
+        if (!ros.length) { if (t - (r.created || 0) > 20000) junk[id] = null; continue }
+        rows.push({ id, name: r.name || "SALON", n: ros.length, max: (r.max | 0) || 10, st: r.status, host: ros[0].n, cr: r.created || 0 });
+      }
+      rows.sort((a, b) => ((b.st === "wait") - (a.st === "wait")) || a.cr - b.cr);
+      lobRows = rows; lobSeen = T; shopScroll = clampScroll(shopScroll);
+      if (Object.keys(junk).length) Promise.resolve(update(R(ROOMS), junk)).catch(() => { });
+    } catch { }
+    lobBusy = false;
+  }
+  async function createRoom() {
+    if (!me || joinBusy) return; joinBusy = true;
+    try {
+      await syncClock();
+      const id = me.uid.replace(/[^A-Za-z0-9]/g, "").slice(0, 6) + Date.now().toString(36);
+      const rec = { name: "PARTIE DE " + pseudo(), max: lobMax, status: "wait", round: 0, seed: 0, go: 0, win: "", created: SV, players: { [me.uid]: { n: pseudo(), c: 0, j: SV, hb: SV, d: 0, sc: 0, y: GY, k: 0 } } };
+      await update(R(ROOMS), { [id]: rec });
+      enterRoom(id);
+    } catch { warn("CREATION IMPOSSIBLE (REGLES FIREBASE ?)") }
+    finally { joinBusy = false }
+  }
+  async function joinRoom(id) {
+    if (!me || joinBusy) return; joinBusy = true;
+    try {
+      const v = (await get(R(ROOMS + "/" + id))).val();
+      if (!v) { warn("CE SALON N'EXISTE PLUS"); return }
+      if (v.status !== "wait") { warn("PARTIE DEJA EN COURS"); return }
+      const ros = rosterOf(v, now());
+      if (ros.length >= ((v.max | 0) || 10)) { warn("SALON COMPLET"); return }
+      const taken = new Set(ros.map(p => p.c | 0)); let c = 0; while (taken.has(c)) c++;
+      await update(R(ROOMS + "/" + id + "/players/" + me.uid), { n: pseudo(), c, j: SV, hb: SV, d: 0, sc: 0, y: GY, k: 0 });
+      // anti-doublon : si trop de monde est arrive en meme temps, le dernier arrive repart
+      const v2 = (await get(R(ROOMS + "/" + id))).val(), ros2 = v2 ? rosterOf(v2, now()) : [], idx = ros2.findIndex(p => p.id === me.uid);
+      if (idx < 0 || idx >= (((v2 && v2.max) | 0) || 10)) { Promise.resolve(update(R(ROOMS + "/" + id + "/players"), { [me.uid]: null })).catch(() => { }); warn("SALON COMPLET"); return }
+      enterRoom(id);
+    } catch { warn("IMPOSSIBLE DE REJOINDRE") }
+    finally { joinBusy = false }
+  }
+  function enterRoom(id) { roomId = id; room = null; roster = []; runRound = -1; ghosts.clear(); scr = "room"; shopScroll = 0; pollRoom() }
+  function leaveRoom() {
+    const id = roomId; if (!id) return;
+    const uid = me && me.uid, last = roster.filter(p => p.id !== uid).length === 0;
+    roomId = null; room = null; roster = []; ghosts.clear(); runRound = -1;
+    if (G && G.mp) G = { d: { dead: false }, bones: 0, banked: 0 };
+    K.jump = K.duck = false;
+    if (!uid) return;
+    try {
+      Promise.resolve(update(R(ROOMS + "/" + id + "/players"), { [uid]: null })).catch(() => { });
+      if (last) Promise.resolve(update(R(ROOMS), { [id]: null })).catch(() => { });
+    } catch { }
+  }
+  function quitMp() { leaveRoom(); scr = "lobbies"; shopScroll = 0; refreshRooms() }
+
+  // ----- synchronisation de la salle -----
+  async function pollRoom() {
+    if (!roomId || netBusy) return; netBusy = true; const id = roomId;
+    try { const v = (await get(roomRef())).val(); if (id === roomId) onRoom(v) } catch { }
+    netBusy = false;
+  }
+  function onRoom(v) {
+    if (!v || !v.players || !v.players[me.uid]) { const m = !v ? "LE SALON A ETE FERME" : "TU AS ETE RETIRE DU SALON"; leaveRoom(); scr = "lobbies"; shopScroll = 0; warn(m); refreshRooms(); return }
+    room = v; const t = now(); roster = rosterOf(v, t);
+    // deux joueurs avec la meme couleur : le dernier arrive en prend une libre
+    const used = new Set();
+    for (const p of roster) {
+      if (used.has(p.c | 0) && p.id === me.uid && v.status === "wait") {
+        const taken = new Set(roster.filter(q => q.id !== me.uid).map(q => q.c | 0)); let c = 0; while (taken.has(c)) c++;
+        p.c = c; Promise.resolve(update(pRef(), { c })).catch(() => { });
+      }
+      used.add(p.c | 0);
+    }
+    syncGhosts();
+    const st = v.status;
+    if (st === "wait") { if (scr === "play" || scr === "mpend") toRoom() }
+    else if (st === "play") {
+      if (runRound !== v.round && (scr === "room" || scr === "mpend")) beginRun(v);
+      else if (scr === "play" && G && G.mp && !G.d.dead && !roster.some(p => p.id === me.uid)) mpDie();   // onglet reste cache trop longtemps : elimine
+    } else if (st === "over") { if (scr === "play" || scr === "room") endToResults() }
+    // l'hote decide de la fin : il reste 1 seul joueur en vie (ou personne)
+    if (isHost() && st === "play" && v.go > 0 && t - v.go > 3600 && roster.filter(p => !p.d).length <= 1) endRound();
+  }
+  function syncGhosts() {
+    const ids = new Set();
+    for (const p of roster) {
+      if (p.id === me.uid) continue; ids.add(p.id);
+      let g = ghosts.get(p.id); if (!g) { g = { x: 110, y: p.y == null ? GY : p.y, vy: 0, ty: GY, dead: false, on: true }; ghosts.set(p.id, g) }
+      g.ty = p.y == null ? GY : p.y; g.k = p.k | 0; g.c = p.c | 0; g.n = p.n; g.sc = p.sc | 0;
+      if (p.d && !g.dead) { g.dead = true; g.on = false; g.vy = -6 }
+    }
+    for (const id of [...ghosts.keys()]) if (!ids.has(id)) ghosts.delete(id);
+  }
+  function toRoom() { scr = "room"; if (G && G.mp) G = { d: { dead: false }, bones: 0, banked: 0 }; ghosts.clear(); K.jump = K.duck = false }
+  function endRound() {
+    const rk = rankOf(room); if (!rk.length) return;
+    Promise.resolve(update(roomRef(), { status: "over", win: rk[0].id })).catch(() => { });
+  }
+  function endToResults() {
+    resList = rankOf(room); const w = room.win, i = resList.findIndex(p => p.id === w);
+    if (i > 0) resList.unshift(resList.splice(i, 1)[0]);
+    scr = "mpend"; K.jump = K.duck = false; sfx(w === me.uid ? "pick" : "hit");
+  }
+  function heartbeat() {
+    if (!roomId || !me) return;
+    if (scr === "play" && document.hidden) return;   // onglet cache en pleine partie : on ne donne plus signe de vie
+    Promise.resolve(update(roomRef("players/" + me.uid), { hb: SV })).catch(() => { });
+  }
+  function pushState(force) {
+    if (!roomId || !G || !G.mp || (wrBusy && !force)) return; wrBusy = true; const D = G.d;
+    Promise.resolve(update(pRef(), { y: Math.round(D.y), k: Math.max(0, MP_POSE.indexOf(dinoSprite())), sc: G.score, d: D.dead ? 1 : 0, hb: SV }))
+      .catch(() => { }).then(() => { wrBusy = false });
+  }
+  function mpNet() {
+    if (!roomId) { if (scr === "lobbies" && T % 150 === 0) refreshRooms(); return }
+    if (scr === "play") { if (T % 9 === 0) pollRoom(); if (T % 6 === 0) pushState() }
+    else if (T % 20 === 0) pollRoom();
+  }
+
+  // ----- actions de l'hote / des joueurs -----
+  function launch() {
+    if (!room || room.status !== "wait" || !isHost()) return warn("SEUL L'HOTE PEUT LANCER");
+    if (roster.length < 2) return warn("IL FAUT AU MOINS 2 JOUEURS");
+    const up = { status: "play", round: (room.round | 0) + 1, seed: 1 + Math.floor(Math.random() * 2147483000), go: SV, win: "" }, keep = new Set(roster.map(p => p.id));
+    for (const id in room.players) {
+      if (keep.has(id)) { up["players/" + id + "/d"] = 0; up["players/" + id + "/sc"] = 0; up["players/" + id + "/y"] = GY; up["players/" + id + "/k"] = 0 }
+      else up["players/" + id] = null;
+    }
+    Promise.resolve(update(roomRef(), up)).catch(() => warn("ECHEC DU LANCEMENT"));
+  }
+  function resetRoom() {
+    if (!room || !isHost()) return warn("EN ATTENTE DE L'HOTE");
+    const up = { status: "wait", win: "" }, keep = new Set(roster.map(p => p.id));
+    for (const id in room.players) { if (keep.has(id)) { up["players/" + id + "/d"] = 0; up["players/" + id + "/sc"] = 0 } else up["players/" + id] = null }
+    Promise.resolve(update(roomRef(), up)).catch(() => { });
+  }
+  function pickColor(i) {
+    if (!room || room.status !== "wait" || i < 0 || i > 9) return;
+    if (roster.some(p => p.id !== me.uid && (p.c | 0) === i)) return warn("COULEUR DEJA PRISE");
+    const m = roster.find(p => p.id === me.uid); if (m) m.c = i;
+    Promise.resolve(update(pRef(), { c: i })).catch(() => { });
+  }
+  function mpAct(a) {
+    if (scr === "lobbies") {
+      if (a === "back" || a === "menu") scr = "title";
+      else if (a === "mkroom" || a === "start") createRoom();
+      else if (a === "mpminus") lobMax = Math.max(2, lobMax - 1);
+      else if (a === "mpplus") lobMax = Math.min(10, lobMax + 1);
+      else if (a.startsWith("join:")) joinRoom(a.slice(5));
+      else if (a === "full") warn("SALON COMPLET OU PARTIE EN COURS");
+    } else if (scr === "room") {
+      if (a === "back" || a === "menu") quitMp();
+      else if (a === "launch" || a === "start" || a === "jump") launch();
+      else if (a.startsWith("col:")) pickColor(+a.slice(4));
+    } else if (scr === "mpend") {
+      if (a === "back" || a === "menu") quitMp();
+      else if (a === "again" || a === "start" || a === "jump") resetRoom();
+    }
+  }
+
+  // ----- la partie -----
+  function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+  function beginRun(v) {
+    runRound = v.round; ghosts.clear(); syncGhosts();
+    const cd = clamp(Math.round(((v.go || 0) + 3000 - now()) / 16.667), 0, 240);   // tout le monde part au meme moment
+    newMpRun(v.seed | 0, cd); scr = "play"; newRec = false; mpPlace = 0;
+    try { env.played("dino", true) } catch { }
+    pushState(true);
+  }
+  function newMpRun(seed, cd) {
+    G = {
+      mode: "mp", mp: true, adv: false, chaos: false, rev: false, wifi: 0, regT: 0, t: 0, speed: 7, sm: 1, dist: 0, sf: 0, bonus: 0, score: 0, zone: 1, blink: 0,
+      hp: 1, mh: 1, inv: 0, jbuf: 0, shield: false, shRegen: 0, banked: 0, bones: 0, kills: 0,
+      d: { x: 110, y: GY, vy: 0, on: true, duck: false, jumps: 0, coyote: 0, dash: 0, dashCd: 0, roarCd: 0, fr: 0, ft: 0, pitImm: 0, jumping: false, dead: false },
+      fx: { slow: 0, star: 0, x2: 0, mag: 0 }, obs: [], pick: [], coins: [], shots: [], parts: [], pops: [], mets: [], hist: [],
+      nextIn: 520, combo: 0, comboT: 0, bestCombo: 0, boss: null, bossN: 0, nextBoss: 0, bossWarn: 0, wx: { t: "", left: 0, a: 0 }, wxCd: 0, metCd: 0,
+      paused: false, over: 0, pits: 0, tstart: Date.now(), doneBoss: 0, rng: mulberry32(seed), cd,
+    };
+    world.gx = 0; world.night = false; world.nt = 0; world.moon = 0; K.jump = K.duck = false;
+  }
+  function mpType() {
+    const sp = G.speed, L = [["cs", 3], ["cl", 3]];
+    if (sp >= 8.2) L.push(["pt", 2.2]);
+    if (sp >= 11) { L.push(["bo", 1.4]); L.push(["tw", 1.4]) }
+    const h = G.hist, a = h[h.length - 1], b = h[h.length - 2];
+    const L2 = L.filter(([t]) => !(t === a && t === b)), pool = L2.length ? L2 : L; let tot = 0; for (const p of pool) tot += p[1];
+    let r = G.rng() * tot; for (const p of pool) { r -= p[1]; if (r <= 0) return p[0] } return pool[0][0];
+  }
+  function mpSpawn(type) {
+    const x = W + 30, rr = (a, b) => a + G.rng() * (b - a), rI = n => Math.floor(G.rng() * n); let o;
+    if (type === "cs" || type === "cl") {
+      const lg = type === "cl", maxN = G.speed < 9 ? 1 : G.speed < 12 ? 2 : 3, n = 1 + rI(maxN), uw = lg ? 38 : 24, uh = lg ? 66 : 41;
+      o = { t: type, x, w: n * uw + (n - 1) * 3, h: uh, y: GY - uh, n, uw };
+    } else if (type === "pt") {
+      const lv = [[GY - 39, 3], [GY - 85, 3], [GY - 125, 2.2]]; let r = G.rng() * 8.2, y = lv[0][0];
+      for (const p of lv) { r -= p[1]; if (r <= 0) { y = p[0]; break } }
+      o = { t: "pt", x, y, w: 45, h: 39, fr: 0, dv: rr(.4, 1.6) };
+    } else if (type === "bo") o = { t: "bo", x, y: GY - 42, w: 42, h: 42, rot: 0, v: 1.35 };
+    else o = { t: "tw", x, y: GY - 36, w: 36, h: 36, ph: 0, v: 1.12, rot: 0 };
+    G.hist.push(type); if (G.hist.length > 4) G.hist.shift();
+    G.obs.push(o);
+    G.nextIn = o.w + (36.5 * G.speed * .58 + o.w * .2) * rr(1, 1.55);
+  }
+  function mpDie() {
+    const D = G.d; if (D.dead) return;
+    D.dead = true; D.duck = false; D.vy = D.on ? -8 : Math.min(D.vy, -2); D.on = false;
+    sfx("die"); shake = 14; K.jump = K.duck = false;
+    mpPlace = roster.filter(p => p.id !== me.uid && !p.d).length + 1;
+    pushState(true);
+  }
+  function fxStep() {
+    for (const p of G.parts) { p.x += p.vx; p.y += p.vy; p.vy += p.g || 0; p.life-- }
+    G.parts = G.parts.filter(p => p.life > 0);
+    if (G.parts.length > 260) G.parts.splice(0, G.parts.length - 260);
+  }
+  function ghostStep(vx) {
+    for (const g of ghosts.values()) {
+      if (g.dead) { if (!g.on) { g.vy += .85; g.y += g.vy; if (g.y >= GY) { g.y = GY; g.vy = 0; g.on = true } } else g.x -= vx }
+      else g.y += ((g.ty == null ? GY : g.ty) - g.y) * .45;
+    }
+  }
+  function stepMp() {
+    const D = G.d;
+    if (G.cd > 0) { G.cd--; world.gx += 1.2; ghostStep(0); fxStep(); return }
+    G.t++;
+    G.speed = Math.min(19, G.speed + .0016);
+    const vx = G.speed; G.dist += vx; world.gx += vx;
+    const prev = G.score; G.sf += vx * .0215; G.score = Math.floor(G.sf);
+    if (!D.dead && Math.floor(G.score / 100) > Math.floor(prev / 100)) { G.blink = 60; sfx("point") }
+    if (G.blink > 0) G.blink--;
+    const night = Math.floor(G.score / 700) % 2 === 1; if (night !== world.night) { world.night = night; if (night) world.moon = (world.moon + 1) % 7 }
+    world.nt += ((world.night ? 1 : 0) - world.nt) * .03;
+    if (G.jbuf > 0) G.jbuf--;
+    // --- dino ---
+    if (!D.dead) {
+      D.duck = K.duck && D.on;
+      if (D.on) D.coyote = 6; else if (D.coyote > 0) D.coyote--;
+      if (G.jbuf > 0 && (D.on || D.coyote > 0)) { jump(); G.jbuf = 0 }
+      D.vy += (D.duck ? 0 : (!D.on && K.duck ? 2.6 : 1)) * .85;
+      if (D.jumping && !K.jump && D.vy < -5.5) D.vy = -5.5;
+      D.y += D.vy;
+      if (D.y >= GY) { if (!D.on && D.vy > 4) { sfx("land"); puff(D.x + 25, GY, 4) } D.y = GY; D.vy = 0; D.on = true; D.jumping = false; D.jumps = 0 } else D.on = false;
+      D.ft += 1; if (D.ft >= 6) { D.ft = 0; D.fr ^= 1 }
+      if (D.on && G.t % 7 === 0) G.parts.push({ x: D.x + 6, y: GY - 2, vx: -vx * .4, vy: rnd(-.8, -.1), life: 14, max: 14, c: "#bdbdbd", s: 3 });
+    } else if (!D.on) { D.vy += .85; D.y += D.vy; if (D.y >= GY) { D.y = GY; D.vy = 0; D.on = true; puff(D.x + 30, GY, 6) } }
+    else D.x -= vx;   // le dino mort reste colle au sol, qui defile
+    // --- obstacles (memes pour tout le monde) ---
+    G.nextIn -= vx; if (G.nextIn <= 0) mpSpawn(mpType());
+    const boxes = dBoxes();
+    for (const o of G.obs) {
+      if (o.t === "pt") { o.x -= vx + o.dv; o.ft = (o.ft || 0) + 1; if (o.ft >= 9) { o.ft = 0; o.fr ^= 1 } }
+      else if (o.t === "bo") { o.x -= vx * o.v; o.rot -= vx * o.v / 21 }
+      else if (o.t === "tw") { o.x -= vx * o.v; o.ph += .09; o.y = GY - 36 - Math.abs(Math.sin(o.ph)) * 80; o.rot -= vx * o.v / 18 }
+      else o.x -= vx;
+      if (!D.dead && boxes.some(b => hit(b, oBox(o)))) mpDie();
+    }
+    G.obs = G.obs.filter(o => o.x + o.w > -120);
+    ghostStep(vx); fxStep();
+  }
+
+  // ----- dessin multijoueur -----
+  function drawGhosts() {
+    for (const g of ghosts.values()) {
+      if (g.x < -90) continue;
+      const k = g.dead ? 5 : g.k, f = (T >> 3) & 1;
+      const name = k === 5 ? "dino_dead" : k === 3 || k === 4 ? (f ? "duck_b" : "duck_a") : k === 1 || k === 2 ? (f ? "dino_run1" : "dino_run2") : "dino_idle";
+      ds(name, g.x, g.y - (name.startsWith("duck") ? DKH : DH), { a: g.dead ? .35 : .55, col: colOf(g.c) });
+    }
+  }
+  function drawTag() {
+    const D = G.d; if (D.dead || G.t > 150) return;
+    const x = D.x + 33, y = D.y - DH, col = myCol();
+    txt("TOI", x, y - 26, 2, col, "c"); ctx.fillStyle = col; ctx.fillRect(x - 5, y - 8, 10, 4);
+  }
+  function drawMpHud() {
+    const mc = mainCol(), D = G.d, sub = md() === "n" ? "#6d6d6d" : "#9a9a9a", rows = liveRows(), alive = rows.filter(p => p.alive).length;
+    if (!(G.blink > 0 && (G.blink >> 3) % 2 === 1)) txt(num(G.score), W - 14, 14, 3, mc, "r");
+    rows.forEach((p, i) => {
+      const y = 14 + i * 18; ctx.save(); ctx.globalAlpha = p.alive ? 1 : .45;
+      ctx.fillStyle = colOf(p.c); ctx.fillRect(14, y, 12, 12);
+      txt((i + 1) + " " + String(p.n).slice(0, 7), 32, y - 1, 2, p.id === me.uid ? mc : sub);
+      txt(p.alive ? num(p.sc, 5) : "X", 226, y - 1, 2, p.id === me.uid ? mc : sub, "r"); ctx.restore();
+    });
+    txt(alive + " EN VIE", W / 2, 14, 3, mc, "c");
+    if (G.cd > 0) { txt(String(Math.ceil(G.cd / 60)), W / 2, 140, 14, mc, "c"); txt("PREPARE-TOI !", W / 2, 262, 3, sub, "c") }
+    else if (G.t < 45 && (G.t >> 2) % 2 === 0) txt("GO !", W / 2, 150, 10, "#34a853", "c");
+    if (D.dead) {
+      txt("ELIMINE !", W / 2, 70, 6, "#e8453c", "c");
+      txt("TU ES " + mpPlace + (mpPlace === 1 ? "ER" : "E"), W / 2, 130, 3, mc, "c");
+      txt("REGARDE LA SUITE...  [ECHAP] QUITTER", W / 2, 162, 2, sub, "c");
+      button(W - 190, H - 66, 170, 46, "QUITTER", "quitmp");
+    } else if (TOUCH) { ctx.save(); ctx.globalAlpha = .5; ctx.fillStyle = md() === "n" ? "#35363a" : "#ececec"; ctx.fillRect(20, H - 100, 230, 80); ctx.restore(); txt("BAISSER", 135, H - 70, 3, mc, "c") }
+  }
+  function lbBtn(x, y, w, h, act, t, b) { const y0 = Math.max(y, t), y1 = Math.min(y + h, b); if (y1 > y0) buttons.push({ x, y: y0, w, h: y1 - y0, act }) }
+  function drawLobbies() {
+    drawWorld(false); const mc = mainCol(), sub = "#9a9a9a", night = md() === "n";
+    txt("DEFI ENTRE POTES", W / 2, 16, 5, mc, "c");
+    txt("2 A 10 JOUEURS - LE DERNIER EN VIE GAGNE", W / 2, 62, 2, sub, "c");
+    txt("SALONS OUVERTS", 24, 90, 2, mc);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, LB_T, W, LB_B - LB_T); ctx.clip();
+    if (!lobRows.length) {
+      txt(lobSeen ? "AUCUN SALON POUR LE MOMENT" : "RECHERCHE DES SALONS...", W / 2, LB_T + 90, 3, mc, "c");
+      if (lobSeen) txt("CREE LE TIEN AVEC LE BOUTON EN BAS !", W / 2, LB_T + 128, 2, sub, "c");
+    }
+    lobRows.forEach((r, i) => {
+      const y = LB_T + 4 + i * LB_H - shopScroll; if (y > LB_B || y + 46 < LB_T) return;
+      const open = r.st === "wait" && r.n < r.max;
+      lbBtn(24, y, W - 48, 46, open ? "join:" + r.id : "full", LB_T, LB_B);
+      ctx.fillStyle = night ? "#35363a" : "#ececec"; ctx.fillRect(24, y, W - 48, 46);
+      ctx.fillStyle = open ? "#34a853" : "#bdbdbd"; ctx.fillRect(24, y, 4, 46);
+      txt(r.name, 40, y + 8, 2, mc); txt("HOTE : " + r.host, 40, y + 28, 2, sub);
+      txt(r.n + "/" + r.max, 590, y + 14, 3, open ? "#34a853" : sub, "r");
+      txt(r.st !== "wait" ? "EN COURS" : r.n >= r.max ? "COMPLET" : "REJOINDRE", W - 40, y + 17, 2, open ? "#34a853" : sub, "r");
+    });
+    ctx.restore();
+    const ch = lobRows.length * LB_H + 8, vh = LB_B - LB_T;
+    if (ch > vh) { const th = Math.max(30, vh * vh / ch), ty = LB_T + (vh - th) * (shopScroll / (ch - vh)); ctx.fillStyle = "#bdbdbd"; ctx.fillRect(W - 12, ty, 5, th) }
+    if (shopMsgT > 0) txt(shopMsg, W / 2, 402, 2, shopMsgCol, "c");
+    txt("JOUEURS MAX", 300, 440, 2, sub, "c");
+    button(24, 462, 170, 56, "RETOUR", "back", "[ECHAP]");
+    button(214, 462, 56, 56, "-", "mpminus"); txt(String(lobMax), 300, 476, 4, mc, "c"); button(330, 462, 56, 56, "+", "mpplus");
+    button(410, 462, 366, 56, "CREER UN SALON", "mkroom", "[ENTREE]");
+  }
+  function drawRoom() {
+    drawWorld(false); const mc = mainCol(), sub = "#9a9a9a", night = md() === "n";
+    if (!room) { txt("CONNEXION AU SALON...", W / 2, 200, 3, mc, "c"); button(24, 462, 200, 56, "QUITTER", "back", "[ECHAP]"); return }
+    const max = (room.max | 0) || 10, host = isHost();
+    txt(room.name || "SALON", W / 2, 16, 4, mc, "c");
+    txt(roster.length + " / " + max + " JOUEURS", W / 2, 58, 3, sub, "c");
+    for (let i = 0; i < max; i++) {
+      const x = 15 + (i % 5) * 154, y = 92 + ((i / 5) | 0) * 108, p = roster[i];
+      ctx.fillStyle = night ? "#35363a" : "#ececec"; ctx.fillRect(x, y, 148, 100);
+      if (p) {
+        const col = colOf(p.c); ctx.fillStyle = col; ctx.fillRect(x, y, 148, 5);
+        ds("dino_idle", x + 74 - 23, y + 22, { sc: .7, col });
+        txt(p.n, x + 74, y + 82, 2, mc, "c");
+        if (i === 0) txt("HOTE", x + 8, y + 8, 2, "#d99a1e");
+        if (p.id === me.uid) txt("TOI", x + 140, y + 8, 2, col, "r");
+      } else { ctx.save(); ctx.globalAlpha = .5; txt("LIBRE", x + 74, y + 42, 2, sub, "c"); ctx.restore() }
+    }
+    txt("TA COULEUR", W / 2, 308, 2, sub, "c");
+    const mine = roster.find(p => p.id === me.uid);
+    for (let i = 0; i < 10; i++) {
+      const cx = W / 2 - 4.5 * 66 + i * 66, cy = 352, taken = roster.some(p => p.id !== me.uid && (p.c | 0) === i);
+      buttons.push({ x: cx - 24, y: cy - 24, w: 48, h: 48, act: "col:" + i });
+      ctx.save(); ctx.globalAlpha = taken ? .25 : 1; ctx.fillStyle = colOf(i); ctx.beginPath(); ctx.arc(cx, cy, 18, 0, 6.3); ctx.fill(); ctx.restore();
+      if (mine && (mine.c | 0) === i) { ctx.strokeStyle = mc; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, 24, 0, 6.3); ctx.stroke() }
+    }
+    if (shopMsgT > 0) txt(shopMsg, W / 2, 396, 2, shopMsgCol, "c");
+    button(24, 462, 200, 56, "QUITTER", "back", "[ECHAP]");
+    if (host) button(250, 462, 526, 56, "LANCER LA PARTIE", "launch", roster.length < 2 ? "IL FAUT AU MOINS 2 JOUEURS" : "[ENTREE]");
+    else txt("EN ATTENTE DE L'HOTE...", 513, 482, 3, sub, "c");
+  }
+  function drawMpEnd() {
+    drawWorld(false); const mc = mainCol(), sub = "#9a9a9a", win = room && room.win, won = win === me.uid;
+    const w = resList.find(p => p.id === win) || resList[0];
+    txt(won ? "VICTOIRE !" : "FIN DE PARTIE", W / 2, 18, 6, won ? "#34a853" : "#e8453c", "c");
+    if (w) txt(won ? "TU ES LE DERNIER EN VIE !" : w.n + " EST LE DERNIER EN VIE", W / 2, 80, 2, colOf(w.c), "c");
+    resList.forEach((p, i) => {
+      const y = 112 + i * 29, col = colOf(p.c);
+      if (p.id === win) { ctx.save(); ctx.globalAlpha = .18; ctx.fillStyle = col; ctx.fillRect(150, y - 3, 500, 27); ctx.restore() }
+      ds("dino_idle", 160, y - 1, { sc: .3, col });
+      txt((i + 1) + ".", 192, y + 4, 2, mc); txt(p.n, 232, y + 4, 2, p.id === me.uid ? col : mc);
+      if (p.id === win) txt("GAGNANT", 390, y + 4, 2, "#d99a1e");
+      txt(num(p.sc, 5) + " PTS", 640, y + 4, 2, sub, "r");
+    });
+    if (shopMsgT > 0) txt(shopMsg, W / 2, 410, 2, shopMsgCol, "c");
+    button(24, 462, 200, 56, "QUITTER", "back", "[ECHAP]");
+    if (isHost()) button(250, 462, 526, 56, "REJOUER", "again", "[ESPACE]");
+    else txt("L'HOTE RELANCE LA PARTIE...", 513, 482, 2, sub, "c");
+  }
+
   function render() {
     buttons = [];
     ctx.save(); ctx.imageSmoothingEnabled = false;
@@ -741,8 +1177,11 @@ function makeGame(env) {
     if (scr === "title") drawTitle();
     else if (scr === "shop") drawShop();
     else if (scr === "dead") drawDead();
+    else if (scr === "lobbies") drawLobbies();
+    else if (scr === "room") drawRoom();
+    else if (scr === "mpend") drawMpEnd();
     else {
-      drawRun(); drawHud();
+      drawRun(); if (G.mp) drawMpHud(); else drawHud();
       if (G.paused) { ctx.save(); ctx.globalAlpha = .6; ctx.fillStyle = bgCol(); ctx.fillRect(0, 0, W, H); ctx.restore(); txt("PAUSE", W / 2, 190, 8, mainCol(), "c"); txt(TOUCH ? "TOUCHE POUR REPRENDRE" : "P POUR REPRENDRE", W / 2, 270, 3, mainCol(), "c"); buttons = [{ x: 0, y: 0, w: W, h: H, act: "pause" }] }
     }
     ctx.restore();
@@ -755,7 +1194,8 @@ function makeGame(env) {
     T++; if (shake > 0) shake -= .8; if (flashT > 0) flashT--; if (shopMsgT > 0) shopMsgT--;
     for (const c of world.clouds) { c.x -= c.v + (scr === "play" ? G.speed * .05 : 0); if (c.x < -60) { c.x = W + rnd(0, 200); c.y = rnd(50, 200) } }
     world.moonX -= .05; if (world.moonX < -60) world.moonX = W + 40;
-    if (scr === "play") { if (!G.paused) stepRun() } else if (scr === "dead") stepDead(); else stepIdle();
+    if (scr === "play") { if (G.mp) stepMp(); else if (!G.paused) stepRun() } else if (scr === "dead") stepDead(); else stepIdle();
+    mpNet();
   }
   function frame(t) {
     if (!alive) return; raf = requestAnimationFrame(frame);
@@ -765,7 +1205,7 @@ function makeGame(env) {
   }
 
   // ----- actions / entrées -----
-  function start(m) { if (!ready) return; newRun(m || mode); scr = "play"; newRec = false }
+  function start() { if (!ready) return; newRun(); scr = "play"; newRec = false }
   const warn = m => { shopMsg = m; shopMsgCol = "#e8453c"; shopMsgT = 80; sfx("no") };
   function buy(i) {
     const u = UPS[i]; if (!u || (u.v | 0) > shopV()) return; const lv = up(u.k);
@@ -780,22 +1220,24 @@ function makeGame(env) {
   }
   function act(a, down) {
     if (scr === "play") {
+      if (G.mp) { if (down && a === "quitmp" && G.d.dead) quitMp(); if (a === "pause" || a === "quitmp") return }
       if (G.paused) { if (down && (a === "pause" || a === "jump")) G.paused = false; return }
       if (a === "jump") { K.jump = down; if (down) doJump() } else if (a === "duck") K.duck = down;
       else if (down && a === "roar") doRoar(); else if (down && a === "dash") doDash(); else if (down && a === "pause") { G.paused = true; K.jump = K.duck = false }
       return;
     }
     if (!down) return;
+    if (scr === "lobbies" || scr === "room" || scr === "mpend") return mpAct(a);
     if (scr === "title") {
-      if (a === "jump" || a === "start") start(); else if (a === "mode") mode = mode === "adv" ? "cls" : "adv"; else if (a === "shop") { scr = "shop"; shopScroll = 0 }
+      if (a === "jump" || a === "start") start(); else if (a === "mp") openLobbies(); else if (a === "shop") { scr = "shop"; shopScroll = 0 }
     } else if (scr === "shop") {
       if (a === "back" || a === "menu") { scr = G && G.d && G.d.dead ? "dead" : "title" } else if (a === "shopv") buyShop(); else if (a.startsWith("buy")) buy(+a.slice(3));
     } else if (scr === "dead") {
       if (lockT > 0) return;
-      if (a === "jump" || a === "again" || a === "start") start(G.mode); else if (a === "shop") { scr = "shop"; shopScroll = 0 } else if (a === "menu" || a === "back") scr = "title";
+      if (a === "jump" || a === "again" || a === "start") start(); else if (a === "shop") { scr = "shop"; shopScroll = 0 } else if (a === "menu" || a === "back") scr = "title";
     }
   }
-  const KEYS = { " ": "jump", arrowup: "jump", w: "jump", z: "jump", enter: "start", arrowdown: "duck", s: "duck", x: "roar", e: "roar", c: "dash", shift: "dash", p: "pause", escape: "back", m: "mode", b: "shop" };
+  const KEYS = { " ": "jump", arrowup: "jump", w: "jump", z: "jump", enter: "start", arrowdown: "duck", s: "duck", x: "roar", e: "roar", c: "dash", shift: "dash", p: "pause", escape: "back", m: "menu", d: "mp", b: "shop" };
   function onKey(e, down) {
     if (/^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || "")) return;
     const k = String(e.key).toLowerCase();
@@ -805,9 +1247,10 @@ function makeGame(env) {
       if (k === "v") { if (down) act("shopv", true); return }
       if (k === "arrowdown" || k === "arrowup") { e.preventDefault(); if (down) shopScroll = clampScroll(shopScroll + (k === "arrowdown" ? 56 : -56)); return }
     }
+    if (scr === "lobbies" && (k === "arrowdown" || k === "arrowup")) { e.preventDefault(); if (down) shopScroll = clampScroll(shopScroll + (k === "arrowdown" ? LB_H : -LB_H)); return }
+    if (scr === "play" && G.mp && k === "escape") { if (down && G.d.dead) quitMp(); return }
     if (!a) return;
-    if (scr === "play") { if (a === "mode" || a === "shop") return; if (a === "back") a = "pause"; if (a === "start") a = "jump" }
-    else if (scr === "dead" && a === "mode") a = "menu";
+    if (scr === "play") { if (a === "menu" || a === "shop" || a === "mp") return; if (a === "back") a = "pause"; if (a === "start") a = "jump" }
     if (e.repeat) { if (k === " " || k.startsWith("arrow")) e.preventDefault(); return }
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
     act(a, down);
@@ -817,39 +1260,40 @@ function makeGame(env) {
   function pdown(e) {
     const p = toCv(e); e.preventDefault(); try { cv.setPointerCapture(e.pointerId) } catch { }
     const b = buttons.find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
-    if (scr === "shop" && p.y >= LIST_T && p.y <= LIST_B) { shopDrag = { id: e.pointerId, y0: p.y, s0: shopScroll, moved: false, b }; ptr.set(e.pointerId, null); return }
+    const sa = scrollArea(); if (sa && p.y >= sa[0] && p.y <= sa[1]) { shopDrag = { id: e.pointerId, y0: p.y, s0: shopScroll, moved: false, b }; ptr.set(e.pointerId, null); return }
     if (b) { act(b.act, true); ptr.set(e.pointerId, null); return }
-    if (scr !== "play") { act("start", true); ptr.set(e.pointerId, null); return }
+    if (scr !== "play") { if (scr === "title" || scr === "dead") act("start", true); ptr.set(e.pointerId, null); return }
     let role = "jump";
     const adv = G.adv, d1 = Math.hypot(p.x - (W - 80), p.y - (H - 68)), d2 = Math.hypot(p.x - (W - 190), p.y - (H - 68));
     if (adv && d1 < 52) role = "roar"; else if (adv && d2 < 52) role = "dash"; else if (p.x < 270 && p.y > H - 110) role = "duck";
     ptr.set(e.pointerId, role); act(role, true);
   }
   function pmove(e) { if (!shopDrag || shopDrag.id !== e.pointerId) return; const dy = toCv(e).y - shopDrag.y0; if (Math.abs(dy) > 8) shopDrag.moved = true; if (shopDrag.moved) shopScroll = clampScroll(shopDrag.s0 - dy) }
-  function wheel(e) { if (scr !== "shop") return; e.preventDefault(); shopScroll = clampScroll(shopScroll + e.deltaY) }
+  function wheel(e) { if (!scrollArea()) return; e.preventDefault(); shopScroll = clampScroll(shopScroll + e.deltaY) }
   function pup(e) {
     if (shopDrag && shopDrag.id === e.pointerId) { const d = shopDrag; shopDrag = null; ptr.delete(e.pointerId); if (!d.moved && d.b && e.type !== "pointercancel") act(d.b.act, true); return }
     const r = ptr.get(e.pointerId); ptr.delete(e.pointerId); if (r && scr === "play") act(r, false) }
-  const vis = () => { if (document.hidden && scr === "play" && G && !G.paused) G.paused = true };
-  const blur = () => { if (scr === "play" && G && !G.paused) G.paused = true };
+  const vis = () => { if (document.hidden && scr === "play" && G && !G.mp && !G.paused) G.paused = true };
+  const blur = () => { if (scr === "play" && G && !G.mp && !G.paused) G.paused = true };
 
   // ----- cycle de vie -----
   function startGame() {
     cv.width = W; cv.height = H; cv.style.imageRendering = "pixelated";
     try { $("ov").textContent = "" } catch { }
-    try { $("ghelp").textContent = "Dino game · ESPACE / HAUT : sauter (maintenu = plus haut) · BAS : se baisser, ou plonger en l'air · X : souffle (détruit les obstacles, blesse le Ptéro Roi) · C : roulade invincible · P : pause · Les os (💰) achètent des améliorations dans la boutique · Les barres wifi (ultra rares) font évoluer la boutique (v1.00, v2.00...) · Frôle les obstacles pour faire monter ton combo · Mode Classique = le jeu officiel, 1 seule vie" } catch { }
+    try { $("ghelp").textContent = "Dino game · ESPACE / HAUT : sauter (maintenu = plus haut) · BAS : se baisser, ou plonger en l'air · X : souffle (détruit les obstacles, blesse le Ptéro Roi) · C : roulade invincible · P : pause · Les os (💰) achètent des améliorations dans la boutique · Les barres wifi (ultra rares) font évoluer la boutique (v1.00, v2.00...) · Frôle les obstacles pour faire monter ton combo · Défi entre potes : crée ou rejoins un salon (2 à 10 joueurs, chacun sa couleur), mêmes obstacles pour tous, le dernier en vie gagne" } catch { }
     addEventListener("keydown", kd); addEventListener("keyup", ku); addEventListener("blur", blur); document.addEventListener("visibilitychange", vis);
     cv.addEventListener("pointerdown", pdown); cv.addEventListener("pointermove", pmove); cv.addEventListener("wheel", wheel, { passive: false }); cv.addEventListener("pointerup", pup); cv.addEventListener("pointercancel", pup);
     cv.style.touchAction = "none";
+    hbTimer = setInterval(heartbeat, 2000);
     load(); setTimeout(() => { ready = true }, 3000); last = performance.now(); raf = requestAnimationFrame(frame);
     G = { d: { dead: false }, bones: 0, banked: 0 };
     return function stop() {
-      alive = false; cancelAnimationFrame(raf);
+      alive = false; cancelAnimationFrame(raf); clearInterval(hbTimer); leaveRoom();
       removeEventListener("keydown", kd); removeEventListener("keyup", ku); removeEventListener("blur", blur); document.removeEventListener("visibilitychange", vis);
       cv.removeEventListener("pointerdown", pdown); cv.removeEventListener("pointermove", pmove); cv.removeEventListener("wheel", wheel); cv.removeEventListener("pointerup", pup); cv.removeEventListener("pointercancel", pup);
       cv.style.imageRendering = ""; cv.style.touchAction = "";
       save();
     };
   }
-  return { start: startGame, save, debug: () => ({ G, data, scr, world, act, step: stepRun, K, setScr: s => { scr = s }, newRun, UPS, buy, update: tick, render, hurt }) };
+  return { start: startGame, save, debug: () => ({ mp: { openLobbies, createRoom, joinRoom, launch, resetRoom, quitMp, pickColor, state: () => ({ scr, roomId, room, roster, ghosts, lobRows, G }) }, G, data, scr, world, act, step: stepRun, K, setScr: s => { scr = s }, newRun, UPS, buy, update: tick, render, hurt }) };
 }

@@ -23,15 +23,15 @@ const dinoSheet = new Image();
 let dinoSheetReady = false;
 dinoSheet.onload = () => { dinoSheetReady = true; cache.clear(); };
 dinoSheet.src = "./IMG_4185.jpeg";
-const DINO_CROPS = {
-  dino_idle: [46, 399, 118, 132, 0],
-  dino_blink: [460, 399, 118, 132, 0],
-  dino_run1: [184, 399, 118, 132, 0],
-  dino_run2: [322, 399, 118, 132, 0],
-  dino_dead: [1037, 399, 118, 132, 1],
-  duck_a: [38, 570, 164, 78, 0],
-  duck_b: [212, 570, 164, 78, 0],
-  duck_dead: [800, 570, 164, 78, 1]
+const DINO_CROPS = { // [x, y, largeur, hauteur] mesurés sur la planche ; tout vient des sprites de jour (propres), recolorés la nuit
+  dino_idle: [45, 399, 121, 131],
+  dino_blink: [45, 399, 121, 131],
+  dino_run1: [185, 399, 121, 131],
+  dino_run2: [324, 399, 121, 131],
+  dino_dead: [452, 399, 121, 131],
+  duck_a: [37, 565, 163, 81],
+  duck_b: [211, 565, 163, 81],
+  duck_dead: [37, 565, 163, 81]
 };
 function spr(name, mode) {
   const k = name + mode; let c = cache.get(k); if (c) return c;
@@ -39,28 +39,17 @@ function spr(name, mode) {
   c = document.createElement("canvas");
   const crop = DINO_CROPS[name];
   if (crop && dinoSheetReady) {
-    const [sx, sy, sw0, sh0, nightOnly] = crop;
-    const night = mode === "n";
-    // Les variantes nuit sont dessinées à droite de la planche.
-    const nx = name.startsWith("duck") ? 602 : 619;
-    const dx = night ? (nightOnly ? sx : nx + (sx - (name.startsWith("duck") ? 38 : 46))) : sx;
-    c.width = rows[0].length * S; c.height = rows.length * S;
-    const x = c.getContext("2d");
-    x.imageSmoothingEnabled = false;
-    x.drawImage(dinoSheet, dx, sy, sw0, sh0, 0, 0, c.width, c.height);
-    const pixels = x.getImageData(0, 0, c.width, c.height), p = pixels.data;
-    // Détourage robuste : on ne garde QUE le Dino (plus grosse forme), tout le reste (fond, halos JPEG,
-    // poussières grises, morceaux de sprites voisins, zones coincées sous le menton) devient transparent.
-    const w = c.width, h = c.height, N = w * h;
+    const [sx, sy, sw0, sh0] = crop, mcol = MAIN[mode];
+    // 1) découpe à la résolution d'origine : on garde seulement le Dino, recoloré à la couleur du jeu
+    const src = document.createElement("canvas"); src.width = sw0; src.height = sh0;
+    const sctx = src.getContext("2d"); sctx.drawImage(dinoSheet, sx, sy, sw0, sh0, 0, 0, sw0, sh0);
+    const pixels = sctx.getImageData(0, 0, sw0, sh0), p = pixels.data, w = sw0, h = sh0, N = w * h;
     const lum = i => (p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 3;
-    // fond = médiane de la luminance sur le pourtour
     const edge = []; for (let xx = 0; xx < w; xx++) { edge.push(lum(xx), lum((h - 1) * w + xx)) } for (let yy = 0; yy < h; yy++) { edge.push(lum(yy * w), lum(yy * w + w - 1)) }
     edge.sort((u, v) => u - v); const lb = edge[edge.length >> 1];
-    // contraste du Dino = 85e centile de l'écart au fond, seuil = moitié
     const dist = new Float32Array(N); for (let i = 0; i < N; i++) dist[i] = Math.abs(lum(i) - lb);
     const sorted = Float32Array.from(dist).sort(); const thr = Math.max(30, sorted[Math.floor(N * .85)] * .5);
     const solid = new Uint8Array(N); for (let i = 0; i < N; i++) if (dist[i] > thr) solid[i] = 1;
-    // plus grosse composante connexe (8 voisins)
     const lab = new Int32Array(N), stack = new Int32Array(N); let best = 0, bestSize = 0, nl = 0;
     for (let s0 = 0; s0 < N; s0++) {
       if (!solid[s0] || lab[s0]) continue;
@@ -74,14 +63,20 @@ function spr(name, mode) {
       }
       if (size > bestSize) { bestSize = size; best = nl }
     }
-    // le Dino prend exactement la couleur du jeu (nette, sans gris parasite) ; le reste est transparent
-    const mcol = MAIN[mode];
     for (let i = 0; i < N; i++) {
       const k4 = i * 4;
-      if (best && lab[i] === best) { p[k4] = mcol[0]; p[k4 + 1] = mcol[1]; p[k4 + 2] = mcol[2]; p[k4 + 3] = 255 }
-      else p[k4 + 3] = 0;
+      if (best && lab[i] === best) { p[k4] = mcol[0]; p[k4 + 1] = mcol[1]; p[k4 + 2] = mcol[2]; p[k4 + 3] = 255 } else p[k4 + 3] = 0;
     }
-    x.putImageData(pixels, 0, 0);
+    sctx.putImageData(pixels, 0, 0);
+    // 2) réduction lissée à la taille du jeu, puis bords re-durcis (pas de gris ni de franges)
+    c.width = rows[0].length * S; c.height = rows.length * S;
+    const x = c.getContext("2d"); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+    x.drawImage(src, 0, 0, c.width, c.height);
+    const out = x.getImageData(0, 0, c.width, c.height), q = out.data;
+    for (let i = 0; i < q.length; i += 4) {
+      if (q[i + 3] >= 120) { q[i] = mcol[0]; q[i + 1] = mcol[1]; q[i + 2] = mcol[2]; q[i + 3] = 255 } else q[i + 3] = 0;
+    }
+    x.putImageData(out, 0, 0);
     cache.set(k, c); return c;
   }
   c.width = rows[0].length * S; c.height = rows.length * S;
@@ -190,7 +185,7 @@ function makeGame(env) {
     mode = m;
     const adv = m === "adv", mh = adv ? maxHp() : 1;
     G = {
-      mode: m, adv, t: 0, speed: 7, sm: 1, dist: 0, sf: 0, bonus: 0, score: 0, zone: 1, blink: 0,
+      mode: m, adv, chaos: false, t: 0, speed: 7, sm: 1, dist: 0, sf: 0, bonus: 0, score: 0, zone: 1, blink: 0,
       hp: mh, mh, inv: 0, jbuf: 0, shield: adv && up("shd") > 0, shRegen: 0, banked: 0, bones: 0, kills: 0,
       d: { x: 110, y: GY, vy: 0, on: true, duck: false, jumps: 0, coyote: 0, dash: 0, dashCd: 0, roarCd: 0, fr: 0, ft: 0, pitImm: 0, jumping: false, dead: false },
       fx: { slow: 0, star: 0, x2: 0, mag: 0 },
@@ -265,7 +260,7 @@ function makeGame(env) {
 
   // ----- apparition des obstacles -----
   function pickType() {
-    const sp = G.speed, z = G.zone, L = [["cs", 3], ["cl", 3]];
+    const sp = G.speed, z = G.chaos ? Math.max(G.zone, 3) : 0, L = [["cs", 3], ["cl", 3]];
     if (sp >= 9.2) L.push(["pt", 2.2]);
     if (G.adv) {
       if (z >= 2 && sp >= 9.8 && !G.boss) L.push(["bo", 1.8]);
@@ -293,7 +288,7 @@ function makeGame(env) {
     const air = 36.5 * G.speed; let gap = (air * .58 + o.w * .2) * rnd(1, 1.55);
     if (G.boss) gap *= 1.35;
     G.nextIn = o.w + gap;
-    if (G.adv) extras(o, gap);
+    if (G.adv && G.chaos) extras(o, gap);
   }
   function extras(o, gap) {
     if (Math.random() < .55 && o.t !== "pt") {   // arc d'os au-dessus de l'obstacle
@@ -358,6 +353,11 @@ function makeGame(env) {
   function stepRun() {
     const D = G.d, adv = G.adv, ts = G.fx.slow > 0 ? .62 : 1;
     G.t++;
+    // 10 premieres secondes : Dino tout normal. A la 10eme seconde, tout part en chaos d'un coup.
+    if (adv && !G.chaos && G.t >= 600) {
+      G.chaos = true; G.speed = Math.max(G.speed, 9.8); G.nextBoss = Math.min(G.nextBoss, G.score + 250); G.wxCd = 240;
+      shake = 16; flashT = 10; sfx("boss"); pop(W / 2 - 60, 110, "ET LA ... CA PART EN VRILLE !", "#e8453c");
+    }
     // vitesse
     G.speed = Math.min(adv ? 17 : 15, G.speed + (adv ? .0011 : .0013) * ts);
     if (G.sm < 1) G.sm = Math.min(1, G.sm + .006);
@@ -458,10 +458,10 @@ function makeGame(env) {
     G.mets = G.mets.filter(m => !m.dead);
     // --- boss & météo ---
     if (adv) {
-      if (!G.boss && G.score >= G.nextBoss && G.zone >= 2) bossStart();
+      if (G.chaos && !G.boss && G.score >= G.nextBoss) bossStart();
       if (G.boss) bossUpdate(ts);
       if (G.bossWarn > 0) G.bossWarn--;
-      weather(ts);
+      if (G.chaos) weather(ts);
     }
     // --- particules ---
     for (const p of G.parts) { p.x += p.vx; p.y += p.vy; p.vy += p.g || 0; p.life-- }
@@ -488,8 +488,8 @@ function makeGame(env) {
       w.left -= 1; w.a = Math.min(1, w.a + .02); if (w.left < 60) w.a = Math.max(0, w.a - .04);
       if (w.t === "meteor" && !G.boss) { G.metCd--; if (G.metCd <= 0) { spawnMeteor(clamp(G.d.x + 33 + rnd(-150, 330), 160, 740)); G.metCd = rnd(55, 90) } }
       if (w.left <= 0) { w.t = ""; w.a = 0; G.wxCd = rnd(1200, 2100) }
-    } else if (!G.boss && G.zone >= 2 && --G.wxCd <= 0) {
-      const L = ["sand", "rain"]; if (G.zone >= 3) L.push("meteor", "meteor");
+    } else if (!G.boss && --G.wxCd <= 0) {
+      const L = ["sand", "rain", "meteor", "meteor"];
       w.t = L[ri(L.length)]; w.left = w.t === "meteor" ? 760 : 700; w.a = 0; G.metCd = 60;
       pop(W / 2 - 70, 100, w.t === "sand" ? "TEMPETE DE SABLE" : w.t === "rain" ? "PLUIE" : "PLUIE DE METEORES", "#535353");
     }

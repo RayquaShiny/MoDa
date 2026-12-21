@@ -1,3 +1,4 @@
+import { liveFt } from "./platine.js";
 /* MoDa — Block Dash 3D
    Fidèle au mode Block Dash de Stumble Guys :
    - tout le monde démarre sur une plateforme carrée suspendue au-dessus du slime ;
@@ -207,6 +208,7 @@ export async function startBlockDash(env){
     ko(p,o);ko(o,p);
    }}
   const alive=ids.filter(u=>P[u].a);
+  liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{sec:Math.floor(P[u].a?t:P[u].td)}])),ft=>update(ref(`lobbies/${c}`),{ft}).catch(()=>{}));
   if(solo?!alive.length:(alive.length<=1||t>240)){
    ended=true;if(solo)soloRun.on=false;
    let soloMsg="";if(solo){let best=0;try{best=+localStorage.getItem(BEST_KEY)||0}catch{}const rec=t>best;if(rec)try{localStorage.setItem(BEST_KEY,String(+t.toFixed(1)))}catch{}

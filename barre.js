@@ -1,3 +1,4 @@
+import { liveFt } from "./platine.js";
 /* MoDa : « La barre malicieuse » 🌀 : une barre tourne sur le plateau, ne la touche pas !
    - Le dernier en vie gagne. S'il ne tient pas 5 s tout seul face à la barre, c'est la BARRE qui gagne.
    - La barre accélère avec le temps et joue des feintes : freinage trompeur puis coup de fouet, demi-tour,
@@ -213,6 +214,7 @@ export async function startBarre(env) {
     const cp = (getLobby() || {}).players || {};
     ids.forEach(u => { if (P[u].a && !cp[u] && !isBot(u)) { P[u].a = 0; kf.push([`${P[u].n} a quitté la partie`, pubN + 40]); } });
     for (let n = 0; acc >= DT && n < 6 && res === undefined; n++) { step(); acc -= DT; }
+    liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{ sec: Math.floor(((P[u].dt || Date.now()) - P[u].bt) / 1000) }])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if (res !== undefined) return finish(res);
     pub(); setTimeout(loop, 55);
   };

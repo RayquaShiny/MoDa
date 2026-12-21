@@ -14,7 +14,7 @@ import {createSta2Client} from "./sta2.js";
 import {createFishClient} from "./fishgrow.js";
 import {createDinoClient} from "./dino.js";
 import {createVoice} from "./voice.js";
-import {createPlatine} from "./platine.js";
+import {liveFt, createPlatine} from "./platine.js";
 let plat=null;
 import {createAdvent,REWARDS,isVipAccount,fillVipName,VIP_EMOJI} from "./advent.js";
 
@@ -1406,6 +1406,7 @@ $("start").onclick=async()=>{
     for(let i=food.length;i--;)if(food[i][2]&&food[i][3]<=0)food.splice(i,1);
     if(bonus&&food.filter(f=>f[2]).length<2&&(tk===20||Math.random()<.04))food.push([...free(),[1,1,2,3][Math.floor(Math.random()*4)],100]);
     const left=Object.keys(snakes).filter(u=>snakes[u].a);
+    liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{len:snakes[u].max|0}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if(ids.length>1?left.length<=1:left.length===0){
       un();played("snake");pub({o:1,w:left[0]?snakes[left[0]].n:null});
       {const p=(lobby&&lobby.players)||{},f={end:Date.now()},w=ids.length>1&&left[0];f.ft=Object.fromEntries(ids.map(u=>[u,{len:snakes[u].max|0,big:+(u===w&&ids.length>3)}]));if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
@@ -1459,6 +1460,7 @@ async function startSurv(){
     M.forEach(m=>{let t=null,bd=1e12;alive.forEach(u=>{const d=(P[u].x-m[1])**2+(P[u].y-m[2])**2;if(P[u].a&&d<bd){bd=d;t=P[u]}});
       if(!t)return;const d=Math.sqrt(bd)||1;m[1]+=(t.x-m[1])/d*SPD[m[4]];m[2]+=(t.y-m[2])/d*SPD[m[4]];
       if(d<RAD[m[4]]+13&&t.inv<=0){t.hp--;t.inv=12;if(t.hp<=0)t.a=0}});
+    liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{wave:wv|0,kill:P[u].k|0}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if(!ids.some(u=>P[u].a)){
       un();played("surv");pub({o:1,msg:`Défaite à la vague ${wv} · ☠ ${kills}`});
       update(R(`lobbies/${c}`),{end:Date.now(),ft:Object.fromEntries(ids.map(u=>[u,{wave:wv|0,kill:P[u].k|0}]))}).catch(()=>{});
@@ -1861,6 +1863,7 @@ async function startLab(){
       const[exx,eyy]=ctr(...m.ex),all=kk>=m.keys.length;
       act.forEach(u=>{P[u].ex=all&&near(u,exx,eyy,30)?1:0});
       if(all&&act.length&&act.every(u=>P[u].ex)){clr=1;if(lives>=N+3)perfect=1;brk=25;msg=`Niveau ${lv} réussi !`}
+      liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{lvl:Math.max(0,clr?lv:lv-1),perfect}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
       if(lives<=0){
         un();played("lab");pub({o:1,lf:0,msg:`Défaite au niveau ${lv} · ${lv-1} réussi${lv>2?"s":""}`});
         update(R(`lobbies/${c}`),{end:Date.now(),ft:Object.fromEntries(ids.map(u=>[u,{lvl:Math.max(0,lv-1),perfect}]))}).catch(()=>{});
@@ -2008,6 +2011,7 @@ async function startBr(){
       return --b[4]>0});
     kf=kf.filter(e=>e[1]>tk);
     const al=alive();
+    liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{kill:P[u].k|0}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if(al.length<=1){
       un();played("br");
       const w=al[0];pub({o:1,msg:w?`🏆 ${P[w].n} gagne ! ☠ ${P[w].k}`:"Match nul"});
@@ -2329,6 +2333,7 @@ async function startTk(){
       return true});
     kf=kf.filter(e=>e[1]>tk);
     const al=alive();
+    liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{kill:P[u].k|0}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if(al.length<=1){
       un();played("tk");
       const w=al[0];pub({o:1,msg:w?`🏆 ${P[w].n} gagne ! ☠ ${P[w].k}`:"Match nul"});

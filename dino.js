@@ -1292,6 +1292,8 @@ function makeGame(env) {
       removeEventListener("keydown", kd); removeEventListener("keyup", ku); removeEventListener("blur", blur); document.removeEventListener("visibilitychange", vis);
       cv.removeEventListener("pointerdown", pdown); cv.removeEventListener("pointermove", pmove); cv.removeEventListener("wheel", wheel); cv.removeEventListener("pointerup", pup); cv.removeEventListener("pointercancel", pup);
       cv.style.imageRendering = ""; cv.style.touchAction = "";
+    // Course quittée avant la mort : le record et la distance comptent quand même
+    if (scr === "play" && G && G.d && !G.d.dead) { data.dist += G.dist || 0; if (G.score > data.best) data.best = G.score; }
       save();
     };
   }

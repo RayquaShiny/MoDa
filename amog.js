@@ -1,3 +1,4 @@
+import { liveFt } from "./platine.js";
 /* MoDa : « Amog Us » 🚀 : trouve les imposteurs avant qu'ils éliminent tout l'équipage !
    - 4 joueurs minimum (bots 🤖 compris, jusqu'à 10). 4-7 joueurs : 1 imposteur · 8-10 joueurs : 2 imposteurs.
    - Équipiers : font leurs 6 tâches parmi les 31 postes du Skeld (certaines en 2 étapes) : chaque poste lance un vrai mini-jeu à réussir (câbles à relier, code à taper, etc.) ; les bots, eux, restent sur place 1,5 à 3,6 s · Imposteurs : éliminent en silence (cooldown 12 s), sabotent (lumières, réacteur, O2, communications) et ferment les portes.
@@ -357,6 +358,7 @@ export async function startAmog(env) {
     const cp = (getLobby() || {}).players || {};
     ids.forEach(u => { if (!P[u].gone && !isBot(u) && !cp[u]) { P[u].gone = 1; P[u].a = 0; P[u].chS = -1; kf.push([`${P[u].n} a quitté la partie`, pubN + 40]); } });
     for (let n = 0; acc >= DT && n < 6 && !over; n++) { step(); acc -= DT; }
+    liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{ kill: P[u].nk | 0 }])),ft=>update(RF(`lobbies/${c}`),{ft}).catch(()=>{}));
     if (over) return finish(over);
     pub(); setTimeout(loop, 55);
   };

@@ -132,6 +132,15 @@ const EXPLOITS = {
 for (const [id, t] of Object.entries(EXPLOITS)) GAMES[id].t = t.map(q => ({ ...q, key: "x_" + q.key }));
 const tid = (id, i) => `${id}_${GAMES[id].t[i].key ?? i}`;
 
+// Envoi en direct des exploits par l'hôte (au plus toutes les 2 s, seulement s'ils changent)
+let ftAt = 0, ftLast = "";
+export function liveFt(code, make, write) {
+  if (Date.now() - ftAt < 2000) return;
+  ftAt = Date.now();
+  const ft = make(), sig = code + JSON.stringify(ft);
+  if (sig !== ftLast) { ftLast = sig; write(ft); }
+}
+
 export function createPlatine({ R, get, update, increment, $, getMe, hidden, beep }) {
   let data = { u: {}, g: {} }, saves = {}, uid = "", seen = null, timer = 0, box = null, busy = null;
   const key = () => "moda.plat." + uid;
@@ -217,6 +226,12 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
       });
     }
     seen.status = l.status;
+    // En pleine partie : les exploits déjà réussis sont donnés tout de suite, même si on quitte ensuite.
+    if (l.status === "playing" && !seen.done && l.ft && l.ft[me]) {
+      const g = data.g[l.game] || {}, x = { ...(g.x || {}) }; let up = false;
+      for (const [k, v] of Object.entries(l.ft[me])) if (num(v) > num(x[k])) { x[k] = num(v); up = true; }
+      if (up) { data.g[l.game] = { ...g, x }; keep(); update(R(`users/${uid}/plat/g/${l.game}`), { x }).catch(() => { }); unlock(); }
+    }
   }
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };

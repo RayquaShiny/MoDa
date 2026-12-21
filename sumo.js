@@ -1,3 +1,4 @@
+import { liveFt } from "./platine.js";
 /* MoDa : « Sumo Arena » 🤼 : pousse tes potes hors de l'arène, le dernier sur la plateforme gagne.
    - Chaque joueur est une bille : il se déplace (joystick / ZQSD / flèches) et peut charger 💨 (Espace, bouton, clic droit).
    - L'arène rétrécit par paliers (avec un avertissement rouge) : tôt ou tard, on se touche.
@@ -161,6 +162,7 @@ export async function startSumo(env) {
     ids.forEach(u => { if (P[u].a && !cp[u] && !isBot(u)) { P[u].a = 0; kf.push([`${P[u].n} a quitté la partie`, pubN + 40]); } });
     for (let n = 0; acc >= DT && n < 6 && alive().length > 1; n++) { step(); acc -= DT; }
     const al = alive();
+    liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{ kill: P[u].k | 0 }])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if (al.length <= 1) return finish(al[0]);
     pub(); setTimeout(loop, 55);
   };

@@ -183,6 +183,7 @@ body.gm #s2box{border-radius:0}
 @media (pointer:coarse) and (min-width:600px){.s2srv:not(.cd){right:272px;top:12px}}
 @media (pointer:coarse) and (max-height:500px){#s2rad:not(.big){top:90px;width:112px}}
 @media (pointer:coarse){.s2act{right:100px;bottom:96px}}   /* à gauche des boutons saut / tir / frein */
+@media (pointer:coarse){.s2spd{top:auto;bottom:18px}}   /* vitesse et état de la voiture, à la place du bouton saut */
 #s2ui.dlgOn #s2jump{display:none!important}
 `;
 
@@ -544,7 +545,13 @@ export function createSta2Client(env) {
             holder.scale.setScalar(maxW ? Math.min(scale, maxW * (sx || 1) / Math.max(0.001, size.x, size.z)) : scale);
             root.position.set(-center.x, -bounds.min.y, -center.z);
             root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-            holder.add(root); holder.userData.zipModel = true; parent.add(holder); return holder;
+            holder.add(root);
+            if (name !== "bench" && !name.startsWith("fountain")) {   // supprime les grosses buttes basses contenues dans certains modèles
+              holder.updateMatrixWorld(true); const buttes = [];
+              holder.traverse(o => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o), d = b.getSize(new THREE.Vector3()); if (Math.max(d.x, d.z) > 1.8 && d.y < 1.6 && b.min.y < 1) buttes.push(o); });
+              for (const o of buttes) o.parent.remove(o);
+            }
+            holder.userData.zipModel = true; parent.add(holder); return holder;
           }
           return null;
         };
@@ -5092,7 +5099,8 @@ export function createSta2Client(env) {
         if (drv) cand = "exit";
         else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd && !cars[i].sink && !cars[i].fl && !cars[i].dead) { cand = "car"; cd = dd; nearCar = i; } }
         spd.style.display = drv ? "block" : "none";
-        if (coarse) { const a = drv ? "none" : "block", b = drv ? "block" : "none"; if (fireB.style.display !== a) { fireB.style.display = a; } if (hbB.style.display !== b) { hbB.style.display = b; if (!drv) { keys.Space = false; hbB.classList.remove("on"); } } }
+{ const j = document.getElementById("s2jump"); if (j && coarse) j.style.display = drv ? "none" : ""; }   // pas de saut en voiture
+                if (coarse) { const a = drv ? "none" : "block", b = drv ? "block" : "none"; if (fireB.style.display !== a) { fireB.style.display = a; } if (hbB.style.display !== b) { hbB.style.display = b; if (!drv) { keys.Space = false; hbB.classList.remove("on"); } } }
         { const tt = drv ? "ZQSD / flèches : conduire · Espace : frein à main · E : sortir" : "ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer · Maj : courir";
           if (tip.textContent !== tt) { tip.textContent = tt; tip.style.opacity = 1; clearTimeout(tipTm); tipTm = setTimeout(() => { tip.style.opacity = 0; }, 8000); } }
         if (!drv) { const dd = Math.hypot(P.x - MARCO.x, P.z - MARCO.z); if (dd < cd) { cand = "marco"; cd = dd; } }

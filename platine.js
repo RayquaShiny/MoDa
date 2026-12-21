@@ -171,15 +171,15 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
       const G = GAMES[id], K = SKIN[id], secret = hidden(id), got = G.t.filter((_, i) => done(id, i)).length, plat = isPlat(id);
       const d = el("details", plat ? "pt-plat" : ""), sm = el("summary"), ic = el("span"), mid = el("div", "pt-mid");
       d.style.setProperty("--c", secret ? "#667" : K[2]);
-      ic.innerHTML = cup("platine", secret ? null : K);
+      ic.innerHTML = cup("platine", plat && !secret ? K : null); if (!plat) ic.className = "pt-lock";
       const prog = el("progress"); prog.max = G.t.length; prog.value = got;
-      mid.append(el("b", "", secret ? "❓ ???" : K[0]), el("small", "", secret ? "Jeu secret" : G.n), prog);
+      mid.append(el("b", "", secret ? "❓ ???" : plat ? K[0] : "Platine caché"), el("small", "", secret ? "Jeu secret" : G.n), prog);
       sm.append(ic, mid, el("span", "", `${Math.round(100 * got / G.t.length)} %`)); d.append(sm);
-      if (!secret) { const s = stats(id); G.t.forEach((t, i) => {
+      if (!secret) { G.t.forEach((t, i) => {
         const ok = done(id, i), row = el("div", ok ? "pt-t pt-ok" : "pt-t"), ri = el("span"), txt = el("div", "pt-mid");
         ri.innerHTML = cup(grade(i, G.t.length));
-        const when = ok ? `Obtenu le ${new Date(data.u[`${id}_${i}`]).toLocaleDateString("fr-FR")}` : `${Math.min(Math.floor(num(t.val(s))), t.goal)} / ${t.goal}`;
-        txt.append(el("b", "", K[3].split("|")[i]), el("small", "", t.name), el("small", "", when));
+        if (ok) txt.append(el("b", "", K[3].split("|")[i]), el("small", "", t.name), el("small", "", `Obtenu le ${new Date(data.u[`${id}_${i}`]).toLocaleDateString("fr-FR")}`));
+        else txt.append(el("b", "", "Trophée caché"), el("small", "", "Débloque-le pour le découvrir"));
         row.append(ri, txt); d.append(row);
       }); }
       card.append(d);
@@ -202,7 +202,7 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
 .pt-mid{flex:1;display:flex;flex-direction:column;min-width:0;text-align:left}.pt-mid small{opacity:.7}
 .pt-card details{background:#ffffff0d;margin-top:6px;border-left:3px solid var(--c)}.pt-card summary{cursor:pointer;padding:8px 10px;list-style:none}
 .pt-card .pt-plat{background:linear-gradient(90deg,#bfeaff40,#ffffff0d)}
-.pt-t{padding:8px 10px 8px 22px;border-top:1px solid #ffffff14}.pt-t:not(.pt-ok) .pt-cup{filter:grayscale(1);opacity:.35}
+.pt-t{padding:8px 10px 8px 22px;border-top:1px solid #ffffff14}.pt-t:not(.pt-ok) .pt-cup,.pt-lock .pt-cup{filter:grayscale(1);opacity:.35}
 .pt-pop{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:10000;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);min-width:250px;background:#10151fee;color:#fff;padding:10px 16px;border-radius:40px;box-shadow:0 6px 24px #0008;pointer-events:none;animation:pt-in .35s ease-out}
 .pt-pop div{display:flex;flex-direction:column}.pt-pop small{opacity:.7}
 @keyframes pt-in{from{transform:translateX(110%)}}@media(prefers-reduced-motion:reduce){.pt-pop{animation:none}}

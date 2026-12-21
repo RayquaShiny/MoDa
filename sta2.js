@@ -2665,8 +2665,10 @@ export function createSta2Client(env) {
           const sp = Math.min(8, Math.hypot(a.x - px, a.z - pz) / Math.max(dt, 1e-3)); a.sp += (sp - a.sp) * Math.min(1, dt * 6);
           const veh = d.v | 0, sea = inSea(a.x, a.z, 0.5);
           if (veh !== a.veh) { a.veh = veh; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; }
-          a.g.visible = !veh;
-          if (veh) { const vg = mpVeh(a, veh, d.vc); vg.visible = true; vg.rotation.order = "YXZ"; vg.position.set(a.x, veh === 2 ? -0.1 : 0, a.z); vg.rotation.set(0, a.ry, 0); }
+          a.g.visible = veh !== 1;
+          if (veh) { const vg = mpVeh(a, veh, d.vc); vg.visible = true; vg.rotation.order = "YXZ"; vg.position.set(a.x, veh === 2 ? -0.1 : 0, a.z); vg.rotation.set(0, a.ry, 0);
+            if (veh === 2) { vg.updateMatrixWorld(true); a.g.position.set(0, 0.39, -0.95).applyMatrix4(vg.matrixWorld); a.g.rotation.y = a.ry; const act = a.g.userData.s2Actor; if (act) act.speed = 0; a.ch.legL.rotation.x = a.ch.legR.rotation.x = 0; }
+          }
           else {
             a.ph += a.sp * dt * 1.6; const sw = Math.sin(a.ph) * Math.min(1, a.sp / 4) * 0.8, c = a.ch;
             const act = a.g.userData.s2Actor; if (act) act.speed = a.sp;
@@ -2733,7 +2735,7 @@ export function createSta2Client(env) {
         const cx0 = c.x, cz0 = c.z; (c === drv ? clampSea : clampLand)(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
         if (hit) { if (v0 > 7 && c.dmgT <= 0) { c.dmgT = 0.45; dmgCar(c, (v0 - 5) * 1.6); if (c === drv) hurt((v0 - 5) * 0.35); } c.v *= Math.max(0, 1 - dt * 6); }
       };
-      const enterCar = (c) => { if (c.sink || c.fl || c.dead) return; if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; player.visible = false; P.vx = P.vz = 0; near = null; };
+      const enterCar = (c) => { if (c.sink || c.fl || c.dead) return; if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; player.visible = !!c.boat; climb = null; jumpH = jumpV = landT = danceT = idleT = 0; stepH = 0; P.vx = P.vz = 0; near = null; };
       const exitCar = () => {
         const c = drv, sx = Math.sin(c.h), sz = Math.cos(c.h), rx2 = -sz, rz2 = sx;
         const tries = [[rx2, rz2], [-rx2, -rz2], [-sx, -sz], [sx, sz]];
@@ -2743,7 +2745,7 @@ export function createSta2Client(env) {
           if (Math.abs(ox) + Math.abs(oz) < 1e-6 && !inSea(px, pz, -1)) { best = [px, pz]; break; }
         }
         if (!best) best = [c.x + rx2 * 2.2, c.z + rz2 * 2.2];
-        P.x = best[0]; P.z = best[1]; P.ry = c.h; P.vx = P.vz = 0; c.v = 0; c.steer = 0; drv = null; near = null; player.visible = true;
+        P.x = best[0]; P.z = best[1]; P.ry = c.h; P.vx = P.vz = 0; c.v = 0; c.steer = 0; drv = null; near = null; player.visible = true; player.rotation.set(0, c.h, 0);
         pY = -Math.min((c.sink || 0) + (c.fy || 0), 40);
         clampSea(); resolve(); clampSea();
       };
@@ -5209,6 +5211,17 @@ export function createSta2Client(env) {
         player.rotation.z = danceT > 0 ? Math.sin(tm * 10) * 0.09 : 0;
         player.rotation.x = 0;
         }
+        if (drv && drv.boat) {   // pilote debout à l'arrière du jet-ski, il suit le tangage et le roulis
+          const g = drv.m.g; g.updateMatrixWorld(true);
+          player.position.set(0, 0.39, -0.95).applyMatrix4(g.matrixWorld); player.quaternion.copy(g.quaternion);
+          pl.legL.rotation.x = pl.legR.rotation.x = 0; pl.armL.rotation.x = pl.armR.rotation.x = -1.2;
+          if (GLB.mixer) {
+            const a = GLB.actor;
+            if (a && a.ualActs && a.ualActs.Idle_Loop) { for (const n in GLB.acts) GLB.acts[n].setEffectiveWeight(0); blendUal(a, { Idle_Loop: 1 }, dt); }
+            else for (const n in GLB.w) { GLB.w[n] = n === "idle" ? 1 : 0; if (GLB.acts[n]) GLB.acts[n].setEffectiveWeight(GLB.w[n]); }
+            amb.restore(); restoreClimbPose(a); GLB.mixer.update(dt);
+          }
+        }
         {   // l'air : sous l'eau (voiture qui coule, ou plongé profond) on a ~10 s
           const uw = (drv && drv.sink > 1.2) || (!drv && pY < -3);
           if (uw && deadT <= 0) { air -= dt; if (air <= 0) { air = 0; die("drown"); } } else if (deadT <= 0) air = Math.min(10, air + dt * 5);
@@ -5284,7 +5297,7 @@ export function createSta2Client(env) {
           cam.lookAt(ox, (drv ? 1.3 : 1.6) + camOff, oz);
         }
         uwEl.style.opacity = cam.position.y < -0.55 ? Math.min(0.92, 0.4 + (-0.55 - cam.position.y) / 30) : 0;
-        player.visible = !drv && camD > 1.0 && !disg.on;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
+        player.visible = (!drv || drv.boat) && camD > 1.0 && !disg.on;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         sky.position.set(cam.position.x, 0, cam.position.z);
         if (small) renderer.shadowMap.needsUpdate = (shTick ^= 1) === 1;

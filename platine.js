@@ -291,6 +291,64 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
   document.head.append(style);
   const btn = el("button", "pt-open", "🏆 Mes trophées"); btn.onclick = open; $("hGames").prepend(btn);
 
+  // ----- Classement entre amis -----
+  const PTS = u => Object.entries(GAMES).reduce((a, [id, G]) => { let got = 0; G.t.forEach((t, i) => { if (u[tid(id, i)]) { got++; a.n++; a.pts += METALS[t.m][3]; } }); if (got === G.t.length) { a.plat++; a.pts += METALS.platine[3]; } return a; }, { pts: 0, n: 0, plat: 0 });
+  const clock = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`;
+  const xr = (id, k) => p => num(p.g[id]?.x?.[k]);
+  const RECORDS = [["snake", "Plus long serpent", xr("snake", "len")], ["br", "Éliminations en une manche", xr("br", "kill")], ["tk", "Tanks détruits en une manche", xr("tk", "kill")], ["sumo", "Victoires d'affilée", xr("sumo", "row")], ["amog", "Manches gagnées", p => num(p.g.amog?.w)], ["surv", "Meilleure vague", xr("surv", "wave")], ["lab", "Niveaux réussis", xr("lab", "lvl")], ["barre", "Plus longue survie", xr("barre", "sec"), clock], ["blockdash", "Plus longue survie", xr("blockdash", "sec"), clock], ["dino", "Meilleur score", p => num(p.dino)]];
+  const face = name => { const a = el("span", "pr-face", [...name][0].toUpperCase()); a.style.background = `hsl(${[...name].reduce((h, c) => h * 31 + c.charCodeAt(0) | 0, 7) % 360} 65% 45%)`; return a; };
+  const row = (rank, p, value, ratio) => {
+    const r = el("div", p.me ? "pr-row pr-me" : "pr-row"), mid = el("div", "pt-mid"), bar = el("i", "pr-bar"), fill = el("i");
+    fill.style.width = `${Math.round(100 * ratio)}%`; bar.append(fill); mid.append(el("b", "", p.me ? `${p.name} (toi)` : p.name), bar);
+    r.append(el("span", "pr-rank", ["🥇", "🥈", "🥉"][rank] || `${rank + 1}`), face(p.name), mid, el("strong", "", value));
+    return r;
+  };
+  async function ranking() {
+    if (box) box.remove();
+    const back = box = el("div", "pt-back"), card = el("div", "pt-card pr-card", "Chargement du classement…");
+    back.append(card); document.body.append(back); back.onclick = e => { if (e.target === back) back.remove(); };
+    await check();
+    const ids = Object.keys((await read(`friends/${uid}`)) || {});
+    const people = await Promise.all([uid, ...ids].map(async f => {
+      const [name, plat, dino] = await Promise.all([read(`users/${f}/name`), read(`users/${f}/plat`), read(`users/${f}/dino/best`)]);
+      const me = f === uid, p = me ? { u: data.u, g: data.g } : { u: plat?.u || {}, g: plat?.g || {} };
+      return { ...p, me, dino, name: String(name || "?"), ...PTS(p.u) };
+    }));
+    people.sort((a, b) => b.pts - a.pts || b.n - a.n);
+    const head = el("div", "pt-head"), close = el("button", "pt-x", "Fermer"), tabs = el("div", "pr-tabs"), body = el("div");
+    close.onclick = () => back.remove(); head.append(el("h2", "", "👑 Classement"), close);
+    const trophies = () => {
+      const podium = el("div", "pr-podium");
+      for (const k of [1, 0, 2]) {
+        const p = people[k]; if (!p) continue;
+        const c = el("div", `pr-step pr-s${k}${p.me ? " pr-me" : ""}`);
+        c.append(face(p.name), el("b", "", p.name), el("small", "", `${p.pts} pts`), el("div", "pr-block", ["🥇", "🥈", "🥉"][k]));
+        podium.append(c);
+      }
+      const top = people[0].pts || 1;
+      body.replaceChildren(podium, ...people.map((p, i) => { const r = row(i, p, `${p.pts} pts`, p.pts / top); r.querySelector(".pt-mid").append(el("small", "", `${p.n} trophées · ${p.plat} platine${p.plat > 1 ? "s" : ""}`)); return r; }));
+      if (!ids.length) body.append(el("p", "", "Ajoute des amis pour te mesurer à eux !"));
+    };
+    const records = () => body.replaceChildren(...RECORDS.filter(([id]) => !hidden(id)).map(([id, label, val, fmt = String]) => {
+      const sec = el("section", "pr-rec"), list = people.filter(p => val(p) > 0).sort((a, b) => val(b) - val(a)).slice(0, 3);
+      sec.style.setProperty("--c", SKIN[id][2]); sec.append(el("h3", "", GAMES[id].n), el("small", "", label));
+      if (list.length) sec.append(...list.map((p, i) => row(i, p, fmt(val(p)), val(p) / val(list[0])))); else sec.append(el("p", "", "Aucun record pour l'instant"));
+      return sec;
+    }));
+    const tab = (label, show) => { const b = el("button", "", label); b.onclick = () => { for (const o of tabs.children) o.classList.toggle("pr-on", o === b); show(); card.scrollTop = 0; }; tabs.append(b); return b; };
+    const first = tab("🏆 Trophées", trophies); tab("📈 Records", records);
+    card.replaceChildren(head, tabs, body); first.click();
+  }
+  document.head.append(el("style", "", `.pr-card .pr-tabs{display:flex;gap:6px;margin:10px 0}.pr-tabs button{flex:1;margin:0;background:#ffffff14;color:#fff;border-radius:20px}.pr-tabs button.pr-on{background:#7cc4ff;color:#07101f}
+.pr-podium{display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:14px 0}.pr-step{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px}.pr-step b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr-block{width:100%;border-radius:8px 8px 0 0;text-align:center;font-size:1.8em;padding-top:6px;height:46px;background:linear-gradient(#c98b55,#6d4526)}.pr-s0 .pr-block{height:78px;background:linear-gradient(#ffd85a,#9a7412)}.pr-s1 .pr-block{height:60px;background:linear-gradient(#dfe6ee,#6f7c8c)}
+.pr-face{width:36px;height:36px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;border:2px solid #ffffff55}.pr-s0 .pr-face{width:52px;height:52px;font-size:1.4em;border-color:#ffd85a}
+.pr-row{display:flex;align-items:center;gap:10px;padding:8px 10px;margin-top:6px;background:#ffffff0d;border-radius:10px}.pr-row.pr-me{background:#7cc4ff2e;box-shadow:inset 0 0 0 1px #7cc4ff}.pr-step.pr-me b{color:#7cc4ff}.pr-rank{width:24px;text-align:center}
+.pr-bar{display:block;height:5px;margin:4px 0;border-radius:3px;background:#ffffff1c;overflow:hidden}.pr-bar i{display:block;height:100%;background:var(--c,#7cc4ff)}
+.pr-rec{margin-top:10px;padding:10px;border-left:3px solid var(--c);background:#ffffff08;border-radius:8px}.pr-rec h3{margin:0}.pr-rec small,.pr-rec p{opacity:.7}`));
+  const rankBtn = el("button", "pt-open", "👑 Classement entre amis"); rankBtn.onclick = ranking; btn.after(rankBtn);
+
+
   // Pendant les parties aussi : vérification régulière, pour que l'animation sorte en plein jeu.
   setInterval(() => { if (getMe() && !document.hidden) check(); }, 8000);
 

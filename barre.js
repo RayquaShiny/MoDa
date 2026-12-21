@@ -63,7 +63,7 @@ export async function startBarre(env) {
   ang = off + (2 * Math.floor(Math.random() * ids.length) + 1) * Math.PI / ids.length;   // la barre démarre pile ENTRE deux joueurs (jamais sur l'un d'eux)
   ids.forEach((u, i) => {                                   // départ en cercle, à mi-rayon
     const a = off + i / ids.length * PI2, d = rad * .6;
-    P[u] = { n: players[u].name, c: players[u].color, x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, vx: 0, vy: 0, a: 1, cd: 0, j: 0, lj: 0, fr: 0, sh: 0, inv: 0 };
+    P[u] = { bt: Date.now(), n: players[u].name, c: players[u].color, x: CX + Math.cos(a) * d, y: CY + Math.sin(a) * d, vx: 0, vy: 0, a: 1, cd: 0, j: 0, lj: 0, fr: 0, sh: 0, inv: 0 };
     I[u] = { ax: 0, ay: 0, d: 0, want: 0 };
   });
   const TEAM = {};                                           // équipes tirées au hasard, à effectifs égaux
@@ -85,7 +85,7 @@ export async function startBarre(env) {
     const p = P[u];
     if (p.inv > 0) return;                                  // juste après un bouclier : intouchable un instant
     if (p.sh) { p.sh = 0; p.inv = 1; ev(p.x, p.y, -5, ids.indexOf(u)); return; }   // le bouclier encaisse le coup
-    p.a = 0; ev(p.x, p.y, -2, ids.indexOf(u));
+    p.a = 0; p.dt = Date.now(); ev(p.x, p.y, -2, ids.indexOf(u));
     kf.push([`${p.n} ${TAUNTS[Math.floor(Math.random() * TAUNTS.length)]}`, pubN + 40]);
   };
 
@@ -193,7 +193,7 @@ export async function startBarre(env) {
     un(); if (env.played) env.played("barre"); else set(R("stats/gamesPlayed"), increment(1)).catch(() => { });
     const wt = w && w.t !== undefined;
     pub({ o: 1, msg: wt ? `🏆 Les ${TN[w.t]} ont survécu à la barre !` : w ? `🏆 ${P[w].n} a survécu à la barre !` : "🌀 La barre malicieuse gagne !" });
-    { const p = (getLobby() || {}).players || {}, f = { end: Date.now() }; (wt ? ids.filter(u => TEAM[u] === w.t) : w ? [w] : []).forEach(u => { if (p[u]) f[`players/${u}/wins`] = (p[u].wins || 0) + 1; }); update(R(`lobbies/${c}`), f).catch(() => { }); }
+    { const p = (getLobby() || {}).players || {}, f = { end: Date.now(), ft: Object.fromEntries(ids.map(u=>[u,{ sec: Math.floor(((P[u].dt || Date.now()) - P[u].bt) / 1000), big: +(u === w && ids.length > 3) }])) }; (wt ? ids.filter(u => TEAM[u] === w.t) : w ? [w] : []).forEach(u => { if (p[u]) f[`players/${u}/wins`] = (p[u].wins || 0) + 1; }); update(R(`lobbies/${c}`), f).catch(() => { }); }
     setTimeout(async () => {
       if (getCode() !== c) return;
       const cp = (getLobby() || {}).players || {}, up = { status: "lobby" };

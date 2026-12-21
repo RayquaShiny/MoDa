@@ -115,18 +115,35 @@ const METALS = { bronze: ["Bronze", "#e09a63", "#7a4320", 15], argent: ["Argent"
 // Coupe dessinée pour MoDa ; le platine porte l'emblème et la couleur du jeu
 const cup = (m, skin) => `<svg viewBox="0 0 48 48" class="pt-cup" aria-hidden="true"><path fill="${METALS[m][1]}" stroke="${METALS[m][2]}" stroke-width="2" d="M13 5h22v13c0 7-5 11-9 12v6l7 3v5H15v-5l7-3v-6c-4-1-9-5-9-12z"/><path fill="none" stroke="${METALS[m][2]}" stroke-width="3" d="M13 9H6c0 7 3 11 9 11M35 9h7c0 7-3 11-9 11"/>${skin ? `<circle cx="24" cy="17" r="10" fill="${skin[2]}"/><text x="24" y="21.5" font-size="12" text-anchor="middle">${skin[1]}</text>` : ""}</svg>`;
 
+// Exploits : meilleures valeurs d'une manche (s.x), envoyées par le jeu dans lobbies/<code>/ft/<uid>
+const X = (key, m, title, name, goal, f = key) => ({ key, m, title, name, goal, val: s => num(s.x[f]) });
+const wins = () => [["g1", 1, "bronze"], ["g10", 10, "argent"], ["g50", 50, "or"]].map(([key, n, m]) => ({ key, m, title: n === 1 ? "Première victoire" : n === 10 ? "Habitué du podium" : "Champion", name: n === 1 ? "Gagne une manche" : `Gagne ${n} manches`, goal: n, val: s => s.w }));
+const EXPLOITS = {
+  snake: [...wins(), X("len", "argent", "Anaconda", "Finis une manche avec une longueur de 30", 30), X("big", "or", "Roi des serpents", "Gagne contre 3 adversaires ou plus", 1)],
+  br: [...wins(), X("k3", "argent", "Triplé", "Fais 3 éliminations en une manche", 3, "kill"), X("ras", "or", "Sur le fil", "Gagne avec 20 PV ou moins", 1)],
+  tk: [...wins(), X("k3", "argent", "Casseur de blindés", "Détruis 3 tanks en une manche", 3, "kill"), X("net", "or", "Intouchable", "Gagne sans être touché", 1)],
+  sumo: [...wins(), X("k3", "argent", "Grand ménage", "Éjecte 3 adversaires en une manche", 3, "kill"), X("row", "or", "Yokozuna", "Gagne 3 manches d'affilée", 3)],
+  amog: [...wins(), X("crew", "bronze", "Loyal", "Gagne en équipier", 1), X("imp", "argent", "Double jeu", "Gagne en imposteur", 1), X("k3", "or", "Sans pitié", "Élimine 3 joueurs en une partie", 3, "kill")],
+  surv: [X("v5", "bronze", "Première horde", "Atteins la vague 5", 5, "wave"), X("v10", "argent", "Vétéran", "Atteins la vague 10", 10, "wave"), X("v20", "or", "Increvable", "Atteins la vague 20", 20, "wave"), X("k100", "or", "Exterminateur", "Tue 100 zombies en une partie", 100, "kill")],
+  lab: [X("n3", "bronze", "Évadé", "Réussis 3 niveaux", 3, "lvl"), X("n5", "argent", "Passe-partout", "Réussis 5 niveaux", 5, "lvl"), X("n10", "or", "Roi de l'évasion", "Réussis 10 niveaux", 10, "lvl"), X("perfect", "argent", "Sans une égratignure", "Réussis un niveau sans perdre de vie", 1)],
+  barre: [X("s60", "bronze", "Bons réflexes", "Survis 1 minute", 60, "sec"), X("s120", "argent", "Jambes d'acier", "Survis 2 minutes", 120, "sec"), X("big", "or", "Dernier debout", "Gagne contre 3 joueurs ou plus", 1)],
+  blockdash: [X("s60", "bronze", "Esquive", "Tiens 1 minute", 60, "sec"), X("s180", "argent", "Roc", "Tiens 3 minutes", 180, "sec"), X("big", "or", "Mur infranchissable", "Gagne contre 3 adversaires ou plus", 1)]
+};
+for (const [id, t] of Object.entries(EXPLOITS)) GAMES[id].t = t.map(q => ({ ...q, key: "x_" + q.key }));
+const tid = (id, i) => `${id}_${GAMES[id].t[i].key ?? i}`;
+
 export function createPlatine({ R, get, update, increment, $, getMe, hidden, beep }) {
   let data = { u: {}, g: {} }, saves = {}, uid = "", seen = null, timer = 0, box = null, busy = null;
   const key = () => "moda.plat." + uid;
   const keep = () => { try { localStorage.setItem(key(), JSON.stringify(data)); } catch { } };
   const read = async p => { try { return (await get(R(p))).val(); } catch { return null; } };
   const stats = id => {
-    const g = data.g[id] || {}, s = { p: num(g.p), w: num(g.w) };
+    const g = data.g[id] || {}, s = { p: num(g.p), w: num(g.w), x: g.x || {} };
     for (const k of GAMES[id].save || []) s[k] = saves[k] || {};
     if (s.sta !== undefined) s.sta = num(saves.sta);
     return s;
   };
-  const done = (id, i) => !!data.u[`${id}_${i}`];
+  const done = (id, i) => !!data.u[tid(id, i)];
   const isPlat = id => GAMES[id].t.every((_, i) => done(id, i));
 
   async function load() {
@@ -135,7 +152,8 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
     const remote = await read(`users/${uid}/plat`) || {};
     data.u = { ...data.u, ...(remote.u || {}) };
     for (const [id, g] of Object.entries(remote.g || {})) {
-      const l = data.g[id] || {}; data.g[id] = { p: Math.max(num(l.p), num(g.p)), w: Math.max(num(l.w), num(g.w)) };
+      const l = data.g[id] || {}; const x = { ...(l.x || {}) }; for (const [k, v] of Object.entries(g.x || {})) x[k] = Math.max(num(x[k]), num(v));
+      data.g[id] = { p: Math.max(num(l.p), num(g.p)), w: Math.max(num(l.w), num(g.w)), st: num(l.st ?? g.st), x };
     }
     const [sim, fruit, highway, dino, fish, candy, sta, sta2, story, rank] = await Promise.all(
       ["sim", "fruit", "highway", "dino", "fish", "candy", "sta", "sta2", "sta2story"].map(k => read(`users/${uid}/${k}`)).concat(read(`fishRank/${uid}`)));
@@ -150,15 +168,15 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
     const fresh = {}, plats = [];
     for (const [id, G] of Object.entries(GAMES)) {
       const before = isPlat(id), s = stats(id);
-      G.t.forEach((t, i) => { if (!done(id, i) && num(t.val(s)) >= t.goal) fresh[`${id}_${i}`] = data.u[`${id}_${i}`] = Date.now(); });
+      G.t.forEach((t, i) => { if (!done(id, i) && num(t.val(s)) >= t.goal) fresh[tid(id, i)] = data.u[tid(id, i)] = Date.now(); });
       if (!before && isPlat(id)) plats.push(G.n);
     }
     const keys = Object.keys(fresh);
     if (!keys.length) return;
     keep(); update(R(`users/${uid}/plat/u`), fresh).catch(() => { });
     const news = keys.filter(k => !hidden(k.split("_")[0])).map(k => {
-      const [id, i] = k.split("_"), m = GAMES[id].t[+i].m;
-      return [m, GAMES[id].t[+i].title, `Trophée ${METALS[m][0].toLowerCase()} obtenu`];
+      const id = k.split("_")[0], i = GAMES[id].t.findIndex((_, j) => tid(id, j) === k), m = GAMES[id].t[i].m;
+      return [m, GAMES[id].t[i].title, `Trophée ${METALS[m][0].toLowerCase()} obtenu`];
     });
     if (news.length > 3) news.splice(3, news.length, ["argent", `${news.length - 3} autres trophées`, "Voir ta collection"]);
     for (const [id, G] of Object.entries(GAMES)) if (!hidden(id) && isPlat(id) && keys.some(k => k.startsWith(id + "_"))) news.push(["platine", SKIN[id][0], `Platine de ${G.n}`, SKIN[id]]);
@@ -185,13 +203,16 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
     if (l.status === "playing" && seen.status !== "playing") { seen.at = Date.now(); seen.wins = num(p.wins); seen.end = l.end; seen.done = false; }
     // La manche compte dès l'écran de fin (l.end) ; le retour au lobby reste en secours.
     const over = (l.status === "playing" && l.end !== seen.end) || (l.status === "lobby" && seen.status === "playing");
-    if (over && !seen.done && Date.now() - seen.at >= MIN_ROUND) {
+    if (over && !seen.done) {
       seen.done = true;
-      const id = l.game, w = num(p.wins) > seen.wins ? 1 : 0;
+      const id = l.game, w = num(p.wins) > seen.wins ? 1 : 0, feat = (l.ft && l.ft[me]) || {}, long = Date.now() - seen.at >= MIN_ROUND ? 1 : 0;
       load().then(ok => {
         if (!ok) return;
-        const g = data.g[id] || {}; data.g[id] = { p: num(g.p) + 1, w: num(g.w) + w }; keep();
-        update(R(`users/${uid}/plat/g/${id}`), { p: increment(1), w: increment(w) }).catch(() => { });
+        const g = data.g[id] || {}, x = { ...(g.x || {}) }, st = w ? num(g.st) + 1 : 0;
+        for (const [k, v] of Object.entries(feat)) x[k] = Math.max(num(x[k]), num(v));
+        x.row = Math.max(num(x.row), st);
+        data.g[id] = { p: num(g.p) + long, w: num(g.w) + w * long, st, x }; keep();
+        update(R(`users/${uid}/plat/g/${id}`), { p: increment(long), w: increment(w * long), st, x }).catch(() => { });
         unlock();
       });
     }
@@ -223,7 +244,7 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
         const ok = done(id, i), row = el("div", ok ? "pt-t pt-ok" : "pt-t"), ri = el("span"), txt = el("div", "pt-mid");
         ri.innerHTML = cup(t.m);
         if (t.secret && !ok) txt.append(el("b", "", "Trophée secret"), el("small", "", "Découvre-le en jouant"));
-        else txt.append(el("b", "", t.title), el("small", "", t.name), el("small", "", ok ? `Obtenu le ${new Date(data.u[`${id}_${i}`]).toLocaleDateString("fr-FR")}` : `${Math.min(Math.floor(num(t.val(stats(id)))), t.goal)} / ${t.goal}`));
+        else txt.append(el("b", "", t.title), el("small", "", t.name), el("small", "", ok ? `Obtenu le ${new Date(data.u[tid(id, i)]).toLocaleDateString("fr-FR")}` : `${Math.min(Math.floor(num(t.val(stats(id)))), t.goal)} / ${t.goal}`));
         row.append(ri, txt); d.append(row);
       }); }
       card.append(d);

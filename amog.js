@@ -178,7 +178,7 @@ export async function startAmog(env) {
     const q = P[u]; let v = null, bd = KR;
     ids.forEach(o => { const z = P[o]; if (z.a && !z.imp && !z.gone) { const d = Math.hypot(z.x - q.x, z.y - q.y); if (d < bd) { bd = d; v = o; } } });
     if (!v) return false;
-    const z = P[v]; z.a = 0; z.chS = -1; bodies.push({ x: z.x, y: z.y, i: ids.indexOf(v), k: u });
+    const z = P[v]; if (P[u]) P[u].nk = (P[u].nk || 0) + 1; z.a = 0; z.chS = -1; bodies.push({ x: z.x, y: z.y, i: ids.indexOf(v), k: u });
     ids.forEach(o => { const w = P[o]; if (o !== v && o !== u && isBot(o) && w.a && !w.imp && !w.gone && Math.hypot(w.x - z.x, w.y - z.y) < 200 && los(w.x, w.y, z.x, z.y)) { const sp = gb(o).sus; sp[u] = (sp[u] || 0) + 10; } });   // un bot qui voit le meurtre n'oublie pas
     q.x = z.x; q.y = z.y; q.kcd = KCD;
     if (isBot(u)) { const b = gb(u), f = ST.slice().sort((p1, p2) => Math.hypot(p2[0] - z.x, p2[1] - z.y) - Math.hypot(p1[0] - z.x, p1[1] - z.y))[0]; b.p = route(z.x, z.y, f[0], f[1]); b.w = 0; b.idle = 0; b.fl = 4; }   // il s'enfuit loin du corps
@@ -339,7 +339,7 @@ export async function startAmog(env) {
     ph = "o";
     const names = ids.filter(u => P[u].imp).map(u => P[u].n).join(", ");
     pub({ o: 1, w, msg: (w === "c" ? "🚀 L'équipage gagne !" : "🔪 Les imposteurs gagnent !") + ` Imposteur${imps.size > 1 ? "s" : ""} : ${names}` });
-    { const p = (getLobby() || {}).players || {}, f = { end: Date.now() }; ids.filter(u => p[u] && (w === "c" ? !P[u].imp : P[u].imp)).forEach(u => { f[`players/${u}/wins`] = (p[u].wins || 0) + 1; }); update(RF(`lobbies/${c}`), f).catch(() => { }); }
+    { const p = (getLobby() || {}).players || {}, f = { end: Date.now(), ft: Object.fromEntries(ids.map(u=>[u,{ imp: +(w !== `c` && !!P[u].imp), crew: +(w === `c` && !P[u].imp), kill: P[u].nk | 0 }])) }; ids.filter(u => p[u] && (w === "c" ? !P[u].imp : P[u].imp)).forEach(u => { f[`players/${u}/wins`] = (p[u].wins || 0) + 1; }); update(RF(`lobbies/${c}`), f).catch(() => { }); }
     setTimeout(async () => {
       if (getCode() !== c) return;
       const cp = (getLobby() || {}).players || {}, up = { status: "lobby" };

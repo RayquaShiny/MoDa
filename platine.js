@@ -85,6 +85,11 @@ add("sta", "or", "Empire", "Aie $5 000 000", 5e6, s => s.sta);
 add("sta2", "bronze", "Au bout du fil", "Termine le premier contact", 7, s => s.sta2story.step); add("sta2", "bronze", "Collectionneur", "Livre la voiture de collection", 15, s => s.sta2story.step);
 add("sta2", "argent", "Contre la montre", "Atteins le chapitre 9", 31, s => s.sta2story.step); add("sta2", "argent", "L'homme au manteau gris", "Termine le 1er chapitre de Kessler", 100, s => s.sta2story.arcv);
 
+add("sta", "argent", "Artificier", "Débloque les munitions du lance-roquettes", 1, s => s.sta2.rau);
+// Secrets (cachés tant qu'on ne les a pas) : quêtes cachées de STA I et toute l'histoire de STA II
+GAMES.sta.t.forEach(t => { if (t.title === "Pilote" || t.title === "Artificier") t.secret = true; });
+GAMES.sta2.t.forEach(t => { t.secret = true; });
+
 // Platine de chaque jeu : nom, emblème, couleur, puis le titre de chaque trophée
 const SKIN = {
   snake: ["Roi des serpents", "🐍", "#4ade80", "Premiers anneaux|Sang froid|Première morsure|Constricteur|Anaconda"],
@@ -165,8 +170,11 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
     const [m, title, sub, skin] = item, e = el("div", "pt-pop");
     e.setAttribute("role", "status"); e.innerHTML = cup(m, skin);
     const txt = el("div"); txt.append(el("small", "", sub), el("b", "", title)); e.append(txt); document.body.append(e);
+    void e.offsetWidth; e.className = "pt-pop pt-on";   // force un premier rendu, puis lance l'entrée
     beep(880, .12, "sine", .05); setTimeout(() => beep(m === "platine" ? 1760 : 1320, .3, "sine", .05), 120);
-    setTimeout(() => { e.remove(); pop(); }, m === "platine" ? 5000 : 3000);
+    const life = m === "platine" ? 5000 : 3000;
+    setTimeout(() => { e.className = "pt-pop"; }, life);
+    setTimeout(() => { e.remove(); pop(); }, life + 400);
   }
   const check = () => (busy = busy || load().then(ok => { if (ok) unlock(); }).finally(() => { busy = null; }));
 
@@ -204,15 +212,15 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
       const G = GAMES[id], K = SKIN[id], secret = hidden(id), got = G.t.filter((_, i) => done(id, i)).length, plat = isPlat(id);
       const d = el("details", plat ? "pt-plat" : ""), sm = el("summary"), ic = el("span"), mid = el("div", "pt-mid");
       d.style.setProperty("--c", secret ? "#667" : K[2]);
-      ic.innerHTML = cup("platine", plat && !secret ? K : null); if (!plat) ic.className = "pt-lock";
+      ic.innerHTML = cup("platine", secret ? null : K); if (!plat) ic.className = "pt-lock";
       const prog = el("progress"); prog.max = G.t.length; prog.value = got;
-      mid.append(el("b", "", secret ? "❓ ???" : plat ? K[0] : "Platine caché"), el("small", "", secret ? "Jeu secret" : G.n), prog);
+      mid.append(el("b", "", secret ? "❓ ???" : K[0]), el("small", "", secret ? "Jeu secret" : G.n), prog);
       sm.append(ic, mid, el("span", "", `${Math.round(100 * got / G.t.length)} %`)); d.append(sm);
       if (!secret) { G.t.forEach((t, i) => {
         const ok = done(id, i), row = el("div", ok ? "pt-t pt-ok" : "pt-t"), ri = el("span"), txt = el("div", "pt-mid");
         ri.innerHTML = cup(t.m);
-        if (ok) txt.append(el("b", "", t.title), el("small", "", t.name), el("small", "", `Obtenu le ${new Date(data.u[`${id}_${i}`]).toLocaleDateString("fr-FR")}`));
-        else txt.append(el("b", "", "Trophée caché"), el("small", "", "Débloque-le pour le découvrir"));
+        if (t.secret && !ok) txt.append(el("b", "", "Trophée secret"), el("small", "", "Découvre-le en jouant"));
+        else txt.append(el("b", "", t.title), el("small", "", t.name), el("small", "", ok ? `Obtenu le ${new Date(data.u[`${id}_${i}`]).toLocaleDateString("fr-FR")}` : `${Math.min(Math.floor(num(t.val(stats(id)))), t.goal)} / ${t.goal}`));
         row.append(ri, txt); d.append(row);
       }); }
       card.append(d);
@@ -236,9 +244,10 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
 .pt-card details{background:#ffffff0d;margin-top:6px;border-left:3px solid var(--c)}.pt-card summary{cursor:pointer;padding:8px 10px;list-style:none}
 .pt-card .pt-plat{background:linear-gradient(90deg,#bfeaff40,#ffffff0d)}
 .pt-t{padding:8px 10px 8px 22px;border-top:1px solid #ffffff14}.pt-t:not(.pt-ok) .pt-cup,.pt-lock .pt-cup{filter:grayscale(1);opacity:.35}
-.pt-pop{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:10000;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);min-width:250px;background:#10151fee;color:#fff;padding:10px 16px;border-radius:40px;box-shadow:0 6px 24px #0008;pointer-events:none;animation:pt-in .35s ease-out}
-.pt-pop div{display:flex;flex-direction:column}.pt-pop small{opacity:.7}
-@keyframes pt-in{from{transform:translateX(110%)}}@media(prefers-reduced-motion:reduce){.pt-pop{animation:none}}
+.pt-pop{position:fixed;box-sizing:border-box;top:calc(12px + env(safe-area-inset-top,0px));right:12px;left:auto;bottom:auto;margin:0;z-index:2147483647;display:flex;flex-direction:row;align-items:center;gap:12px;width:min(320px,calc(100vw - 24px));height:68px;overflow:hidden;background:#10151f;color:#fff;padding:0 16px;border-radius:34px;box-shadow:0 6px 24px #0008;pointer-events:none;text-align:left;line-height:1.3;opacity:0;transform:translateY(-16px);transition:opacity .3s,transform .3s}
+.pt-pop.pt-on{opacity:1;transform:none}
+.pt-pop div{display:flex;flex-direction:column;flex:1;min-width:0;margin:0}.pt-pop small,.pt-pop b{display:block;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt-pop small{opacity:.7}
+@media(prefers-reduced-motion:reduce){.pt-pop{transition:none;transform:none}}
 .pt-open{width:100%;margin-bottom:10px}`);
   document.head.append(style);
   const btn = el("button", "pt-open", "🏆 Mes trophées"); btn.onclick = open; $("hGames").prepend(btn);

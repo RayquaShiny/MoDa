@@ -503,7 +503,7 @@ export function createStaClient(env) {
     const cash = Math.round(me.cash), ps = [];
     if (force || cash !== savedCash) { savedCash = cash; ps.push(set(RF(`users/${myUid}/sta`), cash).catch(() => { })); }
     if (!gLoaded) return Promise.all(ps);                                 // on n'écrase jamais la sauvegarde avant de l'avoir lue
-    const gs = gStr(); if (force || gs !== savedG) { savedG = gs; ps.push(set(RF(`users/${myUid}/sta2`), gs).catch(() => { })); }
+    const gs = gStr(); try { localStorage.setItem("moda.sta1.g." + myUid, gs); } catch { } if (force || gs !== savedG) { savedG = gs; ps.push(set(RF(`users/${myUid}/sta2`), gs).catch(() => { })); }
     return Promise.all(ps);
   }
   const inGarage = () => me.dead <= 0 && Math.hypot(me.x - GZ.x, me.y - GZ.y) < 62;
@@ -3046,7 +3046,8 @@ function frame(now) {
       get(RF(`users/${myUid}/sta2`)).then(s => {
         { const o = s.val(), p = RF(`users/${myUid}/sta2story`); if (o && typeof o.step === "number") get(p).then(n => n.val() ? 0 : set(p, o)).catch(() => { }); }                           // garage, voiture rangée, armes et munitions
         try {
-          const v = JSON.parse(String(s.val() || "null"));
+          let raw = s.val(); if (typeof raw !== "string") try { raw = localStorage.getItem("moda.sta1.g." + myUid); } catch { }
+          const v = JSON.parse(String(raw || "null"));
           if (v && typeof v === "object") {
             me.g = v.g ? 1 : 0; me.hu = v.h ? 1 : 0; me.hh = v.hh === undefined ? 100 : clamp(Math.round(+v.hh) || 0, 0, 100); const gc = v.c; const rdCar = q => q && Number.isFinite(+q.t) ? { c: (+q.c | 0) & 7, t: clamp(+q.t | 0, 0, 4), d: (+q.d | 0) & 255, p: q.p ? 1 : 0 } : null; me.gcar = rdCar(gc); me.g2 = v.g2 ? 1 : 0; me.gcar2 = me.g2 ? rdCar(v.c2) : null;
             if (Array.isArray(v.a)) { for (let n = 1; n <= 4; n++) me.ammo[n] = clamp(Math.floor(+v.a[n - 1]) || 0, 0, WPN[n].max); const w = +v.w | 0; me.wpn = w >= 1 && w <= 4 && me.ammo[w] > 0 ? w : 0; if (!me.wpn) cycleWpn(); } me.rpgParts = Array.isArray(v.rp) ? v.rp.filter(n=>Number.isInteger(n)&&n>=0&&n<3) : []; me.rpgQuest = v.rq ? 1 : 0; me.ammoQuest = v.aq ? 1 : 0; me.rpgAmmoUnlocked = v.rau ? 1 : 0; me.arm = clamp(+v.ar | 0, 0, 3); if (me.rpgAmmoUnlocked && me.rpgParts.length < 3) me.rpgParts = [0, 1, 2]; pw = me.ammoQuest && !me.rpgAmmoUnlocked ? 1 : 0;

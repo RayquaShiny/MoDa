@@ -178,6 +178,10 @@ body.gm #s2box{border-radius:0}
 #s2fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9}
 #s2jump{position:absolute;z-index:4;border:1px solid #ffffff66;border-radius:50%;color:#fff;font:700 23px system-ui,sans-serif;box-shadow:0 4px 14px #0007;touch-action:manipulation;pointer-events:auto;width:52px;height:52px;padding:0}
 #s2jump{right:18px;bottom:28px;width:62px;height:62px;background:linear-gradient(160deg,#5aaeff,#174b9b)}
+.s2st:not(:has(b)){visibility:hidden}
+.s2q{top:54px}
+@media (pointer:coarse) and (min-width:600px){.s2srv:not(.cd){right:272px;top:12px}}
+@media (pointer:coarse) and (max-height:500px){#s2rad:not(.big){top:90px;width:112px}}
 #s2ui.dlgOn #s2jump{display:none!important}
 `;
 
@@ -535,7 +539,8 @@ export function createSta2Client(env) {
             const dimension = name === "bench" || isBush ? Math.max(size.x, size.z) : Math.max(0.001, size.y);
             const scale = isBush ? (name === "bush_large" ? 1.2 : 1.05) / Math.max(0.001, dimension) : target / Math.max(0.001, dimension) * (sx || 1);
             const center = new THREE.Vector3(); bounds.getCenter(center);
-            const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = ry || 0; holder.scale.setScalar(scale);
+            const holder = new THREE.Group(); holder.position.set(x, y, z); holder.rotation.y = ry || 0; const maxW = name === "park_log" ? 1.8 : name === "park_grass" || name === "park_flower" ? 1.1 : 0;   // modèles plats : mis à l'échelle sur la hauteur, ils devenaient géants
+            holder.scale.setScalar(maxW ? Math.min(scale, maxW * (sx || 1) / Math.max(0.001, size.x, size.z)) : scale);
             root.position.set(-center.x, -bounds.min.y, -center.z);
             root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
             holder.add(root); holder.userData.zipModel = true; parent.add(holder); return holder;
@@ -573,11 +578,11 @@ export function createSta2Client(env) {
           };
           // Les fleurs et touffes procédurales du pack park-props sont retirées : elles ne viennent pas des ZIP.
           // Décor naturel supplémentaire : rochers, fleurs, herbes, champignons, troncs et souches des packs.
-          const detailKinds = ["park_flower", "park_grass", "park_rock", "park_grass", "park_flower", "park_log", "park_stump"];
+          const detailKinds = ["park_flower", null, "park_rock", null, "park_flower", "park_log", "park_stump"];
           const occ = pk.occ || [];
           for (let i = 0; i < 44; i++) {
             const kind = detailKinds[i % detailKinds.length];
-            if (kind === "park_log" && i % 2) continue;
+            if (!kind || (kind === "park_log" && i % 2)) continue;
             const sc = 0.7 + rnd2() * 0.55, dr = (kind === "park_log" ? 0.7 : 0.4) * sc;   // rayon approximatif du décor
             let px = 0, pz = 0, found = false;
             for (let t = 0; t < 12 && !found; t++) {   // jusqu'à 12 essais pour trouver une place libre
@@ -711,13 +716,8 @@ export function createSta2Client(env) {
           sign(-3.4, -8.55, 0, "PARC DE LA FONTAINE");
         } else {
           // ---- PARC DE L'EST : place ronde (Vince), aire de jeux, terrain de basket, kiosque à glaces ----
-          // aire de jeux (nord-ouest) : bac à sable, balançoires, toboggan, bascule
-          add(new THREE.BoxGeometry(3.6, 0.1, 0.2), PM.wood, -7.2, 0.3, -8.9); add(new THREE.BoxGeometry(3.6, 0.1, 0.2), PM.wood, -7.2, 0.3, -5.5);
-          add(new THREE.BoxGeometry(0.2, 0.1, 3.6), PM.wood, -9.0, 0.3, -7.2); add(new THREE.BoxGeometry(0.2, 0.1, 3.6), PM.wood, -5.4, 0.3, -7.2);
-          flat(new THREE.PlaneGeometry(3.4, 3.4), PM.sand, -7.2, 0.19, -7.2); occupy(-7.2, -7.2, 2.7); occupyRect(-3.6, -8.0, 3.8, 1.2); occupyRect(-3.6, -4.4, 3.2, 0.8); occupy(0, 0, 4.7);
-          for (const px of [-5.2, -2.0]) { add(cylG(0.07, 0.07, 2.8, 6), PM.blue, px, 1.55, -8.0); solid(px, -8.0, 0.3, 0.3, 3.0); }
-          add(new THREE.BoxGeometry(3.5, 0.12, 0.12), PM.blue, -3.6, 2.9, -8.0);
-          for (const sx of [-4.4, -2.8]) { for (const dx of [-0.2, 0.2]) add(new THREE.BoxGeometry(0.03, 2.4, 0.03), PM.metal, sx + dx, 1.7, -8.0, false); add(new THREE.BoxGeometry(0.5, 0.06, 0.22), PM.red, sx, 0.5, -8.0); }
+          // aire de jeux (nord-ouest) : arbre, bascule
+          tree("oak", -7.2, -7.2, 1.0); occupy(-7.2, -7.2, 2.7); occupyRect(-3.6, -8.0, 3.8, 1.2); occupyRect(-3.6, -4.4, 3.2, 0.8); occupy(0, 0, 4.7);
           { const pl = add(new THREE.BoxGeometry(0.35, 0.12, 3.0), PM.woodL, -3.6, 0.7, -4.4); pl.rotation.z = 0.0; add(new THREE.CylinderGeometry(0.01, 0.35, 0.5, 3), PM.metal, -3.6, 0.45, -4.4); pl.rotation.x = 0; pl.rotation.y = Math.PI / 2; pl.rotation.z = 0.12; }
           // décor autour de la place + arbres, massifs, mobilier
           for (let n = 0; n < 8; n++) { const a = n / 8 * Math.PI * 2 + 0.39; add(cylG(0.28, 0.22, 0.4, 8), PM.stone, Math.cos(a) * 5.2, 0.35, Math.sin(a) * 5.2); add(new THREE.SphereGeometry(0.26, 6, 5), leafB, Math.cos(a) * 5.2, 0.7, Math.sin(a) * 5.2); occupy(Math.cos(a) * 5.2, Math.sin(a) * 5.2, 0.5); }
@@ -831,10 +831,14 @@ export function createSta2Client(env) {
       const prop = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; scene.add(o); return o; };
       const glow = c => new THREE.MeshLambertMaterial({ color: c, emissive: 0x332a10 });
       { const x = cc(WH.i), z = cc(WH.j) + 8.1;
-        prop(new THREE.BoxGeometry(6, 5, 0.3), mat(0x23262c), x, 2.65, z); prop(new THREE.BoxGeometry(6.8, 0.4, 0.4), glow(0xffc928), x, 5.3, z);
+        prop(new THREE.BoxGeometry(6, 5, 0.3), mat(0x23262c), x, 2.65, z);
+          for (let k = 0; k < 9; k++) prop(new THREE.BoxGeometry(5.4, 0.38, 0.1), mat(0x6b717c), x, 0.55 + k * 0.52, z + 0.18);   // rideau métallique
+          for (const d of [-2.9, 2.9]) prop(new THREE.BoxGeometry(0.3, 5, 0.45), mat(0xffc928), x + d, 2.65, z); prop(new THREE.BoxGeometry(6.8, 0.4, 0.4), glow(0xffc928), x, 5.3, z);
         const s = label("ENTREPÔT", "#ffc928", 8); s.position.set(x, 6.9, z + 0.4); scene.add(s); }
       { const x = cc(TW.i) + 8.1, z = cc(TW.j);
-        prop(new THREE.BoxGeometry(0.3, 5, 4.4), new THREE.MeshLambertMaterial({ color: 0x20344d, emissive: 0x16324f }), x, 2.65, z); prop(new THREE.BoxGeometry(0.4, 0.4, 5.2), glow(0xffc928), x, 5.3, z);
+        prop(new THREE.BoxGeometry(0.3, 5, 4.4), mat(0x2a2f38), x, 2.65, z);   // encadrement
+          const vitre = new THREE.MeshLambertMaterial({ color: 0x6fa8d0, emissive: 0x1c3a52 });
+          for (const d of [-1, 1]) { prop(new THREE.BoxGeometry(0.1, 4.3, 1.85), vitre, x + 0.18, 2.35, z + d); prop(new THREE.BoxGeometry(0.12, 0.9, 0.1), mat(0xd8dde4), x + 0.28, 2, z + d * 0.22); } prop(new THREE.BoxGeometry(0.4, 0.4, 5.2), glow(0xffc928), x, 5.3, z);
         const s = label("TOUR MERCIER", "#9ad0ff", 9); s.position.set(x + 0.4, 7, z); scene.add(s); }
 
       { const s1 = label("COMMISSARIAT", "#7fb0ff", 9.5); s1.position.set(cc(2), 15.5, cc(1) + 8.6); scene.add(s1);

@@ -49,10 +49,41 @@ export const GAMES = {
   sta: { n: "STA I", save: ["sta", "sta2"], t: [
     T("Aie $10 000", 1e4, s => s.sta), T("Aie $100 000", 1e5, s => s.sta), T("Aie $1 000 000", 1e6, s => s.sta),
     T("Achète le garage", 1, s => s.sta2.g), T("Achète une maison", 1, s => bits(s.sta2.ho))] },
-  sta2: { n: "STA II", save: ["sta2"], t: [
-    T("Réussis le casse", 11, s => s.sta2.step), T("Termine le chapitre « Dossier brûlant »", 23, s => s.sta2.step),
-    T("Termine la saison 1", 42, s => s.sta2.step), T("Termine la saison 2", 500, s => s.sta2.arcv)] }
+  sta2: { n: "STA II", save: ["sta2story"], t: [
+    T("Réussis le casse", 11, s => s.sta2story.step), T("Termine le chapitre « Dossier brûlant »", 23, s => s.sta2story.step),
+    T("Termine la saison 1", 42, s => s.sta2story.step), T("Termine la saison 2", 500, s => s.sta2story.arcv)] }
 };
+
+const grade = (i, n) => (i >= n - 1 ? "or" : i >= n - 3 ? "argent" : "bronze");
+for (const [id, G] of Object.entries(GAMES)) G.t.forEach((t, i) => { t.m = grade(i, G.t.length); });
+const add = (id, m, title, name, goal, val) => GAMES[id].t.push({ name, goal, val, m, title });
+for (const id of ["snake", "br", "tk", "sumo", "amog"]) {
+  add(id, "bronze", "Échauffement", "Joue 5 manches", 5, s => s.p); add(id, "bronze", "Sur une lancée", "Gagne 5 manches", 5, s => s.w);
+  add(id, "argent", "Habitué", "Joue 50 manches", 50, s => s.p); add(id, "or", "Champion", "Gagne 50 manches", 50, s => s.w);
+  add(id, "or", "Infatigable", "Joue 100 manches", 100, s => s.p);
+}
+for (const id of ["surv", "lab", "barre", "blockdash"]) {
+  add(id, "bronze", "Échauffement", "Joue 5 manches", 5, s => s.p); add(id, "argent", "Fidèle au poste", "Joue 75 manches", 75, s => s.p);
+  add(id, "or", "Centenaire", "Joue 100 manches", 100, s => s.p);
+}
+const pets = s => list(s.sim.pets).length, units = s => sum(s.highway.units), owned = s => list(s.fish.o).length;
+add("sim", "bronze", "Ménagerie", "Possède 10 pets", 10, pets); add("sim", "argent", "Pioche affûtée", "Pioche niveau 20", 20, s => s.sim.tool);
+add("sim", "argent", "Filon d'or", "Gagne 100 000 pièces au total", 1e5, s => s.sim.total); add("sim", "or", "Magnat minier", "Gagne 1 000 000 de pièces au total", 1e6, s => s.sim.total);
+add("fruit", "bronze", "Premier panier", "Gagne 500 pièces au total", 500, s => s.fruit.total); add("fruit", "bronze", "Main verte", "Atteins le niveau 10", 10, s => s.fruit.lvl);
+add("fruit", "argent", "Expert des bois", "Atteins le niveau 25", 25, s => s.fruit.lvl); add("fruit", "or", "Fortune fruitée", "Gagne 20 000 pièces au total", 20000, s => s.fruit.total);
+add("highway", "bronze", "Équipe de départ", "Possède 10 unités", 10, units); add("highway", "argent", "Gros outillage", "Obtiens le marteau-piqueur", 3, s => s.highway.tool);
+add("highway", "argent", "Cinq sur cinq", "Termine 5 autoroutes", 5, s => s.highway.done); add("highway", "or", "Tour du monde", "Termine 20 autoroutes", 20, s => s.highway.done);
+add("dino", "bronze", "Bien lancé", "Score de 1 000", 1000, s => s.dino.best); add("dino", "bronze", "Persévérant", "Fais 50 courses", 50, s => s.dino.runs);
+add("dino", "argent", "Marathonien", "Parcours 10 000 de distance", 1e4, s => s.dino.dist); add("dino", "or", "Hors du temps", "Score de 10 000", 1e4, s => s.dino.best);
+add("fish", "bronze", "Petit plongeon", "Nage 1 000 m", 1000, s => s.rank.d); add("fish", "bronze", "Chasseur", "Mange 5 poissons en une vie", 5, s => s.rank.k);
+add("fish", "argent", "Prédateur", "Mange 25 poissons en une vie", 25, s => s.rank.k); add("fish", "or", "Tout l'océan", "Possède les 10 poissons", 10, owned);
+add("candy", "bronze", "Apprenti confiseur", "Achète 5 améliorations", 5, s => sum(s.candy.u)); add("candy", "argent", "Bocal plein", "Aie 100 gemmes", 100, s => s.candy.g);
+add("candy", "argent", "Chaîne de montage", "Achète 20 améliorations", 20, s => sum(s.candy.u)); add("candy", "or", "Trésor de sucre", "Aie 500 gemmes", 500, s => s.candy.g);
+add("sta", "bronze", "Premiers billets", "Aie $50 000", 5e4, s => s.sta); add("sta", "bronze", "Au chaud", "Range une voiture au garage", 1, s => +!!s.sta2.c);
+add("sta", "argent", "Double place", "Achète le 2e emplacement du garage", 1, s => s.sta2.g2); add("sta", "argent", "Pilote", "Débloque l'hélicoptère", 1, s => s.sta2.h);
+add("sta", "or", "Empire", "Aie $5 000 000", 5e6, s => s.sta);
+add("sta2", "bronze", "Au bout du fil", "Termine le premier contact", 7, s => s.sta2story.step); add("sta2", "bronze", "Collectionneur", "Livre la voiture de collection", 15, s => s.sta2story.step);
+add("sta2", "argent", "Contre la montre", "Atteins le chapitre 9", 31, s => s.sta2story.step); add("sta2", "argent", "L'homme au manteau gris", "Termine le 1er chapitre de Kessler", 100, s => s.sta2story.arcv);
 
 // Platine de chaque jeu : nom, emblème, couleur, puis le titre de chaque trophée
 const SKIN = {
@@ -74,8 +105,8 @@ const SKIN = {
   sta: ["Parrain de la ville", "💵", "#22c55e", "Argent de poche|Gros bonnet|Millionnaire|Place au chaud|Propriétaire"],
   sta2: ["Ville en cendres", "🔥", "#f97316", "Le casse du siècle|Dossier classé|Fin de saison|Les cendres"]
 };
+for (const [id, G] of Object.entries(GAMES)) G.t.forEach((t, i) => { t.title = t.title || SKIN[id][3].split("|")[i]; });
 const METALS = { bronze: ["Bronze", "#e09a63", "#7a4320", 15], argent: ["Argent", "#eef2f7", "#8a97a8", 30], or: ["Or", "#ffe27a", "#b07d0c", 90], platine: ["Platine", "#e8fbff", "#5f8fb8", 300] };
-const grade = (i, n) => (i >= n - 1 ? "or" : i >= n - 3 ? "argent" : "bronze");
 // Coupe dessinée pour MoDa ; le platine porte l'emblème et la couleur du jeu
 const cup = (m, skin) => `<svg viewBox="0 0 48 48" class="pt-cup" aria-hidden="true"><path fill="${METALS[m][1]}" stroke="${METALS[m][2]}" stroke-width="2" d="M13 5h22v13c0 7-5 11-9 12v6l7 3v5H15v-5l7-3v-6c-4-1-9-5-9-12z"/><path fill="none" stroke="${METALS[m][2]}" stroke-width="3" d="M13 9H6c0 7 3 11 9 11M35 9h7c0 7-3 11-9 11"/>${skin ? `<circle cx="24" cy="17" r="10" fill="${skin[2]}"/><text x="24" y="21.5" font-size="12" text-anchor="middle">${skin[1]}</text>` : ""}</svg>`;
 
@@ -101,9 +132,11 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
     for (const [id, g] of Object.entries(remote.g || {})) {
       const l = data.g[id] || {}; data.g[id] = { p: Math.max(num(l.p), num(g.p)), w: Math.max(num(l.w), num(g.w)) };
     }
-    const [sim, fruit, highway, dino, fish, candy, sta, sta2, rank] = await Promise.all(
-      ["sim", "fruit", "highway", "dino", "fish", "candy", "sta", "sta2"].map(k => read(`users/${uid}/${k}`)).concat(read(`fishRank/${uid}`)));
-    saves = { sim, fruit, highway, dino, fish, candy, sta, sta2: json(sta2), rank };
+    const [sim, fruit, highway, dino, fish, candy, sta, sta2, story, rank] = await Promise.all(
+      ["sim", "fruit", "highway", "dino", "fish", "candy", "sta", "sta2", "sta2story"].map(k => read(`users/${uid}/${k}`)).concat(read(`fishRank/${uid}`)));
+    let local = null; try { local = JSON.parse(localStorage.getItem("moda.sta2.story." + uid)); } catch { }
+    const sta2story = story || (json(sta2).step != null ? json(sta2) : local);
+    saves = { sta2story, sim, fruit, highway, dino, fish, candy, sta, sta2: json(sta2), rank };
     return true;
   }
 
@@ -119,8 +152,8 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
     if (!keys.length) return;
     keep(); update(R(`users/${uid}/plat/u`), fresh).catch(() => { });
     const news = keys.filter(k => !hidden(k.split("_")[0])).map(k => {
-      const [id, i] = k.split("_"), m = grade(+i, GAMES[id].t.length);
-      return [m, SKIN[id][3].split("|")[i], `Trophée ${METALS[m][0].toLowerCase()} obtenu`];
+      const [id, i] = k.split("_"), m = GAMES[id].t[+i].m;
+      return [m, GAMES[id].t[+i].title, `Trophée ${METALS[m][0].toLowerCase()} obtenu`];
     });
     if (news.length > 3) news.splice(3, news.length, ["argent", `${news.length - 3} autres trophées`, "Voir ta collection"]);
     for (const [id, G] of Object.entries(GAMES)) if (!hidden(id) && isPlat(id) && keys.some(k => k.startsWith(id + "_"))) news.push(["platine", SKIN[id][0], `Platine de ${G.n}`, SKIN[id]]);
@@ -158,7 +191,7 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
   function render() {
     const ids = Object.keys(GAMES), card = box.firstChild;
     const count = { platine: 0, or: 0, argent: 0, bronze: 0 };
-    for (const id of ids) { GAMES[id].t.forEach((_, i) => { if (done(id, i)) count[grade(i, GAMES[id].t.length)]++; }); if (isPlat(id)) count.platine++; }
+    for (const id of ids) { GAMES[id].t.forEach((_, i) => { if (done(id, i)) count[GAMES[id].t[i].m]++; }); if (isPlat(id)) count.platine++; }
     const pts = Object.entries(count).reduce((a, [m, n]) => a + METALS[m][3] * n, 0);
     const head = el("div", "pt-head"), close = el("button", "pt-x", "Fermer");
     close.onclick = () => box.remove();
@@ -177,8 +210,8 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
       sm.append(ic, mid, el("span", "", `${Math.round(100 * got / G.t.length)} %`)); d.append(sm);
       if (!secret) { G.t.forEach((t, i) => {
         const ok = done(id, i), row = el("div", ok ? "pt-t pt-ok" : "pt-t"), ri = el("span"), txt = el("div", "pt-mid");
-        ri.innerHTML = cup(grade(i, G.t.length));
-        if (ok) txt.append(el("b", "", K[3].split("|")[i]), el("small", "", t.name), el("small", "", `Obtenu le ${new Date(data.u[`${id}_${i}`]).toLocaleDateString("fr-FR")}`));
+        ri.innerHTML = cup(t.m);
+        if (ok) txt.append(el("b", "", t.title), el("small", "", t.name), el("small", "", `Obtenu le ${new Date(data.u[`${id}_${i}`]).toLocaleDateString("fr-FR")}`));
         else txt.append(el("b", "", "Trophée caché"), el("small", "", "Débloque-le pour le découvrir"));
         row.append(ri, txt); d.append(row);
       }); }

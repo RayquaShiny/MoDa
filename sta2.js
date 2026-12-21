@@ -2129,7 +2129,7 @@ export function createSta2Client(env) {
       const saveDb = () => {
         clearTimeout(dbT);
         if (!uid || !env.set || !env.R) return Promise.resolve();
-        return Promise.resolve(env.set(env.R("users/" + uid + "/sta2"), payload())).catch(e => { console.warn("[STA II] sauvegarde en ligne refusée (règles Firebase ?)", e); });
+        return Promise.resolve(env.set(env.R("users/" + uid + "/sta2story"), payload())).catch(e => { console.warn("[STA II] sauvegarde en ligne refusée (règles Firebase ?)", e); });
       };
       const saveNow = () => { try { localStorage.setItem(SKEY, JSON.stringify(payload())); } catch { } return saveDb(); };
       const saveStory = () => { try { localStorage.setItem(SKEY, JSON.stringify(payload())); } catch { } clearTimeout(dbT); dbT = setTimeout(saveDb, 1500); };
@@ -2141,7 +2141,7 @@ export function createSta2Client(env) {
       // la progression est aussi stockée sur le compte : on reprend au bon endroit même depuis un autre appareil
       if (uid && env.get && env.R) {
         const better = (a, b) => a.step > b.step || (a.step === b.step && (+a.t || 0) > (+b.t || 0));
-        progressLoaded = Promise.race([env.get(env.R("users/" + uid + "/sta2")), new Promise((_, ko) => setTimeout(ko, 6000))]).then(snap => {
+        progressLoaded = Promise.race([env.get(env.R("users/" + uid + "/sta2story")).then(n => (n && n.val && n.val()) ? n : env.get(env.R("users/" + uid + "/sta2"))), new Promise((_, ko) => setTimeout(ko, 6000))]).then(snap => {
           const v = snap && snap.val && snap.val();
           if (stop || !v || typeof v.step !== "number") return;
           if (+v.arcv > arcEnc()) { arc = arcDec(+v.arcv); hud(); }

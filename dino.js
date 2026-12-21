@@ -362,7 +362,7 @@ function makeGame(env) {
     if (b.hp <= 0) {
       sfx("boom"); shake = 22; boom(b.x + 45, b.y + 38, 40);
       for (let i = 0; i < 9; i++) G.coins.push({ x: 300 + i * 50, y: GY - 40 - (i % 3) * 36, big: true, ph: i });
-      G.pick.push({ k: "heart", x: W + 40, y: GY - 46, ph: 0 }); award(500, W / 2 - 40, 150, "#d99a1e"); G.doneBoss++; data.boss++; G.boss = null; G.nextIn = Math.max(G.nextIn, 500);
+      G.pick.push({ k: "heart", x: W + 40, y: GY - 46, ph: 0 }); award(500, W / 2 - 40, 150, "#d99a1e"); G.doneBoss++; data.boss++; save(); G.boss = null; G.nextIn = Math.max(G.nextIn, 500);
     }
   }
 

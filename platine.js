@@ -1,7 +1,7 @@
 /* MoDa : trophées platine 🏆 — chaque jeu a ses trophées ; les avoir tous donne son platine.
    Jeux à sauvegarde : lus dans la sauvegarde existante. Jeux à manches : parties et victoires comptées depuis le lobby.
    Données : users/<uid>/plat {u:{trophée:date}, g:{jeu:{p,w}}} + copie locale en secours. */
-const MIN_ROUND = 30000;   // une manche de moins de 30 s ne compte pas (anti-triche simple)
+const MIN_ROUND = 10000;   // une manche de moins de 10 s ne compte pas (anti-triche simple)
 const T = (name, goal, val) => ({ name, goal, val });
 const num = v => (Number.isFinite(+v) ? +v : 0);
 const list = v => (Array.isArray(v) ? v : Object.values(v || {}));
@@ -44,8 +44,8 @@ export const GAMES = {
     T("Possède 6 poissons", 6, s => list(s.fish.o).length)] },
   candy: { n: "🍬 Sell Candy", save: ["candy"], t: [
     T("Aie 50 gemmes", 50, s => s.candy.g), T("Aie 200 gemmes", 200, s => s.candy.g),
-    T("Achète 1 amélioration", 1, s => sum(s.candy.u)), T("Achète 10 améliorations", 10, s => sum(s.candy.u)),
-    T("Toutes les améliorations au max", 25, s => sum(s.candy.u))] },
+    T("Achète 1 amélioration à gemmes", 1, s => sum(s.candy.u)), T("Achète 10 améliorations à gemmes", 10, s => sum(s.candy.u)),
+    T("Toutes les améliorations à gemmes au max", 30, s => ["b", "v", "p", "m", "money", "g"].reduce((a, k) => a + Math.min(5, num((s.candy.u || {})[k])), 0))] },
   sta: { n: "STA I", save: ["sta", "sta2"], t: [
     T("Aie $10 000", 1e4, s => s.sta), T("Aie $100 000", 1e5, s => s.sta), T("Aie $1 000 000", 1e6, s => s.sta),
     T("Achète le garage", 1, s => s.sta2.g), T("Achète une maison", 1, s => bits(s.sta2.ho))] },
@@ -77,8 +77,8 @@ add("dino", "bronze", "Bien lancé", "Score de 1 000", 1000, s => s.dino.best); 
 add("dino", "argent", "Marathonien", "Parcours 10 000 de distance", 1e4, s => s.dino.dist); add("dino", "or", "Hors du temps", "Score de 10 000", 1e4, s => s.dino.best);
 add("fish", "bronze", "Petit plongeon", "Nage 1 000 m", 1000, s => s.rank.d); add("fish", "bronze", "Chasseur", "Mange 5 poissons en une vie", 5, s => s.rank.k);
 add("fish", "argent", "Prédateur", "Mange 25 poissons en une vie", 25, s => s.rank.k); add("fish", "or", "Tout l'océan", "Possède les 10 poissons", 10, owned);
-add("candy", "bronze", "Apprenti confiseur", "Achète 5 améliorations", 5, s => sum(s.candy.u)); add("candy", "argent", "Bocal plein", "Aie 100 gemmes", 100, s => s.candy.g);
-add("candy", "argent", "Chaîne de montage", "Achète 20 améliorations", 20, s => sum(s.candy.u)); add("candy", "or", "Trésor de sucre", "Aie 500 gemmes", 500, s => s.candy.g);
+add("candy", "bronze", "Apprenti confiseur", "Achète 5 améliorations à gemmes", 5, s => sum(s.candy.u)); add("candy", "argent", "Bocal plein", "Aie 100 gemmes", 100, s => s.candy.g);
+add("candy", "argent", "Chaîne de montage", "Achète 20 améliorations à gemmes", 20, s => sum(s.candy.u)); add("candy", "or", "Trésor de sucre", "Aie 500 gemmes", 500, s => s.candy.g);
 add("sta", "bronze", "Premiers billets", "Aie $50 000", 5e4, s => s.sta); add("sta", "bronze", "Au chaud", "Range une voiture au garage", 1, s => +!!s.sta2.c);
 add("sta", "argent", "Double place", "Achète le 2e emplacement du garage", 1, s => s.sta2.g2); add("sta", "argent", "Pilote", "Débloque l'hélicoptère", 1, s => s.sta2.h);
 add("sta", "or", "Empire", "Aie $5 000 000", 5e6, s => s.sta);

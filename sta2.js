@@ -546,11 +546,6 @@ export function createSta2Client(env) {
             root.position.set(-center.x, -bounds.min.y, -center.z);
             root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
             holder.add(root);
-            if (name !== "bench" && !name.startsWith("fountain")) {   // supprime les grosses buttes basses contenues dans certains modèles
-              holder.updateMatrixWorld(true); const buttes = [];
-              holder.traverse(o => { if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o), d = b.getSize(new THREE.Vector3()); if (Math.max(d.x, d.z) > 1.8 && d.y < 1.6 && b.min.y < 1) buttes.push(o); });
-              for (const o of buttes) o.parent.remove(o);
-            }
             holder.userData.zipModel = true; parent.add(holder); return holder;
           }
           return null;
@@ -558,7 +553,7 @@ export function createSta2Client(env) {
         for (const e of parkSwaps) {
           if (e.kind === "fountain") {
             // La fontaine est un élément central du parc : la conserver si aucun modèle ZIP dédié n'existe.
-            const replacements = ["fountain", "fountain_water", "fountain_leaves"]
+            const replacements = ["fountain", "fountain_water"]
               .map(n => put(e.grp, n, e.x, 0.15, e.z, 0, e.s)).filter(Boolean);
             if (replacements.length) for (const o of e.items) e.grp.remove(o);
           } else if (e.kind === "hedge") {

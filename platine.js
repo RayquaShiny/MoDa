@@ -119,7 +119,7 @@ const cup = (m, skin) => `<svg viewBox="0 0 48 48" class="pt-cup" aria-hidden="t
 const X = (key, m, title, name, goal, f = key) => ({ key, m, title, name, goal, val: s => num(s.x[f]) });
 const wins = () => [["g1", 1, "bronze"], ["g10", 10, "argent"], ["g50", 50, "or"]].map(([key, n, m]) => ({ key, m, title: n === 1 ? "Première victoire" : n === 10 ? "Habitué du podium" : "Champion", name: n === 1 ? "Gagne une manche" : `Gagne ${n} manches`, goal: n, val: s => s.w }));
 const EXPLOITS = {
-  snake: [...wins(), X("len", "argent", "Anaconda", "Finis une manche avec une longueur de 30", 30), X("big", "or", "Roi des serpents", "Gagne contre 3 adversaires ou plus", 1)],
+  snake: [...wins(), X("len", "argent", "Anaconda", "Atteins une longueur de 30 dans une manche", 30), X("big", "or", "Roi des serpents", "Gagne contre 3 adversaires ou plus", 1)],
   br: [...wins(), X("k3", "argent", "Triplé", "Fais 3 éliminations en une manche", 3, "kill"), X("ras", "or", "Sur le fil", "Gagne avec 20 PV ou moins", 1)],
   tk: [...wins(), X("k3", "argent", "Casseur de blindés", "Détruis 3 tanks en une manche", 3, "kill"), X("net", "or", "Intouchable", "Gagne sans être touché", 1)],
   sumo: [...wins(), X("k3", "argent", "Grand ménage", "Éjecte 3 adversaires en une manche", 3, "kill"), X("row", "or", "Yokozuna", "Gagne 3 manches d'affilée", 3)],

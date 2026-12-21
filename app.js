@@ -1401,14 +1401,14 @@ $("start").onclick=async()=>{
       if(fi>=0){const f=food.splice(fi,1)[0];
         if(f[2]===2)s.sh=40;else if(f[2]===3)s.x2=60;else{const n=(f[2]===1?3:1)*(s.x2>0?2:1);s.p+=n;s.g+=n}
         if(!f[2])food.push([...free(),0,0])}
-      if(s.g>0)s.g--;else s.b.pop()});
+      if(s.g>0)s.g--;else s.b.pop();s.max=Math.max(s.max||0,s.b.length)});
     food.forEach(f=>{if(f[2])f[3]--});
     for(let i=food.length;i--;)if(food[i][2]&&food[i][3]<=0)food.splice(i,1);
     if(bonus&&food.filter(f=>f[2]).length<2&&(tk===20||Math.random()<.04))food.push([...free(),[1,1,2,3][Math.floor(Math.random()*4)],100]);
     const left=Object.keys(snakes).filter(u=>snakes[u].a);
     if(ids.length>1?left.length<=1:left.length===0){
       un();played("snake");pub({o:1,w:left[0]?snakes[left[0]].n:null});
-      {const p=(lobby&&lobby.players)||{},f={end:Date.now()},w=ids.length>1&&left[0];f.ft=Object.fromEntries(ids.map(u=>[u,{len:snakes[u].b.length,big:+(u===w&&ids.length>3)}]));if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
+      {const p=(lobby&&lobby.players)||{},f={end:Date.now()},w=ids.length>1&&left[0];f.ft=Object.fromEntries(ids.map(u=>[u,{len:snakes[u].max|0,big:+(u===w&&ids.length>3)}]));if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
       setTimeout(async()=>{const cp=(lobby&&lobby.players)||{},up={status:"lobby"};
         ids.filter(u=>cp[u]).forEach(u=>up[`players/${u}/ready`]=u===me.uid);
         try{await update(R(`lobbies/${c}`),up)}catch{}},5000);

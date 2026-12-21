@@ -29,9 +29,6 @@ body.gm #s2box{border-radius:0}
 .s2srv{position:absolute;right:10px;top:8px;padding:4px 12px;border-radius:12px;background:#10192de0;border:1px solid #ffffff44;font-weight:700;font-size:clamp(10px,1.9vw,14px);text-shadow:0 1px 3px #000a;pointer-events:none;z-index:2}
 .s2srv.cd{top:auto;bottom:8px}
 .s2lb{position:absolute;right:10px;top:74px;min-width:150px;max-width:230px;padding:6px 10px;border-radius:10px;background:#10192de8;border:1px solid #ffffff44;font-size:clamp(10px,1.8vw,13px);display:none;pointer-events:none;z-index:6}.s2lb b{display:block;color:#ffd24a;margin-bottom:2px}.s2lb div{display:flex;justify-content:space-between;gap:10px}.s2lb .me{color:#9be37a}
-.s2chat{position:absolute;left:10px;bottom:70px;max-width:min(60vw,360px);font-size:clamp(10px,1.9vw,13px);pointer-events:none;z-index:6;text-shadow:0 1px 3px #000}.s2chat p{margin:2px 0;padding:2px 8px;border-radius:8px;background:#0a1424b0;transition:opacity .8s}.s2chat p b{color:#9ad0ff}
-.s2chatin{position:absolute;left:10px;bottom:40px;width:min(70vw,340px);display:none;z-index:7;padding:6px 10px;border-radius:10px;border:1px solid #9ad0ff;background:#0a1424f0;color:#fff;font:inherit;font-size:14px}
-.s2mpb{position:absolute;right:10px;top:104px;width:34px;height:34px;border-radius:50%;border:1px solid #ffffff55;background:#10192de0;color:#fff;font-size:16px;z-index:6;display:none;cursor:pointer}
 .s2credit{position:absolute;right:8px;bottom:3px;font-size:9px;line-height:1.2;opacity:.7;text-shadow:0 1px 3px #000;pointer-events:none}\n.s2tip{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:2px 12px;border-radius:10px;background:#0a1424b0;border:1px solid #ffffff2a;font-size:clamp(10px,1.8vw,13px);white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
 #s2joy{position:absolute;left:18px;bottom:26px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,#ffffff1a 0,#0006 72%);border:2px solid #ffffff77;box-shadow:0 6px 20px #0005,inset 0 0 18px #0006;pointer-events:auto;touch-action:none;display:none}
 #s2knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9d6e6);box-shadow:0 4px 12px #0007;transform:translate(-50%,-50%);pointer-events:none}
@@ -283,7 +280,7 @@ export function createSta2Client(env) {
         '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><div id="s2qp"></div><em id="s2qd"></em></div>' +
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
                 '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
-        '<button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · G : danser · Y : chat · L : classement · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
+        '<button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · G : danser · L : classement · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>' +
         '<button id="s2phb" aria-label="Téléphone (T)">📱<i></i></button><div id="s2notif"></div>' +
@@ -2563,8 +2560,25 @@ export function createSta2Client(env) {
         add(new THREE.BoxGeometry(0.34, 0.3, 0.3), dk, 0, 0.35, -1.45);
         scene.add(g);
         const dm = () => ({ p: new THREE.Group(), spin: new THREE.Group() });
-        return { g, w: { fl: dm(), fr: dm(), rl: dm(), rr: dm() }, col };
+        const res = { g, w: { fl: dm(), fr: dm(), rl: dm(), rr: dm() }, col }; if (jetTemplate) skinJet(res); return res;
       };
+      // Si un fichier jetski.glb est posé à côté de sta2.js, il remplace le modèle simple (sinon on garde la version dessinée en code).
+      let jetTemplate = null;
+      const skinJet = (m) => {
+        if (!jetTemplate || m.skinned) return; m.skinned = true;
+        const g = m.g, kids = g.children.slice(); kids.forEach(k => { k.visible = false; });
+        const inst = jetTemplate.clone(true), box = new THREE.Box3().setFromObject(inst), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+        const along = sz.x > sz.z;                                   // l'axe horizontal le plus long devient l'avant (+Z)
+        const len = Math.max(sz.x, sz.z) || 1, k = 3.0 / len, wrap = new THREE.Group();
+        inst.position.set(-ctr.x, -box.min.y, -ctr.z); wrap.add(inst); wrap.scale.setScalar(k); if (along) wrap.rotation.y = JET_YAW;
+        inst.traverse(o => { if (o.isMesh) { o.castShadow = true; } }); g.add(wrap);
+      };
+      const JET_YAW = Math.PI / 2;   // à ajuster (±π/2 ou π) si ton modèle regarde du mauvais côté
+      characterModelsReady.then(() => {
+        if (stop || !THREE.GLTFLoader) return;
+        new THREE.GLTFLoader().load("./jetski.glb", gltf => { if (stop) return; jetTemplate = gltf.scene; cars.forEach(c => { if (c.boat) skinJet(c.m); }); Object.values(MP.av || {}).forEach(a => { if (a.vm2) skinJet(a.vm2); }); console.info("[STA II] Modèle de jet-ski GLB chargé."); },
+          undefined, () => console.info("[STA II] jetski.glb absent : jet-ski simple conservé."));
+      });
       const BMAX = 26;
       const jetSpecs = [[78, 14, Math.PI / 2, 0x1fa8e0], [-78, -14, -Math.PI / 2, 0xff6a2a], [14, 78, Math.PI, 0xe8d22a], [-14, -78, 0, 0x6ad04a]];
       jetSpecs.forEach(([x, z, h, col]) => { const m = makeJet(col); m.g.position.set(x, -0.12, z); m.g.rotation.y = h; const o = { x, z, h, v: 0, steer: 0, m, boat: true, hp: 100, home: [x, z, h], wy: -0.12 }; cars.push(o); });
@@ -2601,44 +2615,20 @@ export function createSta2Client(env) {
       const lobbyName = (u) => { try { const l = env.getLobby && env.getLobby(), p = l && l.players && l.players[u]; if (typeof p === "string") return p; if (p && typeof p === "object") return p.name || p.username || p.pseudo || p.displayName || ""; } catch { } return ""; };
       const cleanName = (t) => String(t || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 18);
       const myName = cleanName(me && (me.name || me.username || me.pseudo || me.displayName || me.nick || me.nickname)) || cleanName(lobbyName(mpUid)) || ("Joueur" + String(mpUid || "").slice(0, 3));
-      const MP = { data: {}, av: {}, pubT: 0, hbT: 0, lx: 1e9, lz: 1e9, lry: 0, chat: null, lastChat: 0, lbT: 0, lbOn: false, warned: false };
+      const MP = { data: {}, av: {}, pubT: 0, hbT: 0, lx: 1e9, lz: 1e9, lry: 0, lbT: 0, lbOn: false, warned: false };
       const mpAng = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-      const bubble = (text) => {
-        const c = document.createElement("canvas"); c.width = 1024; c.height = 128; const g = c.getContext("2d");
-        g.font = "700 46px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-        const tw = Math.min(1000, g.measureText(text).width + 50);
-        g.fillStyle = "#ffffffee"; g.fillRect(512 - tw / 2, 20, tw, 88); g.fillStyle = "#101828"; g.fillText(text, 512, 66);
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); sp.scale.set(7, 0.875, 1); return sp;
-      };
       const disposeSprite = (sp) => { if (!sp) return; scene.remove(sp); try { sp.material.map.dispose(); sp.material.dispose(); } catch { } };
       const mkRemote = (u, d) => {
         const ch = makeChar(pedOpts()); registerCharacter(ch.g, MPM[(d.m | 0) % MPM.length] || "casual-man", 1); ch.g.visible = false;
-        const a = { u, ch, g: ch.g, x: +d.x || 0, z: +d.z || 0, ry: +d.ry || 0, ph: 0, sp: 0, name: "", lab: null, bub: null, bubK: "", bubT: 0, veh: 0, vm: null, vm2: null, chatK: "" };
+        const a = { u, ch, g: ch.g, x: +d.x || 0, z: +d.z || 0, ry: +d.ry || 0, ph: 0, sp: 0, name: "", lab: null, veh: 0, vm: null, vm2: null };
         MP.av[u] = a; return a;
       };
       const mpVeh = (a, kind, col) => {   // silhouette de véhicule quand le joueur conduit
         if (kind === 2) { if (!a.vm2) a.vm2 = makeJet(col || 0x1fa8e0); return a.vm2.g; }
         if (!a.vm) a.vm = makeCar(col || 0x2f6fd6); return a.vm.g;
       };
-      const chatLog = document.createElement("div"); chatLog.className = "s2chat"; ui.appendChild(chatLog);
-      const chatIn = document.createElement("input"); chatIn.className = "s2chatin"; chatIn.maxLength = 90; chatIn.placeholder = "Message de proximité… (Entrée : envoyer · Échap : annuler)"; chatIn.autocomplete = "off"; ui.appendChild(chatIn);
       const lbEl = document.createElement("div"); lbEl.className = "s2lb"; ui.appendChild(lbEl);
-      const mpBtn = document.createElement("button"); mpBtn.className = "s2mpb"; mpBtn.textContent = "💬"; mpBtn.setAttribute("aria-label", "Chat de proximité"); ui.appendChild(mpBtn);
-      if (mpOK) mpBtn.style.display = "block";
-      const chatLine = (who, text) => {
-        const p = document.createElement("p"); const b = document.createElement("b"); b.textContent = who + " : "; p.appendChild(b); p.appendChild(document.createTextNode(text)); chatLog.appendChild(p);
-        while (chatLog.children.length > 5) chatLog.removeChild(chatLog.firstChild);
-        setTimeout(() => { p.style.opacity = 0; setTimeout(() => p.remove(), 900); }, 12000);
-      };
-      const openChat = () => { if (!mpOK || deadT > 0) return; chatIn.style.display = "block"; chatIn.value = ""; for (const k in keys) keys[k] = false; chatIn.focus(); };
-      const closeChat = () => { chatIn.style.display = "none"; chatIn.blur(); };
-      on(chatIn, "keydown", e => {
-        e.stopPropagation();
-        if (e.key === "Enter") { const t = chatIn.value.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 90); closeChat(); if (t && Date.now() - MP.lastChat > 800) { MP.lastChat = Date.now(); MP.chat = { t, k: Math.random().toString(36).slice(2, 8), ts: nowS() }; chatLine("Moi", t); MP.pubT = 99; } }
-        else if (e.key === "Escape") closeChat();
-      });
-      on(mpBtn, "click", e => { e.preventDefault(); if (chatIn.style.display === "block") closeChat(); else openChat(); });
-      on(window, "keydown", e => { if (typing(e) || e.repeat || !mpOK) return; if (e.code === "KeyY") { e.preventDefault(); openChat(); } else if (e.code === "KeyL") { MP.lbOn = !MP.lbOn; lbEl.style.display = MP.lbOn ? "block" : "none"; MP.lbT = 99; } });
+      on(window, "keydown", e => { if (typing(e) || e.repeat || !mpOK) return; if (e.code === "KeyL") { MP.lbOn = !MP.lbOn; lbEl.style.display = MP.lbOn ? "block" : "none"; MP.lbT = 99; } });
       const mpRemove = () => { if (mpOK) { try { Promise.resolve(env.set(env.R(mpPath + "/" + mpUid), null)).catch(() => { }); } catch { } } };
       if (mpOK) {
         try {
@@ -2656,7 +2646,6 @@ export function createSta2Client(env) {
         const sp = Math.min(30, Math.hypot(x - MP.lx, z - MP.lz) / Math.max(0.05, Math.min(MP.pubT, 1)));
         MP.pubT = 0; MP.hbT = 0; MP.lx = x; MP.lz = z; MP.lry = ry;
         const o = { n: myName, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ry: Math.round(ry * 100) / 100, s: Math.round(sp * 10) / 10, m: mpHash(String(mpUid)) % MPM.length, v: drv ? (drv.boat ? 2 : 1) : 0, vc: drv && drv.m ? drv.m.col | 0 : 0, i: inside ? 1 : 0, d: deadT > 0 ? 1 : 0, mo: Math.round(story.money) || 0, t: nowS() };
-        if (MP.chat) o.c = MP.chat;
         try { Promise.resolve(env.set(env.R(mpPath + "/" + mpUid), o)).catch(e => { if (!MP.warned) { MP.warned = true; console.warn("[STA II] multijoueur : écriture refusée (règles Firebase : sta2players/$code/$uid ?)", e); } }); } catch { }
       };
       const mpTick = (dt) => {
@@ -2667,7 +2656,7 @@ export function createSta2Client(env) {
           if (u === mpUid) continue; const d = data[u]; if (!d || typeof d !== "object") continue;
           const fresh = now - (+d.t || 0) < 12000 && !d.i && !d.d;
           let a = MP.av[u];
-          if (!fresh) { if (a && a.g.visible) { a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.bub) a.bub.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; } continue; }
+          if (!fresh) { if (a && a.g.visible) { a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; } continue; }
           if (!a) { if (Object.keys(MP.av).length >= 30) continue; a = mkRemote(u, d); a.x = +d.x || 0; a.z = +d.z || 0; }
           const tx = +d.x || 0, tz = +d.z || 0, tr = +d.ry || 0;
           if (!a.g.visible || Math.hypot(tx - a.x, tz - a.z) > 30) { a.x = tx; a.z = tz; a.ry = tr; }
@@ -2687,12 +2676,9 @@ export function createSta2Client(env) {
           const nm = cleanName(d.n) || lobbyName(u) || "Joueur";
           if (nm !== a.name || !a.lab) { disposeSprite(a.lab); a.name = nm; a.lab = label(nm, "#9ad0ff", 3.2); scene.add(a.lab); }
           const far = Math.hypot(a.x - P.x, a.z - P.z); a.lab.visible = far < 90; a.lab.position.set(a.x, veh ? 2.4 : (sea ? 1.9 : 2.5), a.z);
-          // chat de proximité : bulle au-dessus de la tête + journal si on est à moins de 45 m
-          const c = d.c; if (c && c.k && c.k !== a.chatK) { const first = a.chatK === "" && now - (+c.ts || 0) > 8000; a.chatK = c.k; if (!first && typeof c.t === "string" && far < 45) { const tx2 = c.t.replace(/[\u0000-\u001f<>]/g, "").slice(0, 90); chatLine(nm, tx2); disposeSprite(a.bub); a.bub = bubble(tx2.length > 44 ? tx2.slice(0, 43) + "…" : tx2); scene.add(a.bub); a.bubT = 7; } }
-          if (a.bub) { a.bubT -= dt; if (a.bubT <= 0) { disposeSprite(a.bub); a.bub = null; } else a.bub.position.set(a.x, (veh ? 2.4 : 2.5) + 0.8, a.z); }
           a.money = +d.mo || 0;
         }
-        for (const u in MP.av) if (!data[u]) { const a = MP.av[u]; a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.bub) { disposeSprite(a.bub); a.bub = null; } if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; }
+        for (const u in MP.av) if (!data[u]) { const a = MP.av[u]; a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; }
         // classement de l'argent (touche L)
         if (MP.lbOn && (MP.lbT += dt) > 1) {
           MP.lbT = 0; const rows = [{ n: myName, m: story.money, me: 1 }];

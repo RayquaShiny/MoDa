@@ -578,7 +578,7 @@ export function createSta2Client(env) {
           };
           // Les fleurs et touffes procédurales du pack park-props sont retirées : elles ne viennent pas des ZIP.
           // Décor naturel supplémentaire : rochers, fleurs, herbes, champignons, troncs et souches des packs.
-          const detailKinds = ["park_flower", null, "park_rock", null, "park_flower", "park_log", "park_stump"];
+          const detailKinds = ["park_flower", null, null, null, "park_flower", "park_log", null];
           const occ = pk.occ || [];
           for (let i = 0; i < 44; i++) {
             const kind = detailKinds[i % detailKinds.length];
@@ -699,7 +699,7 @@ export function createSta2Client(env) {
           parkSwaps.push({ grp, items: grp.children.slice(ff0), kind: "fountain", x: 0, z: 0, s: 1.45 });
           solid(0, 0, 5.2, 5.2, 0.95); solid(0, 0, 1.0, 1.0, 4); occupy(0, 0, 3.3);
           for (let n = 0; n < 20; n++) { const a = n / 20 * Math.PI * 2; bush(Math.cos(a) * 3.75, Math.sin(a) * 3.75, 0.9); }
-          bench(4.9, 4.9, Math.atan2(-4.9, -4.9)); bench(-4.9, 4.9, Math.atan2(4.9, -4.9)); bench(-4.9, -4.9, Math.atan2(4.9, 4.9)); bench(4.9, -4.9, Math.atan2(-4.9, 4.9));
+          bench(4.9, 4.9, Math.atan2(-4.9, -4.9)); bench(-4.9, -4.9, Math.atan2(4.9, 4.9)); bench(4.9, -4.9, Math.atan2(-4.9, 4.9));
           // kiosque à musique (nord-est)
           const gx = 6.0, gz = -6.0;
           flat(new THREE.CircleGeometry(2.4, 14), PM.woodL, gx, 0.18, gz); occupy(gx, gz, 2.7);

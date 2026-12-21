@@ -14,6 +14,8 @@ import {createSta2Client} from "./sta2.js";
 import {createFishClient} from "./fishgrow.js";
 import {createDinoClient} from "./dino.js";
 import {createVoice} from "./voice.js";
+import {createPlatine} from "./platine.js";
+let plat=null;
 import {createAdvent,REWARDS,isVipAccount,fillVipName,VIP_EMOJI} from "./advent.js";
 
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
@@ -423,6 +425,7 @@ function enter(c){
     {const mp=l.players&&l.players[me.uid];   // même compte connecté sur un AUTRE appareil : la session la plus récente garde la place, celle-ci se ferme sans toucher à l'entrée du joueur
      if(SRV(l.game)&&mp&&mp.sid&&mp.sid!==SID){const c0=code;if(c0){onDisconnect(R(`lobbies/${c0}/players/${me.uid}`)).cancel().catch(()=>{});local();toast("Ton compte s'est connecté sur un autre appareil : cette session a été fermée")}return}}
     lobby=l;
+    if(!spec&&plat)plat.lobby(c,l,me.uid);
     if(spec&&l.status==="lobby")spec=false;   // la partie est finie / pas lancée : l'admin redevient un joueur du lobby
     if(isMaintained(l.game)){toast(maintMsg(l.game));leaveLobby();return}
     if(((l.status==="lobby"||l.game==="sim"||l.game==="fruit"||l.game==="candy")&&l.host!==me.uid||SRV(l.game))&&!(l.players&&l.players[me.uid])&&!spec){ // coupure puis retour : on se réinscrit
@@ -2160,6 +2163,7 @@ function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.cla
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",on?"#050204":(window.__season?window.__season.tc:"#14102b"))}
 // ---------- Calendrier de l'avent (advent.js) : onglet 🎄 Avent, 24 cases + la case 25 de Noël (STA II), ouverture le 1er décembre 2026 à minuit (Paris) ----------
 const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,openSta2:()=>joinSta2(),onVip:()=>{try{paintMaintenance();if(code&&lobby&&cur==="lobby")renderLobby()}catch{}},onDeco:()=>syncVipTag()});
+plat=createPlatine({R,get,update,increment,$,toast,getMe:()=>me,hidden:g=>rawHide(g)&&!isStaff()});
 // Pseudo VIP en lobby : si la décoration / l'emoji change pendant qu'on est dans un lobby, on met à jour notre étiquette (vp / ve)
 function syncVipTag(){if(!me||!code||!lobby)return;const p=(lobby.players||{})[me.uid];if(!p)return;const t=adv.vipTag();
   if((p.vp||null)===(t.vp||null)&&(p.ve||null)===(t.ve||null))return;
@@ -2177,7 +2181,7 @@ function placePerso(){const over=adv.isOver();if(over===persoIn)return;persoIn=o
   if(over){if(!$("hBadge").hidden)homeTab(true);else if(!$("hAdv").hidden)homeTab(false)}}
 window.__placePerso=placePerso;placePerso();setInterval(placePerso,20000);
 $("micSw").onclick=()=>{const on=!micOk();try{localStorage.setItem("moda.mic",on?"1":"0")}catch{}micUI();toast(on?"🎙️ Micro autorisé dans les jeux":"🤐 Micro désactivé dans tous les jeux")};
-function showHome(){placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
+function showHome(){plat&&plat.home();placePerso();applyNeon();if(me&&me.owner&&adm){show("stats");startStats()}else{stopStats();show("home")}}
 $("sw").onclick=()=>{adm=!adm;try{localStorage.setItem("moda.stats",adm?"1":"0")}catch{}
   $("sw").setAttribute("aria-checked",String(adm));applyNeon();if(cur==="home"||cur==="stats")showHome()};
 let stD={};

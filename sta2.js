@@ -182,6 +182,7 @@ body.gm #s2box{border-radius:0}
 .s2q{top:54px}
 @media (pointer:coarse) and (min-width:600px){.s2srv:not(.cd){right:272px;top:12px}}
 @media (pointer:coarse) and (max-height:500px){#s2rad:not(.big){top:90px;width:112px}}
+@media (pointer:coarse){.s2act{right:100px;bottom:96px}}   /* à gauche des boutons saut / tir / frein */
 #s2ui.dlgOn #s2jump{display:none!important}
 `;
 

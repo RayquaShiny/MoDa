@@ -28,6 +28,10 @@ body.gm #s2box{border-radius:0}
 .s2tag{position:absolute;left:10px;top:8px;padding:4px 12px;border-radius:12px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(12px,2.2vw,16px);text-shadow:0 1px 3px #000a}
 .s2srv{position:absolute;right:10px;top:8px;padding:4px 12px;border-radius:12px;background:#10192de0;border:1px solid #ffffff44;font-weight:700;font-size:clamp(10px,1.9vw,14px);text-shadow:0 1px 3px #000a;pointer-events:none;z-index:2}
 .s2srv.cd{top:auto;bottom:8px}
+.s2lb{position:absolute;right:10px;top:74px;min-width:150px;max-width:230px;padding:6px 10px;border-radius:10px;background:#10192de8;border:1px solid #ffffff44;font-size:clamp(10px,1.8vw,13px);display:none;pointer-events:none;z-index:6}.s2lb b{display:block;color:#ffd24a;margin-bottom:2px}.s2lb div{display:flex;justify-content:space-between;gap:10px}.s2lb .me{color:#9be37a}
+.s2chat{position:absolute;left:10px;bottom:70px;max-width:min(60vw,360px);font-size:clamp(10px,1.9vw,13px);pointer-events:none;z-index:6;text-shadow:0 1px 3px #000}.s2chat p{margin:2px 0;padding:2px 8px;border-radius:8px;background:#0a1424b0;transition:opacity .8s}.s2chat p b{color:#9ad0ff}
+.s2chatin{position:absolute;left:10px;bottom:40px;width:min(70vw,340px);display:none;z-index:7;padding:6px 10px;border-radius:10px;border:1px solid #9ad0ff;background:#0a1424f0;color:#fff;font:inherit;font-size:14px}
+.s2mpb{position:absolute;right:10px;top:104px;width:34px;height:34px;border-radius:50%;border:1px solid #ffffff55;background:#10192de0;color:#fff;font-size:16px;z-index:6;display:none;cursor:pointer}
 .s2credit{position:absolute;right:8px;bottom:3px;font-size:9px;line-height:1.2;opacity:.7;text-shadow:0 1px 3px #000;pointer-events:none}\n.s2tip{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:2px 12px;border-radius:10px;background:#0a1424b0;border:1px solid #ffffff2a;font-size:clamp(10px,1.8vw,13px);white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
 #s2joy{position:absolute;left:18px;bottom:26px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,#ffffff1a 0,#0006 72%);border:2px solid #ffffff77;box-shadow:0 6px 20px #0005,inset 0 0 18px #0006;pointer-events:auto;touch-action:none;display:none}
 #s2knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c9d6e6);box-shadow:0 4px 12px #0007;transform:translate(-50%,-50%);pointer-events:none}
@@ -279,7 +283,7 @@ export function createSta2Client(env) {
         '<div class="s2q"><b id="s2qt"></b><span id="s2qo"></span><div id="s2qp"></div><em id="s2qd"></em></div>' +
         '<div class="s2arr" id="s2arr"><i></i></div><div class="s2mon" id="s2mon">💵 0 $</div>' +
                 '<div class="s2ban" id="s2ban"><b></b><span></span></div>' +
-        '<button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · G : danser · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
+        '<button id="s2jump" aria-label="Sauter">⬆️</button><div class="s2tip">ZQSD / flèches : bouger · glisse : caméra · E : interagir · G : danser · Y : chat · L : classement · J : sauter</div><div class="s2credit">Personnages 3D : vinish.dev · CC BY 4.0</div>' +
         '<div class="s2dlg" id="s2dlg"><b></b><p></p><small></small></div>' +
         '<div class="s2spd" id="s2spd"></div><button class="s2act" id="s2act"></button><div id="s2joy"><div id="s2knob"></div></div>' +
         '<button id="s2phb" aria-label="Téléphone (T)">📱<i></i></button><div id="s2notif"></div>' +
@@ -2539,13 +2543,165 @@ export function createSta2Client(env) {
         loader.load("./realistic-modern-car%202.glb", gltf => {
           if (stop) return;
           carModelTemplate = gltf.scene;
-          cars.forEach(car => applyCarModel(car.m.g, car.m.col));
+          cars.forEach(car => { if (!car.boat) applyCarModel(car.m.g, car.m.col); });
           console.info("[STA II] Modèle de voiture GLB chargé ; peintures indépendantes activées.");
         }, undefined, err => console.warn("[STA II] Modèle de voiture GLB indisponible, voitures de secours conservées.", err));
       });
+
+      // ================= jet-ski : la mer devient jouable =================
+      const makeJet = (col) => {
+        const g = new THREE.Group(), body = smat(col, 0.35), wh = smat(0xf2f4f8, 0.4), dk = smat(0x15171b, 0.6);
+        const glass = new THREE.MeshStandardMaterial({ color: 0x9ad0ff, roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.45 });
+        const add = (geo, m, x, y, z, rx) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; o.castShadow = true; g.add(o); return o; };
+        add(new THREE.BoxGeometry(1.0, 0.42, 2.7), wh, 0, 0.3, 0);
+        add(new THREE.BoxGeometry(0.92, 0.28, 2.3), body, 0, 0.6, -0.15);
+        add(new THREE.BoxGeometry(0.78, 0.28, 1.0), wh, 0, 0.42, 1.5, -0.3);
+        add(new THREE.BoxGeometry(0.5, 0.16, 1.1), dk, 0, 0.82, -0.6);
+        add(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 6), dk, 0, 0.95, 0.55);
+        add(new THREE.BoxGeometry(0.8, 0.06, 0.06), dk, 0, 1.2, 0.55);
+        add(new THREE.BoxGeometry(0.5, 0.3, 0.05), glass, 0, 1.12, 0.85, -0.55);
+        add(new THREE.BoxGeometry(0.34, 0.3, 0.3), dk, 0, 0.35, -1.45);
+        scene.add(g);
+        const dm = () => ({ p: new THREE.Group(), spin: new THREE.Group() });
+        return { g, w: { fl: dm(), fr: dm(), rl: dm(), rr: dm() }, col };
+      };
+      const BMAX = 26;
+      const jetSpecs = [[78, 14, Math.PI / 2, 0x1fa8e0], [-78, -14, -Math.PI / 2, 0xff6a2a], [14, 78, Math.PI, 0xe8d22a], [-14, -78, 0, 0x6ad04a]];
+      jetSpecs.forEach(([x, z, h, col]) => { const m = makeJet(col); m.g.position.set(x, -0.12, z); m.g.rotation.y = h; const o = { x, z, h, v: 0, steer: 0, m, boat: true, hp: 100, home: [x, z, h], wy: -0.12 }; cars.push(o); });
+      const driveBoat = (c, jx, jy, dt) => {
+        const v0 = Math.abs(c.v); c.dmgT = (c.dmgT || 0) - dt;
+        let a = 0;
+        if (jy > 0.1) a = c.v < 0 ? 20 : 16 * jy * (1 - Math.max(0, c.v) / BMAX);
+        else if (jy < -0.1) a = c.v > 0.5 ? -18 : (c.v > -6 ? 7 * jy : 0);
+        c.v += a * dt; c.v -= c.v * (Math.abs(jy) > 0.1 ? 0.16 : 0.8) * dt;
+        c.steer += (jx - c.steer) * Math.min(1, dt * 5);
+        c.h -= c.steer * 1.3 * Math.min(1, Math.abs(c.v) / 6) * (c.v < 0 ? -1 : 1) * dt;
+        const nx = c.x + Math.sin(c.h) * c.v * dt, nz = c.z + Math.cos(c.h) * c.v * dt;
+        let hit = false;
+        if (inSea(nx, nz, 1.5)) { c.x = nx; c.z = nz; }
+        else { hit = true; if (inSea(nx, c.z, 1.5)) c.x = nx; else if (inSea(c.x, nz, 1.5)) c.z = nz; c.v *= Math.max(0, 1 - dt * 8); }
+        const cx0 = c.x, cz0 = c.z; clampSea(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) { hit = true; c.v *= Math.max(0, 1 - dt * 6); }
+        if (hit && v0 > 12 && c.dmgT <= 0) { c.dmgT = 0.6; c.hp -= (v0 - 10) * 0.8; if (c === drv) hurt((v0 - 10) * 0.2); if (c.hp <= 0) explode(c); }
+        const f = Math.min(1, Math.abs(c.v) / 14);
+        c.pt = -0.07 * f + 0.015 * Math.sin(tm * 2.3); c.rl = -c.steer * 0.32 * f + 0.03 * Math.sin(tm * 1.7); c.wy = -0.12 + 0.05 * Math.sin(tm * 3.1) + 0.05 * f;
+        if (Math.abs(c.v) > 2 && ((c.bub = (c.bub || 0) - dt) <= 0)) { c.bub = Math.max(0.04, 0.16 - f * 0.12); try { puff(c.x - Math.sin(c.h) * 1.6, 0.1, c.z - Math.cos(c.h) * 1.6, 0.9 + f * 1.2, 0.55, 0xeaffff); } catch { } }
+      };
+      const boatIdle = () => { for (const c of cars) if (c.boat && c !== drv && !c.dead) { const w = -0.12 + 0.045 * Math.sin(tm * 1.9 + c.x), r = 0.03 * Math.sin(tm * 1.3 + c.z); if (Math.abs(w - (c.wy || 0)) > 0.002 || Math.abs(r - (c.rl || 0)) > 0.002) { c.wy = w; c.rl = r; c.pt = 0; syncCar(c, 0); } } };
       let drv = null, nearCar = -1;
       let swimming = false, pY = 0, air = 10, swimHead = 1.0, swimTgt = -0.48, swimMoving = false, swimSnap = true;
       hud();
+
+      // ================= multijoueur : les autres joueurs du même serveur (Firebase Realtime DB) =================
+      // Chaque joueur publie sa position dans sta2players/<serveur>/<uid> (≈4 fois par seconde) et lit celle des autres.
+      // Les entrées plus vieilles que 12 s sont ignorées (onglet fermé sans nettoyage).
+      const MPM = ["casual-man", "casual-woman", "business-man", "business-woman", "construction-worker", "doctor", "runner-woman"];
+      const mpUid = me && me.uid, mpCode = String(env.getCode() || "STAII1").replace(/[.#$\[\]\/]/g, "_");
+      const mpPath = "sta2players/" + mpCode, mpOK = !!(mpUid && env.set && env.R && env.onValue);
+      const mpHash = (t) => { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
+      const lobbyName = (u) => { try { const l = env.getLobby && env.getLobby(), p = l && l.players && l.players[u]; if (typeof p === "string") return p; if (p && typeof p === "object") return p.name || p.username || p.pseudo || p.displayName || ""; } catch { } return ""; };
+      const cleanName = (t) => String(t || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 18);
+      const myName = cleanName(me && (me.name || me.username || me.pseudo || me.displayName || me.nick || me.nickname)) || cleanName(lobbyName(mpUid)) || ("Joueur" + String(mpUid || "").slice(0, 3));
+      const MP = { data: {}, av: {}, pubT: 0, hbT: 0, lx: 1e9, lz: 1e9, lry: 0, chat: null, lastChat: 0, lbT: 0, lbOn: false, warned: false };
+      const mpAng = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+      const bubble = (text) => {
+        const c = document.createElement("canvas"); c.width = 1024; c.height = 128; const g = c.getContext("2d");
+        g.font = "700 46px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        const tw = Math.min(1000, g.measureText(text).width + 50);
+        g.fillStyle = "#ffffffee"; g.fillRect(512 - tw / 2, 20, tw, 88); g.fillStyle = "#101828"; g.fillText(text, 512, 66);
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); sp.scale.set(7, 0.875, 1); return sp;
+      };
+      const disposeSprite = (sp) => { if (!sp) return; scene.remove(sp); try { sp.material.map.dispose(); sp.material.dispose(); } catch { } };
+      const mkRemote = (u, d) => {
+        const ch = makeChar(pedOpts()); registerCharacter(ch.g, MPM[(d.m | 0) % MPM.length] || "casual-man", 1); ch.g.visible = false;
+        const a = { u, ch, g: ch.g, x: +d.x || 0, z: +d.z || 0, ry: +d.ry || 0, ph: 0, sp: 0, name: "", lab: null, bub: null, bubK: "", bubT: 0, veh: 0, vm: null, vm2: null, chatK: "" };
+        MP.av[u] = a; return a;
+      };
+      const mpVeh = (a, kind, col) => {   // silhouette de véhicule quand le joueur conduit
+        if (kind === 2) { if (!a.vm2) a.vm2 = makeJet(col || 0x1fa8e0); return a.vm2.g; }
+        if (!a.vm) a.vm = makeCar(col || 0x2f6fd6); return a.vm.g;
+      };
+      const chatLog = document.createElement("div"); chatLog.className = "s2chat"; ui.appendChild(chatLog);
+      const chatIn = document.createElement("input"); chatIn.className = "s2chatin"; chatIn.maxLength = 90; chatIn.placeholder = "Message de proximité… (Entrée : envoyer · Échap : annuler)"; chatIn.autocomplete = "off"; ui.appendChild(chatIn);
+      const lbEl = document.createElement("div"); lbEl.className = "s2lb"; ui.appendChild(lbEl);
+      const mpBtn = document.createElement("button"); mpBtn.className = "s2mpb"; mpBtn.textContent = "💬"; mpBtn.setAttribute("aria-label", "Chat de proximité"); ui.appendChild(mpBtn);
+      if (mpOK) mpBtn.style.display = "block";
+      const chatLine = (who, text) => {
+        const p = document.createElement("p"); const b = document.createElement("b"); b.textContent = who + " : "; p.appendChild(b); p.appendChild(document.createTextNode(text)); chatLog.appendChild(p);
+        while (chatLog.children.length > 5) chatLog.removeChild(chatLog.firstChild);
+        setTimeout(() => { p.style.opacity = 0; setTimeout(() => p.remove(), 900); }, 12000);
+      };
+      const openChat = () => { if (!mpOK || deadT > 0) return; chatIn.style.display = "block"; chatIn.value = ""; for (const k in keys) keys[k] = false; chatIn.focus(); };
+      const closeChat = () => { chatIn.style.display = "none"; chatIn.blur(); };
+      on(chatIn, "keydown", e => {
+        e.stopPropagation();
+        if (e.key === "Enter") { const t = chatIn.value.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 90); closeChat(); if (t && Date.now() - MP.lastChat > 800) { MP.lastChat = Date.now(); MP.chat = { t, k: Math.random().toString(36).slice(2, 8), ts: nowS() }; chatLine("Moi", t); MP.pubT = 99; } }
+        else if (e.key === "Escape") closeChat();
+      });
+      on(mpBtn, "click", e => { e.preventDefault(); if (chatIn.style.display === "block") closeChat(); else openChat(); });
+      on(window, "keydown", e => { if (typing(e) || e.repeat || !mpOK) return; if (e.code === "KeyY") { e.preventDefault(); openChat(); } else if (e.code === "KeyL") { MP.lbOn = !MP.lbOn; lbEl.style.display = MP.lbOn ? "block" : "none"; MP.lbT = 99; } });
+      const mpRemove = () => { if (mpOK) { try { Promise.resolve(env.set(env.R(mpPath + "/" + mpUid), null)).catch(() => { }); } catch { } } };
+      if (mpOK) {
+        try {
+          const offMp = env.onValue(env.R(mpPath), snap => { try { MP.data = snap.val() || {}; } catch { MP.data = {}; } });
+          if (typeof offMp === "function") offList.push(offMp);
+        } catch (e) { console.warn("[STA II] multijoueur indisponible", e); }
+        offList.push(mpRemove);
+        on(window, "pagehide", mpRemove);
+      }
+      const mpPublish = (dt) => {
+        if (!mpOK) return;
+        MP.pubT += dt; MP.hbT += dt;
+        const x = P.x, z = P.z, ry = drv ? drv.h : P.ry, moved = Math.hypot(x - MP.lx, z - MP.lz) > 0.04 || Math.abs(mpAng(MP.lry, ry)) > 0.03;
+        if (!(MP.pubT >= 0.25 && (moved || MP.hbT >= 3 || MP.pubT >= 50))) return;
+        const sp = Math.min(30, Math.hypot(x - MP.lx, z - MP.lz) / Math.max(0.05, Math.min(MP.pubT, 1)));
+        MP.pubT = 0; MP.hbT = 0; MP.lx = x; MP.lz = z; MP.lry = ry;
+        const o = { n: myName, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ry: Math.round(ry * 100) / 100, s: Math.round(sp * 10) / 10, m: mpHash(String(mpUid)) % MPM.length, v: drv ? (drv.boat ? 2 : 1) : 0, vc: drv && drv.m ? drv.m.col | 0 : 0, i: inside ? 1 : 0, d: deadT > 0 ? 1 : 0, mo: Math.round(story.money) || 0, t: nowS() };
+        if (MP.chat) o.c = MP.chat;
+        try { Promise.resolve(env.set(env.R(mpPath + "/" + mpUid), o)).catch(e => { if (!MP.warned) { MP.warned = true; console.warn("[STA II] multijoueur : écriture refusée (règles Firebase : sta2players/$code/$uid ?)", e); } }); } catch { }
+      };
+      const mpTick = (dt) => {
+        if (!mpOK) return;
+        mpPublish(dt);
+        const now = nowS(), data = MP.data || {};
+        for (const u in data) {
+          if (u === mpUid) continue; const d = data[u]; if (!d || typeof d !== "object") continue;
+          const fresh = now - (+d.t || 0) < 12000 && !d.i && !d.d;
+          let a = MP.av[u];
+          if (!fresh) { if (a && a.g.visible) { a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.bub) a.bub.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; } continue; }
+          if (!a) { if (Object.keys(MP.av).length >= 30) continue; a = mkRemote(u, d); a.x = +d.x || 0; a.z = +d.z || 0; }
+          const tx = +d.x || 0, tz = +d.z || 0, tr = +d.ry || 0;
+          if (!a.g.visible || Math.hypot(tx - a.x, tz - a.z) > 30) { a.x = tx; a.z = tz; a.ry = tr; }
+          const px = a.x, pz = a.z, k = Math.min(1, dt * 7);
+          a.x += (tx - a.x) * k; a.z += (tz - a.z) * k; a.ry += mpAng(a.ry, tr) * Math.min(1, dt * 8);
+          const sp = Math.min(8, Math.hypot(a.x - px, a.z - pz) / Math.max(dt, 1e-3)); a.sp += (sp - a.sp) * Math.min(1, dt * 6);
+          const veh = d.v | 0, sea = inSea(a.x, a.z, 0.5);
+          if (veh !== a.veh) { a.veh = veh; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; }
+          a.g.visible = !veh;
+          if (veh) { const vg = mpVeh(a, veh, d.vc); vg.visible = true; vg.rotation.order = "YXZ"; vg.position.set(a.x, veh === 2 ? -0.1 : 0, a.z); vg.rotation.set(0, a.ry, 0); }
+          else {
+            a.ph += a.sp * dt * 1.6; const sw = Math.sin(a.ph) * Math.min(1, a.sp / 4) * 0.8, c = a.ch;
+            const act = a.g.userData.s2Actor; if (act) act.speed = a.sp;
+            c.legL.rotation.x = sw; c.legR.rotation.x = -sw; c.armL.rotation.x = -sw; c.armR.rotation.x = sw;
+            a.g.position.set(a.x, sea ? -0.45 : 0.15, a.z); a.g.rotation.y = a.ry;
+          }
+          const nm = cleanName(d.n) || lobbyName(u) || "Joueur";
+          if (nm !== a.name || !a.lab) { disposeSprite(a.lab); a.name = nm; a.lab = label(nm, "#9ad0ff", 3.2); scene.add(a.lab); }
+          const far = Math.hypot(a.x - P.x, a.z - P.z); a.lab.visible = far < 90; a.lab.position.set(a.x, veh ? 2.4 : (sea ? 1.9 : 2.5), a.z);
+          // chat de proximité : bulle au-dessus de la tête + journal si on est à moins de 45 m
+          const c = d.c; if (c && c.k && c.k !== a.chatK) { const first = a.chatK === "" && now - (+c.ts || 0) > 8000; a.chatK = c.k; if (!first && typeof c.t === "string" && far < 45) { const tx2 = c.t.replace(/[\u0000-\u001f<>]/g, "").slice(0, 90); chatLine(nm, tx2); disposeSprite(a.bub); a.bub = bubble(tx2.length > 44 ? tx2.slice(0, 43) + "…" : tx2); scene.add(a.bub); a.bubT = 7; } }
+          if (a.bub) { a.bubT -= dt; if (a.bubT <= 0) { disposeSprite(a.bub); a.bub = null; } else a.bub.position.set(a.x, (veh ? 2.4 : 2.5) + 0.8, a.z); }
+          a.money = +d.mo || 0;
+        }
+        for (const u in MP.av) if (!data[u]) { const a = MP.av[u]; a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.bub) { disposeSprite(a.bub); a.bub = null; } if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; }
+        // classement de l'argent (touche L)
+        if (MP.lbOn && (MP.lbT += dt) > 1) {
+          MP.lbT = 0; const rows = [{ n: myName, m: story.money, me: 1 }];
+          for (const u in data) { if (u === mpUid) continue; const d = data[u]; if (d && now - (+d.t || 0) < 12000) rows.push({ n: cleanName(d.n) || "Joueur", m: +d.mo || 0 }); }
+          rows.sort((p, q) => q.m - p.m); lbEl.textContent = "";
+          const h = document.createElement("b"); h.textContent = "🏆 Classement · " + mpCode; lbEl.appendChild(h);
+          rows.slice(0, 8).forEach((r, i) => { const row = document.createElement("div"); if (r.me) row.className = "me"; const a = document.createElement("span"), b = document.createElement("span"); a.textContent = (i + 1) + ". " + r.n; b.textContent = "$" + Math.round(r.m).toLocaleString("fr-FR"); row.appendChild(a); row.appendChild(b); lbEl.appendChild(row); });
+        }
+      };
       const syncCar = (c, dt) => {
         c.m.g.rotation.order = "YXZ"; c.m.g.position.set(c.x, c.wy || 0, c.z); c.m.g.rotation.set(c.pt || 0, c.h, c.rl || 0);
         const sa = -c.steer * 0.5; c.m.w.fl.p.rotation.y = sa; c.m.w.fr.p.rotation.y = sa;
@@ -3436,6 +3592,7 @@ export function createSta2Client(env) {
         // véhicules, passants, objets
         for (const c of cars) if (c !== drv && !c.sink && !c.dead) { const p = rp(c.x, c.z); rc.save(); rc.translate(p[0], p[1]); rc.rotate(a - c.h); rc.fillStyle = c.civ ? "#f4f6fa" : "#7fe0ff"; rc.strokeStyle = "#0a1424"; rc.lineWidth = u; const w = Math.max(3.5 * u, 1.9 * sc), l = Math.max(6.5 * u, 4.3 * sc); rc.fillRect(-w / 2, -l / 2, w, l); rc.strokeRect(-w / 2, -l / 2, w, l); rc.restore(); }
         if (mapBig) for (const k of peds) if (!k.dead && !k.runner) dot(k.x, k.z, "#e8e8e8", 1.8);
+        for (const u in MP.av) { const a = MP.av[u]; if (a.g.visible || a.veh) dot(a.x, a.z, "#6ad0ff", 3.2); }
         if (RN && !RN.off && !RN.dead && (story.step === 23 || story.step === 24)) dot(RN.x, RN.z, "#ff7a2a", 4.2);
         if (story.step === 27) for (const c of cases) if (!c.got) badge(rp(c.x, c.z), "M", "#8a5a2b", 5);
         for (const p of picks) if (p.g.visible) { const s = rp(p.x, p.z); badge(s, p.t === 5 ? "+" : p.t === 6 ? "A" : "•", p.t === 5 ? "#22a852" : p.t === 6 ? "#2f6fd6" : "#c08a10", 5); }
@@ -4925,14 +5082,15 @@ export function createSta2Client(env) {
         const m = Math.hypot(jx, jy); if (m > 1) { jx /= m; jy /= m; }
         if (danceT > 0 && m >= 0.12) { danceT = 0; idleT = 0; }
         if (m < 0.12 || dlg || busy || deadT > 0 || disg.on) { jx = jy = 0; }
-        sinkTick(dt);
+        sinkTick(dt); boatIdle();
         if (drv) {
-          if (drv.fl) { floatCar(drv, jx, jy, dt); if (!inSea(drv.x, drv.z, 0.5)) endFloat(drv); }   // à flot : on peut encore regagner la rive
+          if (drv.boat) driveBoat(drv, jx, jy, dt);
+          else if (drv.fl) { floatCar(drv, jx, jy, dt); if (!inSea(drv.x, drv.z, 0.5)) endFloat(drv); }   // à flot : on peut encore regagner la rive
           else if (!drv.sink) { driveCar(drv, jx, jy, dt); if (inSea(drv.x, drv.z, 0.5)) startFloat(drv); } else drv.steer *= Math.max(0, 1 - dt * 3);
           syncCar(drv, dt);
           P.x = drv.x; P.z = drv.z; P.vx = P.vz = 0;
           if (lookId < 0 && drv.v > 1.5) yaw += ang(yaw, drv.h + Math.PI) * Math.min(1, dt * 2.2 * Math.min(1, drv.v / 10));   // la caméra se replace derrière
-          const kmh = Math.round(Math.abs(drv.v) * 3.6) + " km/h\n🔧 " + Math.max(0, Math.round(drv.hp == null ? 100 : drv.hp)) + " %"; setT(spd, kmh);
+          const kmh = Math.round(Math.abs(drv.v) * 3.6) + " km/h\n" + (drv.boat ? "🌊 " : "🔧 ") + Math.max(0, Math.round(drv.hp == null ? 100 : drv.hp)) + " %"; setT(spd, kmh);
         }
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         if (!drv) {
@@ -5070,7 +5228,7 @@ export function createSta2Client(env) {
           if (uw && deadT <= 0) { air -= dt; if (air <= 0) { air = 0; die("drown"); } } else if (deadT <= 0) air = Math.min(10, air + dt * 5);
           if (uw && deadT <= 0) { airEl.style.display = "block"; airEl.textContent = "🫧 Air : " + Math.ceil(air) + " s" + (drv ? " — SORS DE LA VOITURE (E) !" : ""); } else airEl.style.display = "none";
         }
-        fight(dt);
+        fight(dt); mpTick(dt);
         if (!inside) amb.update(dt, { animSwim: !!(GLB.actor && GLB.actor.ualActs && GLB.actor.ualActs.Swim_Fwd_Loop && GLB.actor.ualActs.Swim_Idle_Loop), player, pl, dead: deadT > 0, guns: myGuns.concat(playerColt), showGun: () => selW(cur), P, drv, swimming, cars, pcars, peds, wanted, shooting: alarmT > 0 });
         updateCharacterModels(dt);
         for (const c of cars) if (c !== drv && c.m.g.position.x !== c.x) syncCar(c, dt);
@@ -5114,7 +5272,7 @@ export function createSta2Client(env) {
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : cars[nearCar].boat ? "Piloter le jet-ski" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

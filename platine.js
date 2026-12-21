@@ -54,7 +54,32 @@ export const GAMES = {
     T("Termine la saison 1", 42, s => s.sta2.step), T("Termine la saison 2", 500, s => s.sta2.arcv)] }
 };
 
-export function createPlatine({ R, get, update, increment, $, toast, getMe, hidden }) {
+// Platine de chaque jeu : nom, emblème, couleur, puis le titre de chaque trophée
+const SKIN = {
+  snake: ["Roi des serpents", "🐍", "#4ade80", "Premiers anneaux|Sang froid|Première morsure|Constricteur|Anaconda"],
+  br: ["Dernier debout", "🪂", "#f59e0b", "Grand saut|Vétéran du terrain|Survivant|Traqueur|Légende de l'île"],
+  tk: ["Général d'acier", "💥", "#a3b18a", "Première chenille|Blindé|Tir au but|As du ricochet|Forteresse"],
+  sumo: ["Yokozuna", "🤼", "#fb7185", "Premier salut|Habitué du cercle|Hors du ring|Ozeki|Montagne"],
+  amog: ["Maître à bord", "🚀", "#ef4444", "Embarquement|Équipage fidèle|Mission réussie|Fin limier|Insoupçonnable"],
+  surv: ["Dernier rempart", "🧟", "#84cc16", "Première nuit|Résistant|Vétéran|Increvable"],
+  lab: ["Passe-muraille", "🗝️", "#eab308", "Première clé|Complices|Serrurier|Évadé professionnel"],
+  barre: ["Jamais balayé", "🌀", "#22d3ee", "Premier saut|Bons réflexes|Jambes d'acier|Intouchable"],
+  blockdash: ["Mur infranchissable", "🧱", "#fb923c", "Premier mur|Esquive|Funambule|Roc"],
+  sim: ["Cœur de la montagne", "⛏️", "#60a5fa", "Ruée vers l'or|Spéléologue|Ça brille !|Nouvelle vie|Éternel recommencement"],
+  fruit: ["Verger d'or", "🍎", "#f43f5e", "Cueilleur|Maître cueilleur|Grandes poches|Semelles de fer|Marchand de fruits"],
+  highway: ["Ruban d'asphalte", "🛣️", "#94a3b8", "Premier péage|Chef de chantier|Bâtisseur d'empire|Grosse équipe"],
+  dino: ["Ère du dino", "🦖", "#34d399", "Petites pattes|Sprint jurassique|Météore|Chasseur de géants|Extinction des boss"],
+  fish: ["Terreur des abysses", "🐟", "#38bdf8", "Premier casse-croûte|Gros appétit|Grande traversée|Aquarium|Collection marine"],
+  candy: ["Empire sucré", "🍬", "#f472b6", "Poche à gemmes|Coffre sucré|Petit investissement|Entrepreneur|Usine parfaite"],
+  sta: ["Parrain de la ville", "💵", "#22c55e", "Argent de poche|Gros bonnet|Millionnaire|Place au chaud|Propriétaire"],
+  sta2: ["Ville en cendres", "🔥", "#f97316", "Le casse du siècle|Dossier classé|Fin de saison|Les cendres"]
+};
+const METALS = { bronze: ["Bronze", "#e09a63", "#7a4320", 15], argent: ["Argent", "#eef2f7", "#8a97a8", 30], or: ["Or", "#ffe27a", "#b07d0c", 90], platine: ["Platine", "#e8fbff", "#5f8fb8", 300] };
+const grade = (i, n) => (i >= n - 1 ? "or" : i >= n - 3 ? "argent" : "bronze");
+// Coupe dessinée pour MoDa ; le platine porte l'emblème et la couleur du jeu
+const cup = (m, skin) => `<svg viewBox="0 0 48 48" class="pt-cup" aria-hidden="true"><path fill="${METALS[m][1]}" stroke="${METALS[m][2]}" stroke-width="2" d="M13 5h22v13c0 7-5 11-9 12v6l7 3v5H15v-5l7-3v-6c-4-1-9-5-9-12z"/><path fill="none" stroke="${METALS[m][2]}" stroke-width="3" d="M13 9H6c0 7 3 11 9 11M35 9h7c0 7-3 11-9 11"/>${skin ? `<circle cx="24" cy="17" r="10" fill="${skin[2]}"/><text x="24" y="21.5" font-size="12" text-anchor="middle">${skin[1]}</text>` : ""}</svg>`;
+
+export function createPlatine({ R, get, update, increment, $, getMe, hidden, beep }) {
   let data = { u: {}, g: {} }, saves = {}, uid = "", seen = null, timer = 0, box = null, busy = null;
   const key = () => "moda.plat." + uid;
   const keep = () => { try { localStorage.setItem(key(), JSON.stringify(data)); } catch { } };
@@ -90,10 +115,25 @@ export function createPlatine({ R, get, update, increment, $, toast, getMe, hidd
       G.t.forEach((t, i) => { if (!done(id, i) && num(t.val(s)) >= t.goal) fresh[`${id}_${i}`] = data.u[`${id}_${i}`] = Date.now(); });
       if (!before && isPlat(id)) plats.push(G.n);
     }
-    const n = Object.keys(fresh).length;
-    if (!n) return;
+    const keys = Object.keys(fresh);
+    if (!keys.length) return;
     keep(); update(R(`users/${uid}/plat/u`), fresh).catch(() => { });
-    toast(plats.length ? `💠 Platine obtenu : ${plats.join(", ")} !` : `🏆 ${n} trophée${n > 1 ? "s" : ""} débloqué${n > 1 ? "s" : ""}`);
+    const news = keys.filter(k => !hidden(k.split("_")[0])).map(k => {
+      const [id, i] = k.split("_"), m = grade(+i, GAMES[id].t.length);
+      return [m, SKIN[id][3].split("|")[i], `Trophée ${METALS[m][0].toLowerCase()} obtenu`];
+    });
+    if (news.length > 3) news.splice(3, news.length, ["argent", `${news.length - 3} autres trophées`, "Voir ta collection"]);
+    for (const [id, G] of Object.entries(GAMES)) if (!hidden(id) && isPlat(id) && keys.some(k => k.startsWith(id + "_"))) news.push(["platine", SKIN[id][0], `Platine de ${G.n}`, SKIN[id]]);
+    queue.push(...news); if (!showing) pop();
+  }
+  const queue = []; let showing = false;
+  function pop() {
+    const item = queue.shift(); showing = !!item; if (!item) return;
+    const [m, title, sub, skin] = item, e = el("div", "pt-pop");
+    e.setAttribute("role", "status"); e.innerHTML = cup(m, skin);
+    const txt = el("div"); txt.append(el("small", "", sub), el("b", "", title)); e.append(txt); document.body.append(e);
+    beep(880, .12, "sine", .05); setTimeout(() => beep(m === "platine" ? 1760 : 1320, .3, "sine", .05), 120);
+    setTimeout(() => { e.remove(); pop(); }, m === "platine" ? 5000 : 3000);
   }
   const check = () => (busy = busy || load().then(ok => { if (ok) unlock(); }).finally(() => { busy = null; }));
 
@@ -117,19 +157,30 @@ export function createPlatine({ R, get, update, increment, $, toast, getMe, hidd
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   function render() {
     const ids = Object.keys(GAMES), card = box.firstChild;
+    const count = { platine: 0, or: 0, argent: 0, bronze: 0 };
+    for (const id of ids) { GAMES[id].t.forEach((_, i) => { if (done(id, i)) count[grade(i, GAMES[id].t.length)]++; }); if (isPlat(id)) count.platine++; }
+    const pts = Object.entries(count).reduce((a, [m, n]) => a + METALS[m][3] * n, 0);
     const head = el("div", "pt-head"), close = el("button", "pt-x", "Fermer");
     close.onclick = () => box.remove();
-    head.append(el("h2", "", `💠 ${ids.filter(isPlat).length} / ${ids.length} platines`), close);
-    card.replaceChildren(head);
+    head.append(el("h2", "", `Niveau ${1 + Math.floor(pts / 150)}`), close);
+    const bar = el("progress"); bar.max = 150; bar.value = pts % 150;
+    const tally = el("div", "pt-tally");
+    for (const [m, n] of Object.entries(count)) { const c = el("span"); c.innerHTML = cup(m); c.append(` ${n}`); c.title = METALS[m][0]; tally.append(c); }
+    card.replaceChildren(head, bar, tally);
     for (const id of ids) {
-      const G = GAMES[id], secret = hidden(id), got = G.t.filter((_, i) => done(id, i)).length;
-      const d = el("details", isPlat(id) ? "pt-plat" : ""), sm = el("summary");
-      sm.append(el("span", "", secret ? "❓ ???" : G.n), el("span", "", isPlat(id) ? "💠 Platine" : `${got} / ${G.t.length}`));
-      d.append(sm);
+      const G = GAMES[id], K = SKIN[id], secret = hidden(id), got = G.t.filter((_, i) => done(id, i)).length, plat = isPlat(id);
+      const d = el("details", plat ? "pt-plat" : ""), sm = el("summary"), ic = el("span"), mid = el("div", "pt-mid");
+      d.style.setProperty("--c", secret ? "#667" : K[2]);
+      ic.innerHTML = cup("platine", secret ? null : K);
+      const prog = el("progress"); prog.max = G.t.length; prog.value = got;
+      mid.append(el("b", "", secret ? "❓ ???" : K[0]), el("small", "", secret ? "Jeu secret" : G.n), prog);
+      sm.append(ic, mid, el("span", "", `${Math.round(100 * got / G.t.length)} %`)); d.append(sm);
       if (!secret) { const s = stats(id); G.t.forEach((t, i) => {
-        const ok = done(id, i), row = el("div", ok ? "pt-t pt-ok" : "pt-t");
-        row.append(el("span", "", (ok ? "✅ " : "🔒 ") + t.name), el("span", "", ok ? "" : `${Math.min(Math.floor(num(t.val(s))), t.goal)} / ${t.goal}`));
-        d.append(row);
+        const ok = done(id, i), row = el("div", ok ? "pt-t pt-ok" : "pt-t"), ri = el("span"), txt = el("div", "pt-mid");
+        ri.innerHTML = cup(grade(i, G.t.length));
+        const when = ok ? `Obtenu le ${new Date(data.u[`${id}_${i}`]).toLocaleDateString("fr-FR")}` : `${Math.min(Math.floor(num(t.val(s))), t.goal)} / ${t.goal}`;
+        txt.append(el("b", "", K[3].split("|")[i]), el("small", "", t.name), el("small", "", when));
+        row.append(ri, txt); d.append(row);
       }); }
       card.append(d);
     }
@@ -141,15 +192,23 @@ export function createPlatine({ R, get, update, increment, $, toast, getMe, hidd
     await check(); render();
   }
 
-  const style = el("style", "", `.pt-back{position:fixed;inset:0;z-index:9999;background:#000a;display:flex;align-items:center;justify-content:center;padding:14px}
-.pt-card{width:min(460px,100%);max-height:88vh;overflow:auto;background:#171c2e;color:#eef2ff;border:2px solid #b9d4e8;border-radius:16px;padding:14px}
-.pt-head,.pt-card summary,.pt-t{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.pt-head h2{margin:0;font-size:1.25em}.pt-x{width:auto;margin:0}
-.pt-card details{border-top:1px solid #ffffff1f}.pt-card summary{cursor:pointer;padding:11px 2px;font-weight:700}
-.pt-plat summary{color:#bfeaff}.pt-t{padding:5px 8px;font-size:.92em;opacity:.75}.pt-ok{opacity:1}
+  const style = el("style", "", `.pt-back{position:fixed;inset:0;z-index:9999;background:#000b;display:flex;align-items:center;justify-content:center;padding:12px}
+.pt-card{width:min(480px,100%);max-height:90vh;overflow:auto;background:linear-gradient(#14336b,#070d1f 60%);color:#fff;border-radius:6px;padding:14px}
+.pt-head,.pt-card summary,.pt-t{display:flex;align-items:center;gap:12px}.pt-head{justify-content:space-between}
+.pt-head h2{margin:0;font-weight:300;font-size:1.6em}.pt-x{width:auto;margin:0}
+.pt-card progress{width:100%;height:5px;accent-color:var(--c,#7cc4ff)}
+.pt-tally{display:flex;justify-content:space-around;margin:8px 0 12px}.pt-tally span{display:flex;align-items:center;gap:4px}
+.pt-cup{width:44px;height:44px;flex:none;display:block}.pt-tally .pt-cup{width:28px;height:28px}
+.pt-mid{flex:1;display:flex;flex-direction:column;min-width:0;text-align:left}.pt-mid small{opacity:.7}
+.pt-card details{background:#ffffff0d;margin-top:6px;border-left:3px solid var(--c)}.pt-card summary{cursor:pointer;padding:8px 10px;list-style:none}
+.pt-card .pt-plat{background:linear-gradient(90deg,#bfeaff40,#ffffff0d)}
+.pt-t{padding:8px 10px 8px 22px;border-top:1px solid #ffffff14}.pt-t:not(.pt-ok) .pt-cup{filter:grayscale(1);opacity:.35}
+.pt-pop{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:10000;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);min-width:250px;background:#10151fee;color:#fff;padding:10px 16px;border-radius:40px;box-shadow:0 6px 24px #0008;pointer-events:none;animation:pt-in .35s ease-out}
+.pt-pop div{display:flex;flex-direction:column}.pt-pop small{opacity:.7}
+@keyframes pt-in{from{transform:translateX(110%)}}@media(prefers-reduced-motion:reduce){.pt-pop{animation:none}}
 .pt-open{width:100%;margin-bottom:10px}`);
   document.head.append(style);
-  const btn = el("button", "pt-open", "💠 Mes trophées platine"); btn.onclick = open; $("hGames").prepend(btn);
+  const btn = el("button", "pt-open", "🏆 Mes trophées"); btn.onclick = open; $("hGames").prepend(btn);
 
   // Au retour à l'accueil, on laisse le temps au jeu d'écrire sa sauvegarde avant de vérifier.
   return { lobby, open, home: () => { clearTimeout(timer); timer = setTimeout(check, 2500); } };

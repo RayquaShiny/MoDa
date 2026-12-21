@@ -2163,7 +2163,7 @@ function applyNeon(){const on=!!(me&&me.owner&&adm);document.documentElement.cla
   const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",on?"#050204":(window.__season?window.__season.tc:"#14102b"))}
 // ---------- Calendrier de l'avent (advent.js) : onglet 🎄 Avent, 24 cases + la case 25 de Noël (STA II), ouverture le 1er décembre 2026 à minuit (Paris) ----------
 const adv=createAdvent({R,get,update,onValue,increment,runTransaction,$,h,toast,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,openSta2:()=>joinSta2(),onVip:()=>{try{paintMaintenance();if(code&&lobby&&cur==="lobby")renderLobby()}catch{}},onDeco:()=>syncVipTag()});
-plat=createPlatine({R,get,update,increment,$,toast,getMe:()=>me,hidden:g=>rawHide(g)&&!isStaff()});
+plat=createPlatine({R,get,update,increment,$,beep:(...a)=>{try{beep(...a)}catch{}},getMe:()=>me,hidden:g=>rawHide(g)&&!isStaff()});
 // Pseudo VIP en lobby : si la décoration / l'emoji change pendant qu'on est dans un lobby, on met à jour notre étiquette (vp / ve)
 function syncVipTag(){if(!me||!code||!lobby)return;const p=(lobby.players||{})[me.uid];if(!p)return;const t=adv.vipTag();
   if((p.vp||null)===(t.vp||null)&&(p.ve||null)===(t.ve||null))return;

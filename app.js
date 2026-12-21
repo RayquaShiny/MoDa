@@ -1408,9 +1408,9 @@ $("start").onclick=async()=>{
     const left=Object.keys(snakes).filter(u=>snakes[u].a);
     if(ids.length>1?left.length<=1:left.length===0){
       un();played("snake");pub({o:1,w:left[0]?snakes[left[0]].n:null});
+      {const p=(lobby&&lobby.players)||{},f={end:Date.now()},w=ids.length>1&&left[0];if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
       setTimeout(async()=>{const cp=(lobby&&lobby.players)||{},up={status:"lobby"};
         ids.filter(u=>cp[u]).forEach(u=>up[`players/${u}/ready`]=u===me.uid);
-        if(ids.length>1&&left[0]&&cp[left[0]])up[`players/${left[0]}/wins`]=(cp[left[0]].wins||0)+1;
         try{await update(R(`lobbies/${c}`),up)}catch{}},5000);
       return;
     }
@@ -1461,6 +1461,7 @@ async function startSurv(){
       if(d<RAD[m[4]]+13&&t.inv<=0){t.hp--;t.inv=12;if(t.hp<=0)t.a=0}});
     if(!ids.some(u=>P[u].a)){
       un();played("surv");pub({o:1,msg:`Défaite à la vague ${wv} · ☠ ${kills}`});
+      update(R(`lobbies/${c}`),{end:Date.now()}).catch(()=>{});
       setTimeout(async()=>{const cp=(lobby&&lobby.players)||{},u2={status:"lobby"};ids.filter(u=>cp[u]).forEach(u=>u2[`players/${u}/ready`]=u===me.uid);try{await update(R(`lobbies/${c}`),u2)}catch{}},6000);
       return;
     }
@@ -1862,6 +1863,7 @@ async function startLab(){
       if(all&&act.length&&act.every(u=>P[u].ex)){clr=1;brk=25;msg=`Niveau ${lv} réussi !`}
       if(lives<=0){
         un();played("lab");pub({o:1,lf:0,msg:`Défaite au niveau ${lv} · ${lv-1} réussi${lv>2?"s":""}`});
+        update(R(`lobbies/${c}`),{end:Date.now()}).catch(()=>{});
         setTimeout(async()=>{const cp2=(lobby&&lobby.players)||{},u2={status:"lobby"};ids.filter(u=>cp2[u]).forEach(u=>u2[`players/${u}/ready`]=u===me.uid);try{await update(R(`lobbies/${c}`),u2)}catch{}},6000);
         return}
     }
@@ -2009,9 +2011,9 @@ async function startBr(){
     if(al.length<=1){
       un();played("br");
       const w=al[0];pub({o:1,msg:w?`🏆 ${P[w].n} gagne ! ☠ ${P[w].k}`:"Match nul"});
+      {const p=(lobby&&lobby.players)||{},f={end:Date.now()};if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
       setTimeout(async()=>{const cp2=(lobby&&lobby.players)||{},up={status:"lobby"};
         ids.filter(u=>cp2[u]).forEach(u=>up[`players/${u}/ready`]=u===me.uid);
-        if(w&&cp2[w])up[`players/${w}/wins`]=(cp2[w].wins||0)+1;
         try{await update(R(`lobbies/${c}`),up)}catch{}},6000);
       return;
     }
@@ -2330,9 +2332,9 @@ async function startTk(){
     if(al.length<=1){
       un();played("tk");
       const w=al[0];pub({o:1,msg:w?`🏆 ${P[w].n} gagne ! ☠ ${P[w].k}`:"Match nul"});
+      {const p=(lobby&&lobby.players)||{},f={end:Date.now()};if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
       setTimeout(async()=>{const cp2=(lobby&&lobby.players)||{},up={status:"lobby"};
         ids.filter(u=>cp2[u]).forEach(u=>up[`players/${u}/ready`]=u===me.uid);
-        if(w&&cp2[w])up[`players/${w}/wins`]=(cp2[w].wins||0)+1;
         try{await update(R(`lobbies/${c}`),up)}catch{}},6000);
       return;
     }

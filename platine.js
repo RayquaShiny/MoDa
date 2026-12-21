@@ -181,9 +181,12 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
   // Appelé à chaque changement du lobby : compte les manches finies et mes victoires.
   function lobby(code, l, me) {
     const p = l && l.players && l.players[me]; if (!p || !GAMES[l.game] || GAMES[l.game].save) return;
-    if (!seen || seen.code !== code) seen = { code, status: l.status, wins: num(p.wins), at: Date.now() };
-    if (l.status === "playing" && seen.status !== "playing") { seen.at = Date.now(); seen.wins = num(p.wins); }
-    if (l.status === "lobby" && seen.status === "playing" && Date.now() - seen.at >= MIN_ROUND) {
+    if (!seen || seen.code !== code) seen = { code, status: l.status, wins: num(p.wins), at: Date.now(), end: l.end, done: false };
+    if (l.status === "playing" && seen.status !== "playing") { seen.at = Date.now(); seen.wins = num(p.wins); seen.end = l.end; seen.done = false; }
+    // La manche compte dès l'écran de fin (l.end) ; le retour au lobby reste en secours.
+    const over = (l.status === "playing" && l.end !== seen.end) || (l.status === "lobby" && seen.status === "playing");
+    if (over && !seen.done && Date.now() - seen.at >= MIN_ROUND) {
+      seen.done = true;
       const id = l.game, w = num(p.wins) > seen.wins ? 1 : 0;
       load().then(ok => {
         if (!ok) return;

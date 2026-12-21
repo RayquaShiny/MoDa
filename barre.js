@@ -193,12 +193,11 @@ export async function startBarre(env) {
     un(); if (env.played) env.played("barre"); else set(R("stats/gamesPlayed"), increment(1)).catch(() => { });
     const wt = w && w.t !== undefined;
     pub({ o: 1, msg: wt ? `🏆 Les ${TN[w.t]} ont survécu à la barre !` : w ? `🏆 ${P[w].n} a survécu à la barre !` : "🌀 La barre malicieuse gagne !" });
+    { const p = (getLobby() || {}).players || {}, f = { end: Date.now() }; (wt ? ids.filter(u => TEAM[u] === w.t) : w ? [w] : []).forEach(u => { if (p[u]) f[`players/${u}/wins`] = (p[u].wins || 0) + 1; }); update(R(`lobbies/${c}`), f).catch(() => { }); }
     setTimeout(async () => {
       if (getCode() !== c) return;
       const cp = (getLobby() || {}).players || {}, up = { status: "lobby" };
       ids.filter(u => cp[u]).forEach(u => up[`players/${u}/ready`] = u === getMe().uid);
-      if (wt) ids.filter(u => TEAM[u] === w.t && cp[u]).forEach(u => { up[`players/${u}/wins`] = (cp[u].wins || 0) + 1; });
-      else if (w && cp[w]) up[`players/${w}/wins`] = (cp[w].wins || 0) + 1;
       try { await update(R(`lobbies/${c}`), up); } catch { }
     }, 6000);
   };

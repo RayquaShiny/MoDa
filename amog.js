@@ -339,10 +339,11 @@ export async function startAmog(env) {
     ph = "o";
     const names = ids.filter(u => P[u].imp).map(u => P[u].n).join(", ");
     pub({ o: 1, w, msg: (w === "c" ? "🚀 L'équipage gagne !" : "🔪 Les imposteurs gagnent !") + ` Imposteur${imps.size > 1 ? "s" : ""} : ${names}` });
+    { const p = (getLobby() || {}).players || {}, f = { end: Date.now() }; ids.filter(u => p[u] && (w === "c" ? !P[u].imp : P[u].imp)).forEach(u => { f[`players/${u}/wins`] = (p[u].wins || 0) + 1; }); update(RF(`lobbies/${c}`), f).catch(() => { }); }
     setTimeout(async () => {
       if (getCode() !== c) return;
       const cp = (getLobby() || {}).players || {}, up = { status: "lobby" };
-      ids.filter(u => cp[u]).forEach(u => { up[`players/${u}/ready`] = u === getMe().uid; if (w === "c" ? !P[u].imp : P[u].imp) up[`players/${u}/wins`] = (cp[u].wins || 0) + 1; });
+      ids.filter(u => cp[u]).forEach(u => { up[`players/${u}/ready`] = u === getMe().uid; });
       try { await update(RF(`lobbies/${c}`), up); } catch { }
     }, 8000);
   };

@@ -214,6 +214,7 @@ export async function startBlockDash(env){
    const srt=ids.slice().sort((a,b)=>P[b].td-P[a].td),win=alive[0]||(srt.length>1&&P[srt[0]].td-P[srt[1]].td>.05?srt[0]:null);
    const rk=[...alive,...ids.filter(u=>!P[u].a).sort((a,b)=>P[b].td-P[a].td)];
    pub({o:1,rk,msg:solo?soloMsg:win?`🏆 ${P[win].n} remporte Block Dash !`:"Égalité, tout le monde est tombé !"});
+   update(ref(`lobbies/${c}`),{end:Date.now()}).catch(()=>{});
    setTimeout(async()=>{if(getCode()!==c)return;const cp=(getLobby()||{}).players||{},up={status:"lobby"};ids.filter(u=>cp[u]).forEach(u=>up[`players/${u}/ready`]=u===getMe().uid);try{await update(ref(`lobbies/${c}`),up);if(played)played("blockdash")}catch{}},6500);
    return;
   }

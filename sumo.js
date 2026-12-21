@@ -142,11 +142,11 @@ export async function startSumo(env) {
   const finish = w => {
     un(); if (env.played) env.played("sumo"); else set(R("stats/gamesPlayed"), increment(1)).catch(() => { });
     pub({ o: 1, msg: w ? `🏆 ${P[w].n} gagne ! ☠ ${P[w].k}` : "Match nul" });
+    { const p = (getLobby() || {}).players || {}, f = { end: Date.now() }; if (w && p[w]) f[`players/${w}/wins`] = (p[w].wins || 0) + 1; update(R(`lobbies/${c}`), f).catch(() => { }); }
     setTimeout(async () => {
       if (getCode() !== c) return;                        // l'hôte a quitté entre-temps : on ne recrée rien
       const cp = (getLobby() || {}).players || {}, up = { status: "lobby" };
       ids.filter(u => cp[u]).forEach(u => up[`players/${u}/ready`] = u === getMe().uid);
-      if (w && cp[w]) up[`players/${w}/wins`] = (cp[w].wins || 0) + 1;
       try { await update(R(`lobbies/${c}`), up); } catch { }
     }, 6000);
   };

@@ -252,6 +252,9 @@ export function createPlatine({ R, get, update, increment, $, getMe, hidden, bee
   document.head.append(style);
   const btn = el("button", "pt-open", "🏆 Mes trophées"); btn.onclick = open; $("hGames").prepend(btn);
 
+  // Pendant les parties aussi : vérification régulière, pour que l'animation sorte en plein jeu.
+  setInterval(() => { if (getMe() && !document.hidden) check(); }, 8000);
+
   // Au retour à l'accueil, on laisse le temps au jeu d'écrire sa sauvegarde avant de vérifier.
   return { lobby, open, home: () => { clearTimeout(timer); timer = setTimeout(check, 2500); } };
 }

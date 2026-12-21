@@ -1452,10 +1452,53 @@ export function createStaClient(env) {
   const admCash = n => { me.cash += n; persist(true); admMsg(`💰 +$${n}`); };
   const admArms = () => { for (let n = 1; n <= 4; n++) me.ammo[n] = WPN[n].max; if (!me.wpn) me.wpn = 1; me.gunT = performance.now(); persist(true); admMsg("🔫 Toutes les armes, munitions au max"); };
   const admFix = () => { me.dm = 0; me.hh = 100; persist(true); admMsg("🔧 Voiture / hélico réparés"); };
+  // ----- Cadeaux : le owner débloque le RPG / l'hélico à un ami (users/<uid>/staGift, lu par le jeu de l'ami) -----
+  let gfBox = null, unG = null;
+  const gfClose = () => { if (gfBox) { gfBox.remove(); gfBox = null; } };
+  function applyGift(v) {
+    if (!v) return;
+    const got = [];
+    if (v.h && !me.hu) { me.hu = 1; me.hh = 100; got.push("🚁 HÉLICOPTÈRE"); }
+    if (v.r && !me.rpgAmmoUnlocked) { me.rpgQuest = 1; me.rpgParts = [0, 1, 2]; me.ammoQuest = 1; me.rpgAmmoUnlocked = 1; pw = 0; me.ammo[4] = WPN[4].max; got.push("🚀 RPG"); }
+    if (!got.length) return;
+    persist(true); toast(`🎁 Un admin t'a débloqué : ${got.join(" + ")}${v.h && !me.g ? " (achète le garage pour utiliser l'hélico)" : ""}`);
+  }
+  async function gfGive(f, name, gift, label) {
+    try {
+      const path = `users/${f}/staGift`, old = (await get(RF(path))).val() || {};
+      await set(RF(path), { ...old, ...gift });
+      admMsg(`🎁 ${label} débloqué pour ${name}`);
+    } catch { admMsg("Échec : écriture refusée ou pas de connexion"); }
+  }
+  async function gfOpen() {
+    gfClose(); admOpen = false;
+    const mk = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; };
+    const card = mk("div", "width:min(360px,100%);max-height:80vh;overflow:auto;background:#10101a;color:#fff;border:2px solid #ffd23f;border-radius:10px;padding:12px");
+    const box = gfBox = mk("div", "position:fixed;inset:0;z-index:99999;background:#000a;display:flex;align-items:center;justify-content:center;padding:12px");
+    const btn = (label, fn) => { const b = mk("button", "width:auto;margin:0;padding:6px 10px;flex:1", label); b.type = "button"; b.onclick = fn; return b; };
+    const info = mk("div", "padding:8px 0;opacity:.7", "Chargement des amis…");
+    card.append(mk("b", "color:#ffd23f", "🎁 Débloquer pour un ami"), info, btn("Fermer", gfClose)); box.append(card);
+    box.onclick = e => { if (e.target === box) gfClose(); };
+    (document.fullscreenElement || document.body).append(box);
+    try {
+      const ids = Object.keys((await get(RF(`friends/${myUid}`))).val() || {});
+      const names = await Promise.all(ids.map(f => get(RF(`users/${f}/name`)).then(s => s.val() || "?").catch(() => "?")));
+      info.textContent = ids.length ? "" : "Tu n'as pas encore d'amis.";
+      ids.forEach((f, i) => {
+        const row = mk("div", "display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;border-top:1px solid #fff2");
+        row.append(mk("div", "width:100%", names[i]),
+          btn("🚀 RPG", () => gfGive(f, names[i], { r: 1 }, "RPG")),
+          btn("🚁 Hélico", () => gfGive(f, names[i], { h: 1 }, "Hélico")),
+          btn("Les deux", () => gfGive(f, names[i], { r: 1, h: 1 }, "RPG + hélico")));
+        card.insertBefore(row, card.lastChild);
+      });
+    } catch { info.textContent = "Impossible de charger tes amis."; }
+  }
   const ADM_SEC = [                                                     // [titre, colonnes, [[libellé, action, actif?], …]]
     ["TEMPS", 3, [["☀️ JOUR", () => setPhase(0)], ["🌙 NUIT", () => setPhase(DAY_S + 1)], ["⟲ AUTO", () => setPhase(null), () => dnOff === 0]]],
     ["JOUEUR", 2, [["❤️ SOIN", admHeal], ["⭐ POLICE → 0", admCalm], ["💰 +$1 000", () => admCash(1000)], ["💰 +$10 000", () => admCash(10000)], ["🔫 ARMES MAX", admArms], ["🔧 RÉPARER", admFix]]],
-    ["TÉLÉPORTATION", 3, [["🏠 GARAGE", () => admTp(GZ, "Garage")], ["🔫 ARMURERIE", () => admTp(ZONES.arms, "Armurerie")], ["🏥 HÔPITAL", () => admTp(ZONES.heal, "Hôpital")]]]
+    ["TÉLÉPORTATION", 3, [["🏠 GARAGE", () => admTp(GZ, "Garage")], ["🔫 ARMURERIE", () => admTp(ZONES.arms, "Armurerie")], ["🏥 HÔPITAL", () => admTp(ZONES.heal, "Hôpital")]]],
+    ["AMIS", 1, [["🎁 DÉBLOQUER RPG / HÉLICO", () => gfOpen()]]]
   ];
   const ADM_L = (() => {
     let y = 34; const bt = [], labs = [];
@@ -3057,6 +3100,7 @@ function frame(now) {
           }
         } catch { }
         gLoaded = true; savedG = gStr();
+        if (active) { if (unG) unG(); unG = onValue(RF(`users/${myUid}/staGift`), g => applyGift(g.val()), () => { }); }
       }).catch(() => { });
       dnOff = 0; unD = onValue(RF(`games/${c}/dn`), snap => { const v = snap.val(); dnOff = typeof v === "number" ? v : 0; }); unS = onValue(RF(`games/${c}/state`), onState); unP = onValue(RF(`games/${c}/p`), onP);
       timer = setInterval(simLoop, 50); raf = requestAnimationFrame(frame);
@@ -3067,7 +3111,7 @@ function frame(now) {
       if (!introSeen()) setTimeout(() => { if (active) introShow(); }, 700);   // une fois pour tout le monde, même les anciens joueurs : l'intro se lance toute seule, puis les nouveautés
       else if (staHasNews()) setTimeout(() => { if (active) newsShow(); }, 1200);   // sinon : les nouveautés, si tu ne les as pas vues
       return () => {
-        active = false; clearInterval(timer); unS && unS(); unP && unP(); unD && unD(); unD = null; admOpen = false; if (raf) cancelAnimationFrame(raf); raf = 0; keys.clear(); stick = null; hostOn = false; fireKey = false; fireId = null;
+        active = false; clearInterval(timer); unS && unS(); unP && unP(); unD && unD(); unD = null; unG && unG(); unG = null; gfClose(); admOpen = false; if (raf) cancelAnimationFrame(raf); raf = 0; keys.clear(); stick = null; hostOn = false; fireKey = false; fireId = null;
         SND.stop(); persist(true); if (!dupe) remove(RF(`games/${c}/p/${myUid}`)).catch(() => { });
         introEnd(false); newsClose(false); if (nbtn) { nbtn.remove(); nbtn = null; }
         x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.setLineDash([]); x.textAlign = "start";

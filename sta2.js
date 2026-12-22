@@ -3085,13 +3085,14 @@ const heliTick = (jx, jy, dt) => {
         }
         if (climb) supported = Math.max(supported, climb.sy);
   // dégâts de chute à l'atterrissage (depuis le point le plus haut)
+  if (!(jumpH > 0)) P.bigFall = false;
   if (drv || para || climb) P.peak = 0;
   else if (jumpH > 0) P.peak = Math.max(P.peak || 0, stepH + jumpH);
   else if (P.peak) { const drop = P.peak - stepH; P.peak = 0; if (drop > 3.5 && !swimming) hurt(Math.min(60, Math.round((drop - 3.5) * 8))); }
         if (!climb) {
           if (supported >= stepH) { stepH = supported; stepV = 0; }
     else if (!drv && !swimming && !inside && !para && stepH + jumpH - supported > 3.5) {   // grande chute : une seule gravité, comme un long saut
-      jumpH += stepH - supported; stepH = supported; stepV = 0;
+      jumpH += stepH - supported; stepH = supported; stepV = 0; P.bigFall = true;   // la caméra suit la chute
     }
           else {                                                     // on tombe d'un rebord : la chute accélère
             if (stepV === 0) { fallFrom = stepH; stepV = 3; } stepV = Math.min(26, stepV + 40 * stepDt); const was = stepH; stepH = Math.max(supported, stepH - stepV * stepDt);
@@ -5848,8 +5849,10 @@ if (env.getMe() && env.getMe().owner) {
         aim0 = aim;
         { const up = kick * Math.min(1, dt * 18); pitch = Math.max(-0.2, pitch - up); kick -= up; }
         if (!(arcRT.cam && arcRT.cam())) { const fov = aim ? 46 : 62; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix(); } }
-        const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
-        const camOff = drv ? -((drv.sink || 0) + (drv.fy || 0)) : (para ? jumpH : 0) + stepH + (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
+        const falling = !drv && !flying && !para && P.bigFall && jumpH > 0;
+        const camYaw = yaw + (P.swing || 0);   // décalage de caméra seulement : les commandes ne changent pas
+        const cp = Math.cos(pitch), dx = Math.sin(camYaw) * cp, dy = Math.sin(pitch), dz = Math.cos(camYaw) * cp;
+        const camOff = drv ? -((drv.sink || 0) + (drv.fy || 0)) : (para || falling ? jumpH : 0) + stepH + (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
         const solid = (qx, qy, qz, m) => {
           if (qy < 0.3 + dep) return true;
           for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - m && qx < b.x1 + m && qz > b.z0 - m && qz < b.z1 + m) return true;
@@ -5863,7 +5866,10 @@ if (env.getMe() && env.getMe().owner) {
         for (let t = 0.3; t <= DD; t += 0.2) {
           if (solid(ox + dx * t, oy + dy * t, oz + dz * t, 0.3)) { want = Math.max(0.5, t - 0.35); break; }
         }
-        if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * (aim ? 10 : 3));
+        // en chute, si le mur de l'immeuble bloque la vue, la caméra passe côté vide, face au perso
+        if (falling && want < 2.5) P.swingOn = true; else if (!falling) P.swingOn = false;
+        P.swing = (P.swing || 0) + ang(P.swing || 0, P.swingOn ? ang(yaw, P.ry) : 0) * Math.min(1, dt * (P.swingOn ? 9 : 4));
+        if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * (aim || falling ? 10 : 3));
         if (!(arcRT.cam && arcRT.cam())) {   // pendant une cinématique, la caméra est pilotée par le plan en cours
           cam.position.set(ox + dx * camD, Math.max(0.35 + dep, oy + dy * camD) - camBump * 0.6, oz + dz * camD);
           cam.lookAt(ox, (drv ? 1.3 : 1.6) + camOff, oz);

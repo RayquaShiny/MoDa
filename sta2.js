@@ -78,8 +78,7 @@ body.gm #s2box{border-radius:0}
 .s2bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#d9363e,#ff8a5c);transition:width .2s}
 .s2wp{padding:2px 12px;border-radius:10px;font-size:clamp(11px,2vw,14px);font-weight:800;background:#0a1424d0;border:1px solid #ffffff3a;white-space:nowrap}
 .s2note{position:absolute;left:50%;top:62px;transform:translateX(-50%);padding:4px 14px;border-radius:12px;background:#0a1424e8;border:1px solid #ffd97888;font-weight:800;font-size:clamp(11px,2vw,15px);opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
-#s2xh{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #ffffffd0;border-radius:50%;box-shadow:0 0 6px #000a;display:none;pointer-events:none}
-#s2xh:after{content:"";position:absolute;left:8px;top:8px;width:2px;height:2px;background:#ff4a3a;box-shadow:0 0 3px #f00}
+#s2xh{position:absolute;left:50%;top:50%;width:0;height:0;display:none;pointer-events:none;--g:8px;--c:#fff}
 #s2rad{position:absolute;right:10px;top:112px;width:clamp(86px,19vw,140px);aspect-ratio:1;border-radius:50%;border:2px solid #ffffff77;box-shadow:0 4px 16px #0007;pointer-events:none}
 #s2fire,#s2swp{position:absolute;border-radius:50%;border:2px solid #ffffffaa;color:#fff;pointer-events:auto;touch-action:none;display:none;box-shadow:0 6px 18px #0007}
 #s2fire{right:18px;bottom:96px;width:70px;height:70px;background:radial-gradient(circle at 35% 30%,#ff7a59,#b8242b);font-size:28px}
@@ -382,18 +381,28 @@ export function createSta2Client(env) {
       shallow.rotation.x = -Math.PI / 2; shallow.position.y = -0.53; scene.add(shallow);
       // la mer : on peut y nager ; en voiture on coule. Limite large autour de l'île pour le joueur et les voitures
       const SEAL = ISL + 46;
-      const inSea = (x, z, m) => { const h = ISL + 7, r = 26, ax = Math.abs(x) - (h - r), az = Math.abs(z) - (h - r); return Math.hypot(Math.max(ax, 0), Math.max(az, 0)) + Math.min(Math.max(ax, az), 0) - r > (m || 0); };
+      // ---- extension est : grand pont et île Aurore ----
+      const EX = 185, EH = 30, BW = 7;   // centre et demi-côté de la nouvelle île, demi-largeur du pont
+      const onExt = (x, z, m) => (x >= HALF && x <= EX - EH + 1 && Math.abs(z) <= BW - m) || (Math.abs(x - EX) <= EH - m && Math.abs(z) <= EH - m);
+      const toExt = (o, m) => {   // ramène sur le pont ou la nouvelle île
+        if (o.x < EX - EH + m) { o.z = Math.max(-(BW - m), Math.min(BW - m, o.z)); return; }
+        o.x = Math.min(EX + EH - m, o.x); o.z = Math.max(-(EH - m), Math.min(EH - m, o.z));
+      };
+      const inSea = (x, z, m) => { if (onExt(x, z, 0)) return false; const h = ISL + 7, r = 26, ax = Math.abs(x) - (h - r), az = Math.abs(z) - (h - r); return Math.hypot(Math.max(ax, 0), Math.max(az, 0)) + Math.min(Math.max(ax, az), 0) - r > (m || 0); };
       const clampSea = (o, mg) => {
         if (inside && (!o || o === P)) return;
         o = o || P; const R = 40, L = SEAL - (mg || 0.6);
-        o.x = Math.max(-L, Math.min(L, o.x)); o.z = Math.max(-L, Math.min(L, o.z));
-        const cx = Math.max(-(L - R), Math.min(L - R, o.x)), cz = Math.max(-(L - R), Math.min(L - R, o.z));
+        const XE = EX + EH + 35;   // la mer s'étend au-delà de la nouvelle île
+        o.x = Math.max(-L, Math.min(XE, o.x)); o.z = Math.max(-L, Math.min(L, o.z));
+        const cx = Math.max(-(L - R), Math.min(XE - R, o.x)), cz = Math.max(-(L - R), Math.min(L - R, o.z));
         const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz);
         if (d > R) { o.x = cx + dx / d * R; o.z = cz + dz / d * R; }
       };
       // limite de déplacement : rectangle arrondi (on reste sur l'île)
       const clampIsland = (o, mg) => {
         o = o || P; const R = 22, L = ISL - (mg || 0.6);
+        if (onExt(o.x, o.z, mg || 0.6)) return;
+        if (o.x > ISL + 7) return toExt(o, mg || 0.6);
         o.x = Math.max(-L, Math.min(L, o.x)); o.z = Math.max(-L, Math.min(L, o.z));
         const cx = Math.max(-(L - R), Math.min(L - R, o.x)), cz = Math.max(-(L - R), Math.min(L - R, o.z));
         const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz);
@@ -403,6 +412,8 @@ export function createSta2Client(env) {
       // jusqu'au bord de l'eau (même forme que inSea). Plus de mur invisible avant la plage.
       const clampLand = (o, mg) => {
         o = o || P; const m = mg || 0.6, R = 26 - m, ci = ISL + 7 - m - R;
+        if (onExt(o.x, o.z, m)) return;
+        if (o.x > ISL + 7) return toExt(o, m);
         const cx = Math.max(-ci, Math.min(ci, o.x)), cz = Math.max(-ci, Math.min(ci, o.z));
         const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz);
         if (d > R) { o.x = cx + dx / d * R; o.z = cz + dz / d * R; }
@@ -423,7 +434,7 @@ export function createSta2Client(env) {
         const rock = (x, z, s, gold) => { const col = [0x7b7d82, 0x8c8a84, 0x6c7076][(rnd() * 3) | 0]; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), gold ? new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x4a3000, specular: 0xfff2b0, shininess: 70, flatShading: true }) : new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2, top: s * 1.05 - 0.15, mesh: r }); { const bx = boxes[boxes.length - 1]; try { r.updateMatrixWorld(true); const hit = new THREE.Raycaster(new THREE.Vector3(x, 12, z), new THREE.Vector3(0, -1, 0)).intersectObject(r)[0]; if (hit) bx.top = hit.point.y - 0.15; } catch { } } };
         for (let n = 0; n < 26; n++) {   // le long des 4 côtés de la plage
           const side = n % 4, t = (rnd() - 0.5) * (HALF * 2 - 8), off = HALF + 4.2 + rnd() * 3;
-          const x = side < 2 ? t : (side === 2 ? off : -off), z = side < 2 ? (side === 0 ? off : -off) : t;
+          const x = side < 2 ? t : (side === 2 ? off : -off), z = side < 2 ? (side === 0 ? off : -off) : side === 2 && Math.abs(t) < 10 ? (t < 0 ? t - 10 : t + 10) : t;   // entrée du pont dégagée
           if (n % 3 === 0) { const sz = 0.7 + rnd() * 0.9, gd = n === 21; BEACH_ROCKS.push({ n, x, z, gold: gd }); rock(x, z, gd ? 2.4 : sz, gd); } else palm(x, z);   // n° 21 : le rocher doré
         }
       }
@@ -802,6 +813,45 @@ export function createSta2Client(env) {
         } else {
           const hh = TILE * (1 + hsh(i, j) % 4);   // 8, 16, 24 ou 32 m
           building(x, z, 16, 16, hh, sideMat(PAL[hsh(j, i + 7) % PAL.length], 16, hh));
+        }
+      }
+      // ================= GRAND PONT ET ÎLE AURORE =================
+      {
+        const put = (geo, c, x, y, z) => { const m = new THREE.Mesh(geo, c.isMaterial ? c : mat(c)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+        const cube = (w, h, d, c, x, y, z) => put(new THREE.BoxGeometry(w, h, d), c, x, y, z);
+        const solid = (w, h, d, c, x, z) => { cube(w, h, d, c, x, h / 2, z); boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h }); };
+        const beam = (a, b, r, c) => { const v = b.clone().sub(a), m = put(new THREE.CylinderGeometry(r, r, v.length(), 6), c, 0, 0, 0); m.position.copy(a).addScaledVector(v, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); };
+        const V = (x, y, z) => new THREE.Vector3(x, y, z), RED = 0xc4402f;
+        const x0 = HALF, x1 = EX - EH, len = x1 - x0, sea = ISL + 7;
+        cube(len, 1, BW * 2, 0x565d68, x0 + len / 2, -0.48, 0);                               // tablier
+        for (let x = x0 + 3; x < x1; x += 4) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.03, 0);
+        for (const s of [-1, 1]) {
+          solid(x1 - sea, 1.1, 0.3, RED, (sea + x1) / 2, s * (BW - 0.15));                     // garde-corps
+          const top = [V(96, 34, s * 7.9), V(132, 34, s * 7.9)];
+          for (const p of top) solid(1.8, 36, 1.8, RED, p.x, s * 7.9);                         // pylônes
+          const line = [V(sea, 1, s * 7.2), top[0], V(114, 7, s * 7.2), top[1], V(x1, 1, s * 7.2)];
+          for (let i = 0; i < 4; i++) beam(line[i], line[i + 1], 0.28, RED);                    // câbles porteurs
+          for (let x = sea + 4; x < x1; x += 5) {
+            const i = x < 96 ? 0 : x < 114 ? 1 : x < 132 ? 2 : 3, a = line[i], b = line[i + 1], y = a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+            if (y > 1.6) beam(V(x, 0, s * 7.2), V(x, y, s * 7.2), 0.07, 0xdddddd);             // suspentes
+          }
+        }
+        for (const x of [96, 132]) { cube(1.4, 1.6, 17, RED, x, 32, 0); cube(5, 4, 19, 0x8b8d90, x, -3, 0); }
+        // l'île : roche, sable, esplanade, route en boucle
+        cube(EH * 2 + 6, 3, EH * 2 + 6, 0x6f6a62, EX, -2.1, 0);
+        cube(EH * 2, 1, EH * 2, 0xecdcaa, EX, -0.53, 0);
+        cube(46, 0.1, 46, 0x565d68, EX, -0.045, 0);
+        cube(30, 0.1, 30, 0x79b45c, EX, -0.025, 0);
+        for (const [dx, dz, h, c] of [[-9, -9, 16, 0x7488b4], [9, -9, 26, 0x5d6f95], [-9, 9, 22, 0x959db1]]) {
+          solid(9, h, 9, c, EX + dx, dz);
+          for (let y = 3; y < h - 1; y += 3) cube(9.1, 1, 9.1, 0xbfe3ff, EX + dx, y, dz);      // étages vitrés
+        }
+        solid(4, 18, 4, 0xf2f2f2, EX + 25, 25);                                                // phare
+        for (const y of [5, 11]) cube(4.1, 2, 4.1, RED, EX + 25, y, 25);
+        put(new THREE.SphereGeometry(1.6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff2a0 }), EX + 25, 19.2, 25);
+        for (const [dx, dz] of [[5, 5], [12, 5], [5, 12], [12, 12], [-26, -20], [-26, 20], [20, -27], [-5, 27]]) {
+          solid(0.6, 3, 0.6, 0x6f522f, EX + dx, dz);
+          put(new THREE.SphereGeometry(1.8, 10, 8), 0x3f8a41, EX + dx, 4, dz);
         }
       }
       // marquage au sol : pointillés jaunes au milieu des rues (un seul InstancedMesh)
@@ -2111,7 +2161,7 @@ export function createSta2Client(env) {
       let story = { step: 0, money: 0, phone: false, msgs: [] }, saved = null;
       try { const v = JSON.parse(localStorage.getItem(SKEY) || "null"); if (v && typeof v.step === "number") { saved = v; story = normStory(v); } } catch { }
       let extra = saved ? { own: saved.own, ammo: saved.ammo, px: saved.px, pz: saved.pz } : null;
-      const restorePos = e => { if (e && Number.isFinite(+e.px) && Number.isFinite(+e.pz) && Math.abs(+e.px) < ISL + 6 && Math.abs(+e.pz) < ISL + 6) { P.x = +e.px; P.z = +e.pz; } };
+      const restorePos = e => { if (e && Number.isFinite(+e.px) && Number.isFinite(+e.pz) && ((Math.abs(+e.px) < ISL + 6 && Math.abs(+e.pz) < ISL + 6) || onExt(+e.px, +e.pz, 0))) { P.x = +e.px; P.z = +e.pz; } };
       restorePos(extra);
       // ================= SAISON 2 « LES CENDRES » : état de la progression (le décor, les cinématiques et les missions sont plus bas) =================
       const ARC_UNLOCK = 42;   // étape de la saison 1 à atteindre pour voir apparaître Kessler (42 = saison 1 terminée ; mets 0 pour tester tout de suite)
@@ -2432,7 +2482,7 @@ export function createSta2Client(env) {
       if (story.step === 0) setTimeout(() => { if (!stop) banner("CHAPITRE 1", "Livraison urgente"); }, 600);
 
       // ---------- commandes ----------
-      let yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
+      let aim0 = false, yaw = Math.PI / 4 + Math.PI, pitch = 0.3, camD = 4.6; const DIST = 4.6;
       const keys = {}, joy = { x: 0, y: 0 };
       let jumpH = 0, jumpV = 0, stepH = 0, stepV = 0, fallFrom = 0, stepDt = 1 / 60, danceT = 0, idleT = 0;
       // Escalade automatique façon GTA : accrochage puis hissage progressif.
@@ -2453,7 +2503,7 @@ export function createSta2Client(env) {
       let lookId = -1, lx = 0, ly = 0;
       on(canvas, "contextmenu", e => e.preventDefault());
       on(canvas, "pointerdown", e => { e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch { } if (lookId < 0) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; } });
-      on(canvas, "pointermove", e => { if (e.pointerId !== lookId) return; yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(0.05, Math.min(1.1, pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
+      on(canvas, "pointermove", e => { if (e.pointerId !== lookId) return; if (Math.abs(e.clientX - lx) + Math.abs(e.clientY - ly) > 10) lock = null; yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(-0.2, Math.min(1.1, pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
       const lookEnd = e => { if (e.pointerId === lookId) lookId = -1; };
       on(canvas, "pointerup", lookEnd); on(canvas, "pointercancel", lookEnd); on(canvas, "lostpointercapture", lookEnd);
       on(canvas, "wheel", e => e.preventDefault(), { passive: false });
@@ -2866,6 +2916,9 @@ export function createSta2Client(env) {
       let armor = 0, stam = 1, stamLock = false;   // gilet pare-balles et endurance (course)
       let hp = 100, heat = 0, wanted = 0, cur = 0, cool = 0, lost = 0, deadT = 0, deadKind = "", bust = 0, calmT = 0, spawnT = 2, aimT = 0, fireDown = false, fireEdge = false, hurtT = 0, noteT = 0, nearCop = false;
       const vD = new THREE.Vector3(), v3 = new THREE.Vector3();
+      // --- tir façon GTA : visée, verrouillage, chargeurs, recul, roue des armes ---
+      const MAG = [0, 12, 30, 6, 30], RLT = [0, 1.1, 1.6, 2.2, 1.9], clip = MAG.slice();
+      let aimHeld = false, aimTog = false, lock = null, bloom = 0, kick = 0, rld = 0, relW = 0, markT = 0;
       ui.insertAdjacentHTML("afterbegin", '<div id="s2vig"></div><div id="s2dmg"></div>');
       ui.insertAdjacentHTML("beforeend", '<div id="s2uw"></div><div id="s2air"></div><div id="s2xh"></div><div class="s2note" id="s2note"></div><canvas id="s2rad" width="140" height="140"></canvas>' +
         '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2stam"><i id="s2staf"></i></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button><button id="s2run">🏃</button><button id="s2hb">🛑</button>');
@@ -2976,7 +3029,7 @@ export function createSta2Client(env) {
         }
         refreshWallGuns();   // met aussi à jour le mur d'armes de l'Ammu-Nation
       };
-      const selW = (i) => { if (!own[i]) return; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i && !(j === 1 && playerColt); }); if (playerColt) playerColt.visible = i === 1; };
+      const selW = (i) => { if (!own[i]) return; if (i !== cur) rld = 0; cur = i; myGuns.forEach((g, j) => { if (g) g.visible = j === i && !(j === 1 && playerColt); }); if (playerColt) playerColt.visible = i === 1; };
       const cyc = (d) => { let i = cur; for (let n = 0; n < 5; n++) { i = (i + d + 5) % 5; if (own[i]) return selW(i); } };
       selW(0);
       const applyExtra = () => {
@@ -2986,6 +3039,42 @@ export function createSta2Client(env) {
       };
       applyExtra();
 
+      const gfx = document.createElement("style");
+      xh.innerHTML = "<i class='d'></i><i class='t' style='--a:0deg'></i><i class='t' style='--a:90deg'></i><i class='t' style='--a:180deg'></i><i class='t' style='--a:270deg'></i><i class='r'></i><i class='h'></i><i class='x' style='--a:45deg'></i><i class='x' style='--a:135deg'></i><i class='x' style='--a:225deg'></i><i class='x' style='--a:315deg'></i>";
+      gfx.textContent = "#s2xh i{position:absolute;display:block;box-sizing:border-box;left:0;top:0}#s2xh .d{width:4px;height:4px;margin:-2px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #000a}#s2xh .t,#s2xh .x{width:2px;height:8px;margin:-4px -1px;background:var(--c);box-shadow:0 0 0 1px #000a;transform:rotate(var(--a)) translateY(calc(-4px - var(--g)))}#s2xh .r,#s2xh .h{display:none;border-radius:50%}#s2xh .r{width:calc(var(--g)*2);height:calc(var(--g)*2);margin:calc(var(--g)*-1);border:2px solid var(--c);filter:drop-shadow(0 0 1px #000)}#s2xh.shot .r{display:block}#s2xh.shot .t{display:none}#s2xh.foe{--c:#ff3b30}#s2xh .h{width:58px;height:58px;margin:-29px;background:conic-gradient(var(--hc) var(--hp),#0008 0);-webkit-mask:radial-gradient(circle,#0000 24px,#000 25px);mask:radial-gradient(circle,#0000 24px,#000 25px)}#s2xh.lock .h{display:block}#s2xh .x{display:none;height:10px;margin-top:-5px;transform:rotate(var(--a)) translateY(-11px)}#s2xh.hit .x{display:block;background:#fff}#s2xh.kill .x{display:block;background:#ff2a1a;height:14px}#s2aim{position:absolute;right:100px;bottom:104px;width:54px;height:54px;border-radius:50%;border:2px solid #ffffffaa;background:#10151fcc;color:#fff;font-size:24px;pointer-events:auto;touch-action:none}#s2wheel{position:absolute;inset:0;display:none;background:#0008;pointer-events:auto;z-index:30}#s2wheel button{position:absolute;width:92px;height:92px;margin:-46px;border-radius:50%;border:3px solid #ffffff55;background:#10151fe6;color:#fff;font:700 11px sans-serif}#s2wheel button.on{border-color:#ffd24a}#s2wheel button:disabled{opacity:.3}";
+      ui.appendChild(gfx);
+      const wheel = document.createElement("div"); wheel.id = "s2wheel"; ui.appendChild(wheel);
+      const aimB = document.createElement("button"); aimB.id = "s2aim"; aimB.textContent = "🎯"; if (coarse) ui.appendChild(aimB);
+      const flash = new THREE.PointLight(0xffc860, 0, 9); scene.add(flash);
+      const closeWheel = () => { wheel.style.display = "none"; };
+      const openWheel = () => {
+        setFire(false); wheel.textContent = "";
+        WP.forEach((w, i) => {
+          const b = document.createElement("button"), a = i / 5 * Math.PI * 2 - Math.PI / 2;
+          b.style.left = "calc(50% + " + Math.cos(a) * 118 + "px)"; b.style.top = "calc(50% + " + Math.sin(a) * 118 + "px)";
+          b.textContent = w.ic + " " + w.n + (i && own[i] ? " " + ammo[i] : ""); b.disabled = !own[i]; if (i === cur) b.className = "on";
+          const pick = e => { e.preventDefault(); e.stopPropagation(); selW(i); closeWheel(); };
+          b.onpointerdown = pick; b.onpointerenter = () => { if (!coarse && own[i]) { selW(i); for (const o of wheel.children) o.className = o === b ? "on" : ""; } };
+          wheel.appendChild(b);
+        });
+        wheel.style.display = "block";
+      };
+      const reload = () => { if (!cur || rld > 0 || clip[cur] >= Math.min(MAG[cur], ammo[cur])) return; rld = RLT[cur]; relW = cur; note("Rechargement…"); };
+      // cible la plus proche du centre de l'écran, sans mur devant ; les policiers passent en premier
+      const findLock = () => {
+        cam.getWorldDirection(vD);
+        let best = null, score = 0.9;
+        for (const k of cops.concat(peds)) {
+          if (!k.on || k.dead) continue;
+          const x = k.x - cam.position.x, y = 1.2 - cam.position.y, z = k.z - cam.position.z, d = Math.hypot(x, y, z);
+          if (d > Math.min(WP[cur].rg, 45)) continue;
+          const dot = (x * vD.x + y * vD.y + z * vD.z) / d;
+          if (dot < 0.9 || rayBoxes(cam.position, v3.set(x / d, y / d, z / d), d) < d - 0.5) continue;
+          const sc = dot + (k.ped ? 0 : 0.05);
+          if (sc > score) { score = sc; best = k; }
+        }
+        return best;
+      };
       // --- effets : traînées de balles, éclairs de bouche ---
       const fx = [], tGeo = new THREE.BoxGeometry(0.035, 0.035, 1), tMat = new THREE.MeshBasicMaterial({ color: 0xffe9a0, fog: false }), cMat = new THREE.MeshBasicMaterial({ color: 0xff9a70, fog: false });
       const pMats = {}, puff = (x, y, z, s, life, col) => { const k = col || 0xffffff; const m = pMats[k] || (pMats[k] = new THREE.SpriteMaterial({ map: glowTex, color: k, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); const sp = new THREE.Sprite(m); sp.position.set(x, y, z); sp.scale.setScalar(s); scene.add(sp); fx.push({ m: sp, l: life, L: life, s }); };
@@ -3185,11 +3274,17 @@ export function createSta2Client(env) {
         if (w.mel) { cool = w.rt; addW(0.02); let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); } return; }
         const rg = inside && inside.range;   // stand de tir de l'Ammu-Nation : munitions illimitées, aucune alerte
         if (ammo[cur] <= 0 && !rg) { cool = 0.35; note("Plus de munitions !"); return; }
-        if (!rg) { ammo[cur]--; alarmT = 4; scare(P.x, P.z, 42, 5.5); }
+        if (!rg && clip[cur] <= 0) { reload(); return; }
+        if (!rg) { clip[cur]--; ammo[cur]--; alarmT = 4; scare(P.x, P.z, 42, 5.5); }
         cool = w.rt;
+        const aiming = aimHeld || aimTog, sp = w.sp * (aiming ? 0.4 : 1) + bloom * (w.pel ? 0.2 : 1);
+        bloom = Math.min(0.05, bloom + (w.auto ? 0.006 : 0.014));
+        kick += [0, 0.022, 0.009, 0.07, 0.014][cur] * (aiming ? 0.6 : 1);
+        flash.position.set(P.x + Math.sin(P.ry), 1.5, P.z + Math.cos(P.ry)); flash.intensity = 2.5;
+        let marked = 0;
         const mx = P.x + Math.sin(P.ry) * 0.75, my = 1.45, mz = P.z + Math.cos(P.ry) * 0.75, o = cam.position;
         for (let n = 0; n < (w.pel || 1); n++) {
-          v3.set(vD.x + (Math.random() - 0.5) * w.sp * 2, vD.y + (Math.random() - 0.5) * w.sp * 2, vD.z + (Math.random() - 0.5) * w.sp * 2).normalize();
+          v3.set(vD.x + (Math.random() - 0.5) * sp * 2, vD.y + (Math.random() - 0.5) * sp * 2, vD.z + (Math.random() - 0.5) * sp * 2).normalize();
           let t = rayBoxes(o, v3, w.rg + camD), tgt = null; if (v3.y < 0) t = Math.min(t, -o.y / v3.y);
           for (const k of cops.concat(peds)) {
             if (!k.on || k.dead) continue; const cx = k.x - o.x, cy = 1.1 - o.y, cz = k.z - o.z, tt = cx * v3.x + cy * v3.y + cz * v3.z; if (tt < 1 || tt > t) continue;
@@ -3209,8 +3304,16 @@ export function createSta2Client(env) {
           const ex = o.x + v3.x * t, ey = o.y + v3.y * t, ez = o.z + v3.z * t;
           if (!tgt && !hc && !rt) amb.impact(ex, ey, ez);
           if (hc) { hc.byP = true; if (hc.civ) addW(0.25); dmgCar(hc, w.dmg * 0.7 * (w.pel ? 0.5 : 1)); }
-          tracer(mx, my, mz, ex, ey, ez); puff(ex, ey, ez, 0.5, 0.18, tgt ? 0xff5030 : 0xffe0a0); if (tgt) hitCop(tgt, w.dmg); if (rt) rt.hit();
+          tracer(mx, my, mz, ex, ey, ez); puff(ex, ey, ez, 0.5, 0.18, tgt ? 0xff5030 : 0xffe0a0);
+          if (tgt) {
+            const hx = tgt.x - o.x, hy = 1.65 - o.y, hz = tgt.z - o.z, ht = hx * v3.x + hy * v3.y + hz * v3.z;
+            const head = (hx - v3.x * ht) ** 2 + (hy - v3.y * ht) ** 2 + (hz - v3.z * ht) ** 2 < 0.07;
+            hitCop(tgt, w.dmg * (head ? (w.pel ? 1.5 : 2.5) : 1));
+            if (head) puff(tgt.x, 1.7, tgt.z, 0.9, 0.2, 0xff2010);
+            marked = Math.max(marked, tgt.dead ? 2 : 1); if (tgt.dead && lock === tgt) lock = null;
+          } if (rt) rt.hit();
         }
+        if (marked) { markT = marked === 2 ? 0.35 : 0.12; xh.classList.toggle("kill", marked === 2); xh.classList.add("hit"); }
         puff(mx, my, mz, 1.1, 0.06);
         amb.shot(cur, mx, my, mz, P.ry);
         if (!rg) addW(w.ht);   // chaque tir fait monter la chaleur (comme STA I) : sans délit, la police ne bouge pas
@@ -3220,13 +3323,19 @@ export function createSta2Client(env) {
         if (typing(e) || e.repeat) return;
         if (e.code === "Space") { e.preventDefault(); setFire(true); }
         else if (e.code === "KeyQ") cyc(1);
+        else if (e.code === "KeyX") reload();
+        else if (e.code === "Tab") { e.preventDefault(); if (!drv && !dlg) openWheel(); }
         else if (/^Digit[1-5]$/.test(e.code)) selW(+e.code.slice(5) - 1);
       });
-      on(window, "keyup", e => { if (e.code === "Space") setFire(false); });
+      on(window, "keyup", e => { if (e.code === "Space") setFire(false); else if (e.code === "Tab") closeWheel(); });
+      // souris : clic droit maintenu = viser, clic gauche pendant la visée = tirer
+      const mouse = e => { if (e.pointerType !== "mouse") return; const was = aimHeld; aimHeld = !!(e.buttons & 2); if (aimHeld || was) setFire(aimHeld && !!(e.buttons & 1)); };
+      on(canvas, "pointerdown", mouse); on(canvas, "pointermove", mouse); on(window, "pointerup", mouse); on(window, "blur", () => { aimHeld = false; closeWheel(); });
+      on(aimB, "pointerdown", e => { e.preventDefault(); e.stopPropagation(); aimTog = !aimTog; });
       on(canvas, "wheel", e => { if (!drv) cyc(e.deltaY > 0 ? 1 : -1); }, { passive: true });
       on(fireB, "pointerdown", e => { e.preventDefault(); setFire(true); }); on(fireB, "pointerup", () => setFire(false)); on(fireB, "pointercancel", () => setFire(false)); on(fireB, "pointerleave", () => setFire(false));
       tap(q("s2swp"), () => cyc(1));
-      if (coarse) { wpEl.style.pointerEvents = "auto"; wpEl.style.cursor = "pointer"; tap(wpEl, () => cyc(1)); }   // toucher le nom de l'arme : arme suivante
+      if (coarse) { wpEl.style.pointerEvents = "auto"; wpEl.style.cursor = "pointer"; tap(wpEl, openWheel); tap(wheel, closeWheel); }   // toucher le nom de l'arme : arme suivante
 
       // --- objets à ramasser : armes (pastilles dorées) et soins (pastilles vertes) ---
       let picks = [];
@@ -3525,7 +3634,7 @@ export function createSta2Client(env) {
       amb = createAmbiance(THREE, { scene, ui, on, boxes, inSea, typing, coarse, HALF, ISL, parks: [[cc(1), cc(1)], [cc(3), cc(2)]] });
 
       // --- mini-carte : tourne avec la caméra ; un appui (ou C) ouvre la grande carte, nord en haut ---
-      const MW = 120, MK = 6;   // demi-largeur du monde dessiné, pixels par mètre du fond
+      const MW = 240, MK = 3;   // demi-largeur du monde dessiné, pixels par mètre du fond
       let mapBg = null, mapBig = false;
       const drawMapBg = () => {   // le décor ne bouge pas : dessiné une seule fois
         const c = document.createElement("canvas"); c.width = c.height = MW * 2 * MK; const g = c.getContext("2d");
@@ -3543,6 +3652,7 @@ export function createSta2Client(env) {
           rr(x - BLK / 2, z - BLK / 2, BLK, BLK, 1.5, park ? "#79b45c" : "#b9bec6");
           if (park) { g.fillStyle = "#d9d0b8"; g.fillRect(x - 1.5, z - BLK / 2 + 1, 3, BLK - 2); g.fillRect(x - BLK / 2 + 1, z - 1.5, BLK - 2, 3); g.beginPath(); g.arc(x, z, i === 1 ? 6 : 4.6, 0, 7); g.fill(); if (i === 1) { g.fillStyle = "#58b4e6"; g.beginPath(); g.arc(x, z, 2.9, 0, 7); g.fill(); } }
         }
+        rr(EX - EH, -EH, EH * 2, EH * 2, 2, "#ecdcaa"); rr(EX - 23, -23, 46, 46, 1, "#565d68"); rr(EX - 15, -15, 30, 30, 1, "#79b45c");
         for (const b of boxes) {
           const w = b.x1 - b.x0, h = b.z1 - b.z0;
           if (w > 5) {   // immeuble : ombre portée + toit
@@ -3550,6 +3660,7 @@ export function createSta2Client(env) {
             rr(b.x0, b.z0, w, h, 1, b.h > 20 ? "#5d6f95" : "#7b8499"); rr(b.x0 + 1.2, b.z0 + 1.2, w - 2.4, h - 2.4, 0.6, b.h > 20 ? "#7488b4" : "#959db1");
           } else { const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2; g.fillStyle = b.h >= 4 ? "#3f8a41" : "#8b8d90"; g.beginPath(); g.arc(x, z, b.h >= 4 ? 1.5 : w / 2, 0, 7); g.fill(); }
         }
+        rr(HALF, -BW, EX - EH - HALF, BW * 2, 0.5, "#c4402f"); rr(HALF, -BW + 1.5, EX - EH - HALF, BW * 2 - 3, 0.5, "#565d68");
         return c;
       };
       const places = () => [
@@ -3562,8 +3673,8 @@ export function createSta2Client(env) {
         if (!mapBg) mapBg = drawMapBg();
         const u = S / css;                                     // un « pixel écran » en pixels du canvas
         const a = mapBig ? 0 : yaw, ca = Math.cos(a), sa = Math.sin(a);
-        const ox = mapBig ? 0 : P.x, oz = mapBig ? 0 : P.z;
-        const sc = mapBig ? S / 2 / 82 : S / 2 / (drv ? 58 : 40);   // en voiture on voit plus loin
+        const ox = mapBig ? 75 : P.x, oz = mapBig ? 0 : P.z;
+        const sc = mapBig ? S / 2 / 155 : S / 2 / (drv ? 58 : 40);   // en voiture on voit plus loin
         const rp = (x, z) => { const dx = x - ox, dz = z - oz; return [S / 2 + (dx * ca - dz * sa) * sc, S / 2 + (dx * sa + dz * ca) * sc]; };
         const dot = (x, z, col, r) => { const p = rp(x, z); rc.fillStyle = col; rc.strokeStyle = "#0a1424"; rc.lineWidth = 1.2 * u; rc.beginPath(); rc.arc(p[0], p[1], r * u, 0, 7); rc.fill(); rc.stroke(); };
         const badge = (p, txt, col, r) => { rc.fillStyle = col; rc.strokeStyle = "#fff"; rc.lineWidth = 1.5 * u; rc.beginPath(); rc.arc(p[0], p[1], r * u, 0, 7); rc.fill(); rc.stroke(); rc.fillStyle = "#fff"; rc.font = "800 " + r * 1.35 * u + "px system-ui,sans-serif"; rc.textAlign = "center"; rc.textBaseline = "middle"; rc.fillText(txt, p[0], p[1] + 0.5 * u); };
@@ -3631,7 +3742,12 @@ export function createSta2Client(env) {
         else if (story.step === 13 && drv === cars[0] && deadT <= 0 && Math.hypot(cars[0].x - POS.wh.x, cars[0].z - POS.wh.z) < 7) { story.money += 2000; go(14); banner("🏁 Chapitre 4 terminé", "+2 000 $"); schedule("m4"); }
         else if (story.step === 13 && deadT <= 0) setT(q("s2qo"), objective());
         const w = WP[cur]; if (!fireDown) fireEdge = false;
-        if (fireDown && cool <= 0 && !disg.on && !drv && !swimming && (!inside || inside.range) && deadT <= 0 && (w.auto || fireEdge)) { fire(); fireEdge = false; }
+        bloom = Math.max(0, bloom - dt * 0.09); flash.intensity = Math.max(0, flash.intensity - dt * 40);
+        if (markT > 0 && (markT -= dt) <= 0) xh.classList.remove("hit", "kill");
+        clip[cur] = Math.min(clip[cur], ammo[cur]);
+        if (rld > 0 && (rld -= dt) <= 0) clip[relW] = Math.min(MAG[relW], ammo[relW]);
+        else if (rld <= 0 && cur && !clip[cur] && ammo[cur]) reload();
+        if (fireDown && cool <= 0 && !disg.on && !drv && !swimming && (!inside || inside.range) && deadT <= 0 && (w.auto || fireEdge) && rld <= 0) { fire(); fireEdge = false; }
         if (deadT > 0) { deadT -= dt; if (deadT <= 0) respawn(); }
         player.rotation.x = deadT > 0 ? -1.45 : 0;
         for (const p of picks) { if (p.ten > 0) { p.ten -= dt; p.g.visible = p.ten <= 0; } p.it.rotation.y += dt * 1.8; p.it.position.y = 1.1 + Math.sin(tm * 2 + p.x) * 0.12; if (p.g.visible && !drv && deadT <= 0 && Math.hypot(P.x - p.x, P.z - p.z) < 1.5) take(p); }
@@ -3670,8 +3786,28 @@ export function createSta2Client(env) {
         const st = "★".repeat(wanted).replace(/★/g, "<b>★</b>") + "☆".repeat(5 - wanted); if (stEl.dataset.s !== st) { stEl.dataset.s = st; stEl.innerHTML = st; } stEl.classList.toggle("fl", wanted > 0 && lost > 0);
         const hw = Math.max(0, hp).toFixed(0) + "%"; if (hpf.style.width !== hw) hpf.style.width = hw;
         setT(hpn, "♥ " + Math.max(0, Math.round(hp)) + (armor > 0 ? "  🛡 " + Math.round(armor) : "")); { const sw2 = Math.round(stam * 100) + "%"; if (staf.style.width !== sw2) staf.style.width = sw2; } hpBar.classList.toggle("low", hp > 0 && hp < 30);
-        setT(wpEl, cur === 0 ? "👊 Poings" : WP[cur].ic + " " + WP[cur].n + " · " + ammo[cur]);
+        setT(wpEl, cur === 0 ? "👊 Poings" : WP[cur].ic + " " + WP[cur].n + " · " + (rld > 0 ? "…" : clip[cur]) + " / " + Math.max(0, ammo[cur] - clip[cur]));
         const xs = cur > 0 && !drv && deadT <= 0 && !dlg ? "block" : "none"; if (xh.style.display !== xs) xh.style.display = xs;
+        if (xs === "block") {
+          xh.style.setProperty("--g", Math.round(3 + (w.sp || 0) * (aimHeld || aimTog ? 110 : 260) + bloom * 320) + "px");
+          xh.classList.toggle("shot", !!w.pel);
+          xh.classList.toggle("lock", !!lock);
+          let foe = !!lock;   // viseur rouge dès qu'il passe sur quelqu'un à portée
+          if (!foe) {
+            cam.getWorldDirection(vD); const o = cam.position;
+            foe = cops.concat(peds).some(k => {
+              if (!k.on || k.dead) return false;
+              const x = k.x - o.x, y = 1.2 - o.y, z = k.z - o.z, t = x * vD.x + y * vD.y + z * vD.z;
+              return t > 1 && t < w.rg + camD && (x - vD.x * t) ** 2 + (y - vD.y * t) ** 2 + (z - vD.z * t) ** 2 < 0.7 && rayBoxes(o, vD, t) >= t - 0.5;
+            });
+          }
+          xh.classList.toggle("foe", foe);
+          if (lock) {   // anneau de vie de la cible : vert, orange puis rouge
+            lock.hpMax = Math.max(lock.hpMax || 0, lock.hp);
+            const f = Math.max(0, lock.hp / lock.hpMax);
+            xh.style.setProperty("--hp", Math.round(f * 100) + "%"); xh.style.setProperty("--hc", f > 0.6 ? "#4ade80" : f > 0.3 ? "#ffb020" : "#ff3b30");
+          }
+        }
         if ((rdT -= dt) <= 0) { rdT = 0.05; radar(); }
       };
 
@@ -5276,6 +5412,20 @@ export function createSta2Client(env) {
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
         // instantanément contre un obstacle (jamais de traversée) et se rallonge en douceur
+        const aim = (aimHeld || aimTog) && cur > 0 && !drv && !swimming && deadT <= 0 && !dlg && !(arcRT.cam && arcRT.cam());
+        if (aim) {
+          aimT = Math.max(aimT, 0.15);
+          if (!aim0) lock = findLock();
+          if (lock && (!lock.on || lock.dead || Math.hypot(lock.x - P.x, lock.z - P.z) > 50)) lock = null;
+          if (lock) {
+            const ax = P.x + rx * 0.8, az = P.z + rz * 0.8, k = Math.min(1, dt * 12);
+            yaw += ang(yaw, Math.atan2(ax - lock.x, az - lock.z)) * k;
+            pitch += (Math.atan2(1.6 + stepH - 1.15, Math.hypot(lock.x - ax, lock.z - az)) - pitch) * k;
+          }
+        } else lock = null;
+        aim0 = aim;
+        { const up = kick * Math.min(1, dt * 18); pitch = Math.max(-0.2, pitch - up); kick -= up; }
+        if (!(arcRT.cam && arcRT.cam())) { const fov = aim ? 46 : 62; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix(); } }
         const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
         const camOff = drv ? -((drv.sink || 0) + (drv.fy || 0)) : stepH + (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
         const solid = (qx, qy, qz, m) => {
@@ -5283,15 +5433,15 @@ export function createSta2Client(env) {
           for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - m && qx < b.x1 + m && qz > b.z0 - m && qz < b.z1 + m) return true;
           return false;
         };
-        let sh = drv ? 0 : 0.55;
+        let sh = drv ? 0 : aim ? 0.8 : 0.55;
         while (sh > 0.05 && solid(P.x + rx * sh, 1.55, P.z + rz * sh, 0.2)) sh -= 0.1;
         if (sh < 0.05) sh = 0;
-        const ox = P.x + rx * sh, oy = (drv ? 2.1 : 1.6) + camOff, oz = P.z + rz * sh, DD = drv ? 7.5 : DIST;
+        const ox = P.x + rx * sh, oy = (drv ? 2.1 : 1.6) + camOff, oz = P.z + rz * sh, DD = drv ? 7.5 : aim ? 2.5 : DIST;
         let want = DD;
         for (let t = 0.3; t <= DD; t += 0.2) {
           if (solid(ox + dx * t, oy + dy * t, oz + dz * t, 0.3)) { want = Math.max(0.5, t - 0.35); break; }
         }
-        if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * 3);
+        if (want < camD) camD = want; else camD += (want - camD) * Math.min(1, dt * (aim ? 10 : 3));
         if (!(arcRT.cam && arcRT.cam())) {   // pendant une cinématique, la caméra est pilotée par le plan en cours
           cam.position.set(ox + dx * camD, Math.max(0.35 + dep, oy + dy * camD) - camBump * 0.6, oz + dz * camD);
           cam.lookAt(ox, (drv ? 1.3 : 1.6) + camOff, oz);

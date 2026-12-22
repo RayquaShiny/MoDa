@@ -2780,14 +2780,16 @@ export function createSta2Client(env) {
       };
       Object.assign(heli, buildHeli(heli.g));
       heli.g.position.set(heli.x, 0, heli.z); heli.g.rotation.y = heli.h;
-      const heliBlocked = (x, z, y) => boxes.some(b => y < b.h + 0.4 && x > b.x0 - 3 && x < b.x1 + 3 && z > b.z0 - 3 && z < b.z1 + 3);
-      const heliTick = (jx, jy, dt) => {
+      const heliBlocked = (x, z, y) => boxes.some(b => y < b.h - 0.05 && x > b.x0 - 3 && x < b.x1 + 3 && z > b.z0 - 3 && z < b.z1 + 3);
+    // hauteur du toit sous l'hélico (0 = pas de toit) : les poteaux étroits ne comptent pas
+const roofUnder = (x, z, y) => boxes.reduce((m, b) => b.x1 - b.x0 >= 3 && b.z1 - b.z0 >= 3 && b.h > 2 && b.h <= y + 0.5 && x > b.x0 - 1.2 && x < b.x1 + 1.2 && z > b.z0 - 1.2 && z < b.z1 + 1.2 ? Math.max(m, b.h) : m, 0);
+const heliTick = (jx, jy, dt) => {
         heli.rotor.rotation.y += 22 * dt; heli.tail.rotation.x += 30 * dt; if (heli.mixer) heli.mixer.update(dt);
         const lift = (keys.Space ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0);
-        const floor = inSea(heli.x, heli.z, 0.5) ? 2 : 0;
+        const floor = Math.max(inSea(heli.x, heli.z, 0.5) ? 2 : 0, roofUnder(heli.x, heli.z, heli.y));
         const ny = Math.max(floor, Math.min(65, heli.y + lift * 9 * dt));
         if (!(ny < heli.y && heliBlocked(heli.x, heli.z, ny))) heli.y = ny;
-        const air = heli.y > 0.4;
+        const air = heli.y > roofUnder(heli.x, heli.z, heli.y) + 0.4;
         heli.v += ((air ? jy * 20 : 0) - heli.v) * Math.min(1, dt * 1.4);
         if (air) heli.h -= jx * 1.7 * dt;
         const o = { x: heli.x + Math.sin(heli.h) * heli.v * dt, z: heli.z + Math.cos(heli.h) * heli.v * dt }; clampSea(o, 3);
@@ -2836,7 +2838,7 @@ export function createSta2Client(env) {
       // hélico abandonné en vol : il redescend tout seul et se pose (sur le sol, l'eau ou un toit)
       const heliIdle = (dt) => {
         if (flying || heli.y <= 0 || !heli.g.visible) return;
-        const floor = inSea(heli.x, heli.z, 0.5) ? 2 : 0, ny = Math.max(floor, heli.y - 7 * dt);
+        const floor = Math.max(inSea(heli.x, heli.z, 0.5) ? 2 : 0, roofUnder(heli.x, heli.z, heli.y)), ny = Math.max(floor, heli.y - 7 * dt);
         if (heliBlocked(heli.x, heli.z, ny)) return;
         heli.y = ny; heli.rotor.rotation.y += 14 * dt; heli.g.position.y = ny; heli.g.rotation.set(0, heli.h, 0);
       };
@@ -3076,11 +3078,10 @@ export function createSta2Client(env) {
         }
         let supported = 0;
         for (const b of boxes) {
-          if (b.h > 2.0 && !b.cl) continue;
-          const insideX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
+                    const insideX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
           const insideZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
           const bt = b.top !== undefined ? b.top : b.h + 0.12;
-          if (insideX && insideZ && bt <= stepH + jumpH + 0.4) supported = Math.max(supported, bt);   // trop haut pour être « avalé » : on doit l'escalader (ou sauter assez haut)
+          if (insideX && insideZ && bt <= stepH + jumpH + 0.4) { supported = Math.max(supported, bt); if (b.h > 2.0 && !b.cl && jumpH > 0 && bt > stepH) { jumpH = Math.max(0, stepH + jumpH - bt); stepH = bt; if (!jumpH) { jumpV = 0; para = false; } } }   // trop haut pour être « avalé » : on doit l'escalader (ou sauter assez haut)
         }
         if (climb) supported = Math.max(supported, climb.sy);
         if (!climb) {
@@ -3092,7 +3093,7 @@ export function createSta2Client(env) {
         }
         for (let it = 0; it < 2; it++) for (const b of boxes) {
           if (climb && b === climb.box) continue;
-          if ((b.h <= 2.0 || b.cl) && stepH >= (b.top !== undefined ? b.top - 0.01 : b.h)) {
+          if ((b.h <= 2.0 || b.cl) ? stepH >= (b.top !== undefined ? b.top - 0.01 : b.h) : stepH + jumpH >= b.h - 0.3) {
             const onX = P.x > b.x0 - RAD * 0.35 && P.x < b.x1 + RAD * 0.35;
             const onZ = P.z > b.z0 - RAD * 0.35 && P.z < b.z1 + RAD * 0.35;
             if (onX && onZ) continue;
@@ -5498,7 +5499,12 @@ export function createSta2Client(env) {
         if (flying) {
           let x = heli.x, z = heli.z;
           for (const a of [1, -1]) { const px = heli.x + Math.cos(heli.h) * 3.4 * a, pz = heli.z - Math.sin(heli.h) * 3.4 * a; if (!heliBlocked(px, pz, Math.max(1, heli.y))) { x = px; z = pz; break; } }
-          const alt = heli.y;
+          const alt = heli.y, roof = roofUnder(heli.x, heli.z, alt);
+if (roof && alt - roof <= 1.2) {   // posé sur un toit : on descend dessus
+  if (roofUnder(x, z, alt) !== roof) { x = heli.x; z = heli.z; }
+  heliStop(); P.x = x; P.z = z; P.vx = P.vz = 0; pY = 0; stepH = roof + 0.12; stepV = 0; jumpV = jumpH = 0; para = swimming = false;
+  player.position.set(x, stepH, z); return;
+}
           heliStop(); P.x = x; P.z = z; P.vx = P.vz = 0; pY = 0; stepH = 0; stepV = 0; jumpV = 0; jumpH = alt > 1.2 ? alt : 0; para = jumpH > 4;
           swimming = jumpH < 0.3 && inSea(x, z, 0.5);
           player.position.set(x, jumpH, z); if (para) note("🪂 Parachute ouvert"); return;

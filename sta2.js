@@ -745,46 +745,7 @@ export function createSta2Client(env) {
           sign(3.4, -8.55, 0, "PARC DE L'EST");
         }
       };
-      // ---------- le chantier : caisses, conteneurs, échafaudage et plate-forme, avec des planques d'argent ----------
-      // Parcours : sol → caisses → conteneur → échafaudage → plate-forme. Chaque marche se grimpe avec la même animation d'escalade.
       const yardBags = []; let yardMask = null;
-      {
-        const free = (cx, cz) => !boxes.some(b => b.x1 > cx - 4.6 && b.x0 < cx + 4.6 && b.z1 > cz - 10.6 && b.z0 < cz + 10.6);
-        const YX = 61; let YZ = null;
-        for (const z of [-8, 8, -24, 24, -36, 36, 0, -16, 16]) if (free(YX, z)) { YZ = z; break; }
-        if (YZ !== null) {
-          const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
-          // bloc plein : visuel + collision grimpable (dessus exact : top = h)
-          const solid = (x, z, w, d, h, y0, m) => { const o = add(new THREE.BoxGeometry(w, h - y0, d), m, x, 0.15 + y0 + (h - y0) / 2, z); boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: h + 0.15, top: h, cl: true, mesh: o }); return o; };
-          const cx = YX, cz = YZ, rib = mat(0x1d1f24);
-          const container = (x, z, h0, col) => {   // conteneur de 2,6 m avec nervures et portes
-            solid(x, z, 2.4, 6, h0 + 2.6, h0, mat(col));
-            for (let k = -2; k <= 2; k++) add(new THREE.BoxGeometry(2.46, 2.4, 0.08), rib, x, 0.15 + h0 + 1.3, z + k * 1.1);
-            add(new THREE.BoxGeometry(2.1, 2.3, 0.1), mat(0x2a2d33), x, 0.15 + h0 + 1.3, z - 3.02);
-          };
-          const wood = mat(0xa8793a);
-          solid(cx - 1.95, cz - 3.3, 1.5, 1.5, 0.95, 0, wood);          // caisse basse
-          solid(cx - 1.95, cz - 1.8, 1.5, 1.5, 1.85, 0, mat(0x92672f));  // caisse haute, collée au conteneur
-          container(cx, cz - 1.5, 0, 0xb5452f);                          // conteneur (dessus à 2,6 m)
-          // échafaudage (dessus à 4,3 m) collé au bout du conteneur
-          { const x = cx, z = cz + 2.8, w = 2.6, d = 2.6, top = 4.3, m = mat(0x9aa0a8);
-            boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: top + 0.15, top, cl: true, mesh: add(new THREE.BoxGeometry(w, 0.16, d), mat(0xb8905a), x, 0.15 + top - 0.08, z) });
-            for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(new THREE.CylinderGeometry(0.06, 0.06, top + 1, 6), m, x + a * (w / 2 - 0.06), 0.15 + (top + 1) / 2, z + b * (d / 2 - 0.06));
-            for (const lv of [1.2, 2.4, 3.6]) for (const sg of [-1, 1]) { add(new THREE.BoxGeometry(w, 0.06, 0.06), m, x, 0.15 + lv, z + sg * (d / 2 - 0.06)); add(new THREE.BoxGeometry(0.06, 0.06, d), m, x + sg * (w / 2 - 0.06), 0.15 + lv, z); }
-            for (const sg of [-1, 1]) { add(new THREE.BoxGeometry(w, 0.06, 0.06), m, x, 0.15 + top + 1, z + sg * (d / 2 - 0.06)); add(new THREE.BoxGeometry(0.06, 0.06, d), m, x + sg * (w / 2 - 0.06), 0.15 + top + 1, z); }
-          }
-          // plate-forme haute : deux conteneurs empilés (dessus à 5,9 m), collée à l'échafaudage
-          solid(cx, cz + 5.6, 2.6, 2.8, 5.9, 0, mat(0x2f6f9a)); add(new THREE.BoxGeometry(2.7, 0.1, 2.9), rib, cx, 0.15 + 2.95, cz + 5.6);
-          // quelques caisses décoratives hors parcours
-          solid(cx + 2.6, cz - 6.2, 1.2, 1.2, 0.9, 0, wood); solid(cx + 2.9, cz + 0.4, 1.2, 1.2, 0.9, 0, mat(0x7a5a2a));
-          // planques d'argent
-          const bagGeo = new THREE.BoxGeometry(0.5, 0.32, 0.34), bagMat = new THREE.MeshLambertMaterial({ color: 0x2e7d32, emissive: 0x0b3a10 }), bandMat = new THREE.MeshLambertMaterial({ color: 0xf2c94c, emissive: 0x5a4300 });
-          [[cx, cz - 3.4, 2.6, 250], [cx, cz + 2.8, 4.3, 400], [cx, cz + 6.2, 5.9, 1000]].forEach(([x, z, lvl, amt], id) => {
-            const g = new THREE.Group(); g.position.set(x, 0.15 + lvl + 0.3, z); g.add(new THREE.Mesh(bagGeo, bagMat)); const bd = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.08, 0.36), bandMat); g.add(bd); scene.add(g);
-            yardBags.push({ g, x, z, lvl, amt, id, found: false });
-          });
-        }
-      }
       const WH = { i: 3, j: 0 }, TW = { i: 0, j: 3 };
       for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
         const x = cc(i), z = cc(j), park = (i === 1 && j === 1) || (i === 3 && j === 2);
@@ -829,7 +790,6 @@ export function createSta2Client(env) {
         const x0 = HALF, x1 = EX - EH, len = x1 - x0, sea = ISL + 7;
         const nScene = scene.children.length, nBox = boxes.length;
         cube(len, 1, BW * 2, 0x565d68, x0 + len / 2, -0.48, 0);                               // tablier
-        for (let x = x0 + 3; x < x1; x += 4) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.03, 0);
         for (const s of [-1, 1]) {
           solid(x1 - sea, 1.1, 0.3, RED, (sea + x1) / 2, s * (BW - 0.15));                     // garde-corps
           const top = [V(96, 34, s * 7.9), V(132, 34, s * 7.9)];
@@ -865,6 +825,8 @@ export function createSta2Client(env) {
           };
           const sx = len / 154, sy = 0.8, sz = 1.25, cx = x0 + len / 2;   // longueur = écart entre les îles
           for (const m of meshes) {
+            const part = m.material.name;
+            if (part === "Line_White") continue;   // remplacées par les pointillés jaunes de la ville
             // Le modèle entrelace ses sommets, ce que three r126 ne sait pas transformer : on recopie chaque attribut à part.
             const g = new THREE.BufferGeometry(); g.setIndex(m.geometry.index);
             for (const k of ["position", "normal", "uv"]) {
@@ -874,7 +836,7 @@ export function createSta2Client(env) {
               g.setAttribute(k, new THREE.BufferAttribute(arr, src.itemSize));
             }
             g.applyMatrix4(m.matrixWorld); const p = g.attributes.position, nr = g.attributes.normal;
-            for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setXYZ(i, cx + x * sx, (p.getY(i) - deckY(x)) * sy + 0.03, p.getZ(i) * sz); }
+            for (let i = 0; i < p.count; i++) { const x = p.getX(i); const y = (p.getY(i) - deckY(x)) * sy + 0.03; p.setXYZ(i, cx + x * sx, part === "Concrete" && Math.abs(x) > 70 ? Math.min(y, -0.1) : y, p.getZ(i) * sz); }
             if (nr) for (let i = 0; i < nr.count; i++) { v.fromBufferAttribute(nr, i); v.set(v.x / sx, v.y / sy, v.z / sz).normalize(); nr.setXYZ(i, v.x, v.y, v.z); }
             else g.computeVertexNormals();
             g.computeBoundingBox(); g.computeBoundingSphere();
@@ -882,7 +844,12 @@ export function createSta2Client(env) {
             if (m.material.vertexTangents) { m.material.vertexTangents = false; if (m.material.normalScale) m.material.normalScale.y *= -1; m.material.needsUpdate = true; }
             if (m.material.map) m.material.map.encoding = THREE.LinearEncoding;   // le rendu du jeu est linéaire : évite des couleurs trop sombres
             if (m.material.metalness > 0.3) m.material.metalness = 0.3;   // sans reflets, le métal serait noir
-            const mesh = new THREE.Mesh(g, m.material); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+            let surface = m.material;
+            if (part === "Asphalt") {   // même texture que les rues, à la même échelle (coordonnées du monde)
+              const uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[2 * i] = p.getX(i); uv[2 * i + 1] = -p.getZ(i); }
+              g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); surface = slabs[2].material[0];
+            }
+            const mesh = new THREE.Mesh(g, surface); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
           }
           for (const o of oldBridge) scene.remove(o);
           towerBoxes.forEach((b, i) => {   // collisions déplacées sur les nouveaux pylônes
@@ -936,21 +903,12 @@ export function createSta2Client(env) {
           put(new THREE.CylinderGeometry(0.32, 0.27, 0.8, 10), 0x3e5a46, x - 9.3, 0.6, dz + 3);                     // poubelle
           for (let k = -2; k <= 2; k++) put(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8), 0x9aa0a8, x + k * 3.6, 0.52, dz + 9.55);   // bornes
         });
-        // entrées du pont : la route s'évase jusqu'au tablier, avec trottoirs, bordures, pointillés et passages piétons
-        for (const [city, deck] of [[HALF - 3, HALF + 5], [EX - 24, EX - EH - 4]]) {
-          const dir = Math.sign(deck - city), mid = (city + deck) / 2, L = Math.abs(deck - city);
-          const poly = (pts, m, y) => { const o = put(new THREE.ShapeGeometry(new THREE.Shape(pts.map(([px, pz]) => new THREE.Vector2(px, -pz)))), m, 0, y, 0); o.rotation.x = -Math.PI / 2; o.castShadow = false; return o; };
-          const flip = a => dir > 0 ? a : a.slice().reverse();   // garde la face vers le haut
-          poly(flip([[city, -4], [deck, -5.3], [deck, 5.3], [city, 4]]), slabs[2].material[0], 0.055);
-          for (const side of [-1, 1]) {
-            const pts = [[city, side * 4], [deck, side * 5.3], [deck, side * 7.1], [city, side * 5.8]];
-            poly(side * dir > 0 ? pts : pts.slice().reverse(), mat(0xb9b6ad), 0.09);
-            const curb = cube(Math.hypot(L, 1.3), 0.14, 0.22, 0xe4e0d6, mid, 0.1, side * 4.65); curb.rotation.y = -Math.atan2(side * 1.3 * dir, L);
-            cube(0.14, 1.3, 0.14, 0x2c3138, deck, 0.7, side * 7); cube(0.34, 0.34, 0.34, 0xfff2a0, deck, 1.45, side * 7);
-          }
-          for (let k = 1; k < L - 2.5; k += 2.4) cube(1.3, 0.02, 0.3, 0xe9d36a, city + dir * (k + 2.2), 0.07, 0);
-          for (let z = -3.2; z <= 3.3; z += 1.07) cube(1.8, 0.02, 0.55, 0xf2f2f2, city + dir * 1.2, 0.07, z);
+        // jonction ville ↔ pont : le même asphalte et les mêmes pointillés d'un bout à l'autre
+        for (const [a, ha, b, hb] of [[HALF - 3, 4, HALF + 5, 5.3], [EX - EH - 4, 5.3, EX - 24, 4]]) {
+          const o = put(new THREE.ShapeGeometry(new THREE.Shape([[a, ha], [b, hb], [b, -hb], [a, -ha]].reverse().map(([px, py]) => new THREE.Vector2(px, py)))), slabs[2].material[0], 0, 0.045, 0);
+          o.rotation.x = -Math.PI / 2; o.castShadow = false;
         }
+        for (let x = HALF + 2; x < EX - 24; x += 4) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.055, 0);
         for (const [dx, dz] of [[-28, -20], [-28, -10], [-28, 10], [-28, 20], [28, -16], [28, 0], [28, 16], [-12, -28], [6, -28], [-6, 28], [12, 28]]) palmAt(EX + dx * 1.07, dz * 1.07);
         solid(4, 18, 4, 0xf2f2f2, EX + 27.5, 27.5);                                            // phare
         for (const y of [5, 11]) cube(4.1, 2, 4.1, RED, EX + 27.5, y, 27.5);

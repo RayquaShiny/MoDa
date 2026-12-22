@@ -2720,6 +2720,28 @@ export function createSta2Client(env) {
         if (Math.abs(c.v) > 2 && ((c.bub = (c.bub || 0) - dt) <= 0)) { c.bub = Math.max(0.04, 0.16 - f * 0.12); try { puff(c.x - Math.sin(c.h) * 1.6, 0.1, c.z - Math.cos(c.h) * 1.6, 0.9 + f * 1.2, 0.55, 0xeaffff); } catch { } }
       };
       const boatIdle = () => { for (const c of cars) if (c.boat && c !== drv && !c.dead) { const w = -0.12 + 0.045 * Math.sin(tm * 1.9 + c.x), r = 0.03 * Math.sin(tm * 1.3 + c.z); if (Math.abs(w - (c.wy || 0)) > 0.002 || Math.abs(r - (c.rl || 0)) > 0.002) { c.wy = w; c.rl = r; c.pt = 0; syncCar(c, 0); } } };
+      // Modèles facultatifs : helico.glb et bateau.glb à côté de sta2.js (sinon on garde les formes dessinées en code).
+      const HELI_YAW = 0, SHIP_YAW = 0;   // à régler (±Math.PI / 2 ou Math.PI) si un modèle regarde du mauvais côté
+      const skinModel = (g, file, len, yaw, rotor, tail, done) => {
+        characterModelsReady.then(() => {
+          if (stop || !THREE.GLTFLoader) return;
+          // un chargement par véhicule : les animations et squelettes restent indépendants
+          new THREE.GLTFLoader().load(file, gltf => {
+            if (stop) return;
+            const m = gltf.scene, wrap = new THREE.Group(), turn = new THREE.Group();
+            turn.rotation.y = yaw; turn.add(m); wrap.add(turn);
+            const box = new THREE.Box3().setFromObject(wrap), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+            const k = len / (Math.max(sz.x, sz.z) || 1);
+            wrap.scale.setScalar(k); wrap.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+            m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+            g.children.forEach(o => { o.visible = false; });
+            let mixer = null;
+            if (gltf.animations.length) { mixer = new THREE.AnimationMixer(m); gltf.animations.forEach(a => mixer.clipAction(a).play()); }
+            else if (rotor) { rotor.visible = true; rotor.position.y = sz.y * k + 0.05; }   // modèle sans animation : on garde notre hélice
+            g.add(wrap); if (done) done(mixer);
+          }, undefined, () => console.info("[STA II] " + file + " absent : modèle simple conservé."));
+        });
+      };
       const makeShip = () => {
         const g = new THREE.Group(), col = 0xf2f4f8, wh = smat(col, 0.4), red = smat(0xc0392b, 0.4), wood = smat(0x9a6b3f, 0.8), gl = smat(0x2b4a66, 0.2);
         const add = (w, h, d, m, x, y, z, ry) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); if (ry) o.rotation.y = ry; o.castShadow = true; g.add(o); };
@@ -2727,6 +2749,7 @@ export function createSta2Client(env) {
         add(2.1, 0.08, 4.3, wood, 0, 0.84, -0.3); add(1.5, 0.9, 1.3, wh, 0, 1.33, 0.5); add(1.56, 0.34, 1.36, gl, 0, 1.55, 0.5); add(1.7, 0.1, 1.6, red, 0, 1.84, 0.5);
         scene.add(g);
         const dm = () => ({ p: new THREE.Group(), spin: new THREE.Group() });
+        skinModel(g, "./bateau.glb", 5.4, SHIP_YAW);
         return { g, w: { fl: dm(), fr: dm(), rl: dm(), rr: dm() }, col, ship: true };
       };
       { const x = -78, z = 6, h = -Math.PI / 2, m = makeShip(); m.g.position.set(x, -0.12, z); m.g.rotation.y = h; cars.push({ x, z, h, v: 0, steer: 0, m, boat: true, hp: 100, home: [x, z, h], wy: -0.12 }); }
@@ -2743,13 +2766,15 @@ export function createSta2Client(env) {
         const rotor = new THREE.Group(); rotor.position.set(0, 2.45, 0.2); add(6.4, 0.06, 0.26, dk, 0, 0, 0, rotor); add(0.26, 0.06, 6.4, dk, 0, 0, 0, rotor); g.add(rotor);
         const tail = new THREE.Group(); tail.position.set(0.3, 1.75, -4.1); add(0.05, 1.3, 0.14, dk, 0, 0, 0, tail); add(0.05, 0.14, 1.3, dk, 0, 0, 0, tail); g.add(tail);
         g.rotation.order = "YXZ"; scene.add(g);
-        return { rotor, tail };
+        const parts = { rotor, tail, mixer: null };
+        skinModel(g, "./helico.glb", 6.5, HELI_YAW, rotor, tail, mx => { parts.mixer = mx; if (g === heli.g) heli.mixer = mx; });
+        return parts;
       };
       Object.assign(heli, buildHeli(heli.g));
       heli.g.position.set(heli.x, 0, heli.z); heli.g.rotation.y = heli.h;
       const heliBlocked = (x, z, y) => boxes.some(b => y < b.h + 0.4 && x > b.x0 - 2 && x < b.x1 + 2 && z > b.z0 - 2 && z < b.z1 + 2);
       const heliTick = (jx, jy, dt) => {
-        heli.rotor.rotation.y += 22 * dt; heli.tail.rotation.x += 30 * dt;
+        heli.rotor.rotation.y += 22 * dt; heli.tail.rotation.x += 30 * dt; if (heli.mixer) heli.mixer.update(dt);
         const lift = (keys.Space ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0);
         const floor = inSea(heli.x, heli.z, 0.5) ? 2 : 0;
         const ny = Math.max(floor, Math.min(65, heli.y + lift * 9 * dt));
@@ -2791,7 +2816,7 @@ export function createSta2Client(env) {
       const mpVeh = (a, kind, col) => {   // silhouette de véhicule quand le joueur conduit
         if (kind === 2) { if (!a.vm2) a.vm2 = makeJet(col || 0x1fa8e0); return a.vm2.g; }
         if (kind === 3) { if (!a.vm3) a.vm3 = makeShip(); return a.vm3.g; }
-        if (kind === 4) { if (!a.vm4) { const g = new THREE.Group(); a.vm4 = { g, ...buildHeli(g) }; } return a.vm4.g; }
+        if (kind === 4) { if (!a.vm4) { const g = new THREE.Group(); a.vm4 = Object.assign(buildHeli(g), { g }); } return a.vm4.g; }
         if (!a.vm) a.vm = makeCar(col || 0x2f6fd6); return a.vm.g;
       };
       const lbEl = document.createElement("div"); lbEl.className = "s2lb"; ui.appendChild(lbEl);
@@ -2834,7 +2859,7 @@ export function createSta2Client(env) {
           if (veh !== a.veh) { a.veh = veh; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; }
           a.g.visible = veh !== 1 && veh !== 4;
           a.y += ((veh === 4 ? +d.y || 0 : 0) - a.y) * Math.min(1, dt * 7);
-          if (veh === 4 && a.vm4) { a.vm4.rotor.rotation.y += 22 * dt; a.vm4.tail.rotation.x += 30 * dt; }
+          if (veh === 4 && a.vm4) { a.vm4.rotor.rotation.y += 22 * dt; a.vm4.tail.rotation.x += 30 * dt; if (a.vm4.mixer) a.vm4.mixer.update(dt); }
           if (veh) { const vg = mpVeh(a, veh, d.vc); vg.visible = true; vg.rotation.order = "YXZ"; vg.position.set(a.x, veh === 2 || veh === 3 ? -0.1 : a.y, a.z); vg.rotation.set(0, a.ry, 0);
             if (veh === 2 || veh === 3) { vg.updateMatrixWorld(true); a.g.position.set(0, veh === 3 ? 0.9 : 0.39, veh === 3 ? -1.6 : -0.95).applyMatrix4(vg.matrixWorld); a.g.rotation.y = a.ry; const act = a.g.userData.s2Actor; if (act) act.speed = 0; a.ch.legL.rotation.x = a.ch.legR.rotation.x = 0; }
           }

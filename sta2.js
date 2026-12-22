@@ -902,11 +902,33 @@ export function createSta2Client(env) {
           const x = EX + dx, park = !h;
           cube(BLK, 0.3, BLK, park ? parkMat : slabMat, x, 0, dz);
           cube(BLK + 0.5, 0.22, BLK + 0.5, curbMat, x, -0.02, dz);
-          if (park) {   // garage ouvert côté rue, à la place du parc
-            for (const [w, d, gx, gz] of [[18, 0.6, 0, 8], [0.6, 16, -9, 0], [0.6, 16, 9, 0]]) solid(w, 4.5, d, 0xd8d2c4, x + gx, dz + gz);
-            cube(18.8, 0.4, 9, 0x39404a, x, 4.7, dz + 4);                                            // toit sur le fond
-            cube(18.8, 0.7, 0.5, RED, x, 4.6, dz - 8);                                               // fronton
-            for (const gx of [-6, -2, 2, 6]) cube(0.18, 0.02, 7, 0xf2f2f2, x + gx, 0.17, dz - 2);    // places
+          if (park) {   // garage : atelier en brique, trois travées à rideaux, côté rue
+            const BRICK = 0x9c4a35, DARK = 0x2b3038, METAL = 0x9aa3ad, YEL = 0xf2c230;
+            cube(18, 0.04, 16, 0x777c82, x, 0.16, dz);                                              // dalle en béton
+            for (const [w, d, gx, gz] of [[18, 0.6, 0, 8], [0.6, 16, -9, 0], [0.6, 16, 9, 0]]) {
+              solid(w, 4.5, d, BRICK, x + gx, dz + gz); cube(w + 0.15, 0.9, d + 0.15, DARK, x + gx, 0.6, dz + gz); cube(w + 0.3, 0.25, d + 0.3, 0xe8e2d4, x + gx, 4.6, dz + gz);
+            }
+            cube(18.8, 0.35, 9, DARK, x, 4.9, dz + 4);                                              // toit sur le fond
+            for (const gx of [-5, 0, 5]) cube(2.4, 0.5, 2, 0x8fd3ff, x + gx, 5.3, dz + 4);           // lanterneaux
+            for (const gx of [-9, -3, 3, 9]) {                                                      // piliers rayés
+              solid(0.6, 4.5, 0.6, DARK, x + gx, dz - 8);
+              for (let k = 0; k < 3; k++) cube(0.66, 0.22, 0.66, YEL, x + gx, 0.35 + k * 0.45, dz - 8);
+            }
+            for (const gx of [-6, 0, 6]) {
+              cube(5.4, 0.55, 0.55, METAL, x + gx, 3.9, dz - 8);                                    // coffre du rideau
+              for (let k = 0; k < 3; k++) cube(5.4, 0.16, 0.08, 0xc3cad1, x + gx, 3.52 - k * 0.19, dz - 8);
+              cube(1.6, 0.12, 0.3, 0xfff6c8, x + gx, 4.4, dz + 7.5);                                // néons
+              for (const e of [-2, 2]) cube(0.14, 0.02, 7, YEL, x + gx + e, 0.19, dz - 2);           // places
+            }
+            cube(18.8, 1.3, 0.4, DARK, x, 4.85, dz - 8);                                            // enseigne
+            { const c = document.createElement("canvas"); c.width = 1024; c.height = 96; const g = c.getContext("2d");
+              g.fillStyle = "#2b3038"; g.fillRect(0, 0, 1024, 96); g.fillStyle = "#f2c230"; g.font = "800 64px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("GARAGE AURORE", 512, 50);
+              const sg = put(new THREE.PlaneGeometry(12, 1.125), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }), x, 4.85, dz - 8.22); sg.rotation.y = Math.PI; sg.castShadow = false; }
+            solid(4, 1, 1, 0x6b4a32, x - 6, dz + 7); cube(4, 1.6, 0.1, 0x3b5675, x - 6, 2.3, dz + 7.6);   // établi et panneau d'outils
+            for (let k = 0; k < 5; k++) cube(0.15, 0.8 - (k % 2) * 0.25, 0.08, METAL, x - 7.4 + k * 0.7, 2.3, dz + 7.5);
+            for (let k = 0; k < 4; k++) put(new THREE.TorusGeometry(0.45, 0.2, 8, 16), 0x17181b, x + 7.6, 0.4 + k * 0.38, dz + 6.6).rotation.x = Math.PI / 2;
+            boxes.push({ x0: x + 7, x1: x + 8.2, z0: dz + 6, z1: dz + 7.2, h: 1.7 });
+            solid(1.4, 1.3, 0.9, 0xc4402f, x + 4.5, dz + 7);                                         // servante à outils
             return;
           }
           building(x, dz, 16, 16, h, sideMat(PAL[(n * 2 + 1) % PAL.length], 16, h));
@@ -914,6 +936,21 @@ export function createSta2Client(env) {
           put(new THREE.CylinderGeometry(0.32, 0.27, 0.8, 10), 0x3e5a46, x - 9.3, 0.6, dz + 3);                     // poubelle
           for (let k = -2; k <= 2; k++) put(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8), 0x9aa0a8, x + k * 3.6, 0.52, dz + 9.55);   // bornes
         });
+        // entrées du pont : la route s'évase jusqu'au tablier, avec trottoirs, bordures, pointillés et passages piétons
+        for (const [city, deck] of [[HALF - 3, HALF + 5], [EX - 24, EX - EH - 4]]) {
+          const dir = Math.sign(deck - city), mid = (city + deck) / 2, L = Math.abs(deck - city);
+          const poly = (pts, m, y) => { const o = put(new THREE.ShapeGeometry(new THREE.Shape(pts.map(([px, pz]) => new THREE.Vector2(px, -pz)))), m, 0, y, 0); o.rotation.x = -Math.PI / 2; o.castShadow = false; return o; };
+          const flip = a => dir > 0 ? a : a.slice().reverse();   // garde la face vers le haut
+          poly(flip([[city, -4], [deck, -5.3], [deck, 5.3], [city, 4]]), slabs[2].material[0], 0.055);
+          for (const side of [-1, 1]) {
+            const pts = [[city, side * 4], [deck, side * 5.3], [deck, side * 7.1], [city, side * 5.8]];
+            poly(side * dir > 0 ? pts : pts.slice().reverse(), mat(0xb9b6ad), 0.09);
+            const curb = cube(Math.hypot(L, 1.3), 0.14, 0.22, 0xe4e0d6, mid, 0.1, side * 4.65); curb.rotation.y = -Math.atan2(side * 1.3 * dir, L);
+            cube(0.14, 1.3, 0.14, 0x2c3138, deck, 0.7, side * 7); cube(0.34, 0.34, 0.34, 0xfff2a0, deck, 1.45, side * 7);
+          }
+          for (let k = 1; k < L - 2.5; k += 2.4) cube(1.3, 0.02, 0.3, 0xe9d36a, city + dir * (k + 2.2), 0.07, 0);
+          for (let z = -3.2; z <= 3.3; z += 1.07) cube(1.8, 0.02, 0.55, 0xf2f2f2, city + dir * 1.2, 0.07, z);
+        }
         for (const [dx, dz] of [[-28, -20], [-28, -10], [-28, 10], [-28, 20], [28, -16], [28, 0], [28, 16], [-12, -28], [6, -28], [-6, 28], [12, 28]]) palmAt(EX + dx * 1.07, dz * 1.07);
         solid(4, 18, 4, 0xf2f2f2, EX + 27.5, 27.5);                                            // phare
         for (const y of [5, 11]) cube(4.1, 2, 4.1, RED, EX + 27.5, y, 27.5);
@@ -5223,7 +5260,6 @@ export function createSta2Client(env) {
       const HOME_PRICE = 15000, HOME = { x: EX + 14, z: 4.6 }, GAR = { x: EX - 6, z: 5 };
       let homeOwned = false, homeAsk = 0;
       try { homeOwned = localStorage.getItem(SKEY + ".home") === "1"; } catch { }
-      { const gl = label("GARAGE", "#7fd0ff", 8); gl.position.set(EX - 14, 6, 6); scene.add(gl); }
       { const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 0.2), mat(0x5a3a2e)); door.position.set(HOME.x, 1.65, 5.95); scene.add(door);
         for (const [p, col, txt] of [[HOME, 0x9be37a, "APPARTEMENT"], [GAR, 0x7fd0ff, "MA VOITURE"]]) {
           const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 30), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.19, p.z); scene.add(ring);

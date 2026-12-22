@@ -788,7 +788,7 @@ export function createHighwayClient(env) {
       won(window, "keydown", e => {
         if (!walk) return;
         if (e.code === "Space") { if (!e.repeat) jumpReq = true; e.preventDefault(); return; }
-        if (/^(Arrow(Up|Down|Left|Right)|Key[WASDE])$/.test(e.code)) { keys[e.code] = true; e.preventDefault(); }
+        if (/^(Arrow(Up|Down|Left|Right)|Key[WASDE])$/.test(e.code)) { if (!e.repeat) keys[e.code] = true; e.preventDefault(); }
       });
       won(window, "keyup", e => { keys[e.code] = false; });
       won(window, "blur", () => { for (const k in keys) keys[k] = false; digHeld = false; });
@@ -957,7 +957,7 @@ export function createHighwayClient(env) {
       on(canvas, "contextmenu", e => e.preventDefault());
       on(canvas, "pointerup", e => { if (e.pointerType === "mouse") digHeld = false; });
       on(document, "mousemove", e => { if (document.pointerLockElement === canvas) { wyaw -= e.movementX * 0.0025; wpitch += e.movementY * 0.0025; } });
-      on(document, "pointerlockchange", () => { if (document.pointerLockElement !== canvas) digHeld = false; });
+      on(document, "pointerlockchange", () => { if (document.pointerLockElement !== canvas) { digHeld = false; for (const k in keys) keys[k] = false; } });
 
       // ---------- boutique ----------
       let tab = 0, bulk = 1, panelOpen = true;

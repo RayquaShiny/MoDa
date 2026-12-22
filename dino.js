@@ -139,7 +139,11 @@ function makeGame(env) {
 
   // ----- données du compte -----
   let data = { best: 0, bones: 0, up: {}, runs: 0, dist: 0, deaths: 0, boss: 0 }, ready = false, newRec = false;
-  const up = k => (data.up && data.up[k]) | 0;
+  // en partie multi : les boosts sont la moyenne du salon (G.bo), jamais les tiens
+  const up = k => ((G && G.mp && scr === "play" ? G.bo : data.up) || {})[k] | 0;
+  const canRoar = () => G.adv || !!(G.mp && (up("roar") || up("roarw")));
+  // moyenne arrondie des boosts de tous les participants
+  const avgUps = players => { const r = {}; for (const u of UPS) { const v = Math.round(players.reduce((s, p) => s + Math.min(u.max, (p && p.up && p.up[u.k]) | 0), 0) / players.length); if (v > 0) r[u.k] = v } return r };
   async function load() {
     try { const v = (await get(R(`users/${me.uid}/dino`))).val(); if (v) data = { ...data, ...v, up: { ...(v.up || {}) } }; } catch { }
     ready = true;
@@ -232,16 +236,16 @@ function makeGame(env) {
     const D = G.d;
     if (D.dead || G.cd > 0) return;
     if (D.on || D.coyote > 0) { jump(); G.jbuf = 0; }
-    else if (G.adv && up("dj") && D.jumps < 1) { D.jumps++; D.vy = -13.8; D.jumping = true; sfx("djump"); puff(D.x + 30, D.y - 10, 7, "#ffd23f"); G.jbuf = 0; }
+    else if ((G.adv || G.mp) && up("dj") && D.jumps < 1) { D.jumps++; D.vy = -13.8; D.jumping = true; sfx("djump"); puff(D.x + 30, D.y - 10, 7, "#ffd23f"); G.jbuf = 0; }
     else G.jbuf = 7;
   }
   function doRoar() {
-    const D = G.d; if (!G.adv || D.roarCd > 0 || D.dead) return;
+    const D = G.d; if (!canRoar() || D.roarCd > 0 || D.dead) return;
     D.roarCd = roarCd(up("roar")); sfx("roar");
     const kw = 1 + .4 * up("roarw"); G.shots.push({ x: D.x + 62, y: D.y - (D.duck ? 38 : 62) - (56 * kw - 56) / 2, w: 40 * kw, h: 56 * kw, k: kw, vx: 18, life: 30 });
   }
   function doDash() {
-    const D = G.d; if (!G.adv || !up("dash") || D.dashCd > 0 || D.dash > 0 || D.dead) return;
+    const D = G.d; if (!(G.adv || G.mp) || !up("dash") || D.dashCd > 0 || D.dash > 0 || D.dead) return;
     D.dash = 24 + 8 * up("dashl"); D.dashCd = dashCd(up("dash")); D.duck = false; sfx("dash");
     for (let i = 0; i < 8; i++) G.parts.push({ x: D.x, y: D.y - rnd(4, 40), vx: rnd(-4, -1), vy: rnd(-.5, .5), life: 20, max: 20, c: "#bdbdbd", s: 3 });
   }
@@ -260,8 +264,8 @@ function makeGame(env) {
     G.hp -= dmg; G.inv = 95; G.sm = .55; shake = 14; flashT = 10; G.combo = 0; G.comboT = 0; sfx("hit");
     boom(D.x + 33, D.y - 40, 10);
     if (G.hp <= 0) {
-      if (G.adv && up("rev") && !G.rev) { G.rev = true; G.hp = Math.min(2, G.mh); G.inv = 180; shake = 12; sfx("shield"); boom(D.x + 33, D.y - 40, 24, ["#4285f4", "#ffffff", "#34a853"]); pop(D.x - 10, D.y - 110, "SECONDE CHANCE !", "#34a853") }
-      else { G.hp = 0; die(src) }
+      if ((G.adv || G.mp) && up("rev") && !G.rev) { G.rev = true; G.hp = Math.min(2, G.mh); G.inv = 180; shake = 12; sfx("shield"); boom(D.x + 33, D.y - 40, 24, ["#4285f4", "#ffffff", "#34a853"]); pop(D.x - 10, D.y - 110, "SECONDE CHANCE !", "#34a853") }
+      else { G.hp = 0; if (G.mp) mpDie(); else die(src) }
     }
     return true;
   }
@@ -631,7 +635,7 @@ function makeGame(env) {
   function drawHud() {
     const adv = G.adv, mc = mainCol();
     // coeurs
-    if (adv) {
+    if (adv || (G.mp && (G.mh > 1 || G.shield))) {
       const gap = G.mh > 6 ? 22 : 25; for (let i = 0; i < G.mh; i++) ds(i < G.hp ? "heart" : "heart_e", 14 + i * gap, 14, i === G.hp - 1 && G.hp === 1 && (T >> 3) % 2 ? { sc: 1.15 } : null);
       if (G.shield) ds("shield", 14 + G.mh * gap + 6, 10);
       let y = 44; const fxl = [["slow", "clock", 480], ["star", "star_pu", 360], ["x2", "x2", 600], ["mag", "magnet", 600]];
@@ -647,9 +651,10 @@ function makeGame(env) {
       if (G.combo > 0) txt("COMBO " + G.combo + "  x" + (1 + Math.min(G.combo, 10) * .1).toFixed(1), W - 14, 62, 2, "#e8453c", "r");
     }
     if (G.bossWarn > 0 && (G.bossWarn >> 3) % 2) txt("ATTENTION !", W / 2, 200, 5, "#e8453c", "c");
+    if (G.mp && G.cd > 0) { const l = UPS.filter(u => up(u.k)).map(u => u.n + " " + up(u.k)); txt("BOOSTS MOYENS" + (l.length ? "" : " : AUCUN"), W / 2, 215, 2, mc, "c"); l.forEach((s, i) => txt(s.toUpperCase(), W / 2 + (i % 2 ? 150 : -150), 240 + 20 * (i >> 1), 2, mc, "c")) }
     // capacités
-    if (adv) {
-      const D = G.d, bx = [[W - 80, "X", "SOUFFLE", D.roarCd, roarCd(up("roar")), true], [W - 190, "C", "ROULADE", D.dashCd, dashCd(up("dash") || 1), !!up("dash")]];
+    if (adv || canRoar() || (G.mp && up("dash"))) {
+      const D = G.d, bx = [[W - 80, "X", "SOUFFLE", D.roarCd, roarCd(up("roar")), canRoar()], [W - 190, "C", "ROULADE", D.dashCd, dashCd(up("dash") || 1), !!up("dash")]];
       for (const [cx, key, lbl, cd, tot, on] of bx) {
         const cy = H - 68; ctx.save(); ctx.fillStyle = md() === "n" ? "#35363a" : "#ececec"; ctx.beginPath(); ctx.arc(cx, cy, 40, 0, 6.3); ctx.fill();
         if (on && cd > 0) { ctx.fillStyle = "#bdbdbd"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 40, -1.57, -1.57 + 6.283 * (cd / tot)); ctx.fill() }
@@ -838,7 +843,7 @@ function makeGame(env) {
     } catch { warn("IMPOSSIBLE DE REJOINDRE") }
     finally { joinBusy = false }
   }
-  function enterRoom(id) { roomId = id; room = null; roster = []; runRound = -1; ghosts.clear(); scr = "room"; shopScroll = 0; pollRoom() }
+  function enterRoom(id) { roomId = id; room = null; roster = []; runRound = -1; ghosts.clear(); scr = "room"; shopScroll = 0; Promise.resolve(update(pRef(), { up: data.up || {} })).catch(() => warn("BOOSTS NON PARTAGES (REGLES FIREBASE ?)")); pollRoom() }
   function leaveRoom() {
     const id = roomId; if (!id) return;
     const uid = me && me.uid, last = roster.filter(p => p.id !== uid).length === 0;
@@ -926,7 +931,8 @@ function makeGame(env) {
       if (keep.has(id)) { up["players/" + id + "/d"] = 0; up["players/" + id + "/sc"] = 0; up["players/" + id + "/y"] = GY; up["players/" + id + "/k"] = 0 }
       else up["players/" + id] = null;
     }
-    Promise.resolve(update(roomRef(), up)).catch(() => warn("ECHEC DU LANCEMENT"));
+    const bo = avgUps(roster.map(p => room.players[p.id]));
+    Promise.resolve(update(roomRef(), { ...up, bo })).catch(() => Promise.resolve(update(roomRef(), up)).then(() => warn("BOOSTS REFUSES PAR FIREBASE")).catch(() => warn("ECHEC DU LANCEMENT")));
   }
   function resetRoom() {
     if (!room || !isHost()) return warn("EN ATTENTE DE L'HOTE");
@@ -963,14 +969,15 @@ function makeGame(env) {
   function beginRun(v) {
     runRound = v.round; ghosts.clear(); syncGhosts();
     const cd = clamp(Math.round(((v.go || 0) + 3000 - now()) / 16.667), 0, 240);   // tout le monde part au meme moment
-    newMpRun(v.seed | 0, cd); scr = "play"; newRec = false; mpPlace = 0;
+    newMpRun(v.seed | 0, cd, v.bo || {}); scr = "play"; newRec = false; mpPlace = 0;
     try { env.played("dino", true) } catch { }
     pushState(true);
   }
-  function newMpRun(seed, cd) {
+  function newMpRun(seed, cd, bo) {
+    const hp = 1 + (bo.hp | 0);   // base multi : 1 coeur + les coeurs bonus moyens
     G = {
-      mode: "mp", mp: true, adv: false, chaos: false, rev: false, wifi: 0, regT: 0, t: 0, speed: 7, sm: 1, dist: 0, sf: 0, bonus: 0, score: 0, zone: 1, blink: 0,
-      hp: 1, mh: 1, inv: 0, jbuf: 0, shield: false, shRegen: 0, banked: 0, bones: 0, kills: 0,
+      mode: "mp", mp: true, adv: false, chaos: false, wifi: 0, t: 0, speed: 7, sm: 1, dist: 0, sf: 0, bonus: 0, score: 0, zone: 1, blink: 0,
+      hp, mh: hp, bo, regT: 0, rev: false, inv: 0, jbuf: 0, shield: !!bo.shd, shRegen: 0, banked: 0, bones: 0, kills: 0,
       d: { x: 110, y: GY, vy: 0, on: true, duck: false, jumps: 0, coyote: 0, dash: 0, dashCd: 0, roarCd: 0, fr: 0, ft: 0, pitImm: 0, jumping: false, dead: false },
       fx: { slow: 0, star: 0, x2: 0, mag: 0 }, obs: [], pick: [], coins: [], shots: [], parts: [], pops: [], mets: [], hist: [],
       nextIn: 520, combo: 0, comboT: 0, bestCombo: 0, boss: null, bossN: 0, nextBoss: 0, bossWarn: 0, wx: { t: "", left: 0, a: 0 }, wxCd: 0, metCd: 0,
@@ -1009,6 +1016,7 @@ function makeGame(env) {
     pushState(true);
   }
   function fxStep() {
+    if (G.mp) { for (const p of G.pops) { p.y -= .6; p.life-- } G.pops = G.pops.filter(p => p.life > 0) }
     for (const p of G.parts) { p.x += p.vx; p.y += p.vy; p.vy += p.g || 0; p.life-- }
     G.parts = G.parts.filter(p => p.life > 0);
     if (G.parts.length > 260) G.parts.splice(0, G.parts.length - 260);
@@ -1025,19 +1033,25 @@ function makeGame(env) {
     G.t++;
     G.speed = Math.min(19, G.speed + .0016);
     const vx = G.speed; G.dist += vx; world.gx += vx;
-    const prev = G.score; G.sf += vx * .0215; G.score = Math.floor(G.sf);
+    const prev = G.score; G.sf += vx * .0215 * (1 + .1 * up("sc")); G.score = Math.floor(G.sf);
     if (!D.dead && Math.floor(G.score / 100) > Math.floor(prev / 100)) { G.blink = 60; sfx("point") }
     if (G.blink > 0) G.blink--;
     const night = Math.floor(G.score / 700) % 2 === 1; if (night !== world.night) { world.night = night; if (night) world.moon = (world.moon + 1) % 7 }
     world.nt += ((world.night ? 1 : 0) - world.nt) * .03;
     if (G.jbuf > 0) G.jbuf--;
+    if (G.inv > 0) G.inv--; if (D.dashCd > 0) D.dashCd--; if (D.roarCd > 0) D.roarCd--;
+    if (G.shRegen > 0 && --G.shRegen === 0) { G.shield = true; pop(D.x, D.y - 90, "BOUCLIER PRET", "#4285f4") }
+    if (up("reg") && G.hp < G.mh && !D.dead) { if (++G.regT >= [0, 2400, 1800, 1200][up("reg")]) { G.regT = 0; G.hp++; sfx("pick") } } else G.regT = 0;
     // --- dino ---
     if (!D.dead) {
-      D.duck = K.duck && D.on;
+      D.duck = K.duck && D.on && D.dash <= 0;
       if (D.on) D.coyote = 6; else if (D.coyote > 0) D.coyote--;
       if (G.jbuf > 0 && (D.on || D.coyote > 0)) { jump(); G.jbuf = 0 }
-      D.vy += (D.duck ? 0 : (!D.on && K.duck ? 2.6 : 1)) * .85;
-      if (D.jumping && !K.jump && D.vy < -5.5) D.vy = -5.5;
+      if (D.dash > 0) { D.dash--; D.vy *= .8; if (D.dash === 0) D.vy = Math.max(D.vy, 0) }
+      else {
+        D.vy += (D.duck ? 0 : (!D.on && K.duck ? 2.6 : 1)) * .85;
+        if (D.jumping && !K.jump && D.vy < -5.5) D.vy = -5.5;
+      }
       D.y += D.vy;
       if (D.y >= GY) { if (!D.on && D.vy > 4) { sfx("land"); puff(D.x + 25, GY, 4) } D.y = GY; D.vy = 0; D.on = true; D.jumping = false; D.jumps = 0 } else D.on = false;
       D.ft += 1; if (D.ft >= 6) { D.ft = 0; D.fr ^= 1 }
@@ -1052,9 +1066,12 @@ function makeGame(env) {
       else if (o.t === "bo") { o.x -= vx * o.v; o.rot -= vx * o.v / 21 }
       else if (o.t === "tw") { o.x -= vx * o.v; o.ph += .09; o.y = GY - 36 - Math.abs(Math.sin(o.ph)) * 80; o.rot -= vx * o.v / 18 }
       else o.x -= vx;
-      if (!D.dead && boxes.some(b => hit(b, oBox(o)))) mpDie();
+      if (!D.dead && !o.hit && !o.dead && boxes.some(b => hit(b, oBox(o))) && D.dash <= 0) { o.hit = true; hurt(1, o.t) }
     }
-    G.obs = G.obs.filter(o => o.x + o.w > -120);
+    // --- souffle (ne detruit que chez toi) ---
+    for (const s of G.shots) { s.x += s.vx; s.life--; for (const o of G.obs) if (!o.dead && o.t !== "bo" && hit(s, o)) { o.dead = true; sfx("smash"); boom(o.x + o.w / 2, o.y + o.h / 2, 10) } }
+    G.shots = G.shots.filter(s => s.life > 0);
+    G.obs = G.obs.filter(o => !o.dead && o.x + o.w > -120);
     ghostStep(vx); fxStep();
   }
 
@@ -1264,8 +1281,8 @@ function makeGame(env) {
     if (b) { act(b.act, true); ptr.set(e.pointerId, null); return }
     if (scr !== "play") { if (scr === "title" || scr === "dead") act("start", true); ptr.set(e.pointerId, null); return }
     let role = "jump";
-    const adv = G.adv, d1 = Math.hypot(p.x - (W - 80), p.y - (H - 68)), d2 = Math.hypot(p.x - (W - 190), p.y - (H - 68));
-    if (adv && d1 < 52) role = "roar"; else if (adv && d2 < 52) role = "dash"; else if (p.x < 270 && p.y > H - 110) role = "duck";
+    const adv = G.adv || G.mp, d1 = Math.hypot(p.x - (W - 80), p.y - (H - 68)), d2 = Math.hypot(p.x - (W - 190), p.y - (H - 68));
+    if (canRoar() && d1 < 52) role = "roar"; else if ((G.adv || (adv && up("dash"))) && d2 < 52) role = "dash"; else if (p.x < 270 && p.y > H - 110) role = "duck";
     ptr.set(e.pointerId, role); act(role, true);
   }
   function pmove(e) { if (!shopDrag || shopDrag.id !== e.pointerId) return; const dy = toCv(e).y - shopDrag.y0; if (Math.abs(dy) > 8) shopDrag.moved = true; if (shopDrag.moved) shopScroll = clampScroll(shopDrag.s0 - dy) }

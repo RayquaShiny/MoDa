@@ -817,6 +817,7 @@ export function createSta2Client(env) {
         }
       }
       // ================= GRAND PONT ET ÎLE AURORE =================
+      let skinBridge = null;   // remplace le pont simple par suspension-bridge.glb
       {
         const put = (geo, c, x, y, z) => { const m = new THREE.Mesh(geo, c.isMaterial ? c : mat(c)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
         const cube = (w, h, d, c, x, y, z) => put(new THREE.BoxGeometry(w, h, d), c, x, y, z);
@@ -824,6 +825,7 @@ export function createSta2Client(env) {
         const beam = (a, b, r, c) => { const v = b.clone().sub(a), m = put(new THREE.CylinderGeometry(r, r, v.length(), 6), c, 0, 0, 0); m.position.copy(a).addScaledVector(v, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); };
         const V = (x, y, z) => new THREE.Vector3(x, y, z), RED = 0xc4402f;
         const x0 = HALF, x1 = EX - EH, len = x1 - x0, sea = ISL + 7;
+        const nScene = scene.children.length, nBox = boxes.length;
         cube(len, 1, BW * 2, 0x565d68, x0 + len / 2, -0.48, 0);                               // tablier
         for (let x = x0 + 3; x < x1; x += 4) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.03, 0);
         for (const s of [-1, 1]) {
@@ -838,6 +840,41 @@ export function createSta2Client(env) {
           }
         }
         for (const x of [96, 132]) { cube(1.4, 1.6, 17, RED, x, 32, 0); cube(5, 4, 19, 0x8b8d90, x, -3, 0); }
+        const oldBridge = scene.children.slice(nScene), towerBoxes = boxes.slice(nBox).filter(b => b.h > 10);
+        skinBridge = loader => loader.load("./suspension-bridge.glb", gltf => {
+          if (stop) return;
+          const model = gltf.scene;
+          model.updateMatrixWorld(true);
+          const meshes = []; model.traverse(o => { if (o.isMesh) meshes.push(o); });
+          // Le tablier du modèle est bombé, à ~9 de haut : on relève son profil sur l'asphalte pour le poser à plat au sol.
+          const prof = new Array(155).fill(-Infinity), v = new THREE.Vector3();
+          for (const m of meshes) if (m.material.name === "Asphalt") {
+            const p = m.geometry.attributes.position;
+            for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const k = Math.max(0, Math.min(154, Math.round(v.x + 77))); prof[k] = Math.max(prof[k], v.y); }
+          }
+          const known = prof.map((y, k) => [k, y]).filter(e => e[1] > -Infinity);
+          if (!known.length) return;   // modèle inattendu : on garde le pont simple
+          const deckY = x => {
+            const k = x + 77; let j = known.findIndex(e => e[0] >= k);
+            if (j < 0) return known[known.length - 1][1];
+            if (j === 0) return known[0][1];
+            const [a, ya] = known[j - 1], [b, yb] = known[j];
+            return ya + (yb - ya) * (k - a) / (b - a);
+          };
+          const sx = len / 154, sy = 0.8, sz = 1.25, cx = x0 + len / 2;   // longueur = écart entre les îles
+          for (const m of meshes) {
+            const g = m.geometry.clone().applyMatrix4(m.matrixWorld), p = g.attributes.position;
+            for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setXYZ(i, cx + x * sx, (p.getY(i) - deckY(x)) * sy + 0.03, p.getZ(i) * sz); }
+            g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+            if (m.material.metalness > 0.3) m.material.metalness = 0.3;   // sans reflets, le métal serait noir
+            const mesh = new THREE.Mesh(g, m.material); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+          }
+          for (const o of oldBridge) scene.remove(o);
+          towerBoxes.forEach((b, i) => {   // collisions déplacées sur les nouveaux pylônes
+            const x = cx + (i % 2 ? 40 : -40) * sx, side = b.z0 + b.z1 > 0 ? 1 : -1;
+            b.x0 = x - 1.5; b.x1 = x + 1.5; b.z0 = side > 0 ? 6.75 : -9; b.z1 = side > 0 ? 9 : -6.75;
+          });
+        }, undefined, err => console.warn("Pont GLB indisponible, pont simple conservé", err));
         // l'île : roche, sable, asphalte, puis les mêmes pâtés de maisons que la première île
         cube(EH * 2 + 6, 3, EH * 2 + 6, 0x6f6a62, EX, -2.1, 0);
         cube(EH * 2, 1, EH * 2, 0xecdcaa, EX, -0.53, 0);
@@ -1548,6 +1585,7 @@ export function createSta2Client(env) {
           if (!THREE.GLTFLoader || !THREE.SkeletonUtils) throw new Error("GLTFLoader/SkeletonUtils r126 indisponible");
           modelDiag("Bibliothèques prêtes. Chargement des personnages et de leurs animations…");
           const loader = new THREE.GLTFLoader();
+          if (skinBridge) skinBridge(loader);
           // Tous les modèles GLB des trois archives sont chargés ; les variantes compatibles sont distribuées dans les deux parcs.
           const parkAssetFiles = {
   "forest__Flat_Bush_Clumps_large": "./sta2-assets/forest/Free Forest Nature Pack/Bushes/Flat_Bush_Clumps_large.glb",

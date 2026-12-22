@@ -382,7 +382,7 @@ export function createSta2Client(env) {
       const shallow = new THREE.Mesh(new THREE.ShapeGeometry(rrect(ISL + 12, 29)), new THREE.MeshBasicMaterial({ color: 0x6fd0e0, transparent: true, opacity: 0.22, depthWrite: false }));
       shallow.rotation.x = -Math.PI / 2; shallow.position.y = -0.53; scene.add(shallow);
       // la mer : on peut y nager ; en voiture on coule. Limite large autour de l'île pour le joueur et les voitures
-      const SEAL = ISL + 46;
+      const SEAL = ISL + 80;
       // ---- extension est : grand pont et île Aurore ----
       const EX = 185, EH = 30, BW = 7;   // centre et demi-côté de la nouvelle île, demi-largeur du pont
       const onExt = (x, z, m) => (x >= HALF && x <= EX - EH + 1 && Math.abs(z) <= BW - m) || (Math.abs(x - EX) <= EH + 3 - m && Math.abs(z) <= EH + 3 - m);
@@ -2711,16 +2711,18 @@ export function createSta2Client(env) {
         c.h -= c.steer * 1.3 * Math.min(1, Math.abs(c.v) / 6) * (c.v < 0 ? -1 : 1) * dt;
         const nx = c.x + Math.sin(c.h) * c.v * dt, nz = c.z + Math.cos(c.h) * c.v * dt;
         let hit = false;
-        if (inSea(nx, nz, 1.5)) { c.x = nx; c.z = nz; }
-        else { hit = true; if (inSea(nx, c.z, 1.5)) c.x = nx; else if (inSea(c.x, nz, 1.5)) c.z = nz; c.v *= Math.max(0, 1 - dt * 8); }
+        const bm = c.m.ship ? 2.6 : 1.5;
+        if (inSea(nx, nz, bm)) { c.x = nx; c.z = nz; }
+        else { hit = true; if (inSea(nx, c.z, bm)) c.x = nx; else if (inSea(c.x, nz, bm)) c.z = nz; c.v *= Math.max(0, 1 - dt * 8); }
         const cx0 = c.x, cz0 = c.z; clampSea(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) { hit = true; c.v *= Math.max(0, 1 - dt * 6); }
         if (hit && v0 > 12 && c.dmgT <= 0) { c.dmgT = 0.6; c.hp -= (v0 - 10) * 0.8; if (c === drv) hurt((v0 - 10) * 0.2); if (c.hp <= 0) explode(c); }
         const f = Math.min(1, Math.abs(c.v) / 14);
         c.pt = -0.07 * f + 0.015 * Math.sin(tm * 2.3); c.rl = -c.steer * 0.32 * f + 0.03 * Math.sin(tm * 1.7); c.wy = -0.12 + 0.05 * Math.sin(tm * 3.1) + 0.05 * f;
-        if (Math.abs(c.v) > 2 && ((c.bub = (c.bub || 0) - dt) <= 0)) { c.bub = Math.max(0.04, 0.16 - f * 0.12); try { puff(c.x - Math.sin(c.h) * 1.6, 0.1, c.z - Math.cos(c.h) * 1.6, 0.9 + f * 1.2, 0.55, 0xeaffff); } catch { } }
+        if (Math.abs(c.v) > 2 && ((c.bub = (c.bub || 0) - dt) <= 0)) { c.bub = Math.max(0.04, 0.16 - f * 0.12); try { const back = c.m.ship ? 3.8 : 1.6; puff(c.x - Math.sin(c.h) * back, 0.1, c.z - Math.cos(c.h) * back, 0.9 + f * 1.2, 0.55, 0xeaffff); } catch { } }
       };
       const boatIdle = () => { for (const c of cars) if (c.boat && c !== drv && !c.dead) { const w = -0.12 + 0.045 * Math.sin(tm * 1.9 + c.x), r = 0.03 * Math.sin(tm * 1.3 + c.z); if (Math.abs(w - (c.wy || 0)) > 0.002 || Math.abs(r - (c.rl || 0)) > 0.002) { c.wy = w; c.rl = r; c.pt = 0; syncCar(c, 0); } } };
       // Modèles facultatifs : helico.glb et bateau.glb à côté de sta2.js (sinon on garde les formes dessinées en code).
+      const SHIP_LEN = 7, SEAT = { x: 0.62, y: 1.1, z: -0.62 };   // siège du pilote dans bateau.glb, à l'échelle SHIP_LEN
       const HELI_YAW = 0, SHIP_YAW = 0;   // à régler (±Math.PI / 2 ou Math.PI) si un modèle regarde du mauvais côté
       const skinModel = (g, file, len, yaw, rotor, tail, done) => {
         characterModelsReady.then(() => {
@@ -2735,6 +2737,7 @@ export function createSta2Client(env) {
             wrap.scale.setScalar(k); wrap.position.set(-c.x * k, -box.min.y * k, -c.z * k);
             m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
             g.children.forEach(o => { o.visible = false; });
+            if (g.userData.wheel) g.userData.wheel.visible = true;
             let mixer = null;
             if (gltf.animations.length) { mixer = new THREE.AnimationMixer(m); gltf.animations.forEach(a => mixer.clipAction(a).play()); }
             else if (rotor) { rotor.visible = true; rotor.position.y = sz.y * k + 0.05; }   // modèle sans animation : on garde notre hélice
@@ -2749,10 +2752,15 @@ export function createSta2Client(env) {
         add(2.1, 0.08, 4.3, wood, 0, 0.84, -0.3); add(1.5, 0.9, 1.3, wh, 0, 1.33, 0.5); add(1.56, 0.34, 1.36, gl, 0, 1.55, 0.5); add(1.7, 0.1, 1.6, red, 0, 1.84, 0.5);
         scene.add(g);
         const dm = () => ({ p: new THREE.Group(), spin: new THREE.Group() });
-        skinModel(g, "./bateau.glb", 5.4, SHIP_YAW);
+        skinModel(g, "./bateau.glb", SHIP_LEN, SHIP_YAW);
+        const wheel = new THREE.Group(), dk2 = smat(0x15171b, 0.5);   // volant devant le siège du pilote (le modèle n'en a pas)
+        wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 8, 20), dk2), new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.03), dk2));
+        wheel.position.set(SEAT.x, SEAT.y + 0.35, SEAT.z + 0.62); wheel.rotation.x = 0.35;
+        g.add(wheel); g.userData.wheel = wheel;
         return { g, w: { fl: dm(), fr: dm(), rl: dm(), rr: dm() }, col, ship: true };
       };
-      { const x = -78, z = 6, h = -Math.PI / 2, m = makeShip(); m.g.position.set(x, -0.12, z); m.g.rotation.y = h; cars.push({ x, z, h, v: 0, steer: 0, m, boat: true, hp: 100, home: [x, z, h], wy: -0.12 }); }
+      let ship = null;
+      const spawnShip = () => { if (ship) return ship; const x = -80, z = 6, h = 0, m = makeShip(); m.g.position.set(x, -0.12, z); m.g.rotation.y = h; ship = { x, z, h, v: 0, steer: 0, m, boat: true, hp: 100, home: [x, z, h], wy: -0.12 }; cars.push(ship); return ship; };
       // ---------- hélicoptère ----------
       const heli = { x: 0, z: 22, y: 0, h: Math.PI / 2, v: 0, g: new THREE.Group() };
       let flying = false;
@@ -2765,14 +2773,14 @@ export function createSta2Client(env) {
         add(0.2, 0.4, 0.2, dk, 0, 2.2, 0.2);
         const rotor = new THREE.Group(); rotor.position.set(0, 2.45, 0.2); add(6.4, 0.06, 0.26, dk, 0, 0, 0, rotor); add(0.26, 0.06, 6.4, dk, 0, 0, 0, rotor); g.add(rotor);
         const tail = new THREE.Group(); tail.position.set(0.3, 1.75, -4.1); add(0.05, 1.3, 0.14, dk, 0, 0, 0, tail); add(0.05, 0.14, 1.3, dk, 0, 0, 0, tail); g.add(tail);
-        g.rotation.order = "YXZ"; scene.add(g);
+        g.rotation.order = "YXZ"; g.children.forEach(o => o.position.multiplyScalar(1.6)); g.children.forEach(o => o.scale.multiplyScalar(1.6)); scene.add(g);
         const parts = { rotor, tail, mixer: null };
-        skinModel(g, "./helico.glb", 6.5, HELI_YAW, rotor, tail, mx => { parts.mixer = mx; if (g === heli.g) heli.mixer = mx; });
+        skinModel(g, "./helico.glb", 11, HELI_YAW, rotor, tail, mx => { parts.mixer = mx; if (g === heli.g) heli.mixer = mx; });
         return parts;
       };
       Object.assign(heli, buildHeli(heli.g));
       heli.g.position.set(heli.x, 0, heli.z); heli.g.rotation.y = heli.h;
-      const heliBlocked = (x, z, y) => boxes.some(b => y < b.h + 0.4 && x > b.x0 - 2 && x < b.x1 + 2 && z > b.z0 - 2 && z < b.z1 + 2);
+      const heliBlocked = (x, z, y) => boxes.some(b => y < b.h + 0.4 && x > b.x0 - 3 && x < b.x1 + 3 && z > b.z0 - 3 && z < b.z1 + 3);
       const heliTick = (jx, jy, dt) => {
         heli.rotor.rotation.y += 22 * dt; heli.tail.rotation.x += 30 * dt; if (heli.mixer) heli.mixer.update(dt);
         const lift = (keys.Space ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight ? 1 : 0);
@@ -2789,7 +2797,55 @@ export function createSta2Client(env) {
         if (lookId < 0) yaw += ang(yaw, heli.h + Math.PI) * Math.min(1, dt * 2.5);
         spd.style.display = "block"; setT(spd, "🚁 " + Math.round(heli.y) + " m\n" + Math.round(Math.abs(heli.v) * 3.6) + " km/h");
       };
+      // pilote : assis au volant dans le bateau, debout sur le jet-ski
+      const seatDriver = (dt) => {
+        if (!drv || !drv.boat || deadT > 0) return;
+        const g = drv.m.g, isShip = !!drv.m.ship, a = GLB.actor, B = a && a.climbBones; g.updateMatrixWorld(true);
+        const hipsAt = new THREE.Vector3(SEAT.x, SEAT.y + 0.12, SEAT.z).applyMatrix4(g.matrixWorld);
+        if (isShip) player.position.set(SEAT.x, SEAT.y - 0.74, SEAT.z).applyMatrix4(g.matrixWorld);
+        else player.position.set(0, 0.39, -0.95).applyMatrix4(g.matrixWorld);
+        player.quaternion.copy(g.quaternion);
+        pl.legL.rotation.x = pl.legR.rotation.x = isShip ? -1.5 : 0; pl.armL.rotation.x = pl.armR.rotation.x = -1.2;
+        if (!GLB.mixer) return;
+        const clip = isShip && a.ualActs && a.ualActs.Sitting_Idle_Loop ? "Sitting_Idle_Loop" : "Idle_Loop";
+        if (a.ualActs && a.ualActs.Idle_Loop) { for (const n in GLB.acts) GLB.acts[n].setEffectiveWeight(0); for (const n in a.ualActs) { const w = n === clip ? 1 : 0; a.ualWeights[n] = w; a.ualActs[n].setEffectiveWeight(w); } }
+        else for (const n in GLB.w) { GLB.w[n] = n === "idle" ? 1 : 0; if (GLB.acts[n]) GLB.acts[n].setEffectiveWeight(GLB.w[n]); }
+        amb.restore(); restoreClimbPose(a); GLB.mixer.update(dt);
+        if (!isShip || !B) return;
+        player.updateMatrixWorld(true);
+        // on cale le bassin exactement sur le siège, quel que soit le personnage
+        let hips = null; a.model.traverse(o => { if (!hips && o.isBone && /hips|pelvis/i.test(o.name)) hips = o; });
+        if (hips) { player.position.add(hipsAt.sub(hips.getWorldPosition(new THREE.Vector3()))); player.updateMatrixWorld(true); }
+        // mains sur le volant
+        const saved = [];
+        const aimBone = (bone, child, target) => {
+          if (!bone || !child) return; saved.push([bone, bone.quaternion.clone()]);
+          const from = child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize(), to = target.clone().sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
+          const q = new THREE.Quaternion().setFromUnitVectors(from, to).multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
+          bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q)); bone.updateMatrixWorld(true);
+        };
+        for (const [up, fore, sx] of [[B.right, B.rightFore, -1], [B.left, B.leftFore, 1]]) {
+          if (!up || !fore) continue;
+          const hand = fore.children.find(o => o.isBone); if (!hand) continue;
+          const grip = new THREE.Vector3(SEAT.x + sx * 0.2, SEAT.y + 0.35, SEAT.z + 0.6).applyMatrix4(g.matrixWorld);
+          aimBone(up, fore, grip.clone().add(new THREE.Vector3(0, -0.25, 0))); aimBone(fore, hand, grip);
+        }
+        a.ikSaved = saved;
+      };
       const heliStop = () => { flying = false; heli.v = 0; spd.style.display = "none"; player.visible = true; };
+      // hélico abandonné en vol : il redescend tout seul et se pose (sur le sol, l'eau ou un toit)
+      const heliIdle = (dt) => {
+        if (flying || heli.y <= 0 || !heli.g.visible) return;
+        const floor = inSea(heli.x, heli.z, 0.5) ? 2 : 0, ny = Math.max(floor, heli.y - 7 * dt);
+        if (heliBlocked(heli.x, heli.z, ny)) return;
+        heli.y = ny; heli.rotor.rotation.y += 14 * dt; heli.g.position.y = ny; heli.g.rotation.set(0, heli.h, 0);
+      };
+      // parachute (quand on saute de l'hélico)
+      let para = false;
+      const chute = new THREE.Group();
+      { const top = new THREE.Mesh(new THREE.SphereGeometry(1.7, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.6), new THREE.MeshLambertMaterial({ color: 0xff6a2a, side: THREE.DoubleSide })); top.position.y = 2.3; chute.add(top);
+        const pts = []; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * 1.5, 3.3, Math.sin(a) * 1.5), new THREE.Vector3(0, 1.3, 0)); }
+        chute.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xeeeeee }))); chute.visible = false; scene.add(chute); }
 
       let drv = null, nearCar = -1;
       let swimming = false, pY = 0, air = 10, swimHead = 1.0, swimTgt = -0.48, swimMoving = false, swimSnap = true;
@@ -2929,14 +2985,17 @@ export function createSta2Client(env) {
         const cx0 = c.x, cz0 = c.z; (c === drv ? clampSea : clampLand)(c, 3); if (Math.abs(c.x - cx0) + Math.abs(c.z - cz0) > 1e-4) hit = true;
         if (hit) { if (v0 > 7 && c.dmgT <= 0) { c.dmgT = 0.45; dmgCar(c, (v0 - 5) * 1.6); if (c === drv) hurt((v0 - 5) * 0.35); } c.v *= Math.max(0, 1 - dt * 6); }
       };
-      const enterCar = (c) => { if (c.sink || c.fl || c.dead) return; if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; player.visible = !!c.boat; climb = null; jumpH = jumpV = landT = danceT = idleT = 0; stepH = 0; P.vx = P.vz = 0; near = null; };
+      const enterCar = (c) => { if (c.sink || c.fl || c.dead) return; if (c.civ) { if (Math.abs(c.v) > 4) return note("Trop rapide !"); return ejectDriver(c); } if (c.pol) { c.ai = false; addW(1.2); } drv = c; swimming = para = false; pY = 0; player.visible = !!c.boat; climb = null; jumpH = jumpV = landT = danceT = idleT = 0; stepH = 0; P.vx = P.vz = 0; near = null; };
       const exitCar = () => {
         const c = drv, sx = Math.sin(c.h), sz = Math.cos(c.h), rx2 = -sz, rz2 = sx;
         const tries = [[rx2, rz2], [-rx2, -rz2], [-sx, -sz], [sx, sz]];
         let best = null;
-        for (const [ux, uz] of tries) {
-          const px = c.x + ux * 2.2, pz = c.z + uz * 2.2, [ox, oz] = circleVsBoxes(px, pz, RAD);
-          if (Math.abs(ox) + Math.abs(oz) < 1e-6 && !inSea(px, pz, -1)) { best = [px, pz]; break; }
+        for (const d of c.boat ? [2.6, 4, 5.5, 7] : [2.2]) {
+          for (const [ux, uz] of tries) {
+            const px = c.x + ux * d, pz = c.z + uz * d, [ox, oz] = circleVsBoxes(px, pz, RAD);
+            if (Math.abs(ox) + Math.abs(oz) < 1e-6 && !inSea(px, pz, -1)) { best = [px, pz]; break; }
+          }
+          if (best) break;
         }
         if (!best) best = [c.x + rx2 * 2.2, c.z + rz2 * 2.2];
         P.x = best[0]; P.z = best[1]; P.ry = c.h; P.vx = P.vz = 0; c.v = 0; c.steer = 0; drv = null; near = null; player.visible = true; player.rotation.set(0, c.h, 0);
@@ -3879,7 +3938,7 @@ export function createSta2Client(env) {
           }
         }
         jobTick(dt); sideTick(dt); missionTick(dt); disgTick(dt); if (arcRT.tick) arcRT.tick(dt);
-        if (shopOpen && (drv || deadT > 0 || wanted > 0 || !inside || inside.key !== "gun" || Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) > 5)) closeShop();
+        if (shopOpen && (drv || deadT > 0 || wanted > 0 || (shopKind === "garage" ? inside || flying || Math.hypot(P.x - GAR.x, P.z - GAR.z) > 5 : !inside || inside.key !== "gun" || Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) > 5))) closeShop();
         let cl = false; for (const k of cops) if (k.on && !k.dead && Math.hypot(k.x - P.x, k.z - P.z) < 25) cl = true; for (const c of pcars) if (c.on && c.ai && Math.hypot(c.x - P.x, c.z - P.z) < 25) cl = true;
         heat = Math.max(0, heat - dt * (disg.hidden ? 0.35 : cl ? 0.02 : 0.09)); wanted = Math.ceil(heat - 1e-6);
         if (story.step === 8 && wanted === 0 && deadT <= 0) { go(9); banner("POLICE SEMÉE", "Rejoins Vince au parc"); }
@@ -3972,7 +4031,7 @@ export function createSta2Client(env) {
         const lb = label(txt, "#" + col.toString(16).padStart(6, "0"), 8); lb.position.set(sp0.x, 5.4, sp0.z); scene.add(lb);
       }
       const shopEl = document.createElement("div"); shopEl.id = "s2shop"; shopEl.style.display = "none"; ui.appendChild(shopEl);
-      let shopOpen = false;
+      let shopOpen = false, shopKind = "gun";
       const PR = [0, 250, 800, 700, 1200], AP = [0, 50, 120, 100, 150];
       const closeShop = () => { shopOpen = false; shopEl.style.display = "none"; };
       const drawShop = () => {
@@ -3989,7 +4048,7 @@ export function createSta2Client(env) {
       const buy = (cost, fn) => { if (story.money < cost) return note("Pas assez d'argent"); story.money -= cost; fn(); hud(); saveStory(); drawShop(); };
       on(shopEl, "pointerdown", e => {
         const b = e.target.closest && e.target.closest("button"); if (!b) return; e.preventDefault(); e.stopPropagation();
-        const k = b.dataset.b, i = +k.slice(1);
+        const k = b.dataset.b; if (!k) return; const i = +k.slice(1);
         if (k === "x") closeShop();
         else if (k === "v") buy(400, () => { armor = 100; note("🛡️ Gilet pare-balles"); });
         else if (k[0] === "w") buy(PR[i], () => { own[i] = true; ammo[i] = WP[i].am; selW(i); note(WP[i].ic + " " + WP[i].n + " acheté"); });
@@ -3998,7 +4057,7 @@ export function createSta2Client(env) {
       const gunCounter = () => {
         if (shopOpen) return closeShop();
         if (wanted > 0) return note("Pas maintenant : la police te cherche !");
-        shopOpen = true; drawShop(); shopEl.style.display = "flex";
+        shopOpen = true; shopKind = "gun"; drawShop(); shopEl.style.display = "flex";
       };
       const foodCounter = () => {
         if (hp >= 100) return note("Tu n'as pas faim");
@@ -5303,7 +5362,7 @@ export function createSta2Client(env) {
         for (const e of [-1, 1]) { add(0.25, 3.2, 0.3, 0xe8e2d4, e * 1.38, 1.75, 5.9); add(0.7, 2.4, 0.12, 0x8fd3ff, e * 2.1, 1.7, 5.93); add(0.8, 0.6, 0.8, 0x6b4a32, e * 3.1, 0.45, 5.4); add(0.7, 0.8, 0.7, 0x2f7d46, e * 3.1, 1.15, 5.4); }
         add(0.1, 0.4, 0.1, 0xd9a441, 0.8, 1.6, 5.8); }
       { const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 0.2), mat(0x5a3a2e)); door.position.set(HOME.x, 1.65, 5.95); scene.add(door);
-        for (const [p, col, txt] of [[HOME, 0x9be37a, "APPARTEMENT"], [GAR, 0x7fd0ff, "MA VOITURE"]]) {
+        for (const [p, col, txt] of [[HOME, 0x9be37a, "APPARTEMENT"], [GAR, 0x7fd0ff, "GARAGE"]]) {
           const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 30), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.19, p.z); scene.add(ring);
           const lb = label(txt, "#" + col.toString(16), 6); lb.position.set(p.x, 3.9, p.z); scene.add(lb);
         }
@@ -5375,9 +5434,18 @@ export function createSta2Client(env) {
         c.m.col = col;
       };
       try { const v = parseInt(localStorage.getItem(SKEY + ".paint"), 10); if (PAINTS.includes(v)) paintCar(cars[0], v); } catch { }
-      ACT.garage = () => {
-        if (!homeOwned) return note("Achète d'abord l'appartement");
-        if (wanted > 0) return note("Pas maintenant : la police te cherche !");
+      // garage : on y achète le bateau et l'hélico, puis on les fait venir (la voiture reste liée à l'appartement)
+      const PRICE = { boat: 8000, heli: 20000 }, VKEY = SKEY + ".veh", BIT = { boat: 1, heli: 2 };
+      let vehOwn = 0;
+      try { vehOwn = +localStorage.getItem(VKEY) || 0; } catch { }
+      const applyVeh = () => { if (vehOwn & BIT.boat) spawnShip(); heli.g.visible = !!(vehOwn & BIT.heli); };
+      const saveVeh = () => {
+        try { localStorage.setItem(VKEY, String(vehOwn)); } catch { }
+        if (uid && env.set && env.R) Promise.resolve(env.set(env.R("users/" + uid + "/sta2veh"), vehOwn)).catch(e => console.warn("[STA II] véhicules non sauvegardés en ligne", e));
+      };
+      applyVeh();
+      if (uid && env.get && env.R) env.get(env.R("users/" + uid + "/sta2veh")).then(n => { const v = n && n.val && +n.val(); if (!stop && v) { vehOwn |= v; applyVeh(); } }).catch(() => { });
+      const bringCar = () => {
         const c = cars[0];
         if (garParked()) {
           const col = PAINTS[(PAINTS.indexOf(c.m.col) + 1) % PAINTS.length]; paintCar(c, col);
@@ -5385,18 +5453,59 @@ export function createSta2Client(env) {
           return note("🎨 Nouvelle peinture enregistrée");
         }
         c.x = EX - 14; c.z = 14; c.h = Math.PI; c.v = c.steer = c.pt = c.rl = c.wy = 0; c.sink = false; c.hp = 100;
-        syncCar(c, 0); note("🚗 Ta voiture est au garage (appuie encore pour la repeindre)");
+        syncCar(c, 0); note("🚗 Ta voiture est au garage");
+      };
+      const bringBoat = () => {
+        const c = spawnShip(); if (c === drv) return;
+        c.x = EX + EH + 9; c.z = 5; c.h = 0; c.v = c.steer = c.pt = c.rl = 0; c.wy = -0.12; c.hp = 100; c.dead = false; c.m.g.visible = true; syncCar(c, 0);
+        note("🚤 Ton bateau t'attend dans l'eau, à l'est de l'île");
+      };
+      const bringHeli = () => {
+        if (flying) return;
+        const spots = [[-6, 16], [-14, 0], [6, 18], [0, -16], [16, 18], [-18, -18]];
+        const sp = spots.find(([x, z]) => !heliBlocked(EX + x, z, 1)) || spots[0];
+        heli.x = EX + sp[0]; heli.z = sp[1]; heli.y = 0; heli.v = 0; heli.h = Math.PI / 2; heli.g.visible = true;
+        heli.g.position.set(heli.x, 0, heli.z); heli.g.rotation.set(0, heli.h, 0);
+        note("🚁 Ton hélico est posé près du garage");
+      };
+      const drawGarage = () => {
+        const money = n => n.toLocaleString("fr-FR");
+        let h = "<b>GARAGE</b><small>$" + money(story.money) + "</small>";
+        if (homeOwned) h += '<button data-g="car">🚗 ' + (garParked() ? "Repeindre ta voiture" : "Faire venir ta voiture") + "</button>";
+        for (const [k, ic, n] of [["boat", "🚤", "bateau"], ["heli", "🚁", "hélico"]])
+          h += vehOwn & BIT[k] ? '<button data-g="' + k + '">' + ic + " Faire venir ton " + n + "</button>" : '<button data-g="buy-' + k + '">' + ic + " Acheter le " + n.replace("hélico", "hélico") + " <em>$" + money(PRICE[k]) + "</em></button>";
+        h += '<button data-g="x">Fermer</button>';
+        shopEl.innerHTML = h.replace("Acheter le hélico", "Acheter l'hélico");
+      };
+      on(shopEl, "pointerdown", e => {
+        const btn = e.target.closest && e.target.closest("button[data-g]"); if (!btn) return; e.preventDefault(); e.stopPropagation();
+        const k = btn.dataset.g;
+        if (k === "x") return closeShop();
+        if (k.startsWith("buy-")) {
+          const v = k.slice(4); if (story.money < PRICE[v]) return note("Pas assez d'argent");
+          story.money -= PRICE[v]; vehOwn |= BIT[v]; saveVeh(); hud(); saveStory();
+          (v === "boat" ? bringBoat : bringHeli)(); banner(v === "boat" ? "🚤 BATEAU ACHETÉ" : "🚁 HÉLICO ACHETÉ", "Livré près du garage"); return closeShop();
+        }
+        if (k === "car") bringCar(); else if (k === "boat") bringBoat(); else bringHeli();
+        closeShop();
+      });
+      ACT.garage = () => {
+        if (shopOpen) return closeShop();
+        if (wanted > 0) return note("Pas maintenant : la police te cherche !");
+        shopOpen = true; shopKind = "garage"; drawGarage(); shopEl.style.display = "flex";
       };
       ACT.heli = () => {
         if (flying) {
-          if (heli.y > 0.4) return note("Descends jusqu'au sol pour sortir");
           let x = heli.x, z = heli.z;
-          for (const a of [1, -1]) { const px = heli.x + Math.cos(heli.h) * 2.6 * a, pz = heli.z - Math.sin(heli.h) * 2.6 * a; if (!heliBlocked(px, pz, 1) && !inSea(px, pz, -1)) { x = px; z = pz; break; } }
-          heliStop(); P.x = x; P.z = z; player.position.set(x, 0, z); return;
+          for (const a of [1, -1]) { const px = heli.x + Math.cos(heli.h) * 3.4 * a, pz = heli.z - Math.sin(heli.h) * 3.4 * a; if (!heliBlocked(px, pz, Math.max(1, heli.y))) { x = px; z = pz; break; } }
+          const alt = heli.y;
+          heliStop(); P.x = x; P.z = z; P.vx = P.vz = 0; pY = 0; stepH = 0; stepV = 0; jumpV = 0; jumpH = alt > 1.2 ? alt : 0; para = jumpH > 4;
+          swimming = jumpH < 0.3 && inSea(x, z, 0.5);
+          player.position.set(x, jumpH, z); if (para) note("🪂 Parachute ouvert"); return;
         }
         if (wanted > 0) return note("Pas maintenant : la police te cherche !");
         flying = true; near = null; climb = null; jumpH = jumpV = 0; P.vx = P.vz = 0;
-        note(coarse ? "▲ monter · ▼ descendre · joystick pour avancer" : "Espace : monter · Maj : descendre · E au sol : sortir");
+        note(coarse ? "▲ monter · ▼ descendre · joystick pour avancer" : "Espace : monter · Maj : descendre · E : sortir (parachute en vol)");
       };
       ACT.italk = () => { const t = inside && inside.talk; if (!t) return; say([[t.who, t.lines[(Math.random() * t.lines.length) | 0]]]); };
       ACT.take = () => { if (inside && !inside.taken) inside.take(); };
@@ -5475,6 +5584,8 @@ export function createSta2Client(env) {
         sinkTick(dt); boatIdle();
         if (flying && (deadT > 0 || inside)) heliStop();
         if (flying) heliTick(jx, jy, dt);
+        heliIdle(dt); if (para && (drv || flying || inside || deadT > 0)) { para = false; jumpH = jumpV = 0; }
+        chute.visible = para; if (para) chute.position.set(P.x, stepH + jumpH, P.z);
         if (drv) {
           if (drv.boat) driveBoat(drv, jx, jy, dt);
           else if (drv.fl) { floatCar(drv, jx, jy, dt); if (!inSea(drv.x, drv.z, 0.5)) endFloat(drv); }   // à flot : on peut encore regagner la rive
@@ -5486,7 +5597,7 @@ export function createSta2Client(env) {
         }
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
         if (!drv && !flying) {
-        swimming = !inside && inSea(P.x, P.z, 0.5);
+        swimming = !inside && jumpH < 0.3 && inSea(P.x, P.z, 0.5);
         const idleAllowed = !drv && !inside && !dlg && !busy && deadT <= 0 && !swimming && danceT <= 0;
         if (idleAllowed && m < 0.12 && Math.hypot(P.vx, P.vz) < 0.25) { idleT += dt; if (idleT >= 15) startDance(); }
         else idleT = 0;
@@ -5495,9 +5606,12 @@ export function createSta2Client(env) {
         const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
         landT = Math.max(0, landT - dt / 0.3); jumpBuf = Math.max(0, jumpBuf - dt);
         if (!swimming && (jumpH > 0 || jumpV > 0)) {
+          if (para) jumpV = Math.max(jumpV, -9);
           const vHit = jumpV; jumpT += dt;
           jumpV -= (jumpV > 0 ? (jumpHeld ? 16 : 30) : 27) * dt;       // tenir la touche = saut plus haut ; chute plus vive que la montée
           jumpH = Math.max(0, jumpH + jumpV * dt);
+          if (jumpH > 0 && jumpH < 0.6 && inSea(P.x, P.z, 0.5)) jumpH = 0;
+          if (jumpH === 0 && para) { para = false; jumpV = -3; }
           if (jumpH === 0) {
             jumpV = 0;
             const imp = Math.min(1, Math.max(0, -vHit - 2) / 9);       // plus on tombe de haut, plus l'atterrissage est marqué
@@ -5615,23 +5729,12 @@ export function createSta2Client(env) {
         player.rotation.z = danceT > 0 ? Math.sin(tm * 10) * 0.09 : 0;
         player.rotation.x = 0;
         }
-        if (drv && drv.boat) {   // pilote debout à l'arrière du jet-ski, il suit le tangage et le roulis
-          const g = drv.m.g; g.updateMatrixWorld(true);
-          player.position.set(0, drv.m.ship ? 0.9 : 0.39, drv.m.ship ? -1.6 : -0.95).applyMatrix4(g.matrixWorld); player.quaternion.copy(g.quaternion);
-          pl.legL.rotation.x = pl.legR.rotation.x = 0; pl.armL.rotation.x = pl.armR.rotation.x = -1.2;
-          if (GLB.mixer) {
-            const a = GLB.actor;
-            if (a && a.ualActs && a.ualActs.Idle_Loop) { for (const n in GLB.acts) GLB.acts[n].setEffectiveWeight(0); blendUal(a, { Idle_Loop: 1 }, dt); }
-            else for (const n in GLB.w) { GLB.w[n] = n === "idle" ? 1 : 0; if (GLB.acts[n]) GLB.acts[n].setEffectiveWeight(GLB.w[n]); }
-            amb.restore(); restoreClimbPose(a); GLB.mixer.update(dt);
-          }
-        }
         {   // l'air : sous l'eau (voiture qui coule, ou plongé profond) on a ~10 s
           const uw = (drv && drv.sink > 1.2) || (!drv && pY < -3);
           if (uw && deadT <= 0) { air -= dt; if (air <= 0) { air = 0; die("drown"); } } else if (deadT <= 0) air = Math.min(10, air + dt * 5);
           if (uw && deadT <= 0) { airEl.style.display = "block"; airEl.textContent = "🫧 Air : " + Math.ceil(air) + " s" + (drv ? " — SORS DE LA VOITURE (E) !" : ""); } else airEl.style.display = "none";
         }
-        fight(dt); mpTick(dt);
+        fight(dt); seatDriver(dt); mpTick(dt);
         if (!inside) amb.update(dt, { animSwim: !!(GLB.actor && GLB.actor.ualActs && GLB.actor.ualActs.Swim_Fwd_Loop && GLB.actor.ualActs.Swim_Idle_Loop), player, pl, dead: deadT > 0, guns: myGuns.concat(playerColt), showGun: () => selW(cur), P, drv, swimming, cars, pcars, peds, wanted, shooting: alarmT > 0 });
         updateCharacterModels(dt);
         for (const c of cars) if (c !== drv && c.m.g.position.x !== c.x) syncCar(c, dt);
@@ -5653,10 +5756,10 @@ export function createSta2Client(env) {
         } else arr.style.display = "none";
         let cand = null, cd = 3.4; const sg = storyTgt();
         if (drv) cand = "exit";
-        else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - 0.6; if (dd < cd && !cars[i].sink && !cars[i].fl && !cars[i].dead) { cand = "car"; cd = dd; nearCar = i; } }
-          if (!drv && !inside && (flying || Math.hypot(P.x - heli.x, P.z - heli.z) < 4.5)) { cand = "heli"; cd = 0; }
+        else for (let i = 0; i < cars.length; i++) { const dd = Math.hypot(P.x - cars[i].x, P.z - cars[i].z) - (cars[i].m.ship ? 2 : 0.6); if (dd < cd && !cars[i].sink && !cars[i].fl && !cars[i].dead) { cand = "car"; cd = dd; nearCar = i; } }
+          if (!drv && !inside && (flying || (!para && heli.g.visible && Math.abs(heli.y - stepH - jumpH) < 3 && Math.hypot(P.x - heli.x, P.z - heli.z) < 6.5))) { cand = "heli"; cd = 0; }
         spd.style.display = drv || flying ? "block" : "none";
-{ const j = document.getElementById("s2jump"); if (j && coarse) j.style.display = drv || flying ? "none" : ""; }   // pas de saut en voiture
+{ const j = document.getElementById("s2jump"); if (j) j.style.display = drv || flying ? "none" : ""; }   // pas de saut en voiture
                 liftB.forEach(b => { b.style.display = coarse && flying ? "block" : "none"; });
           if (coarse) { const a = drv ? "none" : "block", b = drv ? "block" : "none"; if (fireB.style.display !== a) { fireB.style.display = a; } if (hbB.style.display !== b) { hbB.style.display = b; if (!drv) { keys.Space = false; hbB.classList.remove("on"); } } }
         { const tt = drv ? "ZQSD / flèches : conduire · Espace : frein à main · E : sortir" : "ZQSD / flèches : bouger · glisse : caméra · E : interagir · Espace : tirer · Maj : courir";
@@ -5674,12 +5777,12 @@ export function createSta2Client(env) {
         if (!drv) { const dd = Math.hypot(P.x - SHOP.food.x, P.z - SHOP.food.z); if (dd < Math.min(cd, 3.2)) { cand = "food"; cd = dd; } }
         if (!drv) for (const [k, p] of [["home", HOME], ["garage", GAR]]) { const dd = Math.hypot(P.x - p.x, P.z - p.z); if (dd < Math.min(cd, 2.6)) { cand = k; cd = dd; } }
         if (!drv && !side) for (const d of SQ) if (d.c.g.visible && Math.hypot(P.x - d.at.x, P.z - d.at.z) < Math.min(cd, d.r || 3)) { cand = "q_" + d.id; cd = Math.hypot(P.x - d.at.x, P.z - d.at.z); }
-        if (inside) { cand = null; if (!inside.taken && Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) < 2.6) cand = "take"; else if (Math.hypot(P.x - inside.exitPos.x, P.z - inside.exitPos.z) < 2.4) cand = "leave"; else if (inside.talk && Math.hypot(P.x - inside.talk.x, P.z - inside.talk.z) < inside.talk.r) cand = "italk"; }
-        const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand === "heli" ? "heli" + flying : cand;
+        if (inside) { cand = null; if (!inside.taken && Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) < 2.6) cand = "take"; else if (Math.hypot(P.x - inside.exitPos.x, P.z - inside.exitPos.z) < 2.4) cand = "leave"; else if (inside.talk && Math.hypot(P.x - inside.talk.x, P.z - inside.talk.z) < inside.talk.r) cand = "italk"; else cand = "leave"; }
+        const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand === "heli" ? "heli" + flying + (heli.y > 4) : cand;
         if (flying) cand = "heli";
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : cars[nearCar].boat ? (cars[nearCar].m.ship ? "Piloter le bateau" : "Piloter le jet-ski") : "Conduire") : near === "home" ? (homeOwned ? "Entrer chez toi" : "Acheter l'appartement · 15 000 $") : near === "garage" ? (homeOwned && garParked() ? "Repeindre ta voiture" : "Faire venir ta voiture") : near === "heli" ? (flying ? "Sortir de l'hélico" : "Piloter l'hélico") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : cars[nearCar].boat ? (cars[nearCar].m.ship ? "Piloter le bateau" : "Piloter le jet-ski") : "Conduire") : near === "home" ? (homeOwned ? "Entrer chez toi" : "Acheter l'appartement · 15 000 $") : near === "garage" ? "Ouvrir le garage" : near === "heli" ? (flying ? (heli.y > 4 ? "Sauter en parachute" : "Sortir de l'hélico") : "Piloter l'hélico") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit
@@ -5699,7 +5802,7 @@ export function createSta2Client(env) {
         { const up = kick * Math.min(1, dt * 18); pitch = Math.max(-0.2, pitch - up); kick -= up; }
         if (!(arcRT.cam && arcRT.cam())) { const fov = aim ? 46 : 62; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix(); } }
         const cp = Math.cos(pitch), dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
-        const camOff = drv ? -((drv.sink || 0) + (drv.fy || 0)) : stepH + (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
+        const camOff = drv ? -((drv.sink || 0) + (drv.fy || 0)) : (para ? jumpH : 0) + stepH + (pY > -1.25 ? pY * 0.3 : -0.375 + (pY + 1.25)), dep = Math.min(0, camOff + (drv ? 0 : 0.375));
         const solid = (qx, qy, qz, m) => {
           if (qy < 0.3 + dep) return true;
           for (const b of boxes) if (qy < b.h + 0.3 && qx > b.x0 - m && qx < b.x1 + m && qz > b.z0 - m && qz < b.z1 + m) return true;
@@ -5708,7 +5811,7 @@ export function createSta2Client(env) {
         let sh = drv ? 0 : aim ? 0.8 : 0.55;
         while (sh > 0.05 && solid(P.x + rx * sh, 1.55, P.z + rz * sh, 0.2)) sh -= 0.1;
         if (sh < 0.05) sh = 0;
-        const ox = P.x + rx * sh, oy = (drv ? 2.1 : 1.6) + camOff, oz = P.z + rz * sh, DD = drv ? 7.5 : aim ? 2.5 : DIST;
+        const ox = P.x + rx * sh, oy = (drv ? (drv.m.ship ? 2.8 : 2.1) : 1.6) + camOff, oz = P.z + rz * sh, DD = drv ? (drv.m.ship ? 11 : 7.5) : aim ? 2.5 : DIST;
         let want = DD;
         for (let t = 0.3; t <= DD; t += 0.2) {
           if (solid(ox + dx * t, oy + dy * t, oz + dz * t, 0.3)) { want = Math.max(0.5, t - 0.35); break; }
@@ -5723,7 +5826,7 @@ export function createSta2Client(env) {
       // au volant : en plus de le masquer, on sort le perso (et tout ce qui suit son squelette) sous la carte
       if (GLB.actor && GLB.actor.model) GLB.actor.model.visible = !flying && (!drv || !!drv.boat);
       if (flying || (drv && !drv.boat)) player.position.set(P.x, -60, P.z);
-        if (flying && !(arcRT.cam && arcRT.cam())) { cam.position.set(P.x + Math.sin(yaw) * 12, heli.y + 4 + pitch * 8, P.z + Math.cos(yaw) * 12); cam.lookAt(P.x, heli.y + 1.6, P.z); }
+        if (flying && !(arcRT.cam && arcRT.cam())) { cam.position.set(P.x + Math.sin(yaw) * 18, heli.y + 6 + pitch * 10, P.z + Math.cos(yaw) * 18); cam.lookAt(P.x, heli.y + 2.4, P.z); }
         dayNight(); sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         sky.position.set(cam.position.x, 0, cam.position.z);
         if (small) renderer.shadowMap.needsUpdate = (shTick ^= 1) === 1;

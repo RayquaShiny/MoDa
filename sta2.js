@@ -420,7 +420,8 @@ export function createSta2Client(env) {
       };
       // palmiers et rochers sur la plage
       const BEACH_ROCKS = [];   // position des rochers (le doré donne une quête)
-      { const palm = (x, z) => {
+      let palmAt;
+      { const palm = palmAt = (x, z) => {
           const g = new THREE.Group(); g.position.set(x, 0, z);
           const lean = (rnd() - 0.5) * 0.3, tm0 = mat(0x8a6a43), tm1 = mat(0x6f522f);
           for (let s = 0; s < 6; s++) { const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.2 - s * 0.017, 0.24 - s * 0.017, 0.8, 8), s % 2 ? tm0 : tm1); seg.position.set(Math.sin(lean) * s * 0.8, 0.4 + s * 0.8, 0); seg.rotation.z = -lean; seg.castShadow = true; g.add(seg); }
@@ -837,22 +838,26 @@ export function createSta2Client(env) {
           }
         }
         for (const x of [96, 132]) { cube(1.4, 1.6, 17, RED, x, 32, 0); cube(5, 4, 19, 0x8b8d90, x, -3, 0); }
-        // l'île : roche, sable, esplanade, route en boucle
+        // l'île : roche, sable, asphalte, puis les mêmes pâtés de maisons que la première île
         cube(EH * 2 + 6, 3, EH * 2 + 6, 0x6f6a62, EX, -2.1, 0);
         cube(EH * 2, 1, EH * 2, 0xecdcaa, EX, -0.53, 0);
-        cube(46, 0.1, 46, 0x565d68, EX, -0.045, 0);
-        cube(30, 0.1, 30, 0x79b45c, EX, -0.025, 0);
-        for (const [dx, dz, h, c] of [[-9, -9, 16, 0x7488b4], [9, -9, 26, 0x5d6f95], [-9, 9, 22, 0x959db1]]) {
-          solid(9, h, 9, c, EX + dx, dz);
-          for (let y = 3; y < h - 1; y += 3) cube(9.1, 1, 9.1, 0xbfe3ff, EX + dx, y, dz);      // étages vitrés
-        }
-        solid(4, 18, 4, 0xf2f2f2, EX + 25, 25);                                                // phare
-        for (const y of [5, 11]) cube(4.1, 2, 4.1, RED, EX + 25, y, 25);
-        put(new THREE.SphereGeometry(1.6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff2a0 }), EX + 25, 19.2, 25);
-        for (const [dx, dz] of [[5, 5], [12, 5], [5, 12], [12, 12], [-26, -20], [-26, 20], [20, -27], [-5, 27]]) {
-          solid(0.6, 3, 0.6, 0x6f522f, EX + dx, dz);
-          put(new THREE.SphereGeometry(1.8, 10, 8), 0x3f8a41, EX + dx, 4, dz);
-        }
+        cube(52, 0.1, 52, 0x565d68, EX, -0.045, 0);
+        for (let x = EX - 22; x <= EX + 22; x += 4) if (Math.abs(x - EX) > 5) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.02, 0);
+        for (let z = -22; z <= 22; z += 4) if (Math.abs(z) > 5) cube(0.35, 0.02, 2, 0xe9d36a, EX, 0.02, z);
+        [[-14, -14, 24], [14, -14, 32], [14, 14, 16], [-14, 14, 0]].forEach(([dx, dz, h], n) => {
+          const x = EX + dx, park = !h;
+          cube(BLK, 0.3, BLK, park ? parkMat : slabMat, x, 0, dz);
+          cube(BLK + 0.5, 0.22, BLK + 0.5, curbMat, x, -0.02, dz);
+          if (park) return buildPark(x, dz, "W");
+          building(x, dz, 16, 16, h, sideMat(PAL[(n * 2 + 1) % PAL.length], 16, h));
+          put(new THREE.CylinderGeometry(0.17, 0.2, 0.7, 8), 0xc0392b, x + 9.3, 0.5, dz - 4);                       // bouche d'incendie
+          put(new THREE.CylinderGeometry(0.32, 0.27, 0.8, 10), 0x3e5a46, x - 9.3, 0.6, dz + 3);                     // poubelle
+          for (let k = -2; k <= 2; k++) put(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8), 0x9aa0a8, x + k * 3.6, 0.52, dz + 9.55);   // bornes
+        });
+        for (const [dx, dz] of [[-28, -20], [-28, -10], [-28, 10], [-28, 20], [28, -16], [28, 0], [28, 16], [-12, -28], [6, -28], [-6, 28], [12, 28]]) palmAt(EX + dx, dz);
+        solid(4, 18, 4, 0xf2f2f2, EX + 27.5, 27.5);                                            // phare
+        for (const y of [5, 11]) cube(4.1, 2, 4.1, RED, EX + 27.5, y, 27.5);
+        put(new THREE.SphereGeometry(1.6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff2a0 }), EX + 27.5, 19.2, 27.5);
       }
       // marquage au sol : pointillés jaunes au milieu des rues (un seul InstancedMesh)
       const roadsC = [-PITCH, 0, PITCH], dashes = [];
@@ -3658,7 +3663,7 @@ export function createSta2Client(env) {
           rr(x - BLK / 2, z - BLK / 2, BLK, BLK, 1.5, park ? "#79b45c" : "#b9bec6");
           if (park) { g.fillStyle = "#d9d0b8"; g.fillRect(x - 1.5, z - BLK / 2 + 1, 3, BLK - 2); g.fillRect(x - BLK / 2 + 1, z - 1.5, BLK - 2, 3); g.beginPath(); g.arc(x, z, i === 1 ? 6 : 4.6, 0, 7); g.fill(); if (i === 1) { g.fillStyle = "#58b4e6"; g.beginPath(); g.arc(x, z, 2.9, 0, 7); g.fill(); } }
         }
-        rr(EX - EH, -EH, EH * 2, EH * 2, 2, "#ecdcaa"); rr(EX - 23, -23, 46, 46, 1, "#565d68"); rr(EX - 15, -15, 30, 30, 1, "#79b45c");
+        rr(EX - EH, -EH, EH * 2, EH * 2, 2, "#ecdcaa"); rr(EX - 26, -26, 52, 52, 1, "#565d68"); for (const [dx, dz] of [[-14, -14], [14, -14], [14, 14], [-14, 14]]) rr(EX + dx - 10, dz - 10, 20, 20, 1.5, dx < 0 && dz > 0 ? "#79b45c" : "#b9bec6");
         for (const b of boxes) {
           const w = b.x1 - b.x0, h = b.z1 - b.z0;
           if (w > 5) {   // immeuble : ombre portée + toit
@@ -5455,6 +5460,9 @@ export function createSta2Client(env) {
         }
         uwEl.style.opacity = cam.position.y < -0.55 ? Math.min(0.92, 0.4 + (-0.55 - cam.position.y) / 30) : 0;
         player.visible = (!drv || drv.boat) && camD > 1.0 && !disg.on;   // caméra collée au perso : on le cache pour ne pas voir l'intérieur
+      // au volant : en plus de le masquer, on sort le perso (et tout ce qui suit son squelette) sous la carte
+      if (GLB.actor && GLB.actor.model) GLB.actor.model.visible = !drv || !!drv.boat;
+      if (drv && !drv.boat) player.position.set(P.x, -60, P.z);
         sun.position.set(P.x - 14, 26, P.z + 12); sun.target.position.set(P.x, 0, P.z);
         sky.position.set(cam.position.x, 0, cam.position.z);
         if (small) renderer.shadowMap.needsUpdate = (shTick ^= 1) === 1;

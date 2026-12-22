@@ -5218,6 +5218,10 @@ export function createSta2Client(env) {
       const HOME_PRICE = 15000, HOME = { x: EX + 14, z: 4.6 }, GAR = { x: EX - 6, z: 5 };
       let homeOwned = false, homeAsk = 0;
       try { homeOwned = localStorage.getItem(SKEY + ".home") === "1"; } catch { }
+      { const add = (w, h, d, col, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col)); o.position.set(HOME.x + x, y, z); o.castShadow = true; scene.add(o); };
+        add(4.4, 0.18, 1.6, 0x8a3b32, 0, 3.6, 5.2); add(3, 0.3, 0.3, 0xe8e2d4, 0, 3.3, 5.9); add(3.4, 0.12, 1.2, 0xb9b6ad, 0, 0.21, 5.4);
+        for (const e of [-1, 1]) { add(0.25, 3.2, 0.3, 0xe8e2d4, e * 1.38, 1.75, 5.9); add(0.7, 2.4, 0.12, 0x8fd3ff, e * 2.1, 1.7, 5.93); add(0.8, 0.6, 0.8, 0x6b4a32, e * 3.1, 0.45, 5.4); add(0.7, 0.8, 0.7, 0x2f7d46, e * 3.1, 1.15, 5.4); }
+        add(0.1, 0.4, 0.1, 0xd9a441, 0.8, 1.6, 5.8); }
       { const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 0.2), mat(0x5a3a2e)); door.position.set(HOME.x, 1.65, 5.95); scene.add(door);
         for (const [p, col, txt] of [[HOME, 0x9be37a, "APPARTEMENT"], [GAR, 0x7fd0ff, "MA VOITURE"]]) {
           const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 30), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.19, p.z); scene.add(ring);
@@ -5226,13 +5230,53 @@ export function createSta2Client(env) {
       }
       mkInterior("home", 400, -300, { floor: 0xb98a5a, wall: 0xd9d2c3, verb: "Se reposer", obj: "Tu es chez toi : repose-toi dans ton lit", out: outPos(HOME, Math.PI),
         build(I, part, npc, cx, cz) {
-          const D = decor(I, part, cx, cz);
-          D.shell(tex("wood", "#b98a5a", "#a97a4c", 4, 4), tex("panel", "#d9d2c3", "#c4bba8", 4, 1), 0xf5f1e6, 0x6b4a32);
-          part(3.2, 0.5, 4, 0x5a3a2e, -5, 0.25, -4.5, true); part(3, 0.3, 3.8, 0x4a6fa5, -5, 0.65, -4.5); part(2.4, 0.2, 0.8, 0xf2f2f2, -5, 0.9, -6);   // lit
-          part(4, 0.6, 1.4, 0x8a3b32, 4, 0.3, -2, true); part(4, 0.9, 0.4, 0x8a3b32, 4, 0.9, -1.3);                                               // canapé
-          part(2.6, 0.6, 0.6, 0x2b2e33, 4, 0.3, -6.4, true); part(2.4, 1.4, 0.15, 0x111318, 4, 1.5, -6.6);                                        // télé
-          D.table(4, -4.1, 1.8, 1, 0xc9a06a, 0x2b2e33); D.plant(7.2, -6); D.plant(-7.2, 5);
-          I.tpos = { x: cx - 3, z: cz - 3.5 };
+          const D = decor(I, part, cx, cz), WOOD = 0x6b4a32, DARK = 0x23262d, WHITE = 0xf2efe8, BLUE = 0x3b5675, BRASS = 0xd9a441, GLOW = 0x6a5a2a;
+          D.shell(tex("wood", "#b98a5a", "#a97a4c", 4, 4), tex("panel", "#e4ddd0", "#cfc6b4", 4, 1), 0xf5f1e6, WOOD);
+          const picture = (w, h, x, y, z, ry, draw) => { const c = document.createElement("canvas"); c.width = 256; c.height = 128; draw(c.getContext("2d"));
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })); m.position.set(cx + x, y, cz + z); m.rotation.y = ry; I.g.add(m); };
+          const sea = g => { const k = g.createLinearGradient(0, 0, 0, 80); k.addColorStop(0, "#4a86c8"); k.addColorStop(1, "#ffd9a0"); g.fillStyle = k; g.fillRect(0, 0, 256, 80);
+            g.fillStyle = "#fff3c4"; g.beginPath(); g.arc(178, 66, 15, 0, 7); g.fill(); g.fillStyle = "#2d7fa8"; g.fillRect(0, 78, 256, 50); g.fillStyle = "#ffffff66"; for (let n = 0; n < 40; n++) g.fillRect((n * 47) % 250, 84 + (n * 13) % 40, 12, 2); };
+          const art = (a, b, c) => g => { g.fillStyle = a; g.fillRect(0, 0, 256, 128); g.fillStyle = b; g.beginPath(); g.arc(90, 70, 46, 0, 7); g.fill(); g.fillStyle = c; g.fillRect(130, 24, 80, 80); };
+          // grande baie vitrée sur la mer, avec rideaux
+          picture(6.4, 2.6, -1.6, 2.35, -6.93, 0, sea);
+          for (const x of [-4.8, -1.6, 1.6]) part(0.1, 2.7, 0.08, DARK, x, 2.35, -6.9);
+          for (const y of [1.05, 3.65]) part(6.5, 0.1, 0.12, DARK, -1.6, y, -6.88);
+          for (const x of [-5.3, 2.1]) part(0.7, 3.4, 0.2, 0x8a3b32, x, 1.9, -6.8);
+          // coin nuit
+          part(3, 0.04, 4.6, 0xd8cfc0, -6, 0.03, -3.9);
+          part(2.8, 0.45, 3.8, WOOD, -6.2, 0.23, -4.6, true); part(2.6, 0.3, 3.6, WHITE, -6.2, 0.6, -4.6); part(2.66, 0.12, 2.3, BLUE, -6.2, 0.8, -3.98);
+          for (const x of [-6.8, -5.6]) part(1, 0.22, 0.7, 0xffffff, x, 0.86, -5.9);
+          part(3.2, 1.5, 0.2, WOOD, -6.2, 0.75, -6.7, true);
+          part(0.8, 0.6, 0.7, WOOD, -4.2, 0.3, -6.2, true); part(0.1, 0.4, 0.1, BRASS, -4.2, 0.8, -6.2); part(0.5, 0.35, 0.5, 0xffe9a8, -4.2, 1.15, -6.2, false, GLOW);
+          part(0.9, 3, 3, WOOD, -7.5, 1.5, 0, true); part(0.04, 2.8, 0.06, DARK, -7.03, 1.5, 0); for (const z of [-0.2, 0.2]) part(0.08, 0.5, 0.06, BRASS, -7, 1.5, z);
+          // cuisine
+          part(4.8, 1, 1, BLUE, 5.3, 0.5, -6.4, true); part(4.9, 0.1, 1.1, WHITE, 5.3, 1.05, -6.4);
+          part(4.8, 1, 0.55, BLUE, 5.3, 2.9, -6.7); for (let k = 0; k < 5; k++) part(0.06, 0.4, 0.04, BRASS, 3.3 + k, 2.7, -6.4);
+          part(1.2, 0.04, 0.7, DARK, 4.2, 1.12, -6.4); for (const x of [3.95, 4.45]) part(0.34, 0.03, 0.34, 0xc4402f, x, 1.15, -6.4, false, 0x551500);
+          part(0.8, 0.06, 0.6, 0x9aa3ad, 6.3, 1.12, -6.4); part(0.08, 0.45, 0.08, 0x9aa3ad, 6.3, 1.35, -6.7);
+          part(1, 2.6, 0.9, 0xc9ced4, 7.45, 1.3, -5.1, true); part(0.06, 0.9, 0.06, DARK, 6.92, 1.7, -5.4);
+          part(3.2, 1.05, 0.9, WOOD, 4.2, 0.53, -3.8, true); part(3.4, 0.1, 1.1, WHITE, 4.2, 1.1, -3.8);
+          for (const x of [3.2, 4.2, 5.2]) { part(0.08, 0.75, 0.08, DARK, x, 0.38, -2.8); part(0.5, 0.1, 0.5, 0x8a3b32, x, 0.8, -2.8, true); part(0.06, 0.8, 0.06, DARK, x, 3.9, -3.8); part(0.45, 0.25, 0.45, BRASS, x, 3.4, -3.8, false, GLOW); }
+          // salon : canapé face à la télé
+          part(4.2, 0.04, 4.4, 0x39507a, 4.8, 0.03, 2.2);
+          part(1.3, 0.45, 3.6, 0x2f6f5e, 2.8, 0.3, 2.2, true); part(0.35, 1.1, 3.6, 0x2f6f5e, 2.2, 0.65, 2.2, true);
+          for (const z of [0.4, 4]) part(1.4, 0.75, 0.35, 0x285e50, 2.8, 0.45, z, true);
+          for (const [z, col] of [[1.2, BRASS], [3.2, WHITE]]) part(0.25, 0.5, 0.6, col, 2.5, 0.75, z);
+          part(1.2, 0.1, 2, WOOD, 4.9, 0.45, 2.2, true); for (const z of [1.4, 3]) part(1, 0.4, 0.1, DARK, 4.9, 0.2, z);
+          part(0.3, 0.12, 0.45, 0xc4402f, 4.8, 0.57, 1.8); part(0.2, 0.2, 0.2, WHITE, 5.1, 0.6, 2.7);
+          part(0.7, 0.55, 3.6, DARK, 7.6, 0.28, 2.2, true); part(0.12, 1.7, 3, 0x0b0d10, 7.85, 1.75, 2.2);
+          picture(2.85, 1.55, 7.77, 1.75, 2.2, -Math.PI / 2, sea);
+          for (const z of [0.1, 4.3]) part(0.4, 1.2, 0.4, DARK, 7.6, 0.6, z, true);
+          // bureau, bibliothèque, tableaux, plantes
+          D.table(-6.4, 4.4, 2.4, 1.1, 0xc9a06a, DARK); D.chair(-6.4, 3.3, BLUE, -1);
+          part(1.1, 0.65, 0.08, DARK, -6.4, 1.3, 4.7, false, 0x1d3550); part(0.1, 0.2, 0.1, DARK, -6.4, 0.98, 4.7);
+          part(2.6, 2.6, 0.5, WOOD, -3.8, 1.3, 6.7, true);
+          for (let r = 0; r < 3; r++) for (let k = 0; k < 9; k++) part(0.18, 0.5 + (k % 3) * 0.07, 0.1, [0xc4402f, BLUE, BRASS, 0x2f6f5e, WHITE][(k + r) % 5], -4.8 + k * 0.25, 0.65 + r * 0.75, 6.4);
+          picture(2, 1.1, -7.93, 2.4, 3, Math.PI / 2, art("#efe6d4", "#c4402f", "#3b5675"));
+          picture(2, 1.1, 7.93, 2.4, -1.8, -Math.PI / 2, art("#23262d", "#d9a441", "#2f6f5e"));
+          D.plant(7.3, 6.2); D.plant(-7.3, 6.2); D.plant(2.9, -6.3);
+          part(2.6, 0.04, 1.2, 0x8a3b32, 0, 0.03, 5.6);
+          I.tpos = { x: cx - 4.2, z: cz - 3.8 };
           I.take = () => { hp = 100; hud(); saveStory(); note("🛏️ Santé rétablie"); };
         } });
       ACT.home = () => {

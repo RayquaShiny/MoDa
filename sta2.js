@@ -3084,8 +3084,15 @@ const heliTick = (jx, jy, dt) => {
           if (insideX && insideZ && bt <= stepH + jumpH + 0.4) { supported = Math.max(supported, bt); if (b.h > 2.0 && !b.cl && jumpH > 0 && bt > stepH) { jumpH = Math.max(0, stepH + jumpH - bt); stepH = bt; if (!jumpH) { jumpV = 0; para = false; } } }   // trop haut pour être « avalé » : on doit l'escalader (ou sauter assez haut)
         }
         if (climb) supported = Math.max(supported, climb.sy);
+  // dégâts de chute à l'atterrissage (depuis le point le plus haut)
+  if (drv || para || climb) P.peak = 0;
+  else if (jumpH > 0) P.peak = Math.max(P.peak || 0, stepH + jumpH);
+  else if (P.peak) { const drop = P.peak - stepH; P.peak = 0; if (drop > 3.5 && !swimming) hurt(Math.min(60, Math.round((drop - 3.5) * 8))); }
         if (!climb) {
           if (supported >= stepH) { stepH = supported; stepV = 0; }
+    else if (!drv && !swimming && !inside && !para && stepH + jumpH - supported > 3.5) {   // grande chute : une seule gravité, comme un long saut
+      jumpH += stepH - supported; stepH = supported; stepV = 0;
+    }
           else {                                                     // on tombe d'un rebord : la chute accélère
             if (stepV === 0) { fallFrom = stepH; stepV = 3; } stepV = Math.min(26, stepV + 40 * stepDt); const was = stepH; stepH = Math.max(supported, stepH - stepV * stepDt);
             if (stepH <= supported) { const drop = fallFrom - supported; if (drop > 3.5 && !swimming && !drv) { try { hurt(Math.min(60, Math.round((drop - 3.5) * 8))); } catch { } camBump = Math.max(camBump, 0.2); } if (was > 2 && stepV > 6) { camBump = Math.max(camBump, 0.12); landT = Math.max(landT, 0.4); } stepV = 0; }
@@ -5643,7 +5650,7 @@ if (env.getMe() && env.getMe().owner) {
         else idleT = 0;
         const spr = !swimming && (keys.ShiftLeft || keys.ShiftRight || (coarse && joy.x * joy.x + joy.y * joy.y > 0.9)) && m > 0.3 && !stamLock && deadT <= 0 && !disg.on;
         if (spr) { stam = Math.max(0, stam - dt * 0.22); if (stam <= 0) stamLock = true; } else { stam = Math.min(1, stam + dt * 0.18); if (stamLock && stam > 0.3) stamLock = false; }
-        const SP = swimming ? SPEED * 0.45 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
+        const SP = swimming ? SPEED * 0.45 : !para && jumpH > 0 && stepH + jumpH > 3 ? SPEED * 1.8 : SPEED * (spr ? 1.55 : 1), tx = (fx * jy + rx * jx) * SP, tz = (fz * jy + rz * jx) * SP, k = Math.min(1, dt * 12);
         landT = Math.max(0, landT - dt / 0.3); jumpBuf = Math.max(0, jumpBuf - dt);
         if (!swimming && (jumpH > 0 || jumpV > 0)) {
           if (para) jumpV = Math.max(jumpV, -9);

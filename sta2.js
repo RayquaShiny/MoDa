@@ -49,7 +49,7 @@ body.gm #s2box{border-radius:0}
 .s2q em:empty{display:none}
 .s2arr{position:absolute;left:50%;top:10px;width:46px;height:46px;margin-left:-23px;border-radius:50%;background:#10192db8;border:1px solid #ffffff44;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .s2arr i{display:block;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:20px solid #ffd24a;filter:drop-shadow(0 0 4px #ffb700aa)}
-.s2mon{position:absolute;right:10px;top:42px;padding:3px 10px;border-radius:10px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(11px,2vw,14px);pointer-events:none}
+.s2mon{position:absolute;right:10px;top:52px;padding:3px 10px;border-radius:10px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(11px,2vw,14px);pointer-events:none}
 .s2spd{position:absolute;right:48px;top:76px;padding:3px 10px;border-radius:10px;background:#10192de0;border:1px solid #ffffff44;font-weight:800;font-size:clamp(11px,2vw,14px);font-variant-numeric:tabular-nums;display:none;pointer-events:none}
 .s2act{position:absolute;right:16px;bottom:34px;display:none;padding:12px 20px;border-radius:999px;border:0;background:#ffd24a;color:#1b1b1b;font-weight:800;font-size:clamp(13px,2.4vw,17px);box-shadow:0 6px 20px #0006;pointer-events:auto;cursor:pointer}
 .s2dlg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:min(94%,660px);padding:12px 18px 14px;border-radius:16px;background:#0a1424ee;border:1px solid #ffffff55;display:none;pointer-events:auto;cursor:pointer;box-shadow:0 10px 30px #0008}
@@ -2240,6 +2240,9 @@ export function createSta2Client(env) {
             const pp = document.createElement("div"); pp.className = "s2pop" + (d < 0 ? " neg" : ""); pp.textContent = (d > 0 ? "+" : "−") + Math.abs(d).toLocaleString("fr-FR") + " $"; ui.appendChild(pp); setTimeout(() => pp.remove(), 1700);
           }
           lastMoney = story.money;
+          const fini = story.step === 42 && arc.n >= ARC_N && !side && !job && !inside;
+          q("s2qp").style.display = fini ? "none" : "";
+          if (fini) { setT(q("s2qt"), "🔥 Les Cendres"); setT(q("s2qo"), "Saisons 1 et 2 terminées ✔"); setT(q("s2qd"), "À suivre…"); }
           const c = Math.max(0, CHS.findIndex(r => story.step <= r[1])), a = CHS[c][0], n = CHS[c][1] - a + 1, cur = story.step - a;
           let dots = ""; for (let i = 0; i < n; i++) dots += '<i class="' + (story.step >= CEND[c] || i < cur ? "d" : i === cur ? "c" : "") + '"></i>';
           if (dots !== lastDots) { lastDots = dots; q("s2qp").innerHTML = dots; } } pack.visible = story.step === 2 || story.step === 8 || story.step === 9 || story.step === 20 || story.step === 21 || story.step === 25 || story.step === 36 || !!(inside && inside.carry);
@@ -2541,6 +2544,8 @@ export function createSta2Client(env) {
         model.scale.setScalar(2.27);
         model.position.y = 0.698;
         group.children.forEach(child => { child.visible = !!child.userData.sta2Wheel; });
+        const bb = new THREE.Box3().setFromObject(model), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3());
+        if (size.z > size.x) group.children.forEach(c => { if (c.userData.sta2Wheel) { c.position.x = mid.x + Math.sign(c.position.x) * (size.x / 2 - 0.2); c.position.z = mid.z + Math.sign(c.position.z) * size.z * 0.31; } });
         group.add(model);
         group.userData.glbCar = true;
       };
@@ -2908,8 +2913,8 @@ export function createSta2Client(env) {
       // ================= armes, police et niveau de recherche =================
       const WP = [
         { n: "Poings", ic: "👊", dmg: 25, rt: 0.42, mel: 1, ht: 0.02 },
-        { n: "Pistolet", ic: "🔫", dmg: 24, rt: 0.3, sp: 0.012, rg: 80, am: 36, ht: 0.05 },
-        { n: "Pistolet-mitrailleur", ic: "🔫", dmg: 11, rt: 0.085, sp: 0.045, rg: 60, am: 90, auto: 1, ht: 0.03 },
+        { n: "Pistolet", ic: "", dmg: 24, rt: 0.3, sp: 0.012, rg: 80, am: 36, ht: 0.05 },
+        { n: "Pistolet-mitrailleur", ic: "", dmg: 11, rt: 0.085, sp: 0.045, rg: 60, am: 90, auto: 1, ht: 0.03 },
         { n: "Fusil à pompe", ic: "💥", dmg: 13, rt: 0.85, sp: 0.09, pel: 7, rg: 32, am: 16, ht: 0.15 },
         { n: "Fusil d'assaut", ic: "🎯", dmg: 19, rt: 0.12, sp: 0.022, rg: 110, am: 60, auto: 1, ht: 0.06 }];
       const own = [true, false, false, false, false], ammo = [0, 0, 0, 0, 0];
@@ -2921,7 +2926,7 @@ export function createSta2Client(env) {
       let aimHeld = false, aimTog = false, lock = null, bloom = 0, kick = 0, rld = 0, relW = 0, markT = 0;
       ui.insertAdjacentHTML("afterbegin", '<div id="s2vig"></div><div id="s2dmg"></div>');
       ui.insertAdjacentHTML("beforeend", '<div id="s2uw"></div><div id="s2air"></div><div id="s2xh"></div><div class="s2note" id="s2note"></div><canvas id="s2rad" width="140" height="140"></canvas>' +
-        '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2stam"><i id="s2staf"></i></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire">🔫</button><button id="s2run">🏃</button><button id="s2hb">🛑</button>');
+        '<div class="s2hp"><div class="s2st" id="s2st"></div><div class="s2bar"><i id="s2hpf"></i><b id="s2hpn"></b></div><div class="s2stam"><i id="s2staf"></i></div><div class="s2wp" id="s2wp"></div></div><button id="s2swp">🔄</button><button id="s2fire" aria-label="Tirer"><svg viewBox="0 0 24 24" width="36" height="36" fill="#fff" aria-hidden="true"><path d="M2 6h19l1 2v4h-8l-1 3h-3l-1 6H4l2-9-4-2z"/></svg></button><button id="s2run">🏃</button><button id="s2hb">🛑</button>');
       const xh = q("s2xh"), noteEl = q("s2note"), dmgEl = q("s2dmg"), stEl = q("s2st"), hpf = q("s2hpf"), hpn = q("s2hpn"), hpBar = hpf.parentNode, wpEl = q("s2wp"), rad = q("s2rad"), rc = rad.getContext("2d"), fireB = q("s2fire");
       const uwEl = q("s2uw"), airEl = q("s2air"), staf = q("s2staf");
       const note = (t) => { noteEl.textContent = t; noteEl.style.opacity = 1; noteT = 2.4; };
@@ -3041,7 +3046,8 @@ export function createSta2Client(env) {
 
       const gfx = document.createElement("style");
       xh.innerHTML = "<i class='d'></i><i class='t' style='--a:0deg'></i><i class='t' style='--a:90deg'></i><i class='t' style='--a:180deg'></i><i class='t' style='--a:270deg'></i><i class='r'></i><i class='h'></i><i class='x' style='--a:45deg'></i><i class='x' style='--a:135deg'></i><i class='x' style='--a:225deg'></i><i class='x' style='--a:315deg'></i>";
-      gfx.textContent = "#s2xh i{position:absolute;display:block;box-sizing:border-box;left:0;top:0}#s2xh .d{width:4px;height:4px;margin:-2px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #000a}#s2xh .t,#s2xh .x{width:2px;height:8px;margin:-4px -1px;background:var(--c);box-shadow:0 0 0 1px #000a;transform:rotate(var(--a)) translateY(calc(-4px - var(--g)))}#s2xh .r,#s2xh .h{display:none;border-radius:50%}#s2xh .r{width:calc(var(--g)*2);height:calc(var(--g)*2);margin:calc(var(--g)*-1);border:2px solid var(--c);filter:drop-shadow(0 0 1px #000)}#s2xh.shot .r{display:block}#s2xh.shot .t{display:none}#s2xh.foe{--c:#ff3b30}#s2xh .h{width:58px;height:58px;margin:-29px;background:conic-gradient(var(--hc) var(--hp),#0008 0);-webkit-mask:radial-gradient(circle,#0000 24px,#000 25px);mask:radial-gradient(circle,#0000 24px,#000 25px)}#s2xh.lock .h{display:block}#s2xh .x{display:none;height:10px;margin-top:-5px;transform:rotate(var(--a)) translateY(-11px)}#s2xh.hit .x{display:block;background:#fff}#s2xh.kill .x{display:block;background:#ff2a1a;height:14px}#s2aim{position:absolute;right:100px;bottom:104px;width:54px;height:54px;border-radius:50%;border:2px solid #ffffffaa;background:#10151fcc;color:#fff;font-size:24px;pointer-events:auto;touch-action:none}#s2wheel{position:absolute;inset:0;display:none;background:#0008;pointer-events:auto;z-index:30}#s2wheel button{position:absolute;width:92px;height:92px;margin:-46px;border-radius:50%;border:3px solid #ffffff55;background:#10151fe6;color:#fff;font:700 11px sans-serif}#s2wheel button.on{border-color:#ffd24a}#s2wheel button:disabled{opacity:.3}";
+      gfx.textContent = "#s2xh i{position:absolute;display:block;box-sizing:border-box;left:0;top:0}#s2xh .d{width:4px;height:4px;margin:-2px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1px #000a}#s2xh .t,#s2xh .x{width:2px;height:8px;margin:-4px -1px;background:var(--c);box-shadow:0 0 0 1px #000a;transform:rotate(var(--a)) translateY(calc(-4px - var(--g)))}#s2xh .r,#s2xh .h{display:none;border-radius:50%}#s2xh .r{width:calc(var(--g)*2);height:calc(var(--g)*2);margin:calc(var(--g)*-1);border:2px solid var(--c);filter:drop-shadow(0 0 1px #000)}#s2xh.shot .r{display:block}#s2xh.shot .t{display:none}#s2xh.foe{--c:#ff3b30}#s2xh .h{width:58px;height:58px;margin:-29px;background:conic-gradient(var(--hc) var(--hp),#0008 0);-webkit-mask:radial-gradient(circle,#0000 24px,#000 25px);mask:radial-gradient(circle,#0000 24px,#000 25px)}#s2xh.lock .h{display:block}#s2xh .x{display:none;height:10px;margin-top:-5px;transform:rotate(var(--a)) translateY(-11px)}#s2xh.hit .x{display:block;background:#fff}#s2xh.kill .x{display:block;background:#ff2a1a;height:14px}#s2aim{position:absolute;right:100px;bottom:34px;width:54px;height:54px;border-radius:50%;border:2px solid #ffffffaa;background:#10151fcc;color:#fff;font-size:24px;pointer-events:auto;touch-action:none}#s2wheel{position:absolute;inset:0;display:none;background:#0008;pointer-events:auto;z-index:30}#s2wheel button{position:absolute;width:92px;height:92px;margin:-46px;border-radius:50%;border:3px solid #ffffff55;background:#10151fe6;color:#fff;font:700 11px sans-serif}#s2wheel button.on{border-color:#ffd24a}#s2wheel button:disabled{opacity:.3}";
+      if (coarse) gfx.textContent += ".s2tip{display:none!important}";
       ui.appendChild(gfx);
       const wheel = document.createElement("div"); wheel.id = "s2wheel"; ui.appendChild(wheel);
       const aimB = document.createElement("button"); aimB.id = "s2aim"; aimB.textContent = "🎯"; if (coarse) ui.appendChild(aimB);
@@ -3470,7 +3476,7 @@ export function createSta2Client(env) {
           st: "walk", t: 0, look: false, lookCd: Math.random() * 10, watch: 0, hd: Math.random() * 6, hT: 0, waitT: 0, stk: 0, px: 0, pz: 0, cross: false,
           xp: 0.5 + Math.random() * 1.5,                      // goût pour traverser les rues
           brave: Math.random() < 0.1 ? 1 : Math.random() * 0.6,   // les braves restent regarder au lieu de fuir
-          curious: Math.random() < 0.35 }; peds.push(k); registerCharacter(c.g, pick(["casual-man", "casual-woman", "business-man", "business-woman", "runner-woman", "doctor", "construction-worker"]), 1); return k; };
+          curious: Math.random() < 0.35 }; peds.push(k); registerCharacter(c.g, pick(["casual-woman", "business-man", "business-woman", "runner-woman", "doctor", "construction-worker"]), 1); return k; };
       const spawnPed = (k) => {
         for (let n = 0; n < 12; n++) {
           const i = (Math.random() * 8) | 0, j = (Math.random() * 8) | 0;
@@ -3569,7 +3575,7 @@ export function createSta2Client(env) {
       const NBR = [[1, 0], [-1, 0], [0, 1], [0, -1]], TCOL = [0xc0392b, 0x2f6fd6, 0xeeeeee, 0xf1c40f, 0x22262c, 0x2e9e5b, 0x8e44ad, 0xe67e22, 0x7f8c8d];
       const nextNode = (A, B) => { const o = NBR.map(d => [B[0] + d[0], B[1] + d[1]]).filter(n => n[0] >= 0 && n[1] >= 0 && n[0] < 5 && n[1] < 5 && !(n[0] === A[0] && n[1] === A[1])); return o.length ? pick(o) : A; };
       const mkTraffic = () => {
-        const m = makeCar(pick(TCOL)), dr = makeChar(pedOpts()); registerCharacter(dr.g, pick(["casual-man", "casual-woman", "business-man", "business-woman", "runner-woman"]), 1); m.g.add(dr.g);
+        const m = makeCar(pick(TCOL)), dr = makeChar(pedOpts()); registerCharacter(dr.g, pick(["casual-woman", "business-man", "business-woman", "runner-woman"]), 1); m.g.add(dr.g);
         dr.g.scale.setScalar(0.5); dr.g.position.set(-0.42, 0.42, -0.05); dr.g.rotation.set(0, 0, 0); dr.legL.rotation.x = dr.legR.rotation.x = -1.4; dr.armL.rotation.x = dr.armR.rotation.x = -1;
         const o = { x: 0, z: 0, h: 0, v: 0, steer: 0, m, civ: true, drvr: dr, stk: 0, rev: 0, a: [0, 0], b: [1, 0] };
         for (let n = 0; n < 25; n++) {
@@ -3788,6 +3794,7 @@ export function createSta2Client(env) {
         setT(hpn, "♥ " + Math.max(0, Math.round(hp)) + (armor > 0 ? "  🛡 " + Math.round(armor) : "")); { const sw2 = Math.round(stam * 100) + "%"; if (staf.style.width !== sw2) staf.style.width = sw2; } hpBar.classList.toggle("low", hp > 0 && hp < 30);
         setT(wpEl, cur === 0 ? "👊 Poings" : WP[cur].ic + " " + WP[cur].n + " · " + (rld > 0 ? "…" : clip[cur]) + " / " + Math.max(0, ammo[cur] - clip[cur]));
         const xs = cur > 0 && !drv && deadT <= 0 && !dlg ? "block" : "none"; if (xh.style.display !== xs) xh.style.display = xs;
+        aimB.style.display = xs; if (drv) aimTog = false;
         if (xs === "block") {
           xh.style.setProperty("--g", Math.round(3 + (w.sp || 0) * (aimHeld || aimTog ? 110 : 260) + bloom * 320) + "px");
           xh.classList.toggle("shot", !!w.pel);

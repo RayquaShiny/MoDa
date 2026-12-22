@@ -347,8 +347,9 @@ export function createSta2Client(env) {
       const rrect = (h, r) => { const s = new THREE.Shape(); s.moveTo(-h + r, -h); s.lineTo(h - r, -h); s.quadraticCurveTo(h, -h, h, -h + r); s.lineTo(h, h - r); s.quadraticCurveTo(h, h, h - r, h); s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h); return s; };
       const slabOf = (h, r, depth, top, topMat, sideMat2) => {
         const g = new THREE.ExtrudeGeometry(rrect(h, r), { depth, bevelEnabled: false, curveSegments: 10 });
-        const m = new THREE.Mesh(g, [topMat, sideMat2]); m.rotation.x = -Math.PI / 2; m.position.y = top - depth; m.receiveShadow = true; scene.add(m); return m;
+        const m = new THREE.Mesh(g, [topMat, sideMat2]); m.rotation.x = -Math.PI / 2; m.position.y = top - depth; m.receiveShadow = true; scene.add(m); slabs.push(m); return m;
       };
+      const slabs = [];
       // fond marin (sable sombre) + sable + asphalte
       slabOf(ISL + 7, 26, 3, -0.5, mat(0xc9b78a), mat(0x6f6a62));
       const noiseTex = (base, cols, rep, extra) => { const t = mkTexEarly(g => { g.fillStyle = base; g.fillRect(0, 0, 256, 256); for (let n = 0; n < 1800; n++) { g.fillStyle = cols[n % cols.length]; g.globalAlpha = 0.3; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); } g.globalAlpha = 1; if (extra) extra(g); }); t.repeat.set(rep, rep); return t; };
@@ -383,10 +384,10 @@ export function createSta2Client(env) {
       const SEAL = ISL + 46;
       // ---- extension est : grand pont et île Aurore ----
       const EX = 185, EH = 30, BW = 7;   // centre et demi-côté de la nouvelle île, demi-largeur du pont
-      const onExt = (x, z, m) => (x >= HALF && x <= EX - EH + 1 && Math.abs(z) <= BW - m) || (Math.abs(x - EX) <= EH - m && Math.abs(z) <= EH - m);
+      const onExt = (x, z, m) => (x >= HALF && x <= EX - EH + 1 && Math.abs(z) <= BW - m) || (Math.abs(x - EX) <= EH + 3 - m && Math.abs(z) <= EH + 3 - m);
       const toExt = (o, m) => {   // ramène sur le pont ou la nouvelle île
         if (o.x < EX - EH + m) { o.z = Math.max(-(BW - m), Math.min(BW - m, o.z)); return; }
-        o.x = Math.min(EX + EH - m, o.x); o.z = Math.max(-(EH - m), Math.min(EH - m, o.z));
+        o.x = Math.min(EX + EH + 3 - m, o.x); o.z = Math.max(-(EH + 3 - m), Math.min(EH + 3 - m, o.z));
       };
       const inSea = (x, z, m) => { if (onExt(x, z, 0)) return false; const h = ISL + 7, r = 26, ax = Math.abs(x) - (h - r), az = Math.abs(z) - (h - r); return Math.hypot(Math.max(ax, 0), Math.max(az, 0)) + Math.min(Math.max(ax, az), 0) - r > (m || 0); };
       const clampSea = (o, mg) => {
@@ -420,7 +421,7 @@ export function createSta2Client(env) {
       };
       // palmiers et rochers sur la plage
       const BEACH_ROCKS = [];   // position des rochers (le doré donne une quête)
-      let palmAt;
+      let palmAt, rockAt;
       { const palm = palmAt = (x, z) => {
           const g = new THREE.Group(); g.position.set(x, 0, z);
           const lean = (rnd() - 0.5) * 0.3, tm0 = mat(0x8a6a43), tm1 = mat(0x6f522f);
@@ -433,6 +434,7 @@ export function createSta2Client(env) {
           scene.add(g); boxes.push({ x0: x - 0.4, x1: x + 0.4, z0: z - 0.4, z1: z + 0.4, h: 5 });
         };
         const rock = (x, z, s, gold) => { const col = [0x7b7d82, 0x8c8a84, 0x6c7076][(rnd() * 3) | 0]; const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 1), gold ? new THREE.MeshPhongMaterial({ color: 0xffc21a, emissive: 0x4a3000, specular: 0xfff2b0, shininess: 70, flatShading: true }) : new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, s * 0.45, z); r.rotation.set(rnd() * 3, rnd() * 3, 0); r.scale.y = 0.7; r.castShadow = true; scene.add(r); boxes.push({ x0: x - s * 0.8, x1: x + s * 0.8, z0: z - s * 0.8, z1: z + s * 0.8, h: s * 1.2, top: s * 1.05 - 0.15, mesh: r }); { const bx = boxes[boxes.length - 1]; try { r.updateMatrixWorld(true); const hit = new THREE.Raycaster(new THREE.Vector3(x, 12, z), new THREE.Vector3(0, -1, 0)).intersectObject(r)[0]; if (hit) bx.top = hit.point.y - 0.15; } catch { } } };
+        rockAt = rock;
         for (let n = 0; n < 26; n++) {   // le long des 4 côtés de la plage
           const side = n % 4, t = (rnd() - 0.5) * (HALF * 2 - 8), off = HALF + 4.2 + rnd() * 3;
           const x = side < 2 ? t : (side === 2 ? off : -off), z = side < 2 ? (side === 0 ? off : -off) : side === 2 && Math.abs(t) < 10 ? (t < 0 ? t - 10 : t + 10) : t;   // entrée du pont dégagée
@@ -863,9 +865,22 @@ export function createSta2Client(env) {
           };
           const sx = len / 154, sy = 0.8, sz = 1.25, cx = x0 + len / 2;   // longueur = écart entre les îles
           for (const m of meshes) {
-            const g = m.geometry.clone().applyMatrix4(m.matrixWorld), p = g.attributes.position;
+            // Le modèle entrelace ses sommets, ce que three r126 ne sait pas transformer : on recopie chaque attribut à part.
+            const g = new THREE.BufferGeometry(); g.setIndex(m.geometry.index);
+            for (const k of ["position", "normal", "uv"]) {
+              const src = m.geometry.attributes[k]; if (!src) continue;
+              const arr = new Float32Array(src.count * src.itemSize), get = ["getX", "getY", "getZ"];
+              for (let i = 0; i < src.count; i++) for (let c = 0; c < src.itemSize; c++) arr[i * src.itemSize + c] = src[get[c]](i);
+              g.setAttribute(k, new THREE.BufferAttribute(arr, src.itemSize));
+            }
+            g.applyMatrix4(m.matrixWorld); const p = g.attributes.position, nr = g.attributes.normal;
             for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setXYZ(i, cx + x * sx, (p.getY(i) - deckY(x)) * sy + 0.03, p.getZ(i) * sz); }
-            g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+            if (nr) for (let i = 0; i < nr.count; i++) { v.fromBufferAttribute(nr, i); v.set(v.x / sx, v.y / sy, v.z / sz).normalize(); nr.setXYZ(i, v.x, v.y, v.z); }
+            else g.computeVertexNormals();
+            g.computeBoundingBox(); g.computeBoundingSphere();
+            // Les tangentes ne sont pas recopiées : sans ce réglage, tout le pont s'affiche en noir.
+            if (m.material.vertexTangents) { m.material.vertexTangents = false; if (m.material.normalScale) m.material.normalScale.y *= -1; m.material.needsUpdate = true; }
+            if (m.material.map) m.material.map.encoding = THREE.LinearEncoding;   // le rendu du jeu est linéaire : évite des couleurs trop sombres
             if (m.material.metalness > 0.3) m.material.metalness = 0.3;   // sans reflets, le métal serait noir
             const mesh = new THREE.Mesh(g, m.material); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
           }
@@ -876,22 +891,30 @@ export function createSta2Client(env) {
           });
         }, undefined, err => console.warn("Pont GLB indisponible, pont simple conservé", err));
         // l'île : roche, sable, asphalte, puis les mêmes pâtés de maisons que la première île
-        cube(EH * 2 + 6, 3, EH * 2 + 6, 0x6f6a62, EX, -2.1, 0);
-        cube(EH * 2, 1, EH * 2, 0xecdcaa, EX, -0.53, 0);
-        cube(52, 0.1, 52, 0x565d68, EX, -0.045, 0);
+        { const [bed, sand, road] = slabs.slice(0, 3);   // mêmes formes arrondies et mêmes matières que la grande île
+          for (const [src, h, r, top] of [[bed, EH + 7, 18, -0.5], [sand, EH + 4, 16, -0.06], [road, 27, 9, 0]]) slabOf(h, r, 3, top, src.material[0], src.material[1]).position.x = EX;
+          for (const [src, h, r] of [[foam, EH + 8.6, 19], [shallow, EH + 12, 21]]) { const f = new THREE.Mesh(new THREE.ShapeGeometry(rrect(h, r)), src.material); f.rotation.x = -Math.PI / 2; f.position.set(EX, src.position.y, 0); scene.add(f); }
+          for (const [dx, dz, r] of [[-20, -31, 1.1], [3, -31, 0.8], [19, -30, 1.4], [31, -8, 0.9], [30, 9, 1.3], [-19, 31, 1], [1, 30, 0.7], [21, 31, 0.9]]) rockAt(EX + dx, dz, r);
+        }
         for (let x = EX - 22; x <= EX + 22; x += 4) if (Math.abs(x - EX) > 5) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.02, 0);
         for (let z = -22; z <= 22; z += 4) if (Math.abs(z) > 5) cube(0.35, 0.02, 2, 0xe9d36a, EX, 0.02, z);
         [[-14, -14, 24], [14, -14, 32], [14, 14, 16], [-14, 14, 0]].forEach(([dx, dz, h], n) => {
           const x = EX + dx, park = !h;
           cube(BLK, 0.3, BLK, park ? parkMat : slabMat, x, 0, dz);
           cube(BLK + 0.5, 0.22, BLK + 0.5, curbMat, x, -0.02, dz);
-          if (park) return buildPark(x, dz, "W");
+          if (park) {   // garage ouvert côté rue, à la place du parc
+            for (const [w, d, gx, gz] of [[18, 0.6, 0, 8], [0.6, 16, -9, 0], [0.6, 16, 9, 0]]) solid(w, 4.5, d, 0xd8d2c4, x + gx, dz + gz);
+            cube(18.8, 0.4, 9, 0x39404a, x, 4.7, dz + 4);                                            // toit sur le fond
+            cube(18.8, 0.7, 0.5, RED, x, 4.6, dz - 8);                                               // fronton
+            for (const gx of [-6, -2, 2, 6]) cube(0.18, 0.02, 7, 0xf2f2f2, x + gx, 0.17, dz - 2);    // places
+            return;
+          }
           building(x, dz, 16, 16, h, sideMat(PAL[(n * 2 + 1) % PAL.length], 16, h));
           put(new THREE.CylinderGeometry(0.17, 0.2, 0.7, 8), 0xc0392b, x + 9.3, 0.5, dz - 4);                       // bouche d'incendie
           put(new THREE.CylinderGeometry(0.32, 0.27, 0.8, 10), 0x3e5a46, x - 9.3, 0.6, dz + 3);                     // poubelle
           for (let k = -2; k <= 2; k++) put(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8), 0x9aa0a8, x + k * 3.6, 0.52, dz + 9.55);   // bornes
         });
-        for (const [dx, dz] of [[-28, -20], [-28, -10], [-28, 10], [-28, 20], [28, -16], [28, 0], [28, 16], [-12, -28], [6, -28], [-6, 28], [12, 28]]) palmAt(EX + dx, dz);
+        for (const [dx, dz] of [[-28, -20], [-28, -10], [-28, 10], [-28, 20], [28, -16], [28, 0], [28, 16], [-12, -28], [6, -28], [-6, 28], [12, 28]]) palmAt(EX + dx * 1.07, dz * 1.07);
         solid(4, 18, 4, 0xf2f2f2, EX + 27.5, 27.5);                                            // phare
         for (const y of [5, 11]) cube(4.1, 2, 4.1, RED, EX + 27.5, y, 27.5);
         put(new THREE.SphereGeometry(1.6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff2a0 }), EX + 27.5, 19.2, 27.5);
@@ -5196,6 +5219,42 @@ export function createSta2Client(env) {
         });
       };
       for (const k of ["wh", "tw", "bk", "hosp", "pd", "gun", "food"]) ACT[k] = () => enterInterior(k);
+      // ---------- île Aurore : appartement à acheter et garage ----------
+      const HOME_PRICE = 15000, HOME = { x: EX + 14, z: 4.6 }, GAR = { x: EX - 6, z: 5 };
+      let homeOwned = false, homeAsk = 0;
+      try { homeOwned = localStorage.getItem(SKEY + ".home") === "1"; } catch { }
+      { const gl = label("GARAGE", "#7fd0ff", 8); gl.position.set(EX - 14, 6, 6); scene.add(gl); }
+      { const door = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 0.2), mat(0x5a3a2e)); door.position.set(HOME.x, 1.65, 5.95); scene.add(door);
+        for (const [p, col, txt] of [[HOME, 0x9be37a, "APPARTEMENT"], [GAR, 0x7fd0ff, "MA VOITURE"]]) {
+          const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 30), new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.19, p.z); scene.add(ring);
+          const lb = label(txt, "#" + col.toString(16), 6); lb.position.set(p.x, 3.9, p.z); scene.add(lb);
+        }
+      }
+      mkInterior("home", 400, -300, { floor: 0xb98a5a, wall: 0xd9d2c3, verb: "Se reposer", obj: "Tu es chez toi : repose-toi dans ton lit", out: outPos(HOME, Math.PI),
+        build(I, part, npc, cx, cz) {
+          const D = decor(I, part, cx, cz);
+          D.shell(tex("wood", "#b98a5a", "#a97a4c", 4, 4), tex("panel", "#d9d2c3", "#c4bba8", 4, 1), 0xf5f1e6, 0x6b4a32);
+          part(3.2, 0.5, 4, 0x5a3a2e, -5, 0.25, -4.5, true); part(3, 0.3, 3.8, 0x4a6fa5, -5, 0.65, -4.5); part(2.4, 0.2, 0.8, 0xf2f2f2, -5, 0.9, -6);   // lit
+          part(4, 0.6, 1.4, 0x8a3b32, 4, 0.3, -2, true); part(4, 0.9, 0.4, 0x8a3b32, 4, 0.9, -1.3);                                               // canapé
+          part(2.6, 0.6, 0.6, 0x2b2e33, 4, 0.3, -6.4, true); part(2.4, 1.4, 0.15, 0x111318, 4, 1.5, -6.6);                                        // télé
+          D.table(4, -4.1, 1.8, 1, 0xc9a06a, 0x2b2e33); D.plant(7.2, -6); D.plant(-7.2, 5);
+          I.tpos = { x: cx - 3, z: cz - 3.5 };
+          I.take = () => { hp = 100; hud(); saveStory(); note("🛏️ Santé rétablie"); };
+        } });
+      ACT.home = () => {
+        if (homeOwned) return enterInterior("home");
+        if (story.money < HOME_PRICE) return note("Il faut " + HOME_PRICE.toLocaleString("fr-FR") + " $");
+        if (Date.now() - homeAsk > 4000) { homeAsk = Date.now(); return note("Appuie encore une fois pour confirmer l'achat"); }
+        story.money -= HOME_PRICE; homeOwned = true; near = null;
+        try { localStorage.setItem(SKEY + ".home", "1"); } catch { }
+        hud(); saveStory(); banner("🏠 APPARTEMENT ACHETÉ", "Le garage est à toi aussi");
+      };
+      ACT.garage = () => {
+        if (!homeOwned) return note("Achète d'abord l'appartement");
+        if (wanted > 0) return note("Pas maintenant : la police te cherche !");
+        const c = cars[0]; c.x = EX - 14; c.z = 14; c.h = Math.PI; c.v = c.steer = c.pt = c.rl = c.wy = 0; c.sink = false; c.hp = 100;
+        syncCar(c, 0); note("🚗 Ta voiture est au garage");
+      };
       ACT.italk = () => { const t = inside && inside.talk; if (!t) return; say([[t.who, t.lines[(Math.random() * t.lines.length) | 0]]]); };
       ACT.take = () => { if (inside && !inside.taken) inside.take(); };
       ACT.leave = () => { const I = inside; if (I) transit(() => { if (inside === I) leaveNow(I, false); }); };
@@ -5452,12 +5511,13 @@ export function createSta2Client(env) {
         if (!drv) { const dd = Math.hypot(P.x - SHOP.gun.x, P.z - SHOP.gun.z); if (dd < Math.min(cd, 3.2)) { cand = "gun"; cd = dd; } }
         if (!drv && !job && !side && !sg) { const dd = Math.hypot(P.x - POS.wh.x, P.z - POS.wh.z); if (dd < Math.min(cd, 3.4)) { cand = "job"; cd = dd; } }
         if (!drv) { const dd = Math.hypot(P.x - SHOP.food.x, P.z - SHOP.food.z); if (dd < Math.min(cd, 3.2)) { cand = "food"; cd = dd; } }
+        if (!drv) for (const [k, p] of [["home", HOME], ["garage", GAR]]) { const dd = Math.hypot(P.x - p.x, P.z - p.z); if (dd < Math.min(cd, 2.6)) { cand = k; cd = dd; } }
         if (!drv && !side) for (const d of SQ) if (d.c.g.visible && Math.hypot(P.x - d.at.x, P.z - d.at.z) < Math.min(cd, d.r || 3)) { cand = "q_" + d.id; cd = Math.hypot(P.x - d.at.x, P.z - d.at.z); }
         if (inside) { cand = null; if (!inside.taken && Math.hypot(P.x - inside.tpos.x, P.z - inside.tpos.z) < 2.6) cand = "take"; else if (Math.hypot(P.x - inside.exitPos.x, P.z - inside.exitPos.z) < 2.4) cand = "leave"; else if (inside.talk && Math.hypot(P.x - inside.talk.x, P.z - inside.talk.z) < inside.talk.r) cand = "italk"; }
         const nk = cand === "car" ? "car" + nearCar + (cars[nearCar].civ ? "c" : "") : cand;
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : cars[nearCar].boat ? "Piloter le jet-ski" : "Conduire") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : cars[nearCar].boat ? "Piloter le jet-ski" : "Conduire") : near === "home" ? (homeOwned ? "Entrer chez toi" : "Acheter l'appartement · 15 000 $") : near === "garage" ? "Faire venir ta voiture" : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

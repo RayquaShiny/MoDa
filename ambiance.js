@@ -446,6 +446,9 @@ export function createAmbiance(THREE, env) {
     // bateaux et avion au loin
     for (const b of boats) {
       b.a += b.sp * dt;
+      // l'île Aurore et son pont sont à l'est (angle 0) : arrivé près de ce secteur, le bateau fait demi-tour
+      b.a = ((b.a % 6.2832) + 6.2832) % 6.2832;
+      if (b.a < 0.75) { b.a = 0.75; b.sp = Math.abs(b.sp); } else if (b.a > 5.53) { b.a = 5.53; b.sp = -Math.abs(b.sp); }
       b.g.position.set(Math.cos(b.a) * b.r, -0.5 + Math.sin(tm + b.r) * 0.12, Math.sin(b.a) * b.r);
       b.g.rotation.set(0, b.sp > 0 ? -b.a : Math.PI - b.a, Math.sin(tm * 0.8 + b.r) * 0.05);
     }

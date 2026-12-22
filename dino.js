@@ -632,12 +632,25 @@ function makeGame(env) {
     else { ctx.globalAlpha = .2 * w.a; ctx.fillStyle = "#1a1a2e"; ctx.fillRect(0, 0, W, H) }
     ctx.restore();
   }
+  function drawHearts(top) {
+    const gap = G.mh > 6 ? 22 : 25; for (let i = 0; i < G.mh; i++) ds(i < G.hp ? "heart" : "heart_e", 14 + i * gap, top, i === G.hp - 1 && G.hp === 1 && (T >> 3) % 2 ? { sc: 1.15 } : null);
+    if (G.shield) ds("shield", 14 + G.mh * gap + 6, top - 4);
+  }
+  function drawSkills() {
+    const mc = mainCol();
+      const D = G.d, bx = [[W - 80, "X", "SOUFFLE", D.roarCd, roarCd(up("roar")), canRoar()], [W - 190, "C", "ROULADE", D.dashCd, dashCd(up("dash") || 1), !!up("dash")]];
+      for (const [cx, key, lbl, cd, tot, on] of bx) {
+        const cy = H - 68; ctx.save(); ctx.fillStyle = md() === "n" ? "#35363a" : "#ececec"; ctx.beginPath(); ctx.arc(cx, cy, 40, 0, 6.3); ctx.fill();
+        if (on && cd > 0) { ctx.fillStyle = "#bdbdbd"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 40, -1.57, -1.57 + 6.283 * (cd / tot)); ctx.fill() }
+        ctx.strokeStyle = on && cd <= 0 ? "#34a853" : mc; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, 40, 0, 6.3); ctx.stroke(); ctx.restore();
+        txt(on ? key : "?", cx, cy - 11, 4, mc, "c"); txt(lbl, cx, cy + 46, 2, mc, "c");
+      }
+  }
   function drawHud() {
     const adv = G.adv, mc = mainCol();
     // coeurs
-    if (adv || (G.mp && (G.mh > 1 || G.shield))) {
-      const gap = G.mh > 6 ? 22 : 25; for (let i = 0; i < G.mh; i++) ds(i < G.hp ? "heart" : "heart_e", 14 + i * gap, 14, i === G.hp - 1 && G.hp === 1 && (T >> 3) % 2 ? { sc: 1.15 } : null);
-      if (G.shield) ds("shield", 14 + G.mh * gap + 6, 10);
+    if (adv) {
+      drawHearts(14);
       let y = 44; const fxl = [["slow", "clock", 480], ["star", "star_pu", 360], ["x2", "x2", 600], ["mag", "magnet", 600]];
       for (const [k, ic, tot] of fxl) if (G.fx[k] > 0) { ds(ic, 14, y); ctx.fillStyle = "#bdbdbd"; ctx.fillRect(48, y + 8, 50, 6); ctx.fillStyle = mc; ctx.fillRect(48, y + 8, 50 * G.fx[k] / tot, 6); y += 28 }
     }
@@ -651,16 +664,9 @@ function makeGame(env) {
       if (G.combo > 0) txt("COMBO " + G.combo + "  x" + (1 + Math.min(G.combo, 10) * .1).toFixed(1), W - 14, 62, 2, "#e8453c", "r");
     }
     if (G.bossWarn > 0 && (G.bossWarn >> 3) % 2) txt("ATTENTION !", W / 2, 200, 5, "#e8453c", "c");
-    if (G.mp && G.cd > 0) { const l = UPS.filter(u => up(u.k)).map(u => u.n + " " + up(u.k)); txt("BOOSTS MOYENS" + (l.length ? "" : " : AUCUN"), W / 2, 215, 2, mc, "c"); l.forEach((s, i) => txt(s.toUpperCase(), W / 2 + (i % 2 ? 150 : -150), 240 + 20 * (i >> 1), 2, mc, "c")) }
     // capacités
-    if (adv || canRoar() || (G.mp && up("dash"))) {
-      const D = G.d, bx = [[W - 80, "X", "SOUFFLE", D.roarCd, roarCd(up("roar")), canRoar()], [W - 190, "C", "ROULADE", D.dashCd, dashCd(up("dash") || 1), !!up("dash")]];
-      for (const [cx, key, lbl, cd, tot, on] of bx) {
-        const cy = H - 68; ctx.save(); ctx.fillStyle = md() === "n" ? "#35363a" : "#ececec"; ctx.beginPath(); ctx.arc(cx, cy, 40, 0, 6.3); ctx.fill();
-        if (on && cd > 0) { ctx.fillStyle = "#bdbdbd"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 40, -1.57, -1.57 + 6.283 * (cd / tot)); ctx.fill() }
-        ctx.strokeStyle = on && cd <= 0 ? "#34a853" : mc; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, 40, 0, 6.3); ctx.stroke(); ctx.restore();
-        txt(on ? key : "?", cx, cy - 11, 4, mc, "c"); txt(lbl, cx, cy + 46, 2, mc, "c");
-      }
+    if (adv) {
+      drawSkills();
       if (TOUCH) { ctx.save(); ctx.globalAlpha = .5; ctx.fillStyle = md() === "n" ? "#35363a" : "#ececec"; ctx.fillRect(20, H - 100, 230, 80); ctx.restore(); txt("BAISSER", 135, H - 70, 3, mc, "c") }
     } else if (TOUCH) { ctx.save(); ctx.globalAlpha = .5; ctx.fillStyle = md() === "n" ? "#35363a" : "#ececec"; ctx.fillRect(20, H - 100, 230, 80); ctx.restore(); txt("BAISSER", 135, H - 70, 3, mc, "c") }
     if (TOUCH) { ctx.fillStyle = mc; ctx.fillRect(W - 40, 80, 8, 24); ctx.fillRect(W - 26, 80, 8, 24); buttons.push({ x: W - 56, y: 70, w: 52, h: 44, act: "pause" }) }
@@ -1099,6 +1105,9 @@ function makeGame(env) {
       txt(p.alive ? num(p.sc, 5) : "X", 226, y - 1, 2, p.id === me.uid ? mc : sub, "r"); ctx.restore();
     });
     txt(alive + " EN VIE", W / 2, 14, 3, mc, "c");
+    drawHearts(22 + rows.length * 18);   // sous le classement
+    if (!D.dead && (canRoar() || up("dash"))) drawSkills();
+    if (G.cd > 0) { const l = UPS.filter(u => up(u.k)).map(u => u.n + " " + up(u.k)); txt("BOOSTS MOYENS" + (l.length ? "" : " : AUCUN"), W / 2, 295, 2, mc, "c"); l.forEach((b, i) => txt(b.toUpperCase(), W / 2 + (i % 2 ? 150 : -150), 320 + 20 * (i >> 1), 2, mc, "c")) }
     if (G.cd > 0) { txt(String(Math.ceil(G.cd / 60)), W / 2, 140, 14, mc, "c"); txt("PREPARE-TOI !", W / 2, 262, 3, sub, "c") }
     else if (G.t < 45 && (G.t >> 2) % 2 === 0) txt("GO !", W / 2, 150, 10, "#34a853", "c");
     if (D.dead) {

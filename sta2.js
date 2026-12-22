@@ -5548,12 +5548,46 @@ export function createSta2Client(env) {
       let fAvg = 16.7, fT = 0, last = performance.now(), W = 0, H = 0, tm = 0;
       const SPEED = 6.5, ang = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
       const arr = q("s2arr"), qd = q("s2qd"), spd = q("s2spd"), tip = ui.querySelector(".s2tip"); let tipTm = 0; offList.push(() => clearTimeout(tipTm));
-      // ---------- cycle jour / nuit (10 min) : calé sur l'horloge, donc identique pour tous les joueurs ----------
+      // ---------- panneau admin (owners uniquement) : bouton ⚙ à gauche ou touche P ----------
+let admDay = null;   // null = automatique · 0 = jour · 1 = nuit (sur cet appareil)
+if (env.getMe() && env.getMe().owner) {
+  const el = (tag, css, txt) => { const e = document.createElement(tag); e.style.cssText = css; if (txt) e.textContent = txt; return e; };
+  const gear = el("button", "position:absolute;left:8px;top:42%;z-index:60;width:36px;height:36px;margin:0;padding:0;border-radius:50%;border:1.5px solid #ffd23f;background:#0009;color:#fff;font-size:18px;pointer-events:auto", "⚙");
+  const pan = el("div", "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:61;display:none;box-sizing:border-box;width:min(336px,94%);max-height:90%;overflow:auto;padding:10px;border:2px solid #ffd23f;border-radius:10px;background:#0a0a10f2;color:#fff;text-align:center;pointer-events:auto");
+  const show = v => { pan.style.display = v ? "block" : "none"; if (v) { fireDown = false; if (document.exitPointerLock) document.exitPointerLock(); } };
+  const tp = (z, nm) => {
+    if (deadT > 0 || drv || flying || inside || cine) return note("Téléportation : à pied et dehors uniquement");
+    P.x = z.x; P.z = z.z; P.vx = P.vz = 0; pY = 0; clampIsland(P); note("📍 " + nm);
+  };
+  const cash = n => { story.money += n; saveStory(); hud(); note("💰 +" + n + " $"); };
+  const sections = [
+    ["Temps", [["☀️ Jour", () => { admDay = 0; }], ["🌙 Nuit", () => { admDay = 1; }], ["⟲ Auto", () => { admDay = null; }]]],
+    ["Joueur", [["❤️ Soin + gilet", () => { if (deadT > 0) return; hp = 100; armor = 100; stam = 1; stamLock = false; hud(); note("❤️ Soigné"); }],
+      ["⭐ Police → 0", () => { wanted = 0; heat = 0; bust = 0; lost = 0; calm(false); note("⭐ Recherché : 0"); }],
+      ["💰 +1 000 $", () => cash(1000)], ["💰 +10 000 $", () => cash(10000)],
+      ["🔫 Armes max", () => { for (let i = 1; i < WP.length; i++) { own[i] = true; ammo[i] = WP[i].am * 3; } saveStory(); hud(); note("🔫 Toutes les armes, munitions au max"); }],
+      ["🔧 Réparer", () => { if (!drv) return note("Monte d'abord dans un véhicule"); drv.hp = 100; drv.warn = false; note("🔧 Véhicule réparé"); }]]],
+    ["Téléportation", [["🏠 Garage", () => tp(GAR, "Garage")], ["🏥 Hôpital", () => tp(POS.hosp, "Hôpital")], ["🚓 Commissariat", () => tp(POS.pd, "Commissariat")], ["🏦 Banque", () => tp(POS.bk, "Banque")], ["📦 Entrepôt", () => tp(POS.wh, "Entrepôt")]]]
+  ];
+  const btn = (label, fn) => { const b = el("button", "flex:1 1 30%;width:auto;margin:0;padding:8px 4px;font-size:13px", label); b.type = "button"; b.onclick = () => { b.blur(); fn(); }; return b; };
+  pan.append(el("b", "color:#ffd23f", "🛠️ Admin"));
+  for (const [title, list] of sections) {
+    const row = el("div", "display:flex;flex-wrap:wrap;gap:6px");
+    list.forEach(([l, fn]) => row.append(btn(l, fn)));
+    pan.append(el("div", "margin:8px 0 4px;font-size:12px;opacity:.7", title), row);
+  }
+  const close = btn("Fermer", () => show(false)); close.style.cssText += ";width:100%;margin-top:10px"; pan.append(close);
+  gear.type = "button"; gear.onclick = () => { gear.blur(); show(pan.style.display === "none"); };
+  for (const e of [gear, pan]) for (const ev of ["pointerdown", "pointerup", "touchstart", "mousedown"]) e.addEventListener(ev, x => x.stopPropagation());
+  on(window, "keydown", e => { if (!typing(e) && !e.repeat && e.code === "KeyP") show(pan.style.display === "none"); });
+  box.append(gear, pan); offList.push(() => { gear.remove(); pan.remove(); });
+}
+// ---------- cycle jour / nuit (10 min) : calé sur l'horloge, donc identique pour tous les joueurs ----------
       const skyDome = sky.children.find(o => o.isMesh), sunSp = sky.children.find(o => o.isSprite);
       const tintN = (col, day, night, k) => col.setHex(day).lerp(nightCol.setHex(night), k), nightCol = new THREE.Color();
       const dayNight = () => {
         // dans un intérieur on garde la lumière du jour
-        const k = inside ? 0 : clamp01(0.5 - 1.1 * Math.cos((Date.now() % 600000) / 600000 * Math.PI * 2));
+        const k = inside ? 0 : admDay !== null ? admDay : clamp01(0.5 - 1.1 * Math.cos((Date.now() % 600000) / 600000 * Math.PI * 2));
         hemi.intensity = 0.8 - 0.45 * k; fill.intensity = 0.28 - 0.08 * k; sun.intensity = 1.2 - 0.95 * k;
         tintN(sun.color, 0xffe8c4, 0x8fa8ff, k); tintN(scene.fog.color, 0xd9e4ee, 0x141c33, k);
         tintN(skyDome.material.color, 0xffffff, 0x1c2755, k); tintN(sunSp.material.color, 0xffffff, 0x9fb4ff, k);

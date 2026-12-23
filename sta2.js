@@ -4135,6 +4135,7 @@ const heliTick = (jx, jy, dt) => {
         if (Math.hypot(P.x - p.x, P.z - p.z) > (d.car ? 6 : 4) || (d.car && !drv)) return;
         if (++side.i < d.pts.length) { hud(); note("✔ Étape " + side.i + "/" + d.pts.length); return; }
         side = null; sqDone.push(d.id); try { localStorage.setItem(QKEY, JSON.stringify(sqDone)); } catch { }
+        syncExtras();
         d.c.g.visible = d.l.visible = false;
         story.money += d.pay; hud(); saveStory(); banner("✅ " + d.title.toUpperCase(), "+" + d.pay + " $");
         if (d.fin) d.fin(); if (d.thanks) say(d.thanks.map(t => [d.name, t]), d.id === "gold" ? () => banner("🪨 COSTUME DE CAILLOU", coarse ? "Ouvre ton 📱 : appli Caillou" : "Appuie sur R (ou appli Caillou du 📱)") : undefined);
@@ -5433,6 +5434,7 @@ const heliTick = (jx, jy, dt) => {
         if (Date.now() - homeAsk > 4000) { homeAsk = Date.now(); return note("Appuie encore une fois pour confirmer l'achat"); }
         story.money -= HOME_PRICE; homeOwned = true; near = null;
         try { localStorage.setItem(SKEY + ".home", "1"); } catch { }
+        syncExtras();
         hud(); saveStory(); banner("🏠 APPARTEMENT ACHETÉ", "Le garage est à toi aussi");
       };
       // la voiture garée se repeint sur place ; la couleur choisie est gardée sur cet appareil
@@ -5454,11 +5456,37 @@ const heliTick = (jx, jy, dt) => {
       };
       applyVeh();
       if (uid && env.get && env.R) env.get(env.R("users/" + uid + "/sta2veh")).then(n => { const v = n && n.val && +n.val(); if (!stop && v) { vehOwn |= v; applyVeh(); } }).catch(() => { });
+      // ---------- appartement, peinture, quêtes secondaires, planques : aussi sauvegardés sur le compte ----------
+      // Emplacement séparé (users/<uid>/sta2extra) : un refus des règles Firebase ne bloque pas la sauvegarde de l'histoire.
+      // On lit, on fusionne avec cet appareil (un achat ou une quête faite ne se perd jamais), puis on réécrit.
+      let extraSync = Promise.resolve();
+      const readNum = k => { try { return +localStorage.getItem(SKEY + k) || 0; } catch { return 0; } };
+      const keep = (k, v) => { try { localStorage.setItem(SKEY + k, String(v)); } catch { } };
+      const syncExtras = () => {
+        if (!uid || !env.get || !env.set || !env.R) return;
+        extraSync = extraSync.then(async () => {
+          const ref = env.R("users/" + uid + "/sta2extra");
+          const snap = await env.get(ref), v = (snap && snap.val && snap.val()) || {};
+          if (stop) return;
+          if (v.home && !homeOwned) { homeOwned = true; keep(".home", 1); near = null; }
+          for (const id of Object.values(v.side || {})) if (!sqDone.includes(id)) sqDone.push(id);
+          keep(".side", JSON.stringify(sqDone));
+          for (const d of SQ) if (sqDone.includes(d.id)) { d.c.g.visible = d.l.visible = false; if (side && side.q === d) { side = null; hud(); } }
+          const yard = readNum(".yard") | (+v.yard || 0);
+          if (yard !== readNum(".yard")) { keep(".yard", yard); yardMask = null; }   // la boucle relit et masque les sacs déjà pris
+          let paint = readNum(".paint"), paintT = readNum(".paintT");
+          if (PAINTS.includes(+v.paint) && (!paint || (+v.paintT || 0) > paintT)) {
+            paint = +v.paint; paintT = +v.paintT || 0; keep(".paint", paint); keep(".paintT", paintT); paintCar(cars[0], paint);
+          }
+          await env.set(ref, { home: homeOwned, side: sqDone.slice(), yard, paint: PAINTS.includes(paint) ? paint : null, paintT });
+        }).catch(e => console.warn("[STA II] achats et quêtes non synchronisés (règles Firebase ?)", e));
+      };
+      syncExtras();
       const bringCar = () => {
         const c = cars[0];
         if (garParked()) {
           const col = PAINTS[(PAINTS.indexOf(c.m.col) + 1) % PAINTS.length]; paintCar(c, col);
-          try { localStorage.setItem(SKEY + ".paint", String(col)); } catch { }
+          keep(".paint", col); keep(".paintT", Date.now()); syncExtras();
           return note("🎨 Nouvelle peinture enregistrée");
         }
         c.x = EX - 14; c.z = 14; c.h = Math.PI; c.v = c.steer = c.pt = c.rl = c.wy = 0; c.sink = false; c.hp = 100;
@@ -5676,6 +5704,7 @@ if (env.getMe() && env.getMe().owner) {
             b.g.rotation.y += dt * 1.6; b.g.position.y = 0.15 + b.lvl + 0.3 + Math.sin(tm * 3 + b.id) * 0.05;
             if (!climb && Math.abs(stepH - b.lvl) < 0.6 && Math.hypot(P.x - b.x, P.z - b.z) < 1.1) {
               b.found = true; b.g.visible = false; yardMask |= 1 << b.id; try { localStorage.setItem(SKEY + ".yard", String(yardMask)); } catch { }
+              syncExtras();
               story.money += b.amt; hud(); saveStory(); note("💰 Planque trouvée : +" + b.amt + " $");
             }
           }

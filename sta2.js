@@ -384,7 +384,7 @@ export function createSta2Client(env) {
       // la mer : on peut y nager ; en voiture on coule. Limite large autour de l'île pour le joueur et les voitures
       const SEAL = ISL + 80;
       // ---- extension est : grand pont et île Aurore ----
-      const EX = 185, EH = 30, BW = 7;   // centre et demi-côté de la nouvelle île, demi-largeur du pont
+      const EX = 185, EH = 35, BW = 7;   // centre et demi-côté de la nouvelle île, demi-largeur du pont
       const onExt = (x, z, m) => (x >= HALF && x <= EX - EH + 1 && Math.abs(z) <= BW - m) || (Math.abs(x - EX) <= EH + 3 - m && Math.abs(z) <= EH + 3 - m);
       const toExt = (o, m) => {   // ramène sur le pont ou la nouvelle île
         if (o.x < EX - EH + m) { o.z = Math.max(-(BW - m), Math.min(BW - m, o.z)); return; }
@@ -860,12 +860,12 @@ export function createSta2Client(env) {
         }, undefined, err => console.warn("Pont GLB indisponible, pont simple conservé", err));
         // l'île : roche, sable, asphalte, puis les mêmes pâtés de maisons que la première île
         { const [bed, sand, road] = slabs.slice(0, 3);   // mêmes formes arrondies et mêmes matières que la grande île
-          for (const [src, h, r, top] of [[bed, EH + 7, 18, -0.5], [sand, EH + 4, 16, -0.06], [road, 27, 9, 0]]) slabOf(h, r, 3, top, src.material[0], src.material[1]).position.x = EX;
+          for (const [src, h, r, top] of [[bed, EH + 7, 18, -0.5], [sand, EH + 4, 14, -0.06], [road, 32, 5, 0]]) slabOf(h, r, 3, top, src.material[0], src.material[1]).position.x = EX;
           for (const [src, h, r] of [[foam, EH + 8.6, 19], [shallow, EH + 12, 21]]) { const f = new THREE.Mesh(new THREE.ShapeGeometry(rrect(h, r)), src.material); f.rotation.x = -Math.PI / 2; f.position.set(EX, src.position.y, 0); scene.add(f); }
-          for (const [dx, dz, r] of [[-20, -31, 1.1], [3, -31, 0.8], [19, -30, 1.4], [31, -8, 0.9], [30, 9, 1.3], [-19, 31, 1], [1, 30, 0.7], [21, 31, 0.9]]) rockAt(EX + dx, dz, r);
+          for (const [dx, dz, r] of [[-20, -36, 1.1], [3, -36, 0.8], [19, -35.5, 1.4], [36, -8, 0.9], [35.5, 9, 1.3], [-19, 36, 1], [1, 35.5, 0.7], [21, 36, 0.9]]) rockAt(EX + dx, dz, r);
         }
-        for (let x = EX - 22; x <= EX + 22; x += 4) if (Math.abs(x - EX) > 5) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.02, 0);
-        for (let z = -22; z <= 22; z += 4) if (Math.abs(z) > 5) cube(0.35, 0.02, 2, 0xe9d36a, EX, 0.02, z);
+        for (let x = EX - 30; x <= EX + 30; x += 4) if (Math.abs(x - EX) > 5) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.02, 0);
+        for (let z = -30; z <= 30; z += 4) if (Math.abs(z) > 5) cube(0.35, 0.02, 2, 0xe9d36a, EX, 0.02, z);
         [[-14, -14, 24], [14, -14, 32], [14, 14, 16], [-14, 14, 0]].forEach(([dx, dz, h], n) => {
           const x = EX + dx, park = !h;
           cube(BLK, 0.3, BLK, park ? parkMat : slabMat, x, 0, dz);
@@ -910,10 +910,7 @@ export function createSta2Client(env) {
           o.rotation.x = -Math.PI / 2; o.castShadow = false;
         }
         for (let x = HALF + 2; x < EX - 24; x += 4) cube(2, 0.02, 0.35, 0xe9d36a, x, 0.055, 0);
-        for (const [dx, dz] of [[-28, -20], [-28, -10], [-28, 10], [-28, 20], [28, -16], [28, 0], [28, 16], [-12, -28], [6, -28], [-6, 28], [12, 28]]) palmAt(EX + dx * 1.07, dz * 1.07);
-        solid(4, 18, 4, 0xf2f2f2, EX + 27.5, 27.5);                                            // phare
-        for (const y of [5, 11]) cube(4.1, 2, 4.1, RED, EX + 27.5, y, 27.5);
-        put(new THREE.SphereGeometry(1.6, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff2a0 }), EX + 27.5, 19.2, 27.5);
+        for (const [dx, dz] of [[-28, -20], [-28, -10], [-28, 10], [-28, 20], [28, -16], [28, 0], [28, 16], [-12, -28], [6, -28], [-6, 28], [12, 28]]) palmAt(EX + dx * 1.25, dz * 1.25);
       }
       // marquage au sol : pointillés jaunes au milieu des rues (un seul InstancedMesh)
       const roadsC = [-PITCH, 0, PITCH], dashes = [];
@@ -3879,7 +3876,7 @@ const heliTick = (jx, jy, dt) => {
           rr(x - BLK / 2, z - BLK / 2, BLK, BLK, 1.5, park ? "#79b45c" : "#b9bec6");
           if (park) { g.fillStyle = "#d9d0b8"; g.fillRect(x - 1.5, z - BLK / 2 + 1, 3, BLK - 2); g.fillRect(x - BLK / 2 + 1, z - 1.5, BLK - 2, 3); g.beginPath(); g.arc(x, z, i === 1 ? 6 : 4.6, 0, 7); g.fill(); if (i === 1) { g.fillStyle = "#58b4e6"; g.beginPath(); g.arc(x, z, 2.9, 0, 7); g.fill(); } }
         }
-        rr(EX - EH, -EH, EH * 2, EH * 2, 2, "#ecdcaa"); rr(EX - 26, -26, 52, 52, 1, "#565d68"); for (const [dx, dz] of [[-14, -14], [14, -14], [14, 14], [-14, 14]]) rr(EX + dx - 10, dz - 10, 20, 20, 1.5, dx < 0 && dz > 0 ? "#79b45c" : "#b9bec6");
+        rr(EX - EH, -EH, EH * 2, EH * 2, 2, "#ecdcaa"); rr(EX - 32, -32, 64, 64, 2, "#565d68"); for (const [dx, dz] of [[-14, -14], [14, -14], [14, 14], [-14, 14]]) rr(EX + dx - 10, dz - 10, 20, 20, 1.5, dx < 0 && dz > 0 ? "#79b45c" : "#b9bec6");
         for (const b of boxes) {
           const w = b.x1 - b.x0, h = b.z1 - b.z0;
           if (w > 5) {   // immeuble : ombre portée + toit

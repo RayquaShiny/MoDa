@@ -2758,7 +2758,7 @@ export function createSta2Client(env) {
         return { g, w: { fl: dm(), fr: dm(), rl: dm(), rr: dm() }, col, ship: true };
       };
       let ship = null;
-      const spawnShip = () => { if (ship) return ship; const x = -80, z = 6, h = 0, m = makeShip(); m.g.position.set(x, -0.12, z); m.g.rotation.y = h; ship = { x, z, h, v: 0, steer: 0, m, boat: true, hp: 100, home: [x, z, h], wy: -0.12 }; cars.push(ship); return ship; };
+      const spawnShip = () => { if (ship) return ship; const x = EX - EH - 8, z = 15, h = 0, m = makeShip(); m.g.position.set(x, -0.12, z); m.g.rotation.y = h; ship = { x, z, h, v: 0, steer: 0, m, boat: true, hp: 100, home: [x, z, h], wy: -0.12 }; cars.push(ship); return ship; };
       // ---------- hélicoptère ----------
       const heli = { x: 0, z: 22, y: 0, h: Math.PI / 2, v: 0, g: new THREE.Group() };
       let flying = false;
@@ -4166,11 +4166,70 @@ const heliTick = (jx, jy, dt) => {
         const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
         const snow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.11, transparent: true, opacity: 0.85, depthWrite: false }));
         snow.frustumCulled = false; g.add(snow);
-        noel = { g, gifts, snow, pos, geo, t: 0 };
+        // tas de neige au bord des trottoirs et sur les plages
+        const spots = [];
+        for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) for (const sx of [-1, 1]) for (const sz of [-1, 1]) spots.push([cc(i) + sx * 9.3, 0.15, cc(j) + sz * 9.3]);
+        for (let i = 0; i < 160; i++) { const a = Math.random() * (HALF * 2 - 10) - (HALF - 5), o = HALF + 4 + Math.random() * 2.5, s = i % 4; if (s === 2 && Math.abs(a) < 10) continue; spots.push(s === 0 ? [a, -0.06, o] : s === 1 ? [a, -0.06, -o] : s === 2 ? [o, -0.06, a] : [-o, -0.06, a]); }
+        const heaps = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshLambertMaterial({ color: 0xeef3fb }), spots.length), d = new THREE.Object3D();
+        spots.forEach(([x, y, z], i) => { d.position.set(x, y, z); d.rotation.y = Math.random() * 3; d.scale.set(0.6 + Math.random() * 0.7, 0.18 + Math.random() * 0.22, 0.5 + Math.random() * 0.6); d.updateMatrix(); heaps.setMatrixAt(i, d.matrix); });
+        heaps.receiveShadow = true; heaps.frustumCulled = false; g.add(heaps);
+        noel = { g, gifts, snow, pos, geo, t: 0, scan: 0 };
       }
+      // manteau neigeux : on blanchit les faces tournées vers le ciel, au niveau du sol (sable, routes, trottoirs, herbe, pont)
+      const snowOn = { value: 1 };
+      const snowMaterial = (m) => {
+        if (!m || m.userData.snow || m.transparent || !(m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return;
+        m.userData.snow = true;
+        const prev = m.onBeforeCompile, key = String(prev);
+        m.onBeforeCompile = (sh, r) => {
+          if (prev) prev.call(m, sh, r);
+          sh.uniforms.uSnow = snowOn;
+          sh.vertexShader = "varying vec3 vSnowP;\nvarying float vSnowUp;\n" + sh.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+            vec4 snowP = vec4(transformed, 1.0); vec3 snowN = objectNormal;
+            #ifdef USE_INSTANCING
+              snowP = instanceMatrix * snowP; snowN = mat3(instanceMatrix) * snowN;
+            #endif
+            vSnowP = (modelMatrix * snowP).xyz; vSnowUp = normalize(mat3(modelMatrix) * snowN).y;`);
+          sh.fragmentShader = `uniform float uSnow;
+            varying vec3 vSnowP;
+            varying float vSnowUp;
+            float snowHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+            float snowNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+              return mix(mix(snowHash(i), snowHash(i + vec2(1.0, 0.0)), f.x), mix(snowHash(i + vec2(0.0, 1.0)), snowHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+          ` + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+            if (vSnowUp > 0.6 && vSnowP.y > -0.515 && vSnowP.y < 0.75) {
+              float n = snowNoise(vSnowP.xz * 0.35) * 0.65 + snowNoise(vSnowP.xz * 1.7) * 0.35;
+              // surfaces sombres (routes) : neige tassée, l'asphalte perce par endroits
+              float light = smoothstep(0.03, 0.3, dot(diffuseColor.rgb, vec3(0.333)));
+              float cover = clamp(mix(0.55, 0.93, light) + (n - 0.5) * 0.7, 0.0, 1.0);
+              vec3 white = vec3(0.88, 0.91, 0.97) * (0.94 + 0.1 * snowNoise(vSnowP.xz * 6.0));
+              diffuseColor.rgb = mix(diffuseColor.rgb, white, cover * uSnow);
+            }`);
+        };
+        m.customProgramCacheKey = () => "snow|" + key;
+        m.needsUpdate = true;
+      };
+      // à relancer de temps en temps : une partie du décor (modèles .glb) arrive après le démarrage
+      const snowBox = new THREE.Box3();
+      const snowScan = () => {
+        const moving = new Set(cars.map(c => c.m.g)); moving.add(heli.g);
+        const visit = (o) => {
+          if (moving.has(o)) return;
+          if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && !o.userData.snowSeen) {
+            o.userData.snowSeen = true; o.updateWorldMatrix(true, false);
+            if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+            const b = snowBox.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+            const w = b.max.x - b.min.x, l = b.max.z - b.min.z;
+            if (b.min.y < 0.75 && b.max.y > -0.5 && b.min.x < 600 && w * l >= 6 && Math.min(w, l) >= 1) [].concat(o.material).forEach(snowMaterial);
+          }
+          o.children.forEach(visit);
+        };
+        visit(scene);
+      };
       const noelTick = (dt) => {
         if (!noel) return;
-        if (nowS() >= NOEL_END) { scene.remove(noel.g); if (sapins.noel) sapins.noel.visible = false; if (sapins.normal) sapins.normal.visible = true; noel = null; return; }
+        if ((noel.scan -= dt) <= 0) { noel.scan = 2; snowScan(); }
+        if (nowS() >= NOEL_END) { snowOn.value = 0; scene.remove(noel.g); if (sapins.noel) sapins.noel.visible = false; if (sapins.normal) sapins.normal.visible = true; noel = null; return; }
         noel.t += dt;
         const p = noel.pos;
         for (let i = 0; i < p.length; i += 3) { p[i] += Math.sin(noel.t + i) * dt * 0.4; p[i + 1] -= dt * 1.6; if (p[i + 1] < 0) p[i + 1] += 18; }
@@ -5512,13 +5571,13 @@ const heliTick = (jx, jy, dt) => {
       const PRICE = { boat: 8000, heli: 20000 }, VKEY = SKEY + ".veh", BIT = { boat: 1, heli: 2 };
       let vehOwn = 0;
       try { vehOwn = +localStorage.getItem(VKEY) || 0; } catch { }
-      const applyVeh = () => { if (vehOwn & BIT.boat) spawnShip(); heli.g.visible = !!(vehOwn & BIT.heli); };
+      // un véhicule acheté n'apparaît que lorsqu'on le fait venir depuis le garage
+      heli.g.visible = false;
       const saveVeh = () => {
         try { localStorage.setItem(VKEY, String(vehOwn)); } catch { }
         if (uid && env.set && env.R) Promise.resolve(env.set(env.R("users/" + uid + "/sta2veh"), vehOwn)).catch(e => console.warn("[STA II] véhicules non sauvegardés en ligne", e));
       };
-      applyVeh();
-      if (uid && env.get && env.R) env.get(env.R("users/" + uid + "/sta2veh")).then(n => { const v = n && n.val && +n.val(); if (!stop && v) { vehOwn |= v; applyVeh(); } }).catch(() => { });
+      if (uid && env.get && env.R) env.get(env.R("users/" + uid + "/sta2veh")).then(n => { const v = n && n.val && +n.val(); if (!stop && v) vehOwn |= v; }).catch(() => { });
       // ---------- appartement, peinture, quêtes secondaires, planques : aussi sauvegardés sur le compte ----------
       // Emplacement séparé (users/<uid>/sta2extra) : un refus des règles Firebase ne bloque pas la sauvegarde de l'histoire.
       // On lit, on fusionne avec cet appareil (un achat ou une quête faite ne se perd jamais), puis on réécrit.
@@ -5558,8 +5617,8 @@ const heliTick = (jx, jy, dt) => {
       };
       const bringBoat = () => {
         const c = spawnShip(); if (c === drv) return;
-        c.x = EX + EH + 9; c.z = 5; c.h = 0; c.v = c.steer = c.pt = c.rl = 0; c.wy = -0.12; c.hp = 100; c.dead = false; c.m.g.visible = true; syncCar(c, 0);
-        note("🚤 Ton bateau t'attend dans l'eau, à l'est de l'île");
+        c.x = EX - EH - 8; c.z = 15; c.h = 0; c.v = c.steer = c.pt = c.rl = 0; c.wy = -0.12; c.hp = 100; c.dead = false; c.m.g.visible = true; syncCar(c, 0);
+        note("🚤 Ton bateau t'attend dans l'eau, à côté du garage");
       };
       const bringHeli = () => {
         if (flying) return;

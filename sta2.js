@@ -4493,7 +4493,19 @@ const heliTick = (jx, jy, dt) => {
 #s2cine .tg{position:absolute;left:10px;top:calc(12% + 8px);display:flex;gap:6px;pointer-events:auto}
 #s2cine .tg button{padding:5px 10px;border-radius:14px;border:1px solid #ffffff55;background:#000a;color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer}
 #s2cine .tg button.off{opacity:.45;text-decoration:line-through}
-#s2ui.cineOn .s2q,#s2ui.cineOn #s2rad,#s2ui.cineOn #s2mon,#s2ui.cineOn .s2tag,#s2ui.cineOn .s2srv{display:none!important}`;
+#s2ui.cineOn .s2q,#s2ui.cineOn #s2rad,#s2ui.cineOn #s2mon,#s2ui.cineOn .s2tag,#s2ui.cineOn .s2srv{display:none!important}
+/* habillage des cinématiques façon GTA V */
+#s2cine.on .bar{height:0}
+#s2cine .vg{opacity:.55}#s2cine .gr{opacity:.04}
+#s2cine .sub{bottom:calc(6% + env(safe-area-inset-bottom,0px));font:600 clamp(14px,2.7vw,22px)/1.35 Arial,Helvetica,sans-serif;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 4px #000}
+#s2cine .sub b{display:inline;font-size:1em;letter-spacing:0;text-transform:none;margin:0}
+#s2cine .sub b::after{content:" : "}
+#s2cine .sub .tb{opacity:1}
+#s2cine .ttl{top:auto;left:auto;right:5%;bottom:24%;text-align:right;font-family:'Pricedown Bl',Impact,sans-serif;font-weight:400;font-size:clamp(28px,6vw,60px);letter-spacing:.02em;color:#f0c24b;animation:none;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 4px #000}
+#s2cine .ttl small{letter-spacing:.06em;color:#fff}
+#s2cine .plc{left:auto;right:5%;bottom:16%;border:0;padding:0;text-align:right;font-family:'Pricedown Bl',Impact,sans-serif;font-weight:400;font-size:clamp(17px,3vw,28px);letter-spacing:.03em;text-transform:none;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 4px #000}
+#s2cine .skip,#s2cine .tg{top:calc(10px + env(safe-area-inset-top,0px))}
+#s2cine .skip,#s2cine .tg button{border:0;border-radius:3px;background:#0008}`;
       document.head.appendChild(arcStyle); offList.push(() => arcStyle.remove());
 
       // ---------- Kessler au point de rendez-vous ----------
@@ -4812,18 +4824,50 @@ const heliTick = (jx, jy, dt) => {
       const MOODS = { day: [null, 1.05], dusk: ["rgba(255,140,60,.35)", 1.0], night: ["rgba(40,70,160,.45)", 0.9], cold: ["rgba(90,150,200,.35)", 1.0], warm: ["rgba(255,190,110,.3)", 1.08], red: ["rgba(200,40,40,.35)", 0.95] };
       const WHO = { "Marco": "#5fd6b0", "Vince": "#ff6a5a", "Témoin": "#c9c9c9", "Réceptionniste": "#c9c9c9", "Kessler": "#ffd24a", "Mercier": "#ff6a5a", "Brandt": "#6fa8ff", "Inès": "#6fe09a", "Gaspard": "#ffa24a", "Garde": "#c9c9c9" };
       let cineBase = { fov: 62, exp: 1.05 };
-      let cine = null;
+      let cine = null, replay = null;   // replay : fin d'une cinématique revue depuis le panneau admin
       offList.push(() => { cine = null; });
       const lerp3 = (a, b, e) => b ? [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e] : a;
+      const headOf = id => { const a = id && posOf(id); if (!a) return null; return [a.x, (a.g ? a.g.position.y : 0) + 1.6, a.z]; };
+      const ray = new THREE.Raycaster(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
+      const seen = (from, to) => {   // vrai si aucun décor ne bouche la vue entre deux points
+        try {
+          v0.set(from[0], from[1], from[2]); v1.set(to[0], to[1], to[2]).sub(v0);
+          const d = v1.length(); ray.set(v0, v1.normalize()); ray.near = 0.7; ray.far = d; ray.camera = cam;
+          return !ray.intersectObjects(scene.children, true).some(h => { if (!h.object.isMesh) return false; for (let o = h.object; o; o = o.parent) if (!o.visible) return false; return true; });
+        } catch { return false; }
+      };
+      // à chaque réplique : plan d'origine, puis gros plan, par-dessus l'épaule, contre-plongée (le premier cadrage dégagé)
+      const frameLine = k => {
+        const H = headOf(cine.spk), s = cine.shots[cine.i]; if (!H || !k) return null;
+        let dx = s.c[0] - H[0], dz = s.c[2] - H[2]; const d = Math.hypot(dx, dz); if (d < 0.5 || d > 18) return null;
+        dx /= d; dz /= d;
+        const at = (a, r, y, fov) => ({ o: [(dx * Math.cos(a) - dz * Math.sin(a)) * r, y, (dx * Math.sin(a) + dz * Math.cos(a)) * r], fov, t0: cine.tt });
+        const list = [at(0.3, 2.3, 0.02, 34), at(-0.4, 2.7, -0.55, 40)];
+        for (const id in AC) { const q = id !== cine.spk && headOf(id); if (!q) continue; const ex = q[0] - H[0], ez = q[2] - H[2], e = Math.hypot(ex, ez); if (e > 1 && e < 6) { list.splice(1, 0, { o: [ex + ex / e * 1.2 - ez / e * 0.65, 0.12, ez + ez / e * 1.2 + ex / e * 0.65], fov: 36, t0: cine.tt }); break; } }
+        for (let n = 0; n < list.length; n++) { const F = list[(k - 1 + n) % list.length]; if (seen(H, [H[0] + F.o[0], H[1] + F.o[1], H[2] + F.o[2]])) return F; }
+        return null;
+      };
       const cineCam = () => {
         if (!cine) return false;
         const s = cine.shots[Math.min(cine.i, cine.shots.length - 1)]; if (!s) return false;
-        const u = Math.min(1, cine.u || 0), e = u * u * u * (u * (u * 6 - 15) + 10), c = lerp3(s.c, s.c2, e), l = lerp3(s.l, s.l2, e), T = cine.tt;
+        const u = Math.min(1, cine.u || 0), e = u * u * u * (u * (u * 6 - 15) + 10), T = cine.tt;
+        let c = lerp3(s.c, s.c2 || lerp3(s.c, s.l, 0.07), e), l = lerp3(s.l, s.l2, e);   // aucun plan n'est figé : les plans fixes avancent doucement
         const sh = s.shake || 0.012, kk = cine.kick || 0, kx = kk * (Math.sin(T * 41) * 0.09 + Math.sin(T * 23 + 2) * 0.06), ky = kk * Math.sin(T * 37 + 1) * 0.07;   // léger tremblé « caméra à l'épaule » + secousse d'impact
+        const F = cine.frame, H = F && headOf(cine.spk);
+        if (H) {   // cadrage de la réplique, avec un lent rapprochement
+          const k = 1 - 0.07 * Math.min(1, (T - F.t0) / 5);
+          c = [H[0] + F.o[0] * k, H[1] + F.o[1] * k, H[2] + F.o[2] * k]; l = [H[0], H[1] - 0.1, H[2]]; f = F.fov;
+        }
+        if (cine.drop) {   // ouverture façon « changement de personnage » : la caméra tombe du ciel par paliers
+          const h = T < 0.5 ? 40 : T < 0.95 ? 17 : T < 1.35 ? 5 : 0, step = h === 40 ? 0 : h === 17 ? 1 : h ? 2 : 3;
+          if (step !== cine.step) { cine.step = step; if (step) { cineFlash(0.22); caSnd("click", 0); } }
+          if (h) c = [c[0], c[1] + h, c[2]]; else cine.drop = false;
+        }
         cam.position.set(c[0] + Math.sin(T * 1.3) * sh + Math.sin(T * 3.1) * sh * 0.4 + kx, c[1] + Math.sin(T * 1.7 + 1) * sh * 0.7 + ky, c[2] + Math.cos(T * 1.1) * sh);
         cam.lookAt(l[0] + Math.sin(T * 0.9) * sh * 1.5, l[1] + Math.sin(T * 1.9) * sh, l[2] + Math.cos(T * 1.4) * sh * 1.5);
+        cam.rotateY(Math.sin(T * 0.83) * 0.0035 + Math.sin(T * 2.17 + 1) * 0.0018); cam.rotateX(Math.sin(T * 1.09 + 2) * 0.0028 + Math.sin(T * 2.71) * 0.0014);   // caméra portée
         if (s.roll !== undefined) cam.rotateZ(s.roll + ((s.roll2 !== undefined ? s.roll2 : s.roll) - s.roll) * e);   // plan penché (tension)
-        const f = s.fov ? s.fov + ((s.fov2 || s.fov) - s.fov) * e : cineBase.fov;
+        let f = s.fov ? s.fov + ((s.fov2 || s.fov) - s.fov) * e : cineBase.fov;
         if (Math.abs(cam.fov - f) > 0.05) { cam.fov = f; cam.updateProjectionMatrix(); }
         return true;
       };
@@ -4841,7 +4885,7 @@ const heliTick = (jx, jy, dt) => {
       };
       const cineNext = () => {
         const c = cine; if (!c) return;
-        c.i++; c.st = 0; c.ln = -1; c.u = 0; voiceStop();
+        c.i++; c.frame = null; if (c.i) c.drop = false; c.st = 0; c.ln = -1; c.u = 0; voiceStop();
         if (c.i >= c.shots.length) return cineEnd();
         const s = c.shots[c.i];
         if (c.dipping) { c.dipping = 0; setTimeout(() => { if (cine === c && !c.ending) cE.fd.style.opacity = 0; }, 90); setTimeout(() => { cE.fd.style.transition = "opacity .6s"; }, 450); }
@@ -4858,6 +4902,7 @@ const heliTick = (jx, jy, dt) => {
       const cineStart = (shots, done, o) => {
         if (cine) return;
         o = o || {};
+        if (replay) { done = replay; replay = null; }   // revoir ne fait jamais avancer l'histoire ni gagner d'argent
         for (const s of shots) {
           if (s.lines) s.ld = s.lines.map(l => Math.max(2.4, 1.2 + l[1].length * 0.05));
           if (!s.t) s.t = s.ld ? s.ld.reduce((a, b) => a + b, 0) + 0.2 : 3;
@@ -4868,6 +4913,8 @@ const heliTick = (jx, jy, dt) => {
         cine = { spk: null, shots, i: -1, st: 0, ln: -1, done, sir: 0, sirK: 0, tt: 0, ending: false, mood: o.mood || "day", plcT: 0, u: 0, kick: 0, shown: -1, vo: null, dipping: 0 };
         cineBase.exp = 1.05; cE.fd.style.transition = "opacity .6s"; cE.fd.style.opacity = 1;   // fondu d'ouverture
         busy = true; ui.classList.add("dlgOn", "cineOn"); cineEl.classList.add("on"); caStart();
+        const f0 = shots[0];   // chute depuis le ciel seulement en extérieur
+        if (f0 && !f0.blk && !f0.title && seen(f0.c, [f0.c[0], f0.c[1] + 40, f0.c[2]])) { cine.drop = true; cine.step = 0; }
         cineNext(); if (!(shots[0] && shots[0].blk)) setTimeout(() => { if (cine && !cine.ending && cine.i === 0) cE.fd.style.opacity = 0; }, 60);
       };
       const cineSkip = () => { if (cine) { cine.i = cine.shots.length; cineEnd(); } };
@@ -4884,6 +4931,7 @@ const heliTick = (jx, jy, dt) => {
           if (k !== c.ln) {
             c.ln = k; c.shown = -1; const l = s.lines[k]; const nm = l[0].replace(/ \([^)]*\)$/, "");
             cE.who.style.display = l[0] ? "" : "none"; cE.who.textContent = l[0]; cE.who.style.color = WHO[nm] || "#ffd24a"; c.spk = l[0] ? NID[nm] || null : null;
+            c.frame = frameLine(k);
             cE.txt.style.fontStyle = l[0] ? "" : "italic"; cE.txt.style.opacity = l[0] ? 1 : .9;
             c.vo = voiceSay(l[0], l[1]);
             if (/\((au )?t[ée]l[ée]phone\)|\(sms\)/i.test(l[0])) caSnd("click", 0);
@@ -5999,6 +6047,28 @@ if (env.getMe() && env.getMe().owner) {
     list.forEach(([l, fn]) => row.append(btn(l, fn)));
     pan.append(el("div", "margin:8px 0 4px;font-size:12px;opacity:.7", title), row);
   }
+  // revoir les cinématiques
+  let chain = [];
+  const movies = [["S2 · Limousine", sceneLimo], ["S2 · Entrepôt", sceneWarehouse], ["S2 · Appel", sceneCall], ["S2 · SMS", sceneSms], ["S2 · Convoi", sceneConvoy], ["S2 · Fourgon", sceneRam], ["S2 · Hôpital", sceneHosp], ["S2 · Parc", scenePark], ["S2 · Final", sceneFinale]];
+  CH.forEach((c, i) => { movies.push(["S2 · Intro " + (i + 1), c.intro]); if (c.outro) movies.push(["S2 · Fin " + (i + 1), () => hubCine(null, c.outro, () => { })]); });
+  Object.keys(OPEN).forEach((st, i) => movies.push(["S1 · Chapitre " + (i + 2), () => s1open(+st)]));
+  movies.push(["S1 · Final", s1finale]);
+  const watch = run => {
+    if (cine || deadT > 0 || drv || flying || inside || wanted > 0 || arc.ph !== 0) { chain = []; return note("Cinématiques : à pied, dehors, sans police ni mission en cours"); }
+    show(false);
+    const x = P.x, z = P.z, ry = P.ry, kv = kc.g.visible, kr = kc.g.rotation.y;
+    replay = () => {   // on remet tout comme avant
+      actAll(); leadHide(); DCARS.forEach(d => d && (d.visible = false));
+      P.x = x; P.z = z; P.ry = ry; kc.g.visible = kv; kc.g.rotation.y = kr;
+      const next = chain.shift(); if (next) setTimeout(() => watch(next), 150);
+    };
+    try { run(); } catch (e) { chain = []; console.error("[STA II] revoir une cinématique :", e); note("Cinématique indisponible"); }
+    replay = null;
+  };
+  const movieRow = el("div", "display:flex;flex-wrap:wrap;gap:6px");
+  movieRow.append(btn("▶ Tout voir", () => { chain = movies.slice(1).map(m => m[1]); watch(movies[0][1]); }), btn("⏹ Arrêter", () => { chain = []; show(false); cineSkip(); }));
+  movies.forEach(([l, run]) => movieRow.append(btn(l, () => { chain = []; watch(run); })));
+  pan.append(el("div", "margin:8px 0 4px;font-size:12px;opacity:.7", "Cinématiques"), movieRow);
   const close = btn("Fermer", () => show(false)); close.style.cssText += ";width:100%;margin-top:10px"; pan.append(close);
   gear.type = "button"; gear.onclick = () => { gear.blur(); show(pan.style.display === "none"); };
   for (const e of [gear, pan]) for (const ev of ["pointerdown", "pointerup", "touchstart", "mousedown"]) e.addEventListener(ev, x => x.stopPropagation());

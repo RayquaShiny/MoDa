@@ -2295,7 +2295,7 @@ export function createSta2Client(env) {
       const CHS = [[0, 3], [4, 6], [7, 10], [11, 14], [15, 18], [19, 22], [23, 26], [27, 30], [31, 34], [35, 38], [39, 42]], CEND = [99, 99, 10, 14, 18, 22, 26, 30, 34, 38, 42];
       const hud = () => {
         setT(q("s2qt"), chTitle()); setT(q("s2qo"), objective());
-        setT(q("s2qd"), story.step === 42 && arc.n >= ARC_N ? "Fin de la saison 2 · à suivre…" : "");
+        setT(q("s2qd"), story.step === 42 && arc.n >= ARC_N ? "Fin de la saison 2 · passe sur l'île Aurore" : "");
         setT(q("s2mon"), "$" + story.money.toLocaleString("fr-FR"));
         { const mon = q("s2mon"), qdE = q("s2qd"); qdE.className = "";
           if (lastMoney !== null && story.money !== lastMoney) {
@@ -3297,7 +3297,12 @@ const heliTick = (jx, jy, dt) => {
 
       // --- navigation : rues = grille 5 × 5, plus court chemin (BFS) quand un immeuble gêne ---
       const RL = [-56, -28, 0, 28, 56];
-      const nI = v => { let b = 0; for (let i = 1; i < 5; i++) if (Math.abs(RL[i] - v) < Math.abs(RL[b] - v)) b = i; return b; };
+      const XL = [...RL, EX - 28, EX, EX + 28];
+      const vNode = (i, j) => i >= 0 && j >= 0 && (i < 5 ? j < 5 : i < 8 && j >= 1 && j <= 3);
+      const vEdge = (i, j, a, b) => vNode(a, b) && !(Math.min(i, a) === 4 && Math.max(i, a) === 5 && j !== 2);   // un seul passage : le pont
+      const near1 = (L, v) => L.reduce((b, x, i) => Math.abs(x - v) < Math.abs(L[b] - v) ? i : b, 0);
+      const nI = v => near1(XL, v), nJ = (v, i) => i > 4 ? Math.max(1, Math.min(3, near1(RL, v))) : near1(RL, v);
+      const rndNode = island => island ? [5 + (Math.random() * 3) | 0, 1 + (Math.random() * 3) | 0] : [(Math.random() * 5) | 0, (Math.random() * 5) | 0];
       const segHit = (x0, z0, x1, z1, b, m) => {
         let t0 = 0, t1 = 1; const dx = x1 - x0, dz = z1 - z0;
         for (const [p, qq, lo, hi] of [[dx, x0, b.x0 - m, b.x1 + m], [dz, z0, b.z0 - m, b.z1 + m]]) {
@@ -3308,12 +3313,12 @@ const heliTick = (jx, jy, dt) => {
       const clear = (x0, z0, x1, z1) => { for (const b of boxes) if (b.h >= 2 && segHit(x0, z0, x1, z1, b, 0.35)) return false; return true; };
       const nav = (x, z, tx, tz) => {
         if (clear(x, z, tx, tz)) return [tx, tz];
-        const a = nI(x), b = nI(z), c = nI(tx), d = nI(tz); if (a === c && b === d) return [tx, tz];
+        const a = nI(x), b = nJ(z, a), c = nI(tx), d = nJ(tz, c); if (a === c && b === d) return [tx, tz];
         const prev = {}, K = (i, j) => i * 5 + j, Q = [[a, b]]; prev[K(a, b)] = -1;
-        while (Q.length) { const [i, j] = Q.shift(); if (i === c && j === d) break; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni > 4 || nj > 4 || prev[K(ni, nj)] !== undefined) continue; prev[K(ni, nj)] = K(i, j); Q.push([ni, nj]); } }
+        while (Q.length) { const [i, j] = Q.shift(); if (i === c && j === d) break; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = i + di, nj = j + dj; if (!vEdge(i, j, ni, nj) || prev[K(ni, nj)] !== undefined) continue; prev[K(ni, nj)] = K(i, j); Q.push([ni, nj]); } }
         let st = K(c, d); if (prev[st] === undefined) return [tx, tz];
         while (prev[st] !== K(a, b) && prev[st] !== -1) st = prev[st];
-        return [RL[(st / 5) | 0], RL[st % 5]];
+        return [XL[(st / 5) | 0], RL[st % 5]];
       };
       const spawnPt = () => { let best = [30, 30], bd = 0; for (let n = 0; n < 14; n++) { const x = RL[(Math.random() * 5) | 0] + (Math.random() - 0.5) * 3, z = RL[(Math.random() * 5) | 0] + (Math.random() - 0.5) * 3, d = Math.hypot(x - P.x, z - P.z); if (d > 38 && d < 80) return [x, z]; if (d > bd) { bd = d; best = [x, z]; } } return best; };
 
@@ -3657,29 +3662,35 @@ const heliTick = (jx, jy, dt) => {
         }
         return true;
       };
+      // trottoirs de l'île Aurore : colonnes 8..11, rangées 2..5 ; on passe le pont par les rangées 3 et 4
+      const PX = i => i < 8 ? SWK(i) : EX + [-22.7, -5.3, 5.3, 22.7][i - 8];
+      const pv = (i, j) => i >= 0 && j >= 0 && j < 8 && (i < 8 || (i < 12 && j >= 2 && j <= 5));
+      const isBridge = (i, a) => Math.min(i, a) === 7 && Math.max(i, a) === 8;
       // prochain coin : tout droit de préférence, demi-tour rare, traversée selon le goût du passant (k.xp)
       const pickNext = (k) => {
         const i = k.ni, j = k.nj, opts = []; let tot = 0;
         for (const [di, dj] of PN4) {
-          const a = i + di, b = j + dj; if (a < 0 || b < 0 || a > 7 || b > 7) continue;
-          const cross = ((di ? Math.min(i, a) : Math.min(j, b)) & 1) === 1;
+          const a = i + di, b = j + dj; if (!pv(a, b) || (isBridge(i, a) && j !== 3 && j !== 4)) continue;
+          const cross = !isBridge(i, a) && ((di ? Math.min(i, a) : Math.min(j, b)) & 1) === 1;
           let w = (a === k.pi && b === k.pj) ? 0.12 : (k.pi !== undefined && a - i === i - k.pi && b - j === j - k.pj ? 2.2 : 1);
           if (cross) w *= k.xp;
+          if (isBridge(i, a)) w *= 1.8;
           opts.push([a, b, w, cross]); tot += w;
         }
         let r = Math.random() * tot, o = opts[opts.length - 1];
         for (const q of opts) if ((r -= q[2]) <= 0) { o = q; break; }
-        k.pi = i; k.pj = j; k.ni = o[0]; k.nj = o[1]; k.nx = SWK(o[0]); k.nz = SWK(o[1]); k.cross = o[3]; k.waitT = 0;
+        k.pi = i; k.pj = j; k.ni = o[0]; k.nj = o[1]; k.nx = PX(o[0]); k.nz = SWK(o[1]); k.cross = o[3]; k.waitT = 0;
       };
       // après une fuite ou un blocage : on rejoint le coin de trottoir le plus proche qu'on peut atteindre en ligne droite
       const renav = (k) => {
         let best = [0, 0], bd = 1e9, bc = null, bcd = 1e9;
-        for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
-          const x = SWK(i), z = SWK(j), d = Math.hypot(x - k.x, z - k.z);
+        for (let i = 0; i < 12; i++) for (let j = 0; j < 8; j++) {
+          if (!pv(i, j)) continue;
+          const x = PX(i), z = SWK(j), d = Math.hypot(x - k.x, z - k.z);
           if (d < bd) { bd = d; best = [i, j]; }
           if (d < bcd && d > 0.3 && clear(k.x, k.z, x, z)) { bcd = d; bc = [i, j]; }
         }
-        const n = bc || best; k.ni = n[0]; k.nj = n[1]; k.pi = k.pj = undefined; k.nx = SWK(n[0]); k.nz = SWK(n[1]); k.cross = false; k.waitT = 0; k.st = "walk";
+        const n = bc || best; k.ni = n[0]; k.nj = n[1]; k.pi = k.pj = undefined; k.nx = PX(n[0]); k.nz = SWK(n[1]); k.cross = false; k.waitT = 0; k.st = "walk";
       };
       const mkPed = (ch) => { const c = ch || makeChar(pedOpts()); const k = { c, ped: true, on: true, dead: false, hp: 30, x: 0, z: 0, ry: Math.random() * 6, ph: 0, flee: 0, fall: 0, rm: 0, dir: Math.random() < 0.5 ? 1 : -1, spd: 1.2 + Math.random() * 0.8,
           st: "walk", t: 0, look: false, lookCd: Math.random() * 10, watch: 0, hd: Math.random() * 6, hT: 0, waitT: 0, stk: 0, px: 0, pz: 0, cross: false,
@@ -3688,9 +3699,9 @@ const heliTick = (jx, jy, dt) => {
           curious: Math.random() < 0.35 }; peds.push(k); registerCharacter(c.g, pick(["casual-woman", "business-man", "business-woman", "runner-woman", "doctor", "construction-worker"]), 1); return k; };
       const spawnPed = (k) => {
         for (let n = 0; n < 12; n++) {
-          const i = (Math.random() * 8) | 0, j = (Math.random() * 8) | 0;
+          const isl = Math.random() < 0.25, i = isl ? 8 + ((Math.random() * 4) | 0) : (Math.random() * 8) | 0, j = isl ? 2 + ((Math.random() * 4) | 0) : (Math.random() * 8) | 0;
           k.ni = i; k.nj = j; k.pi = k.pj = undefined; pickNext(k);
-          const sx = SWK(i), sz = SWK(j), f = k.cross ? 0 : Math.random() * 0.8;
+          const sx = PX(i), sz = SWK(j), f = k.cross ? 0 : Math.random() * 0.8;
           k.x = sx + (k.nx - sx) * f; k.z = sz + (k.nz - sz) * f;
           if (Math.hypot(k.x - P.x, k.z - P.z) > 25) break;
         }
@@ -3719,7 +3730,7 @@ const heliTick = (jx, jy, dt) => {
         }
         k.hd = best;
       };
-      for (let n = 0; n < 12; n++) spawnPed(mkPed());
+      for (let n = 0; n < 16; n++) spawnPed(mkPed());
       const pedUpdate = (k, dt) => {
         if (k.runner) return runnerTick(k, dt);
         const g = k.c.g;
@@ -3766,7 +3777,7 @@ const heliTick = (jx, jy, dt) => {
           if (k.st === "walk") {
             face = Math.atan2(mx, mz);
             // au bord d'un passage : on attend que la rue soit libre (7 s maximum)
-            const waiting = k.cross && k.pi !== undefined && k.waitT < 7 && Math.hypot(k.x - SWK(k.pi), k.z - SWK(k.pj)) < 1 && !crossSafe(SWK(k.pi), SWK(k.pj), k.nx, k.nz);
+            const waiting = k.cross && k.pi !== undefined && k.waitT < 7 && Math.hypot(k.x - PX(k.pi), k.z - SWK(k.pj)) < 1 && !crossSafe(PX(k.pi), SWK(k.pj), k.nx, k.nz);
             if (waiting) k.waitT += dt; else { sp = k.spd; k.x += mx / md * sp * dt; k.z += mz / md * sp * dt; }
           }
         }
@@ -3782,21 +3793,22 @@ const heliTick = (jx, jy, dt) => {
       };
       // circulation : des voitures avec un conducteur au volant roulent à droite sur la grille des rues
       const NBR = [[1, 0], [-1, 0], [0, 1], [0, -1]], TCOL = [0xc0392b, 0x2f6fd6, 0xeeeeee, 0xf1c40f, 0x22262c, 0x2e9e5b, 0x8e44ad, 0xe67e22, 0x7f8c8d];
-      const nextNode = (A, B) => { const o = NBR.map(d => [B[0] + d[0], B[1] + d[1]]).filter(n => n[0] >= 0 && n[1] >= 0 && n[0] < 5 && n[1] < 5 && !(n[0] === A[0] && n[1] === A[1])); return o.length ? pick(o) : A; };
-      const mkTraffic = () => {
+      const nextNode = (A, B) => { const o = NBR.map(d => [B[0] + d[0], B[1] + d[1]]).filter(n => vEdge(B[0], B[1], n[0], n[1]) && !(n[0] === A[0] && n[1] === A[1])); if (B[0] === 4 && B[1] === 2 && A[0] !== 5 && Math.random() < 0.5) return [5, 2];   // souvent vers le pont
+        return o.length ? pick(o) : A; };
+      const mkTraffic = (island) => {
         const m = makeCar(pick(TCOL)), dr = makeChar(pedOpts()); registerCharacter(dr.g, pick(["casual-woman", "business-man", "business-woman", "runner-woman"]), 1); m.g.add(dr.g);
         dr.g.scale.setScalar(0.5); dr.g.position.set(-0.42, 0.42, -0.05); dr.g.rotation.set(0, 0, 0); dr.legL.rotation.x = dr.legR.rotation.x = -1.4; dr.armL.rotation.x = dr.armR.rotation.x = -1;
         const o = { x: 0, z: 0, h: 0, v: 0, steer: 0, m, civ: true, drvr: dr, stk: 0, rev: 0, a: [0, 0], b: [1, 0] };
         for (let n = 0; n < 25; n++) {
-          const A = [(Math.random() * 5) | 0, (Math.random() * 5) | 0], B = nextNode([-9, -9], A), ax = RL[A[0]], az = RL[A[1]];
-          let dx = RL[B[0]] - ax, dz = RL[B[1]] - az; const L = Math.hypot(dx, dz), t = 0.2 + Math.random() * 0.5; dx /= L; dz /= L;
+          const A = rndNode(island), B = nextNode([-9, -9], A), ax = XL[A[0]], az = RL[A[1]];
+          let dx = XL[B[0]] - ax, dz = RL[B[1]] - az; const L = Math.hypot(dx, dz), t = 0.2 + Math.random() * 0.5; dx /= L; dz /= L;
           o.a = A; o.b = B; o.x = ax + dx * L * t - dz * 2.2; o.z = az + dz * L * t + dx * 2.2; o.h = Math.atan2(dx, dz);
           if (Math.hypot(o.x - P.x, o.z - P.z) > 20 && cars.every(c => Math.hypot(c.x - o.x, c.z - o.z) > 10)) break;
         }
         cars.push(o); syncCar(o, 0); return o;
       };
       const trafficCar = (c, dt) => {
-        const A = c.a, B = c.b, ax = RL[A[0]], az = RL[A[1]]; let dx = RL[B[0]] - ax, dz = RL[B[1]] - az; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+        const A = c.a, B = c.b, ax = XL[A[0]], az = RL[A[1]]; let dx = XL[B[0]] - ax, dz = RL[B[1]] - az; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
         if (!c.nxt || Math.abs(c.nxt[0] - B[0]) + Math.abs(c.nxt[1] - B[1]) !== 1 || (c.nxt[0] === A[0] && c.nxt[1] === A[1])) c.nxt = nextNode(A, B);
         const along = (c.x - ax) * dx + (c.z - az) * dz;
         if (along > L - 3.5) { c.a = B; c.b = c.nxt; c.nxt = nextNode(B, c.b); return; }
@@ -3821,7 +3833,7 @@ const heliTick = (jx, jy, dt) => {
         // carrefour : on cède le passage aux voitures qui arrivent de la droite (ou qui sont déjà dans le carrefour)
         const obs = blk;
         if (!(c.pan > 0) && along > L - 13 && along < L - 3.6) {
-          const bx = RL[B[0]], bz = RL[B[1]], Rx = -dz, Rz = dx;
+          const bx = XL[B[0]], bz = RL[B[1]], Rx = -dz, Rz = dx;
           for (const o of cars) {
             if (o === c || o.x > 800 || o.dead) continue;
             const ox = o.x - bx, oz = o.z - bz, d2 = ox * ox + oz * oz; if (d2 > 144) continue;
@@ -3844,7 +3856,7 @@ const heliTick = (jx, jy, dt) => {
           const k = mkPed(dr); k.x = dr.g.position.x; k.z = dr.g.position.z; k.flee = 6; }
         note("Conducteur éjecté ! Remonte avec E"); addW(0.8);
       };
-      for (let n = 0; n < 7; n++) mkTraffic();
+      for (let n = 0; n < 10; n++) mkTraffic(n > 6);
       // petits détails d'ambiance (sons, animaux, traces, bulles) : voir ambiance.js
       amb = createAmbiance(THREE, { scene, ui, on, boxes, inSea, typing, coarse, HALF, ISL, parks: [[cc(1), cc(1)], [cc(3), cc(2)]] });
 
@@ -4098,6 +4110,15 @@ const heliTick = (jx, jy, dt) => {
           talk: ["Je cherche une voiture, n'importe laquelle. Pas de questions sur la provenance.", "Amène-la ici, devant moi. 500 $."],
           pts: [{ x: -53, z: -25, o: "Amène une voiture à Karim" }] }
       ];
+      SQ.push({ id: "hugo", name: "Hugo", at: { x: EX + 5, z: -5 }, model: "business-man", title: "Les services de Hugo", pay: 1000,
+        talk: ["Toi, tu as la tête de quelqu'un qui rend service. J'ai quelques petits soucis…", "D'abord, mes clés : je les ai oubliées en ville, près du carrefour central."],
+        thanks: ["Tu m'as vraiment sorti d'affaire. Je te suis redevable.", "Je quitte l'île : je te vends mon appartement et le garage qui va avec. Vois la porte « APPARTEMENT »."],
+        pts: [{ x: 0, z: 0, o: "Récupère les clés de Hugo au centre-ville" },
+          { x: EX + 5, z: -5, o: "Rapporte ses clés à Hugo", say: ["Parfait. Maintenant j'ai faim : va chercher ma commande au nord de la ville."] },
+          { x: -28, z: -56, o: "Va chercher la commande de Hugo (nord de la ville)" },
+          { x: EX + 5, z: -5, o: "Apporte son repas à Hugo", say: ["Dernière chose : un colis m'attend tout à l'ouest. Ne l'ouvre pas."] },
+          { x: -56, z: 28, o: "Récupère le colis à l'ouest de la ville" },
+          { x: EX + 5, z: -5, o: "Livre le colis à Hugo" }] });
       {   // « GROS caillou doré qui parle » : il a perdu ses 3 petits cailloux dorés, éparpillés sur la plage
         const gr = BEACH_ROCKS.find(r => r.gold);
         const toward = (r, k) => { const d = Math.hypot(r.x, r.z) || 1; return { x: r.x - r.x / d * k, z: r.z - r.z / d * k }; };
@@ -4179,13 +4200,14 @@ const heliTick = (jx, jy, dt) => {
       };
       const sideTick = (dt) => {
         noelTick(dt);
+        for (const d of SQ) if (d.id === "hugo") d.c.g.visible = d.l.visible = arc.n >= ARC_N && !sqDone.includes("hugo");
         for (const d of SQ) if (d.mk) d.mk.forEach((m, i) => { m.visible = !!side && side.q === d && side.i === i; if (m.visible) { const pe = m.getObjectByName("pebble"); pe.rotation.y += dt * 2; pe.position.y = 0.9 + Math.sin(tm * 3) * 0.12; } });
         if (!side || inside || dlg) return;
         const d = side.q, p = d.pts[side.i];
         if (deadT > 0) { side = null; hud(); return; }
         if (d.time && (side.t -= dt) <= 0) { side = null; hud(); banner("⏱️ TROP TARD", "Retourne voir " + d.name); return; }
         if (Math.hypot(P.x - p.x, P.z - p.z) > (d.car ? 6 : 4) || (d.car && !drv)) return;
-        if (++side.i < d.pts.length) { hud(); note("✔ Étape " + side.i + "/" + d.pts.length); return; }
+        if (++side.i < d.pts.length) { hud(); note("✔ Étape " + side.i + "/" + d.pts.length); if (p.say) say(p.say.map(t => [d.name, t])); return; }
         side = null; sqDone.push(d.id); try { localStorage.setItem(QKEY, JSON.stringify(sqDone)); } catch { }
         syncExtras();
         d.c.g.visible = d.l.visible = false;
@@ -5482,6 +5504,7 @@ const heliTick = (jx, jy, dt) => {
         } });
       ACT.home = () => {
         if (homeOwned) return enterInterior("home");
+        if (!sqDone.includes("hugo")) return note("Pas à vendre : termine la saison 2, puis aide Hugo sur cette île");
         if (story.money < HOME_PRICE) return note("Il faut " + HOME_PRICE.toLocaleString("fr-FR") + " $");
         if (Date.now() - homeAsk > 4000) { homeAsk = Date.now(); return note("Appuie encore une fois pour confirmer l'achat"); }
         story.money -= HOME_PRICE; homeOwned = true; near = null;
@@ -5581,6 +5604,7 @@ const heliTick = (jx, jy, dt) => {
       });
       ACT.garage = () => {
         if (shopOpen) return closeShop();
+        if (!homeOwned && !vehOwn && !sqDone.includes("hugo")) return note("Garage fermé : termine la saison 2, puis aide Hugo");
         if (wanted > 0) return note("Pas maintenant : la police te cherche !");
         shopOpen = true; shopKind = "garage"; drawGarage(); shopEl.style.display = "flex";
       };
@@ -5912,7 +5936,7 @@ if (env.getMe() && env.getMe().owner) {
         if (flying) cand = "heli";
         if (cand !== near || nk !== nearKey) {
           near = cand; nearKey = nk;
-          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : cars[nearCar].boat ? (cars[nearCar].m.ship ? "Piloter le bateau" : "Piloter le jet-ski") : "Conduire") : near === "home" ? (homeOwned ? "Entrer chez toi" : "Acheter l'appartement · 15 000 $") : near === "garage" ? "Ouvrir le garage" : near === "heli" ? (flying ? (heli.y > 4 ? "Sauter en parachute" : "Sortir de l'hélico") : "Piloter l'hélico") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
+          if (near) { setT(actB, (coarse ? "" : "E · ") + ((near === "marco" || near === "vince" || near === "kessler" || near === "italk" || near.startsWith("q_")) ? "Parler" : near === "car" ? (cars[nearCar].civ ? "Sortir le conducteur" : cars[nearCar].boat ? (cars[nearCar].m.ship ? "Piloter le bateau" : "Piloter le jet-ski") : "Conduire") : near === "home" ? (homeOwned ? "Entrer chez toi" : sqDone.includes("hugo") ? "Acheter l'appartement · 15 000 $" : "Appartement fermé") : near === "garage" ? "Ouvrir le garage" : near === "heli" ? (flying ? (heli.y > 4 ? "Sauter en parachute" : "Sortir de l'hélico") : "Piloter l'hélico") : near === "exit" ? "Sortir" : near === "wh" ? "Entrer dans l'entrepôt" : near === "bk" ? "Entrer dans la banque" : near === "hosp" ? "Entrer à l'hôpital" : near === "pd" ? "Entrer au commissariat" : near === "gun" ? "Entrer à l'Ammu-Nation" : near === "job" ? "Livraison express" : near === "food" ? "Entrer au fast-food" : near === "take" ? inside.verb : near === "leave" ? "Sortir" : "Entrer dans la Tour Mercier")); actB.style.display = "block"; } else actB.style.display = "none";
         }
 
         // caméra à la 3e personne : par-dessus l'épaule ; l'épaule est rabattue si un mur gêne, la distance se raccourcit

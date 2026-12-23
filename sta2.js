@@ -4702,6 +4702,10 @@ const heliTick = (jx, jy, dt) => {
           const sw = Math.sin(a.ph) * Math.min(1, sp / 2.5) * 0.8;
           if (c.legL) { c.legL.rotation.x = sw; c.legR.rotation.x = -sw; c.armL.rotation.x = -sw; c.armR.rotation.x = sw; }
           if (m) m.speed = Math.min(6.5, sp * 1.7);
+          if (cine && sp > 0.3) {   // bruits de pas, plus forts près de la caméra
+            const n = Math.floor(a.ph / Math.PI), d = Math.hypot(a.x - cam.position.x, a.z - cam.position.z);
+            if (n !== a.step) { a.step = n; if (d < 16) caSnd("step", 0, { v: 0.3 * (1 - d / 16) }); }
+          }
           animIdle(a, dt, sp);
           a.g.position.x = a.x; a.g.position.z = a.z; a.g.rotation.y = a.ry; if (sp > 0.3) a.g.position.y = 0.15;
         }
@@ -4875,6 +4879,8 @@ const heliTick = (jx, jy, dt) => {
           case "click": caBurst(t, 0.03, 3000, 2000, 1, 0.4, "highpass"); caBurst(t + 0.05, 0.02, 2500, 1500, 1, 0.25, "highpass"); break;
           case "boom": caTone("sine", 58, 28, t, 2.2, 0.9); caBurst(t, 1.6, 500, 60, 0.8, 0.7, "lowpass"); caBurst(t + 0.1, 2.2, 2000, 6000, 1, 0.06, "bandpass"); break;
           case "stone": caBurst(t, 1.5, 260, 110, 1.4, 0.55, "bandpass"); caBurst(t, 1.5, 90, 60, 0.7, 0.5, "lowpass"); caTone("sine", 70, 40, t + 1.45, 0.25, 0.7); break;
+          case "sting": caTone("sine", 73, 49, t, 1.8, 0.5); caTone("triangle", 587, 587, t, 1.5, 0.05); caTone("triangle", 622, 622, t + 0.02, 1.5, 0.045); caBurst(t, 1.2, 300, 3200, 1, 0.05, "bandpass"); break;
+          case "step": caBurst(t, 0.07, 800, 180, 0.9, (s && s.v) || 0.2, "lowpass"); break;
           case "engine": caEngine(t, (s && s.t) || 4); break;
         }
       };
@@ -4897,25 +4903,25 @@ const heliTick = (jx, jy, dt) => {
       const voiceSay = (nm, text) => {
         voiceStop();
         const base = nm.replace(/\s*\([^)]*\)\s*$/, ""), key = vKey(nm, text), phone = /\((au )?t[ée]l[ée]phone\)|\(sms\)/i.test(nm);
-        const v = { key, speaking: false, src: "", dur: 0, est: 0.9 + text.length * 0.072, t0: performance.now(), stopped: false };
+        const v = { key, speaking: false, src: "", dur: 0, est: (0.9 + text.length * 0.072) / 1.15, t0: performance.now(), stopped: false };
         v.ok = () => (performance.now() - v.t0) / 1000 < (v.dur ? v.dur + 1.5 : v.src === "tts" ? v.est * 1.9 + 2 : 5);
         VP.cur = v;
         if (!CS.voice) return v;
         const tts = () => {   // la narration (sans personnage) reste en sous-titres tant qu'aucun fichier n'existe
           if (!base || !window.speechSynthesis || v.stopped) { v.speaking = false; return; }
           const pr = VPROF[vNorm(base).replace(/[^a-z]/g, "")] || { p: 1, r: 1, m: 1 };
-          const u = new SpeechSynthesisUtterance(text); u.lang = "fr-FR"; u.pitch = pr.p; u.rate = pr.r;
+          const u = new SpeechSynthesisUtterance(text); u.lang = "fr-FR"; u.pitch = pr.p; u.rate = pr.r * 1.15;
           const vo = vPick(pr.m, base); if (vo) u.voice = vo;
           u.onend = u.onerror = () => { v.speaking = false; };
           v.src = "tts"; v.tts = true; v.speaking = true; v.t0 = performance.now();
           try { speechSynthesis.speak(u); } catch { v.speaking = false; }
         };
         if (VP.miss.has(key)) { tts(); return v; }
-        const a = new Audio(VOICE_DIR + key + ".mp3"); a.preload = "auto"; v.a = a; v.speaking = true; v.src = "file";
+        const a = new Audio(VOICE_DIR + key + ".mp3"); a.preload = "auto"; a.defaultPlaybackRate = a.playbackRate = 1.12; v.a = a; v.speaking = true; v.src = "file";
         let failed = false;
         const fail = () => { if (failed || v.stopped) return; failed = true; VP.miss.add(key); v.a = null; v.speaking = false; v.src = ""; try { a.pause(); } catch { } tts(); };
         a.addEventListener("error", fail);
-        a.addEventListener("loadedmetadata", () => { if (isFinite(a.duration)) v.dur = a.duration; });
+        a.addEventListener("loadedmetadata", () => { if (isFinite(a.duration)) v.dur = a.duration / 1.12; });
         a.addEventListener("ended", () => { v.speaking = false; });
         try {   // la voix passe par WebAudio : filtre « téléphone » pour les appels et les SMS
           const x = caInit();
@@ -4959,6 +4965,38 @@ const heliTick = (jx, jy, dt) => {
           return !ray.intersectObjects(scene.children, true).some(h => { if (!h.object.isMesh) return false; for (let o = h.object; o; o = o.parent) if (!o.visible) return false; return true; });
         } catch { return false; }
       };
+      // fraction de la distance cible → caméra qui reste dégagée des murs (1 = rien ne gêne)
+      const clearFrac = (c, l) => {
+        const dx = c[0] - l[0], dy = c[1] - l[1], dz = c[2] - l[2], d = Math.hypot(dx, dy, dz);
+        for (let t = 0.6; t <= d; t += 0.15) {
+          const k = t / d, x = l[0] + dx * k, y = l[1] + dy * k, z = l[2] + dz * k;
+          if (boxes.some(b => y < b.h && x > b.x0 - 0.1 && x < b.x1 + 0.1 && z > b.z0 - 0.1 && z < b.z1 + 0.1)) return t > 1.5 ? (t - 0.3) / d : 1;   // trop près du sujet : on garde le cadrage prévu
+        }
+        return 1;
+      };
+      // ---------- éclairage de cinéma : une lumière de face et un contre-jour qui suivent celui qui parle ----------
+      // (toujours présentes, à intensité 0 hors cinématique, pour ne pas recompiler les matériaux en cours de jeu)
+      const keyL = new THREE.PointLight(0xffffff, 0, 9, 1.5), rimL = small ? null : new THREE.PointLight(0x8fb4ff, 0, 9, 1.5);
+      for (const li of [keyL, rimL]) if (li) { scene.add(li); offList.push(() => scene.remove(li)); }
+      const LIGHTS = { day: [0.12, 0xfff1dc, 0xcfe0ff], dusk: [0.4, 0xffc08a, 0x8fa8ff], night: [0.7, 0xbcd0ff, 0x5f86ff], cold: [0.6, 0xd6ecff, 0x6fc4ff], warm: [0.3, 0xffd9a8, 0xffb46a], red: [0.6, 0xffd0c0, 0xff4a3a] };
+      const lightsOff = () => { keyL.intensity = 0; if (rimL) rimL.intensity = 0; };
+      const lightTick = (s, dt) => {
+        const m = LIGHTS[cine.mood] || LIGHTS.day, H = headOf(cine.spk) || s.l, k = Math.min(1, dt * 6);
+        let dx = cam.position.x - H[0], dz = cam.position.z - H[2]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+        const near = d < 9 ? 1 : 0;
+        keyL.color.setHex(m[1]); keyL.distance = 9; keyL.position.set(H[0] + dx * 1.1 - dz * 0.8, H[1] + 0.5, H[2] + dz * 1.1 + dx * 0.8);
+        keyL.intensity = smo(keyL.intensity, m[0] * near, k);
+        const flash = Math.floor(cine.tt * 4) % 2 ? 0xff2a2a : 0x2a6aff;
+        if (s.sir) {   // gyrophares : la scène s'éclaire en rouge et bleu
+          const li = rimL || keyL; li.color.setHex(flash); li.distance = 18; li.position.set(s.sir[0], 2.6, s.sir[1]); li.intensity = 2.4;
+        } else if (rimL) {
+          rimL.color.setHex(m[2]); rimL.distance = 9; rimL.position.set(H[0] - dx * 1.1 + dz * 0.5, H[1] + 0.8, H[2] - dz * 1.1 - dx * 0.5);
+          rimL.intensity = smo(rimL.intensity, m[0] * 1.5 * near, k);
+        }
+      };
+      // animation de décor liée à la cinématique (terminée d'office si on la passe)
+      const tween = (dur, fn) => { if (cine) { cine.tw.push({ t: 0, dur, fn }); fn(0); } };
+      const tweenEnd = c => { for (const w of c.tw) w.fn(1); c.tw.length = 0; };
       // à chaque réplique : plan d'origine, puis gros plan, par-dessus l'épaule, contre-plongée (le premier cadrage dégagé)
       const frameLine = k => {
         const H = headOf(cine.spk), s = cine.shots[cine.i]; if (!H || !k) return null;
@@ -4976,11 +5014,13 @@ const heliTick = (jx, jy, dt) => {
         const u = Math.min(1, cine.u || 0), e = u * u * u * (u * (u * 6 - 15) + 10), T = cine.tt;
         let c = lerp3(s.c, s.c2 || lerp3(s.c, s.l, 0.07), e), l = lerp3(s.l, s.l2, e);   // aucun plan n'est figé : les plans fixes avancent doucement
         const sh = s.shake || 0.012, kk = cine.kick || 0, kx = kk * (Math.sin(T * 41) * 0.09 + Math.sin(T * 23 + 2) * 0.06), ky = kk * Math.sin(T * 37 + 1) * 0.07;   // léger tremblé « caméra à l'épaule » + secousse d'impact
+        let f = s.fov ? s.fov + ((s.fov2 || s.fov) - s.fov) * e : cineBase.fov;
         const F = cine.frame, H = F && headOf(cine.spk);
         if (H) {   // cadrage de la réplique, avec un lent rapprochement
           const k = 1 - 0.07 * Math.min(1, (T - F.t0) / 5);
           c = [H[0] + F.o[0] * k, H[1] + F.o[1] * k, H[2] + F.o[2] * k]; l = [H[0], H[1] - 0.1, H[2]]; f = F.fov;
         }
+        if (s.pull) { const p = s.pull[0] + (s.pull[1] - s.pull[0]) * e; if (p < 1 && !H) c = [l[0] + (c[0] - l[0]) * p, l[1] + (c[1] - l[1]) * p, l[2] + (c[2] - l[2]) * p]; }
         if (cine.drop) {   // ouverture façon « changement de personnage » : la caméra tombe du ciel par paliers
           const h = T < 0.5 ? 40 : T < 0.95 ? 17 : T < 1.35 ? 5 : 0, step = h === 40 ? 0 : h === 17 ? 1 : h ? 2 : 3;
           if (step !== cine.step) { cine.step = step; if (step) { cineFlash(0.22); caSnd("click", 0); } }
@@ -4990,16 +5030,16 @@ const heliTick = (jx, jy, dt) => {
         cam.lookAt(l[0] + Math.sin(T * 0.9) * sh * 1.5, l[1] + Math.sin(T * 1.9) * sh, l[2] + Math.cos(T * 1.4) * sh * 1.5);
         cam.rotateY(Math.sin(T * 0.83) * 0.0035 + Math.sin(T * 2.17 + 1) * 0.0018); cam.rotateX(Math.sin(T * 1.09 + 2) * 0.0028 + Math.sin(T * 2.71) * 0.0014);   // caméra portée
         if (s.roll !== undefined) cam.rotateZ(s.roll + ((s.roll2 !== undefined ? s.roll2 : s.roll) - s.roll) * e);   // plan penché (tension)
-        let f = s.fov ? s.fov + ((s.fov2 || s.fov) - s.fov) * e : cineBase.fov;
+        if (cine.punch !== null) { const q = Math.min(1, (T - cine.punch) / 2.2); f *= 1 - 0.1 * q * (2 - q); }   // moment fort : la focale se resserre
         if (Math.abs(cam.fov - f) > 0.05) { cam.fov = f; cam.updateProjectionMatrix(); }
         return true;
       };
       const cineEnd = () => {
         const c = cine; if (!c || c.ending) return;
-        c.ending = true; caStop(); voiceStop(); cE.fd.style.opacity = 1; cE.ttl.style.opacity = 0; cE.sub.style.opacity = 0; cE.plc.classList.remove("on");
+        c.ending = true; tweenEnd(c); caStop(); voiceStop(); cE.fd.style.opacity = 1; cE.ttl.style.opacity = 0; cE.sub.style.opacity = 0; cE.plc.classList.remove("on");
         setTimeout(() => {   // fondu au noir, puis retour au jeu
           if (cine === c) cine = null; else if (cine) return;
-          cE.fd.style.opacity = 0; cE.cg.style.opacity = 0;
+          cE.fd.style.opacity = 0; cE.cg.style.opacity = 0; lightsOff();
           if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
           renderer.toneMappingExposure = cineBase.exp;
           cineEl.classList.remove("on"); ui.classList.remove("dlgOn", "cineOn"); busy = false;
@@ -5008,7 +5048,7 @@ const heliTick = (jx, jy, dt) => {
       };
       const cineNext = () => {
         const c = cine; if (!c) return;
-        c.i++; c.frame = null; if (c.i) c.drop = false; c.st = 0; c.ln = -1; c.u = 0; voiceStop();
+        tweenEnd(c); c.i++; c.frame = null; c.punch = null; if (c.i) c.drop = false; c.st = 0; c.ln = -1; c.u = 0; voiceStop();
         if (c.i >= c.shots.length) return cineEnd();
         const s = c.shots[c.i];
         if (c.dipping) { c.dipping = 0; setTimeout(() => { if (cine === c && !c.ending) cE.fd.style.opacity = 0; }, 90); setTimeout(() => { cE.fd.style.transition = "opacity .6s"; }, 450); }
@@ -5018,6 +5058,7 @@ const heliTick = (jx, jy, dt) => {
         cE.ttl.innerHTML = s.title || ""; cE.ttl.style.opacity = s.title ? 1 : 0;
         cE.sub.style.opacity = 0;
         if (s.fx) { try { s.fx(); } catch (e) { console.warn("[STA II] cinématique :", e); } }
+        s.pull = [clearFrac(s.c, s.l), clearFrac(s.c2 || lerp3(s.c, s.l, 0.07), s.l2 || s.l)];
         caSiren(!!s.sir);
         if (s.kick) { c.kick = s.kick; cineFlash(s.flash || s.kick * 0.5); }
         if (s.snd) [].concat(s.snd).forEach(k => { const p = String(k).split("@"); caSnd(p[0], +p[1] || 0, s); });
@@ -5027,13 +5068,13 @@ const heliTick = (jx, jy, dt) => {
         o = o || {};
         if (replay) { done = replay; replay = null; }   // revoir ne fait jamais avancer l'histoire ni gagner d'argent
         for (const s of shots) {
-          if (s.lines) s.ld = s.lines.map(l => Math.max(2.4, 1.2 + l[1].length * 0.05));
+          if (s.lines) s.ld = s.lines.map(l => Math.max(2.1, 1 + l[1].length * 0.042));
           if (!s.t) s.t = s.ld ? s.ld.reduce((a, b) => a + b, 0) + 0.2 : 3;
         }
         if (phOpen) phShow(false);
         if (shopOpen) closeShop();
         if (o.calm !== false) { heat = 0; wanted = 0; }   // pas de tirs de police pendant une cinématique
-        cine = { spk: null, shots, i: -1, st: 0, ln: -1, done, sir: 0, sirK: 0, tt: 0, ending: false, mood: o.mood || "day", plcT: 0, u: 0, kick: 0, shown: -1, vo: null, dipping: 0 };
+        cine = { spk: null, shots, i: -1, st: 0, ln: -1, done, sir: 0, sirK: 0, tt: 0, ending: false, mood: o.mood || "day", plcT: 0, u: 0, kick: 0, shown: -1, vo: null, dipping: 0, tw: [], punch: null };
         cineBase.exp = 1.05; cE.fd.style.transition = "opacity .6s"; cE.fd.style.opacity = 1;   // fondu d'ouverture
         busy = true; ui.classList.add("dlgOn", "cineOn"); cineEl.classList.add("on"); caStart();
         const f0 = shots[0];   // chute depuis le ciel seulement en extérieur
@@ -5047,6 +5088,8 @@ const heliTick = (jx, jy, dt) => {
         if (c.ending) return;
         c.st += dt; c.tt += dt; c.kick *= Math.exp(-dt * 3.2); if (c.kick < 0.01) c.kick = 0;
         c.u += (1 - c.u) * Math.min(1, dt / Math.max(dt, s.t - c.st + dt));   // la caméra arrive pile à la fin du plan, même si la voix l'a rallongé
+        for (const w of c.tw) if (w.t < w.dur) { w.t = Math.min(w.dur, w.t + dt); w.fn(w.t / w.dur); }
+        lightTick(s, dt);
         if (c.plcT > 0 && (c.plcT -= dt) <= 0) cE.plc.classList.remove("on");
         if (s.sir && (c.sir -= dt) <= 0) { c.sir = 0.2; c.sirK ^= 1; puff(s.sir[0], 1.7, s.sir[1], 2.6, 0.3, c.sirK ? 0xff2a2a : 0x2a6aff); }
         if (s.lines) {
@@ -5055,6 +5098,7 @@ const heliTick = (jx, jy, dt) => {
             c.ln = k; c.shown = -1; const l = s.lines[k]; const nm = l[0].replace(/ \([^)]*\)$/, "");
             cE.who.style.display = l[0] ? "" : "none"; cE.who.textContent = l[0]; cE.who.style.color = WHO[nm] || "#ffd24a"; c.spk = l[0] ? NID[nm] || null : null; c.who = l[0] ? nm : ""; c.line = l[1];
             c.frame = frameLine(k);
+            if (s.beat && s.beat.includes(k)) { c.punch = c.tt; caSnd("sting", 0); } else c.punch = null;
             cE.txt.style.fontStyle = l[0] ? "" : "italic"; cE.txt.style.opacity = l[0] ? 1 : .9;
             c.vo = voiceSay(l[0], l[1]);
             if (/\((au )?t[ée]l[ée]phone\)|\(sms\)/i.test(l[0])) caSnd("click", 0);
@@ -5062,7 +5106,7 @@ const heliTick = (jx, jy, dt) => {
           // la voix peut durer plus longtemps que prévu : on retient la réplique (et le plan) jusqu'à la fin de la phrase
           const v = c.vo;
           if (v && v.speaking && t > s.ld[k] - 0.4 && v.ok()) { s.ld[k] = t + 0.4; const need = s.ld.reduce((x, y) => x + y, 0) + 0.2; if (s.t < need) s.t = need; }
-          const full = s.lines[k][1], rev = ((v && v.src) ? (v.dur || v.est) : 0.9 + full.length * 0.05) * 0.95;
+          const full = s.lines[k][1], rev = ((v && v.src) ? (v.dur || v.est) : 0.9 + full.length * 0.042) * 0.95;
           const n = Math.min(full.length, Math.ceil(full.length * Math.min(1, t / Math.max(0.5, rev))));
           if (n !== c.shown) { c.shown = n; cE.ta.textContent = full.slice(0, n); cE.tb.textContent = full.slice(n); }
           cE.sub.style.opacity = c.st > s.t - 0.25 ? 0 : 1;
@@ -5075,12 +5119,23 @@ const heliTick = (jx, jy, dt) => {
       tap(cineEl.querySelector(".skip"), cineSkip);
       on(window, "keydown", e => { if (cine && (e.key === "Escape" || e.key === "Enter")) cineSkip(); });
       // dialogue en champ / contre-champ : chaque réplique [qui, texte, côté] a son plan (côté 1 = B parle, 0 = A parle ; qui vide = narration)
-      const convo = (A, B, lines) => lines.map((ln, i) => {
-        const sp = ln[2] === 0 ? A : B, ot = ln[2] === 0 ? B : A;
-        let dx = sp.x - ot.x, dz = sp.z - ot.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
-        const sg = i % 2 ? 1 : -1, cx = ot.x - dx * 1.35 - dz * 0.75 * sg, cz = ot.z - dz * 1.35 + dx * 0.75 * sg;
-        return { c: [cx, 1.72, cz], c2: [cx + dx * 0.5, 1.66, cz + dz * 0.5], l: [sp.x, 1.62, sp.z], fov: 40, fov2: 34, shake: 0.006, lines: [[ln[0], ln[1]]] };
-      });
+      // La caméra reste toujours du même côté de l'axe A–B (règle des 180°) ; quand un personnage enchaîne, la valeur de plan change.
+      const convo = (A, B, lines) => {
+        let ax = B.x - A.x, az = B.z - A.z; const d = Math.hypot(ax, az) || 1; ax /= d; az /= d;
+        const nx = az, nz = -ax;
+        let prev = null, run = 0;
+        return lines.map(ln => {
+          const sp = ln[2] === 0 ? A : B, ot = ln[2] === 0 ? B : A, u = ln[2] === 0 ? -1 : 1, dx = ax * u, dz = az * u;
+          run = sp === prev ? run + 1 : 0; prev = sp;
+          const at = (o, f, r, y) => [o.x + dx * f + nx * r, y, o.z + dz * f + nz * r];
+          const kind = run % 4;
+          const sh = kind === 1 ? { c: at(sp, -1.5, 0.8, 1.66), c2: at(sp, -1.3, 0.68, 1.65), l: [sp.x, 1.6, sp.z], fov: 33, fov2: 30 }   // gros plan
+            : kind === 2 ? { c: at(ot, -1, 0.8, 1.15), c2: at(ot, -0.6, 0.7, 1.25), l: [sp.x, 1.62, sp.z], fov: 42, fov2: 37 }           // contre-plongée
+            : kind === 3 ? { c: at(sp, -1.2, 2.5, 1.7), c2: at(sp, -0.4, 2.6, 1.65), l: at(sp, -0.5, 0, 1.45), fov: 40, fov2: 36 }       // profil en travelling
+            : { c: at(ot, -1.35, 0.75, 1.72), c2: at(ot, -0.85, 0.75, 1.66), l: [sp.x, 1.62, sp.z], fov: 40, fov2: 34 };                 // par-dessus l'épaule
+          return Object.assign(sh, { shake: 0.006, lines: [[ln[0], ln[1]]] });
+        });
+      };
       // ================= cinématiques de la saison 1 =================
       const CH1 = [[0, "Un petit service"], [4, "Premier contact"], [6, "Le casse"], [10, "Voiture de collection"], [14, "Le témoin"], [18, "Dossier brûlant"], [22, "Le coureur"], [26, "Les mallettes"], [30, "Contre la montre"], [34, "Colis fragile"], [38, "Le coup final"]];
       const chapOf = st => { let n = 0; CH1.forEach((c, i) => { if (st >= c[0]) n = i; }); return "Chapitre " + (n + 1) + " · " + CH1[n][1]; };
@@ -5192,7 +5247,7 @@ const heliTick = (jx, jy, dt) => {
       const sceneSms = () => {   // chap. 2 : le message de Brandt
         cineStart([
           { c: [1.6, 1.25, -11.2], c2: [1.1, 1.05, -12.2], l: [GPH.x, 0.8, GPH.z], mood: "cold", fov: 36, fov2: 30, shake: 0.004, lines: [["", "L'écran est encore allumé. Dernier message, signé « B. » :"]] },
-          { c: [1.1, 1.05, -12.2], l: [GPH.x, 0.8, GPH.z], fov: 30, snd: "sms", lines: [["Brandt (SMS)", "Convoi blindé ce soir, 22 h, depuis le commissariat. Destination : l'incinérateur. Dossier Aurore et photos. Détruisez tout."], ["Brandt (SMS)", "Si la femme parle avant l'aube, nous sommes tous finis."]] },
+          { c: [1.1, 1.05, -12.2], l: [GPH.x, 0.8, GPH.z], fov: 30, snd: "sms", beat: [1], lines: [["Brandt (SMS)", "Convoi blindé ce soir, 22 h, depuis le commissariat. Destination : l'incinérateur. Dossier Aurore et photos. Détruisez tout."], ["Brandt (SMS)", "Si la femme parle avant l'aube, nous sommes tous finis."]] },
           { c: [3.2, 1.7, -8], c2: [2.8, 1.7, -9.5], l: [0, 1.3, -14], mood: "night", fov: 50, dip: 1, lines: [["", "Tu reposes le téléphone et tu t'éloignes avant que Gaspard ne revienne."]] }
         ], meAt(-0.6, -12.6, GPH.x, GPH.z, () => { arcNext(); }));
       };
@@ -5206,11 +5261,11 @@ const heliTick = (jx, jy, dt) => {
       const sceneRam = () => {   // chap. 3 : tu éperonnes le fourgon, tu prends la mallette
         const o = { x: L.x, z: L.z, h: L.h }, g1 = rel(o, 1.6, 2.4, 0), g2 = rel(o, -1.4, 2.6, 0), me = rel(o, -2.9, 0, 0), a1 = rel(o, 8, 2.4, 0), a2 = rel(o, -8, 2.6, 0);
         cineStart([
-          { c: rel(o, -7, 2.6, 1.7), c2: rel(o, -5.5, 2.2, 1.6), l: rel(o, 0, 0, 1.2), t: 2.8, snd: "crash", kick: 1, flash: 0.7, fx: () => { for (let k = 0; k < 8; k++) puff(o.x + (Math.random() - 0.5) * 3, 0.8 + Math.random(), o.z + (Math.random() - 0.5) * 3, 1.6, 0.8, 0xb8b8b8); },
+          { c: rel(o, -7, 2.6, 1.7), c2: rel(o, -5.5, 2.2, 1.6), l: rel(o, 0, 0, 1.2), t: 2.8, snd: "crash", kick: 1, flash: 0.7, fx: () => { const van = L.g; if (van) tween(1.8, u => { van.rotation.z = Math.sin(u * 24) * 0.1 * (1 - u) * (1 - u); }); for (let k = 0; k < 10; k++) puff(o.x + (Math.random() - 0.5) * 2.5, 0.4 + Math.random() * 0.7, o.z + (Math.random() - 0.5) * 2.5, 0.35, 0.4, 0xffb23a); for (let k = 0; k < 8; k++) puff(o.x + (Math.random() - 0.5) * 3, 0.8 + Math.random(), o.z + (Math.random() - 0.5) * 3, 1.6, 0.8, 0xb8b8b8); },
             lines: [["", "Tu percutes le fourgon de plein fouet. Il part en travers et cale."]] },
           { c: rel(o, 3.8, -3.1, 1.5), c2: rel(o, 3.2, -2.7, 1.45), l: rel(o, -0.5, 0, 1.2), fx: () => { actPut("cp1", g1[0], g1[2], 0); actWalk("cp1", a1[0], a1[2], 5.5, true); actPut("cp2", g2[0], g2[2], 0); actWalk("cp2", a2[0], a2[2], 5.5, true); },
             lines: [["Garde", "On se replie ! Prévenez le commissaire !"]] },
-          { c: rel(o, -2.6, 1.9, 1.6), c2: rel(o, -2.2, 1.7, 1.55), l: rel(o, -2, 0, 1.1), dip: 1,
+          { c: rel(o, -2.6, 1.9, 1.6), c2: rel(o, -2.2, 1.7, 1.55), l: rel(o, -2, 0, 1.1), dip: 1, beat: [3],
             lines: [["", "Tu arraches la portière arrière : la mallette est là. Tu fais sauter le verrou."], ["", "Un dossier « AURORE » : l'enquête de Kessler. Et des photos récentes : une femme en blouse blanche devant l'hôpital. Au dos : « À éliminer avant l'aube »."],
               ["Kessler (téléphone)", "Décris-la-moi."], ["Kessler (téléphone)", "…Inès. C'est impossible. Je suis allé à ses obsèques."], ["Kessler (téléphone)", "Fonce à l'hôpital ! Avant que Brandt ne la trouve !"]] }
         ], meAt(me[0], me[2], o.x, o.z, () => { actHide("cp1"); actHide("cp2"); leadHide(); heat = Math.max(heat, 3); lost = 0; calmT = 0; wanted = Math.ceil(heat - 1e-6); arcNext(); }));
@@ -5225,6 +5280,7 @@ const heliTick = (jx, jy, dt) => {
           ["Inès", "Je n'ai pas osé me montrer : Brandt tenait toute la police. J'ai changé de nom, j'ai soigné des gens, j'ai attendu.", 1],
           ["Inès", "Quand on a aménagé le parc de l'est, j'ai enterré le registre au centre exact de l'ancienne scène, juste avant qu'on pose la dalle en mémoire des victimes.", 1],
           ["Kessler", "La place ronde du parc de l'est. Personne n'aurait jamais l'idée d'y creuser.", 0]]);
+        cv[1].beat = [0];
         cv[0].fx = () => { actPut("kes", K2.x, K2.z, Math.atan2(I.x - K2.x, I.z - K2.z)); actPut("ine", I.x, I.z, Math.atan2(K2.x - I.x, K2.z - I.z)); };
         cineStart([
           { c: [-51, 2.6, 31.5], c2: [-48, 2.2, 30.3], l: [-42, 1.4, 25.6], mood: "cold", fov: 50, place: "Hôpital<small>23 h 10</small>", fx: () => { actPut("ine", I.x, I.z, Math.PI * 0.9); actPut("kes", -52.5, 26.8, Math.PI / 2); actWalk("kes", K2.x, K2.z, 6); }, lines: [["Kessler", "Inès !"]] },
@@ -5249,7 +5305,7 @@ const heliTick = (jx, jy, dt) => {
         cineStart([
           { c: [35.5, 2.3, 7], c2: [38, 1.9, 9.2], l: [44, 1.2, 16], t: 4.2, mood: "night", fov: 50, place: "Parc de l'est<small>Minuit</small>", fx: () => { actPut("kes", A.x, A.z, Math.atan2(1, 1)); actPut("ine", B.x, B.z, Math.atan2(-2, -1.4)); }, lines: [["", "Au centre de la place ronde, une dalle de pierre. Une inscription presque effacée : AURORE."]] },
           ...cv,
-          { c: [41, 1.7, 19.5], c2: [40.4, 1.7, 19], l: [36.5, 1.6, 12.5], sir: [29, 8], roll: 0.05, roll2: 0.015, fx: () => { actPut("bra", 30.5, 10.4, Math.PI / 2); actWalk("bra", 36.5, 12.6, 3); decCar(0, 29.8, 4.6, Math.PI); },
+          { c: [41, 1.7, 19.5], c2: [40.4, 1.7, 19], l: [36.5, 1.6, 12.5], sir: [29, 8], roll: 0.05, roll2: 0.015, beat: [2], fx: () => { actPut("bra", 30.5, 10.4, Math.PI / 2); actWalk("bra", 36.5, 12.6, 3); decCar(0, 29.8, 4.6, Math.PI); },
             lines: [["Brandt", "Ne bougez plus, Kessler. Posez cette boîte."], ["Kessler", "Dix ans, commissaire. Dix ans que tu dors tranquille."], ["Inès", "Tout est déjà parti à la Préfecture, commissaire. Il est trop tard."]] },
           { c: [35.5, 2.2, 8], c2: [34, 2.2, 5.5], l: [30, 1.3, 11], l2: [28, 1.2, 4], t: 3.4, sir: [29, 8], snd: "engine", kick: 0.35, flash: 0.15, fx: () => { actWalk("bra", 28.6, 10.6, 6, true); L.auto = true; }, lines: [["", "Brandt recule, blême. Il court vers sa voiture et démarre en trombe !"]] }
         ], meAt(45.2, 14.6, 44, 16, () => { L.auto = false; actAll(); decHide(); vc.g.visible = vl.visible = story.step >= 5; arcNext(); }));
@@ -5263,12 +5319,14 @@ const heliTick = (jx, jy, dt) => {
           ["Brandt", "J'ai fait régner l'ordre dans cette ville !", 1],
           ["Kessler", "Tu as fait brûler un théâtre. Donne-moi ton insigne.", 0],
           ["", "Les hommes de la Préfecture l'encerclent. Brandt lève les mains.", 1]]);
+        cv[3].beat = [0];
         const cp1 = rel(o, -9, 6, 0), cp2 = rel(o, -9, -5, 0), q1 = rel(o, -2.5, 3.8, 0), q2 = rel(o, -2.6, -2.2, 0);
         cv[4].fx = () => { actPose("bra", "hands"); actPut("cp1", cp1[0], cp1[2], 0); actWalk("cp1", q1[0], q1[2], 3.6); actPut("cp2", cp2[0], cp2[2], 0); actWalk("cp2", q2[0], q2[2], 3.6); };
         cv[0].fx = () => { actPut("bra", pB[0], pB[2], Math.atan2(A.x - B.x, A.z - B.z)); actPut("kes", pK[0], pK[2], Math.atan2(B.x - A.x, B.z - A.z)); actPut("ine", pI[0], pI[2], Math.atan2(B.x - pI[0], B.z - pI[2])); };
         cineStart([
           { c: rel(o, -9, 3, 2.4), c2: rel(o, -7, 2.6, 2), l: rel(o, 0, 0, 1.2), sir: [c1[0], c1[2]], t: 3.4, mood: "red", fov: 52, place: "Quartier nord<small>Quelques minutes plus tard</small>",
-            fx: () => { for (let k = 0; k < 6; k++) puff(o.x + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 0.8, o.z + (Math.random() - 0.5) * 2, 1.4, 0.9, 0xb8b8b8); decCar(0, c1[0], c1[2], o.h); decCar(1, c2[0], c2[2], o.h + Math.PI); },
+            fx: () => { for (let k = 0; k < 6; k++) puff(o.x + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 0.8, o.z + (Math.random() - 0.5) * 2, 1.4, 0.9, 0xb8b8b8); const p1 = decCar(0, c1[0], c1[2], o.h), p2 = decCar(1, c2[0], c2[2], o.h + Math.PI);
+              tween(2.6, u => { const back = 11 * Math.pow(1 - u, 3); p1.position.set(c1[0] - Math.sin(o.h) * back, 0, c1[2] - Math.cos(o.h) * back); p2.position.set(c2[0] + Math.sin(o.h) * back, 0, c2[2] + Math.cos(o.h) * back); }); },
             lines: [["", "La voiture de Brandt finit sa course contre un lampadaire. Des sirènes : la Préfecture arrive."]] },
           ...cv,
           ...dipFirst(convo({ x: pA[0], z: pA[2] }, A, [

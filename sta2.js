@@ -3501,7 +3501,7 @@ const heliTick = (jx, jy, dt) => {
       };
       const phHide = (o) => { o.on = false; o.leaving = false; o.g.visible = false; o.x = o.z = 900; };
       let phWait = 0;
-      const airClear = () => { phs.forEach(phHide); missiles.forEach(k => scene.remove(k.m)); missiles.length = 0; phWait = 0; };
+      const airClear = () => { phs.forEach(phHide); missiles.forEach(k => scene.remove(k.m)); missiles.length = 0; phWait = 0; mLock = null; };
 
       // dégâts sur le joueur : en vol c'est l'hélico qui encaisse, en voiture la voiture aussi
       const airHurt = (n) => {
@@ -3542,10 +3542,48 @@ const heliTick = (jx, jy, dt) => {
         if (!best) { for (const k of cops) if (k.on && !k.dead) look(k.x, 1.1, k.z, k); for (const c of pcars) if (c.on && !c.dead) look(c.x, 0.9, c.z, c); }
         return best;
       };
+      // ---------- verrouillage des missiles (façon GTA) ----------
+      const lockEl = document.createElement("div");
+      lockEl.style.cssText = "position:absolute;left:0;top:0;width:52px;height:52px;margin:-26px 0 0 -26px;border:3px solid #ff3b30;box-shadow:0 0 6px #000;display:none;pointer-events:none;z-index:4";
+      ui.appendChild(lockEl);
+      let mLock = null;
+      const lockV = new THREE.Vector3();
+      const tgPos = (t) => ({ x: t.ref.x, y: t.kind === "heli" ? t.ref.y + 1.5 : t.kind === "cop" ? 1.1 : 0.9, z: t.ref.z });
+      const tgAlive = (t) => t.kind === "heli" ? t.ref.on : t.kind === "cop" ? t.ref.on && !t.ref.dead : !t.ref.dead && !t.ref.sink && t.ref.x < 800 && (!t.ref.pol || t.ref.on);
+      // distance et alignement devant l'hélico ; null si hors du cône, trop loin ou caché par un immeuble
+      const lockScore = (t, cone, range) => {
+        const q0 = tgPos(t), dx = q0.x - heli.x, dy = q0.y - heli.y - 1.3, dz = q0.z - heli.z, d = Math.hypot(dx, dz), d3 = Math.hypot(d, dy);
+        if (d < 3 || d > range) return null;
+        const dot = (dx * Math.sin(heli.h) + dz * Math.cos(heli.h)) / d;
+        if (dot < cone || rayBoxes({ x: heli.x, y: heli.y + 1.3, z: heli.z }, { x: dx / d3, y: dy / d3, z: dz / d3 }, d3) < d3 - 2) return null;
+        return d + (1 - dot) * 60;
+      };
+      // priorité aux hélicos et à la police, les autres véhicules ensuite
+      const findMissileLock = () => {
+        const list = [];
+        for (const o of phs) list.push({ ref: o, kind: "heli", pr: 0 });
+        for (const k of cops) list.push({ ref: k, kind: "cop", pr: 0 });
+        for (const c of cars) if (c !== cars[0] && !(c.m && c.m.ship)) list.push({ ref: c, kind: "car", pr: c.pol ? 0 : 1 });
+        let best = null, bs = 1e9;
+        for (const t of list) { if (!tgAlive(t)) continue; const sc = lockScore(t, 0.55, 110); if (sc !== null && sc + t.pr * 500 < bs) { bs = sc + t.pr * 500; best = t; } }
+        // on garde la cible actuelle tant qu'elle reste devant (évite que le viseur saute)
+        if (mLock && tgAlive(mLock) && (!best || best.pr >= mLock.pr) && lockScore(mLock, 0.35, 130) !== null) return mLock;
+        return best;
+      };
+      const lockTick = () => {
+        const prev = mLock && mLock.ref;
+        mLock = flying && hWeap === "missile" && deadT <= 0 ? findMissileLock() : null;
+        if (!mLock) { lockEl.style.display = "none"; return; }
+        if (mLock.ref !== prev) note("🎯 Cible verrouillée");
+        const q0 = tgPos(mLock); lockV.set(q0.x, q0.y, q0.z).project(cam);
+        const vis = lockV.z < 1 && Math.abs(lockV.x) < 1 && Math.abs(lockV.y) < 1;
+        lockEl.style.display = vis ? "block" : "none";
+        if (vis) { lockEl.style.left = (lockV.x + 1) * 50 + "%"; lockEl.style.top = (1 - lockV.y) * 50 + "%"; lockEl.style.transform = "rotate(" + ((tm * 90) % 360) + "deg)"; }
+      };
       const heliFire = () => {
-        const t = heliAim(), sx = heli.x + Math.sin(heli.h) * 3, sy = heli.y + 1.3, sz = heli.z + Math.cos(heli.h) * 3;
+        const t = hWeap === "missile" ? mLock && Object.assign(tgPos(mLock), { t: mLock.ref }) : heliAim(), sx = heli.x + Math.sin(heli.h) * 3, sy = heli.y + 1.3, sz = heli.z + Math.cos(heli.h) * 3;
         const tx = t ? t.x : heli.x + Math.sin(heli.h) * 40, ty = t ? t.y : Math.max(0, heli.y - 8), tz = t ? t.z : heli.z + Math.cos(heli.h) * 40;
-        if (hWeap === "missile") { hCool = 1.2; launch(sx, sy, sz, tx, ty, tz, true); addW(0.3); return; }
+        if (hWeap === "missile") { hCool = 1.2; launch(sx, sy, sz, tx, ty, tz, true); missiles[missiles.length - 1].tg = mLock; if (mLock) missiles[missiles.length - 1].life = 4; addW(0.3); return; }
         hCool = 0.11; addW(0.04); amb.shot(2, sx, sy, sz, heli.h); puff(sx, sy, sz, 1, 0.06);
         tracer(sx, sy, sz, tx + (Math.random() - 0.5), ty + (Math.random() - 0.5), tz + (Math.random() - 0.5));
         if (!t) return;
@@ -3595,14 +3633,26 @@ const heliTick = (jx, jy, dt) => {
           else phShoot(o, dt);
         }
         hCool -= dt;
+        lockTick();
         if (flying && deadT <= 0 && (hFire || hKey) && hCool <= 0) heliFire();
         for (let i = missiles.length - 1; i >= 0; i--) {
           const k = missiles[i], p = k.m.position;
-          p.x += k.vx * dt; p.y += k.vy * dt; p.z += k.vz * dt; k.life -= dt;
+          let direct = false;
+          if (k.tg && tgAlive(k.tg)) {
+            const q0 = tgPos(k.tg), dx = q0.x - p.x, dy = q0.y - p.y, dz = q0.z - p.z, d = Math.hypot(dx, dy, dz) || 1, sp = 55, f = Math.min(1, dt * 7);
+            direct = d < Math.max(2.5, sp * dt * 1.2);
+            if (!direct) {
+              k.vx += (dx / d * sp - k.vx) * f; k.vy += (dy / d * sp - k.vy) * f; k.vz += (dz / d * sp - k.vz) * f;
+              const n = sp / (Math.hypot(k.vx, k.vy, k.vz) || 1); k.vx *= n; k.vy *= n; k.vz *= n;
+              k.m.lookAt(p.x + k.vx, p.y + k.vy, p.z + k.vz);
+            } else p.set(q0.x, q0.y, q0.z);
+          }
+          if (!direct) { p.x += k.vx * dt; p.y += k.vy * dt; p.z += k.vz * dt; }
+          k.life -= dt;
           if ((k.smoke -= dt) <= 0) { k.smoke = 0.04; puff(p.x, p.y, p.z, 0.8, 0.3, 0xffb060); }
-          let hit = k.life <= 0 || p.y <= 0.1 || boxes.some(b => p.y < b.h && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1);
+          let hit = direct || k.life <= 0 || p.y <= 0.1 || boxes.some(b => p.y < b.h && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1);
           if (!hit) hit = k.mine ? phs.some(o => o.on && Math.hypot(o.x - p.x, o.y + 1.5 - p.y, o.z - p.z) < 3) : Math.hypot(P.x - p.x, (flying ? heli.y + 1.5 : 1.2) - p.y, P.z - p.z) < 1.8;
-          if (hit) { scene.remove(k.m); missiles.splice(i, 1); blast(p.x, Math.max(0.3, p.y), p.z, k.mine); }
+          if (hit) { scene.remove(k.m); missiles.splice(i, 1); if (direct) { const t = k.tg; if (t.kind === "heli") hitPheli(t.ref, 120); else if (t.kind === "car") { t.ref.byP = true; dmgCar(t.ref, 150); } else hitCop(t.ref, 200); } blast(p.x, Math.max(0.3, p.y), p.z, k.mine); }
         }
         hfB.style.display = flying ? "block" : "none";
         hwB.style.display = flying || phs.some(o => o.on) ? "block" : "none";

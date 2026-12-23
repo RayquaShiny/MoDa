@@ -507,6 +507,7 @@ export function createSta2Client(env) {
       // applyParkModels() remplace arbres, bancs, lampadaires, poubelles, haies, buissons et la fontaine par les vrais modèles.
       // Pour ajouter un nouveau modèle : l'ajouter dans park-props.glb puis ajouter un parkSwaps.push({ grp, items, kind, x, z, ry, s }).
       const parkSwaps = [], parkGroups = [];
+      const NOEL_END = Date.UTC(2027, 0, 30) - 3600000, sapins = {};   // fin de Noël : 30 janvier 2027 à 00 h 00 (Paris)
       const applyParkModels = (gltf, archiveModels = {}) => {
         const tpl = {};
         gltf.scene.traverse(o => { if (o.isMesh) tpl[o.name] = o; });
@@ -709,14 +710,7 @@ export function createSta2Client(env) {
 
         if (W) {
           // ---- PARC DE LA FONTAINE : grande fontaine à étages, couronne de fleurs, kiosque à musique, pique-nique ----
-          const ff0 = grp.children.length;
-          add(cylG(2.9, 3.0, 0.8, 28), PM.stone, 0, 0.55, 0); add(cylG(3.05, 3.05, 0.14, 28), PM.white, 0, 0.98, 0);
-          add(cylG(2.55, 2.55, 0.05, 28), PM.water, 0, 0.9, 0, false);
-          add(cylG(0.35, 0.5, 1.5, 10), PM.stone, 0, 1.55, 0); add(cylG(1.3, 0.6, 0.3, 18), PM.stone, 0, 2.4, 0); add(cylG(1.15, 1.15, 0.05, 18), PM.water, 0, 2.56, 0, false);
-          add(cylG(0.18, 0.28, 0.9, 8), PM.stone, 0, 3.0, 0); add(cylG(0.7, 0.35, 0.22, 14), PM.stone, 0, 3.5, 0); add(cylG(0.58, 0.58, 0.05, 14), PM.water, 0, 3.62, 0, false);
-          add(new THREE.ConeGeometry(0.28, 1.3, 8, 1, true), PM.water, 0, 4.3, 0, false);
-          parkSwaps.push({ grp, items: grp.children.slice(ff0), kind: "fountain", x: 0, z: 0, s: 1.45 });
-          solid(0, 0, 5.2, 5.2, 0.95); solid(0, 0, 1.0, 1.0, 4); occupy(0, 0, 3.3);
+          solid(0, 0, 2.4, 2.4, 6); occupy(0, 0, 3.3);   // le grand sapin (sapin-noel.glb / sapin.glb) est au centre
           for (let n = 0; n < 20; n++) { const a = n / 20 * Math.PI * 2; bush(Math.cos(a) * 3.75, Math.sin(a) * 3.75, 0.9); }
           bench(4.9, 4.9, Math.atan2(-4.9, -4.9)); bench(-4.9, -4.9, Math.atan2(4.9, 4.9)); bench(4.9, -4.9, Math.atan2(-4.9, 4.9));
           // kiosque à musique (nord-est)
@@ -2086,6 +2080,13 @@ export function createSta2Client(env) {
             }
             modelDiag("Bibliothèque UAL chargée : " + UAL_SOURCE.animations.length + " animations ; " + installed + " clips installés sur les personnages.");
           }).catch(err => { console.warn("[STA II] Bibliothèque UAL ignorée :", err); modelDiag("UAL ERREUR : " + (err && err.message || err)); });
+          // grand sapin du parc (Kenney Holiday Kit, CC0) : le même modèle, décoré jusqu'à la fin de Noël
+          for (const [key, url] of [["noel", "./sapin-noel.glb"], ["normal", "./sapin.glb"]]) loader.load(url, gl => {
+            if (stop) return;
+            const t = gl.scene; t.position.set(cc(1), 0.15, cc(1)); t.scale.setScalar(3.4);
+            t.traverse(o => { if (o.isMesh) o.castShadow = true; });
+            t.visible = (key === "noel") === (nowS() < NOEL_END); sapins[key] = t; scene.add(t);
+          }, undefined, err => console.warn("[STA II] sapin indisponible :", url, err));
           loader.load("./swat.glb", gl => { if (stop) return; modelCache.police = gl; modelTargets.forEach(attachCharacterModel); }, undefined, () => {});   // absent : les policiers gardent leur apparence actuelle
           // Remplace uniquement le premier pistolet du joueur par le GLB ajouté à la racine du dépôt.
           // Les autres armes et les armes des PNJ restent inchangées.
@@ -4145,21 +4146,12 @@ const heliTick = (jx, jy, dt) => {
         };
       }
       // ================= NOËL : neige, sapin illuminé, 10 cadeaux cachés. S'arrête le 30 janvier 2027 à 00 h 00 (Paris) =================
-      const NOEL_END = Date.UTC(2027, 0, 30) - 3600000, GIFT_PAY = 500, GIFT_BONUS = 3000;
+      const GIFT_PAY = 500, GIFT_BONUS = 3000;
       let noelMask = 0; try { noelMask = +localStorage.getItem(SKEY + ".gifts") || 0; } catch { }
       let noel = null;
       if (nowS() < NOEL_END) {
         const g = new THREE.Group(); scene.add(g);
         const mesh = (geo, col, x, y, z, parent, glow) => { const o = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshPhongMaterial({ color: col })); o.position.set(x, y, z); (parent || g).add(o); return o; };
-        // sapin dans le Parc de la Fontaine
-        const TX = -11.4, TZ = -7.8, lights = [];
-        mesh(new THREE.CylinderGeometry(0.3, 0.38, 1, 8), 0x6b4a32, TX, 0.6, TZ);
-        for (const [r, h, y] of [[1.7, 2, 1.9], [1.35, 1.8, 2.9], [0.95, 1.6, 3.9]]) {
-          mesh(new THREE.ConeGeometry(r, h, 10), 0x1f6b3a, TX, y, TZ);
-          for (let n = 0; n < 9; n++) { const a = n / 9 * Math.PI * 2 + y; lights.push(mesh(new THREE.SphereGeometry(0.09, 6, 5), [0xff4040, 0xffd24a, 0x4ab8ff][n % 3], TX + Math.cos(a) * r * 0.82, y - h * 0.32, TZ + Math.sin(a) * r * 0.82, g, true)); }
-        }
-        mesh(new THREE.OctahedronGeometry(0.34), 0xffd24a, TX, 4.95, TZ, g, true);
-        const trunk = { x0: TX - 0.5, x1: TX + 0.5, z0: TZ - 0.5, z1: TZ + 0.5, h: 4 }; boxes.push(trunk);
         // cadeaux : 8 en ville, 2 sur l'île Aurore
         const gifts = [[-56, -56], [56, 56], [56, -56], [-56, 56], [0, -42], [-42, 28], [14, 56], [28, -14], [EX + 16, 18], [EX - 18, -18]].map(([x, z], i) => {
           const c = new THREE.Group(); c.position.set(x, 0.55, z); g.add(c);
@@ -4174,17 +4166,16 @@ const heliTick = (jx, jy, dt) => {
         const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
         const snow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.11, transparent: true, opacity: 0.85, depthWrite: false }));
         snow.frustumCulled = false; g.add(snow);
-        noel = { g, gifts, snow, pos, geo, lights, trunk, t: 0 };
+        noel = { g, gifts, snow, pos, geo, t: 0 };
       }
       const noelTick = (dt) => {
         if (!noel) return;
-        if (nowS() >= NOEL_END) { scene.remove(noel.g); const i = boxes.indexOf(noel.trunk); if (i >= 0) boxes.splice(i, 1); noel = null; return; }
+        if (nowS() >= NOEL_END) { scene.remove(noel.g); if (sapins.noel) sapins.noel.visible = false; if (sapins.normal) sapins.normal.visible = true; noel = null; return; }
         noel.t += dt;
         const p = noel.pos;
         for (let i = 0; i < p.length; i += 3) { p[i] += Math.sin(noel.t + i) * dt * 0.4; p[i + 1] -= dt * 1.6; if (p[i + 1] < 0) p[i + 1] += 18; }
         noel.geo.attributes.position.needsUpdate = true;
         noel.snow.visible = !inside; noel.snow.position.set(cam.position.x, 0, cam.position.z);
-        noel.lights.forEach((l, i) => { l.visible = Math.sin(noel.t * 4 + i * 2) > -0.6; });
         noel.gifts.forEach((f, i) => {
           f.c.visible = !(noelMask & (1 << i)); if (!f.c.visible) return;
           f.c.rotation.y += dt * 1.5;

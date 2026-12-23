@@ -4126,7 +4126,59 @@ const heliTick = (jx, jy, dt) => {
           say(d.talk.map(t => [d.name, t]), () => { side = { q: d, i: 0, t: d.time || 0 }; hud(); banner("❗ QUÊTE SECONDAIRE", d.title); });
         };
       }
+      // ================= NOËL : neige, sapin illuminé, 10 cadeaux cachés. S'arrête le 30 janvier 2027 à 00 h 00 (Paris) =================
+      const NOEL_END = Date.UTC(2027, 0, 30) - 3600000, GIFT_PAY = 500, GIFT_BONUS = 3000;
+      let noelMask = 0; try { noelMask = +localStorage.getItem(SKEY + ".gifts") || 0; } catch { }
+      let noel = null;
+      if (nowS() < NOEL_END) {
+        const g = new THREE.Group(); scene.add(g);
+        const mesh = (geo, col, x, y, z, parent, glow) => { const o = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshPhongMaterial({ color: col })); o.position.set(x, y, z); (parent || g).add(o); return o; };
+        // sapin dans le Parc de la Fontaine
+        const TX = -11.4, TZ = -7.8, lights = [];
+        mesh(new THREE.CylinderGeometry(0.3, 0.38, 1, 8), 0x6b4a32, TX, 0.6, TZ);
+        for (const [r, h, y] of [[1.7, 2, 1.9], [1.35, 1.8, 2.9], [0.95, 1.6, 3.9]]) {
+          mesh(new THREE.ConeGeometry(r, h, 10), 0x1f6b3a, TX, y, TZ);
+          for (let n = 0; n < 9; n++) { const a = n / 9 * Math.PI * 2 + y; lights.push(mesh(new THREE.SphereGeometry(0.09, 6, 5), [0xff4040, 0xffd24a, 0x4ab8ff][n % 3], TX + Math.cos(a) * r * 0.82, y - h * 0.32, TZ + Math.sin(a) * r * 0.82, g, true)); }
+        }
+        mesh(new THREE.OctahedronGeometry(0.34), 0xffd24a, TX, 4.95, TZ, g, true);
+        const trunk = { x0: TX - 0.5, x1: TX + 0.5, z0: TZ - 0.5, z1: TZ + 0.5, h: 4 }; boxes.push(trunk);
+        // cadeaux : 8 en ville, 2 sur l'île Aurore
+        const gifts = [[-56, -56], [56, 56], [56, -56], [-56, 56], [0, -42], [-42, 28], [14, 56], [28, -14], [EX + 16, 18], [EX - 18, -18]].map(([x, z], i) => {
+          const c = new THREE.Group(); c.position.set(x, 0.55, z); g.add(c);
+          mesh(new THREE.BoxGeometry(0.8, 0.7, 0.8), i % 2 ? 0x2e9e5b : 0xc0392b, 0, 0, 0, c);
+          mesh(new THREE.BoxGeometry(0.84, 0.74, 0.16), 0xffd24a, 0, 0, 0, c); mesh(new THREE.BoxGeometry(0.16, 0.74, 0.84), 0xffd24a, 0, 0, 0, c);
+          mesh(new THREE.SphereGeometry(0.16, 8, 6), 0xffd24a, 0, 0.45, 0, c);
+          return { x, z, c };
+        });
+        // neige autour de la caméra
+        const N = 700, pos = new Float32Array(N * 3);
+        for (let i = 0; i < N; i++) pos.set([Math.random() * 40 - 20, Math.random() * 18, Math.random() * 40 - 20], i * 3);
+        const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        const snow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.11, transparent: true, opacity: 0.85, depthWrite: false }));
+        snow.frustumCulled = false; g.add(snow);
+        noel = { g, gifts, snow, pos, geo, lights, trunk, t: 0 };
+      }
+      const noelTick = (dt) => {
+        if (!noel) return;
+        if (nowS() >= NOEL_END) { scene.remove(noel.g); const i = boxes.indexOf(noel.trunk); if (i >= 0) boxes.splice(i, 1); noel = null; return; }
+        noel.t += dt;
+        const p = noel.pos;
+        for (let i = 0; i < p.length; i += 3) { p[i] += Math.sin(noel.t + i) * dt * 0.4; p[i + 1] -= dt * 1.6; if (p[i + 1] < 0) p[i + 1] += 18; }
+        noel.geo.attributes.position.needsUpdate = true;
+        noel.snow.visible = !inside; noel.snow.position.set(cam.position.x, 0, cam.position.z);
+        noel.lights.forEach((l, i) => { l.visible = Math.sin(noel.t * 4 + i * 2) > -0.6; });
+        noel.gifts.forEach((f, i) => {
+          f.c.visible = !(noelMask & (1 << i)); if (!f.c.visible) return;
+          f.c.rotation.y += dt * 1.5;
+          if (inside || flying || deadT > 0 || stepH > 1 || Math.hypot(P.x - f.x, P.z - f.z) > 1.6) return;
+          noelMask |= 1 << i; try { localStorage.setItem(SKEY + ".gifts", String(noelMask)); } catch { }
+          const n = noel.gifts.filter((_, k) => noelMask & (1 << k)).length, all = n === noel.gifts.length;
+          story.money += GIFT_PAY + (all ? GIFT_BONUS : 0); hud(); saveStory(); syncExtras();
+          banner(all ? "🎄 TOUS LES CADEAUX !" : "🎁 CADEAU " + n + "/" + noel.gifts.length, "+" + (GIFT_PAY + (all ? GIFT_BONUS : 0)) + " $");
+        });
+      };
       const sideTick = (dt) => {
+        noelTick(dt);
         for (const d of SQ) if (d.mk) d.mk.forEach((m, i) => { m.visible = !!side && side.q === d && side.i === i; if (m.visible) { const pe = m.getObjectByName("pebble"); pe.rotation.y += dt * 2; pe.position.y = 0.9 + Math.sin(tm * 3) * 0.12; } });
         if (!side || inside || dlg) return;
         const d = side.q, p = d.pts[side.i];
@@ -5478,7 +5530,8 @@ const heliTick = (jx, jy, dt) => {
           if (PAINTS.includes(+v.paint) && (!paint || (+v.paintT || 0) > paintT)) {
             paint = +v.paint; paintT = +v.paintT || 0; keep(".paint", paint); keep(".paintT", paintT); paintCar(cars[0], paint);
           }
-          await env.set(ref, { home: homeOwned, side: sqDone.slice(), yard, paint: PAINTS.includes(paint) ? paint : null, paintT });
+          noelMask |= +v.gifts || 0; keep(".gifts", noelMask);
+          await env.set(ref, { gifts: noelMask, home: homeOwned, side: sqDone.slice(), yard, paint: PAINTS.includes(paint) ? paint : null, paintT });
         }).catch(e => console.warn("[STA II] achats et quêtes non synchronisés (règles Firebase ?)", e));
       };
       syncExtras();

@@ -2966,6 +2966,7 @@ const heliTick = (jx, jy, dt) => {
         if (kind === 2) { if (!a.vm2) a.vm2 = makeJet(col || 0x1fa8e0); return a.vm2.g; }
         if (kind === 3) { if (!a.vm3) a.vm3 = makeShip(); return a.vm3.g; }
         if (kind === 4) { if (!a.vm4) { const g = new THREE.Group(); a.vm4 = Object.assign(buildHeli(g), { g }); } return a.vm4.g; }
+        if (kind === 5) { if (!a.vm5) { a.vm5 = { g: makeRock(a.u) }; scene.add(a.vm5.g); } return a.vm5.g; }
         if (!a.vm) a.vm = makeCar(col || 0x2f6fd6); return a.vm.g;
       };
       const lbEl = document.createElement("div"); lbEl.className = "s2lb"; ui.appendChild(lbEl);
@@ -3014,8 +3015,8 @@ const heliTick = (jx, jy, dt) => {
         if (inside) return null;
         for (const id in MP.av) {
           const q = MP.av[id]; if (!q.on || q.veh === 4) continue;
-          const cx = q.x - o.x, cy = (q.veh === 1 ? 0.9 : 1.1) - o.y, cz = q.z - o.z, tt = cx * v.x + cy * v.y + cz * v.z; if (tt < 1 || tt > t) continue;
-          const px = cx - v.x * tt, py = cy - v.y * tt, pz = cz - v.z * tt; if (px * px + py * py + pz * pz < (q.veh === 1 ? 2.6 : 0.7)) { t = tt; best = { id, q, t }; }
+          const cx = q.x - o.x, cy = (q.veh === 1 ? 0.9 : q.veh === 5 ? 0.7 : 1.1) - o.y, cz = q.z - o.z, tt = cx * v.x + cy * v.y + cz * v.z; if (tt < 1 || tt > t) continue;
+          const px = cx - v.x * tt, py = cy - v.y * tt, pz = cz - v.z * tt; if (px * px + py * py + pz * pz < (q.veh === 1 ? 2.6 : q.veh === 5 ? 1.1 : 0.7)) { t = tt; best = { id, q, t }; }
         }
         return best;
       };
@@ -3023,10 +3024,10 @@ const heliTick = (jx, jy, dt) => {
         if (!mpOK) return;
         MP.pubT += dt; MP.hbT += dt;
         const x = P.x, z = P.z, ry = flying ? heli.h : drv ? drv.h : P.ry, moved = (flying && Math.abs(heli.y - (MP.ly || 0)) > 0.3) || Math.hypot(x - MP.lx, z - MP.lz) > 0.04 || Math.abs(mpAng(MP.lry, ry)) > 0.03;
-        if (!(MP.pubT >= 0.25 && (moved || (deadT > 0 ? 1 : 0) !== MP.ld || MP.hbT >= 3 || MP.pubT >= 50))) return;
+        if (!(MP.pubT >= 0.25 && (moved || (deadT > 0 ? 1 : 0) + (disg.on ? 2 : 0) !== MP.ld || MP.hbT >= 3 || MP.pubT >= 50))) return;
         const sp = Math.min(30, Math.hypot(x - MP.lx, z - MP.lz) / Math.max(0.05, Math.min(MP.pubT, 1)));
-        MP.pubT = 0; MP.hbT = 0; MP.lx = x; MP.lz = z; MP.lry = ry; MP.ly = heli.y; MP.ld = deadT > 0 ? 1 : 0;
-        const o = { n: myName, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ry: Math.round(ry * 100) / 100, s: Math.round(sp * 10) / 10, m: mpHash(String(mpUid)) % MPM.length, v: flying ? 4 : drv ? (drv.boat ? (drv.m.ship ? 3 : 2) : 1) : 0, ...(flying ? { y: Math.round(heli.y * 10) / 10 } : {}), vc: drv && drv.m ? drv.m.col | 0 : 0, i: inside ? 1 : 0, d: deadT > 0 ? 1 : 0, mo: Math.round(story.money) || 0, t: nowS() };
+        MP.pubT = 0; MP.hbT = 0; MP.lx = x; MP.lz = z; MP.lry = ry; MP.ly = heli.y; MP.ld = (deadT > 0 ? 1 : 0) + (disg.on ? 2 : 0);
+        const o = { n: myName, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ry: Math.round(ry * 100) / 100, s: Math.round(sp * 10) / 10, m: mpHash(String(mpUid)) % MPM.length, v: disg.on ? 5 : flying ? 4 : drv ? (drv.boat ? (drv.m.ship ? 3 : 2) : 1) : 0, ...(flying ? { y: Math.round(heli.y * 10) / 10 } : {}), vc: drv && drv.m ? drv.m.col | 0 : 0, i: inside ? 1 : 0, d: deadT > 0 ? 1 : 0, mo: Math.round(story.money) || 0, t: nowS() };
         try { Promise.resolve(env.set(env.R(mpPath + "/" + mpUid), o)).catch(e => { if (!MP.warned) { MP.warned = true; console.warn("[STA II] multijoueur : écriture refusée (règles Firebase : sta2players/$code/$uid ?)", e); } }); } catch { }
       };
       // Fraîcheur mesurée avec NOTRE horloge (dernier changement reçu) : un appareil mal réglé reste visible.
@@ -3047,7 +3048,7 @@ const heliTick = (jx, jy, dt) => {
           const alive = mpAlive(u, d, now), fresh = alive && !d.i && !d.d;
           let a = MP.av[u];
           if (a) a.on = fresh;
-          if (!fresh) { if (a && a.g.visible) { a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; } continue; }
+          if (!fresh) { if (a && a.g.visible) { a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; if (a.vm5) a.vm5.g.visible = false; } continue; }
           if (!a) { if (Object.keys(MP.av).length >= 30) continue; a = mkRemote(u, d); a.x = +d.x || 0; a.z = +d.z || 0; a.on = true; }
           const tx = +d.x || 0, tz = +d.z || 0, tr = +d.ry || 0;
           if (!a.g.visible || Math.hypot(tx - a.x, tz - a.z) > 30) { a.x = tx; a.z = tz; a.ry = tr; }
@@ -3055,11 +3056,12 @@ const heliTick = (jx, jy, dt) => {
           a.x += (tx - a.x) * k; a.z += (tz - a.z) * k; a.ry += mpAng(a.ry, tr) * Math.min(1, dt * 8);
           const sp = Math.min(8, Math.hypot(a.x - px, a.z - pz) / Math.max(dt, 1e-3)); a.sp += (sp - a.sp) * Math.min(1, dt * 6);
           const veh = d.v | 0, sea = inSea(a.x, a.z, 0.5);
-          if (veh !== a.veh) { a.veh = veh; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; }
-          a.g.visible = veh !== 1 && veh !== 4;
+          if (veh !== a.veh) { a.veh = veh; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; if (a.vm5) a.vm5.g.visible = false; }
+          a.g.visible = veh !== 1 && veh !== 4 && veh !== 5;
           a.y += ((veh === 4 ? +d.y || 0 : 0) - a.y) * Math.min(1, dt * 7);
           if (veh === 4 && a.vm4) { a.vm4.rotor.rotation.y += 22 * dt; a.vm4.tail.rotation.x += 30 * dt; if (a.vm4.mixer) a.vm4.mixer.update(dt); }
           if (veh) { const vg = mpVeh(a, veh, d.vc); vg.visible = true; vg.rotation.order = "YXZ"; vg.position.set(a.x, veh === 2 || veh === 3 ? -0.1 : a.y, a.z); vg.rotation.set(0, a.ry, 0);
+            if (veh === 5) vg.position.y = 0.15;
             if (veh === 2 || veh === 3) { vg.updateMatrixWorld(true); a.g.position.set(0, veh === 3 ? 0.9 : 0.39, veh === 3 ? -1.6 : -0.95).applyMatrix4(vg.matrixWorld); a.g.rotation.y = a.ry; const act = a.g.userData.s2Actor; if (act) act.speed = 0; a.ch.legL.rotation.x = a.ch.legR.rotation.x = 0; }
           }
           else {
@@ -3070,10 +3072,11 @@ const heliTick = (jx, jy, dt) => {
           }
           const nm = cleanName(d.n) || lobbyName(u) || "Joueur";
           if (nm !== a.name || !a.lab) { disposeSprite(a.lab); a.name = nm; a.lab = label(nm, "#9ad0ff", 3.2); scene.add(a.lab); }
-          const far = Math.hypot(a.x - P.x, a.z - P.z); a.lab.visible = far < 90; a.lab.position.set(a.x, veh === 4 ? a.y + 3.6 : veh ? 2.4 : (sea ? 1.9 : 2.5), a.z);
+          const far = Math.hypot(a.x - P.x, a.z - P.z); a.lab.visible = far < 90 && veh !== 5;   // caché sous son caillou : ni nom ni flèche
+          a.lab.position.set(a.x, veh === 4 ? a.y + 3.6 : veh ? 2.4 : (sea ? 1.9 : 2.5), a.z);
           a.money = +d.mo || 0;
         }
-        for (const u in MP.av) if (!data[u]) { const a = MP.av[u]; a.on = false; a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; }
+        for (const u in MP.av) if (!data[u]) { const a = MP.av[u]; a.on = false; a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; if (a.vm5) a.vm5.g.visible = false; }
         {   // diagnostic
           let tot = 0, on_ = 0, vis = 0;
           for (const u in data) { const d = data[u]; if (u === mpUid || !d) continue; tot++; if (mpAlive(u, d, now)) { on_++; if (!d.i && !d.d) vis++; } }
@@ -3835,7 +3838,7 @@ const heliTick = (jx, jy, dt) => {
         const w = WP[cur]; if (deadT > 0 || dlg) return;
         cam.getWorldDirection(vD); P.ry = Math.atan2(vD.x, vD.z); aimT = 1.4;
         if (w.mel) { cool = w.rt; addW(0.02); let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); }
-          else if (!inside) for (const id in MP.av) { const q = MP.av[id]; if (!q.on || q.veh) continue; if (Math.hypot(q.x - P.x, q.z - P.z) < 2.6 && (q.x - P.x) * vD.x + (q.z - P.z) * vD.z > 0) { mpHit(id, w.dmg); puff(q.x, 1.3, q.z, 0.8, 0.12, 0xffd0a0); break; } }
+          else if (!inside) for (const id in MP.av) { const q = MP.av[id]; if (!q.on || (q.veh && q.veh !== 5)) continue; if (Math.hypot(q.x - P.x, q.z - P.z) < 2.6 && (q.x - P.x) * vD.x + (q.z - P.z) * vD.z > 0) { mpHit(id, w.dmg); puff(q.x, 1.3, q.z, 0.8, 0.12, 0xffd0a0); break; } }
           return; }
         const rg = inside && inside.range;   // stand de tir de l'Ammu-Nation : munitions illimitées, aucune alerte
         if (ammo[cur] <= 0 && !rg) { cool = 0.35; note("Plus de munitions !"); return; }
@@ -4288,7 +4291,7 @@ const heliTick = (jx, jy, dt) => {
         }
         // les autres joueurs : la même flèche que nous, en rouge (ramenée sur le bord s'ils sont loin)
         for (const id in MP.av) {
-          const q = MP.av[id]; if (!q.on) continue;
+          const q = MP.av[id]; if (!q.on || q.veh === 5) continue;
           const p = edge(rp(q.x, q.z), 9);
           rc.save(); rc.translate(p[0], p[1]); rc.rotate(a - q.ry + Math.PI); rc.scale(u, u); rc.fillStyle = "#ff3b3b"; rc.strokeStyle = "#0a1424"; rc.lineWidth = 1.8; rc.beginPath(); rc.moveTo(0, -9); rc.lineTo(6.5, 7); rc.lineTo(0, 3.5); rc.lineTo(-6.5, 7); rc.closePath(); rc.fill(); rc.stroke(); rc.restore();
         }
@@ -6251,10 +6254,60 @@ if (roof && alt - roof <= 1.2) {   // posé sur un toit : on descend dessus
       // Immobile uniquement. Si aucun policier ne te voit l'enfiler, la police ne sait plus où tu es : elle cherche au hasard
       // et la recherche retombe très vite. Un policier qui arrive à moins de 2 m, ou un coup reçu, brise le déguisement.
       const hasRock = () => sqDone.includes("gold");
-      const rockMesh = new THREE.Group(); rockMesh.visible = false; scene.add(rockMesh);
-      {   // même recette que les cailloux de la plage : dodécaèdre facetté, aplati, gris, avec deux petits cailloux collés à la base
-        const mk = (sz, col, x, z, rx, ry) => { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(sz, 1), new THREE.MeshLambertMaterial({ color: col, flatShading: true })); r.position.set(x, sz * 0.45, z); r.rotation.set(rx, ry, 0); r.scale.y = 0.7; r.castShadow = true; rockMesh.add(r); };
-        mk(1.05, 0x7b7d82, 0, 0, 1.3, 0.6); mk(0.42, 0x8c8a84, 0.8, 0.45, 2.1, 1.4); mk(0.3, 0x6c7076, -0.75, -0.4, 0.4, 2.4); }
+      // Un caillou par compte : couleur, forme, motif, visage et accessoire tirés de l'identifiant (les autres voient donc le même).
+      const makeRock = (id) => {
+        let seed = 2166136261; for (const ch of String(id || "?")) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0;
+        const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+        const int = (n) => (rnd() * n) | 0;
+        // couleurs : teinte libre (360°), motif et accessoire dans des teintes qui contrastent
+        const hue = rnd(), col = (dh, s, l) => new THREE.Color().setHSL((hue + dh + 1) % 1, s, l);
+        const base = col(0, 0.5 + rnd() * 0.3, 0.46 + rnd() * 0.14), second = col(rnd() < 0.5 ? 0.09 : 0.5, 0.65, 0.72), accent = col(0.33 + rnd() * 0.34, 0.8, 0.58);
+        const g = new THREE.Group();
+        const mat = (c, e) => new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, roughness: 0.5, metalness: 0.08, flatShading: true });
+        const add = (geo, m, x, y, z, par) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (par || g).add(o); return o; };
+        const ball = (r, m, x, y, z) => add(new THREE.SphereGeometry(r, 12, 10), m, x, y, z);
+        const R = 1.05, shape = int(4);   // rond, haut, large, pointu
+        const sx = [1, 0.84, 1.16, 0.98][shape] + rnd() * 0.08, sy = [0.84, 1.08, 0.68, 0.94][shape] + rnd() * 0.06, sz = [0.98, 0.84, 1.04, 0.94][shape] + rnd() * 0.08, cy = R * sy * 0.82;
+        const pattern = int(4), ph = rnd() * 6, freq = 4 + rnd() * 3;   // taches, rayures, dégradé, bicolore
+        const stone = (r, p, paint) => { const geo = new THREE.IcosahedronGeometry(r, 3), a = geo.attributes.position, cols = [];
+          for (let n = 0; n < a.count; n++) { const x = a.getX(n), y = a.getY(n), z = a.getZ(n); let k = 1 + 0.06 * Math.sin(x * 4.1 + y * 5.3 + z * 3.7 + p) + 0.03 * Math.sin(x * 9 - z * 8 + p * 2); if (shape === 3 && y > 0) k *= 1 + 0.28 * Math.pow(y / r, 4);
+            a.setXYZ(n, x * k, y * k, z * k);
+            const u = x / r, v = y / r, w = z / r, c = base.clone();
+            if (pattern === 0) { if (Math.sin(u * freq + ph) * Math.sin(v * freq + ph * 2) * Math.sin(w * freq + ph * 3) > 0.22) c.copy(second); }
+            else if (pattern === 1) { if (Math.sin(v * freq * 2 + Math.sin(u * 3 + ph)) > 0.45) c.copy(second); }
+            else if (pattern === 2) c.lerp(second, Math.max(0, Math.min(1, v * 0.8 + 0.4)));
+            else if (v > 0.45 + 0.1 * Math.sin(u * 8 + ph) + 0.1 * Math.sin(w * 7)) c.copy(second);
+            c.multiplyScalar(0.82 + 0.18 * Math.max(0, Math.min(1, v + 0.7)));
+            cols.push(c.r, c.g, c.b); }
+          geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
+          const m = mat(0xffffff, base.clone().multiplyScalar(0.08)); m.vertexColors = true; if (!paint) return geo; return add(geo, m, 0, 0, 0); };
+        const body = stone(R, ph, true); body.position.y = cy; body.scale.set(sx, sy, sz);
+        for (let n = 0; n < 3; n++) { const a = 1.3 + rnd() * 3.7, r = 0.2 + rnd() * 0.18, p = stone(r, n, true); p.position.set(Math.sin(a) * R * sx, r * 0.6, Math.cos(a) * R * sz); p.scale.y = 0.75; }
+        // ---------- visage ----------
+        const white = mat(0xffffff, 0x333333), black = mat(0x14141a), pink = mat(0xff8fa8, 0x3a1018), dm = mat(accent, accent.clone().multiplyScalar(0.18));
+        const front = R * sz * 0.93, ey = cy + 0.14, eyes = int(4), er = 0.13 + rnd() * 0.06;
+        const eye = (x, r) => { ball(r, white, x, ey, front); ball(r * 0.55, black, x, ey - 0.01, front + r * 0.75); ball(r * 0.2, white, x + r * 0.22, ey + r * 0.24, front + r * 1.25); };
+        if (eyes === 0) eye(0, er * 1.7);                                   // cyclope
+        else if (eyes === 1) { eye(-0.27, er); eye(0.27, er * 0.7); }       // un grand, un petit
+        else { eye(-0.27, er); eye(0.27, er); }
+        if (eyes === 3) { const fr = mat(accent); for (const x of [-0.27, 0.27]) add(new THREE.TorusGeometry(er * 1.35, 0.028, 8, 20), fr, x, ey, front + er); add(new THREE.BoxGeometry(Math.max(0.05, 0.54 - er * 2.7), 0.035, 0.035), fr, 0, ey, front + er); }   // lunettes
+        const mouth = int(3), my = cy - 0.19;
+        if (mouth === 2) ball(0.09, black, 0, my, front + 0.04).scale.z = 0.6;   // bouche ronde
+        else { const s = add(new THREE.TorusGeometry(0.15, 0.028, 8, 16, Math.PI), black, 0, my + 0.04, front + 0.07); s.rotation.z = Math.PI; if (mouth === 1) add(new THREE.BoxGeometry(0.09, 0.09, 0.04), white, 0, my - 0.06, front + 0.09); }   // sourire (avec une dent)
+        for (const x of [-0.45, 0.45]) ball(0.09, pink, x, cy - 0.08, front - 0.05).scale.set(1, 0.6, 0.45);
+        // ---------- accessoire ----------
+        const y = cy + R * sy * (shape === 3 ? 1.2 : 0.97), deco = int(8), gold = mat(0xffcc33, 0x4a3200);
+        if (deco === 0) for (let n = 0; n < 5; n++) { const a = n * 1.26, d = n ? 0.25 : 0, h = n ? 0.34 : 0.6; const c = add(new THREE.ConeGeometry(0.11, h, 6), dm, Math.cos(a) * d, y + h * 0.3 - d * 0.2, Math.sin(a) * d); c.rotation.set(Math.sin(a) * d * 2, 0, -Math.cos(a) * d * 2); }   // cristaux
+        else if (deco === 1) for (let f = 0; f < 3; f++) { const x = (f - 1) * 0.34, fy = y - Math.abs(f - 1) * 0.08; for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28; ball(0.09, dm, x + Math.cos(a) * 0.1, fy, Math.sin(a) * 0.1).scale.y = 0.45; } ball(0.065, gold, x, fy + 0.04, 0); }   // fleurs
+        else if (deco === 2) { add(new THREE.CylinderGeometry(0.07, 0.1, 0.3, 10), white, 0, y + 0.1, 0); add(new THREE.SphereGeometry(0.34, 16, 10, 0, 6.29, 0, 1.6), dm, 0, y + 0.2, 0); for (let n = 0; n < 5; n++) ball(0.05, white, Math.cos(n * 1.26) * 0.23, y + 0.43, Math.sin(n * 1.26) * 0.23); }   // champignon
+        else if (deco === 3) { add(new THREE.CylinderGeometry(0.34, 0.3, 0.18, 12, 1, true), gold, 0, y + 0.06, 0).material.side = THREE.DoubleSide; for (let n = 0; n < 6; n++) { const a = n / 6 * 6.28; add(new THREE.ConeGeometry(0.075, 0.22, 4), gold, Math.cos(a) * 0.3, y + 0.24, Math.sin(a) * 0.3); ball(0.04, dm, Math.cos(a) * 0.33, y + 0.06, Math.sin(a) * 0.33); } }   // couronne
+        else if (deco === 4) { add(new THREE.CylinderGeometry(0.46, 0.46, 0.05, 20), black, 0, y, 0); add(new THREE.CylinderGeometry(0.27, 0.29, 0.45, 20), black, 0, y + 0.23, 0); add(new THREE.CylinderGeometry(0.295, 0.3, 0.1, 20), dm, 0, y + 0.09, 0); }   // haut-de-forme
+        else if (deco === 5) { for (const d of [-1, 1]) { add(new THREE.ConeGeometry(0.2, 0.34, 10), dm, d * 0.19, y + 0.08, 0).rotation.z = d * Math.PI / 2; } ball(0.11, gold, 0, y + 0.08, 0); }   // nœud
+        else if (deco === 6) { add(new THREE.ConeGeometry(0.28, 0.62, 16), dm, 0, y + 0.28, 0); ball(0.1, white, 0, y + 0.62, 0); add(new THREE.TorusGeometry(0.27, 0.04, 8, 20), gold, 0, y, 0).rotation.x = Math.PI / 2; }   // chapeau de fête
+        else { const green = mat(0x5fbf45, 0x0b2206); add(new THREE.CylinderGeometry(0.03, 0.045, 0.45, 6), green, 0, y + 0.18, 0); for (const d of [-1, 1]) { const l = ball(0.22, green, d * 0.19, y + 0.43, 0); l.scale.set(1, 0.25, 0.55); l.rotation.z = d * 0.45; } }   // petite pousse
+        return g;
+      };
+      const rockMesh = makeRock(mpUid); rockMesh.visible = false; scene.add(rockMesh);
       const disg = { on: false, hidden: false, lx: 0, lz: 0, t: 0 };
       const pickSearch = () => {
         const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 16, o = { x: P.x + Math.cos(a) * r, z: P.z + Math.sin(a) * r };
@@ -6275,7 +6328,7 @@ if (roof && alt - roof <= 1.2) {   // posé sur un toit : on descend dessus
       };
       const disgTick = (dt) => {
         if (disg.on && (drv || inside || deadT > 0)) revealDisguise(false);   // aussi quand on meurt
-        rockMesh.visible = disg.on; if (disg.on) rockMesh.position.set(P.x, 0.15, P.z);
+        rockMesh.visible = disg.on; if (disg.on) { rockMesh.position.set(P.x, 0.15, P.z); rockMesh.rotation.y = P.ry; }
         if (disg.hidden) { disg.t -= dt; if (disg.t <= 0) { disg.t = 5; pickSearch(); } }
       };
       on(window, "keydown", e => { if (typing(e) || e.repeat) return; if (e.code === "KeyR") { e.preventDefault(); toggleDisguise(); } });

@@ -5119,6 +5119,7 @@ const heliTick = (jx, jy, dt) => {
           if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
           renderer.toneMappingExposure = cineBase.exp;
           cineEl.classList.remove("on"); ui.classList.remove("dlgOn", "cineOn"); busy = false;
+          if (c.sig) cineForget();
           if (c.done) { try { c.done(); } catch (e) { console.error("[STA II] fin de cinématique :", e); } }
         }, 380);
       };
@@ -5126,6 +5127,7 @@ const heliTick = (jx, jy, dt) => {
         const c = cine; if (!c) return;
         tweenEnd(c); c.i++; c.frame = null; c.punch = null; if (c.i) c.drop = false; c.st = 0; c.ln = -1; c.u = 0; voiceStop();
         if (c.i >= c.shots.length) return cineEnd();
+        cineMark(c);
         const s = c.shots[c.i];
         if (c.dipping) { c.dipping = 0; setTimeout(() => { if (cine === c && !c.ending) cE.fd.style.opacity = 0; }, 90); setTimeout(() => { cE.fd.style.transition = "opacity .6s"; }, 450); }
         if (s.blk !== undefined) cE.fd.style.opacity = s.blk ? 1 : 0;
@@ -5139,9 +5141,16 @@ const heliTick = (jx, jy, dt) => {
         if (s.kick) { c.kick = s.kick; cineFlash(s.flash || s.kick * 0.5); }
         if (s.snd) [].concat(s.snd).forEach(k => { const p = String(k).split("@"); caSnd(p[0], +p[1] || 0, s); });
       };
+      // ---------- reprise après une mise à jour : la scène et le plan en cours sont notés sur l'appareil ----------
+      const CKEY = SKEY + "_cine";
+      let cineEv = null;   // de quoi relancer une scène que l'histoire ne relancerait pas toute seule
+      const cineSaved = () => { try { const v = JSON.parse(localStorage.getItem(CKEY)); return v && Date.now() - v.t < 1800000 ? v : null; } catch { return null; } };
+      const cineMark = (c) => { if (!c.sig) return; try { localStorage.setItem(CKEY, JSON.stringify({ sig: c.sig, i: c.i, ev: c.ev, t: Date.now() })); } catch { } };
+      const cineForget = () => { try { localStorage.removeItem(CKEY); } catch { } };
       const cineStart = (shots, done, o) => {
         if (cine) return;
         o = o || {};
+        const review = !!replay, ev = cineEv; cineEv = null;
         if (replay) { done = replay; replay = null; }   // revoir ne fait jamais avancer l'histoire ni gagner d'argent
         for (const s of shots) {
           if (s.lines) s.ld = s.lines.map(l => Math.max(2.1, 1 + l[1].length * 0.042));
@@ -5155,7 +5164,12 @@ const heliTick = (jx, jy, dt) => {
         busy = true; ui.classList.add("dlgOn", "cineOn"); cineEl.classList.add("on"); caStart();
         const f0 = shots[0];   // chute depuis le ciel seulement en extérieur
         if (f0 && !f0.blk && !f0.title && seen(f0.c, [f0.c[0], f0.c[1] + 40, f0.c[2]])) { cine.drop = true; cine.step = 0; }
-        cineNext(); if (!(shots[0] && shots[0].blk)) setTimeout(() => { if (cine && !cine.ending && cine.i === 0) cE.fd.style.opacity = 0; }, 60);
+        const c = cine, old = cineSaved();
+        if (!review) { c.sig = JSON.stringify(shots.map(s => [s.title || "", s.lines || ""])); c.ev = ev; }
+        const want = !review && old && old.sig === c.sig ? Math.min(old.i | 0, shots.length - 1) : 0;
+        cineNext();
+        while (cine === c && !c.ending && c.i < want) cineNext();   // on rejoue la mise en place des plans déjà vus, jusqu'à celui où on en était
+        const at = c.i; if (!(shots[at] && shots[at].blk)) setTimeout(() => { if (cine === c && !c.ending && c.i === at) cE.fd.style.opacity = 0; }, 60);
       };
       const cineSkip = () => { if (cine) { cine.i = cine.shots.length; cineEnd(); } };
       const cineTick = dt => {
@@ -5256,6 +5270,7 @@ const heliTick = (jx, jy, dt) => {
         const shots = [crane(at, 0.6, { title: title + (sub ? "<small>" + sub + "</small>" : ""), snd: "engine" })];
         lines.forEach((t, i) => shots.push(crane(at, 2.2 + i * 1.7, { dip: i ? 0 : 1, t: undefined, lines: [["", t]] })));
         shots.push({ c: [P.x + 4, 2.4, P.z + 5], c2: [P.x + 6.5, 6, P.z + 8], l: [P.x, 1.3, P.z], fov: 46, fov2: 56, t: 2.2 });
+        if (!done) cineEv = { at: { x: at.x, z: at.z }, title, sub, lines };
         cineStart(shots, done, { mood: moodOf(story.step) });
       };
       const OPEN = {
@@ -5273,6 +5288,13 @@ const heliTick = (jx, jy, dt) => {
       const s1open = st => { const o = OPEN[st]; if (o) s1event(POS[o[0]], chapOf(st).split(" · ")[1].toUpperCase(), chapOf(st).split(" · ")[0], o[1]); };
       const s1finale = () => s1event(POS.tw, "FIN DE LA SAISON 1", "La ville se souviendra de toi",
         ["La Tour Mercier a perdu son trésor. Marco compte les billets, Vince sourit.", "Mais quelque part, quelqu'un a noté ton visage. Ce n'est pas terminé."]);
+      // au retour : relance la scène coupée (les autres repartent avec l'histoire et reprennent au même plan)
+      { const id = setInterval(() => {
+          const v = cineSaved();
+          if (!v || !v.ev) return clearInterval(id);
+          if (stop || !modelsReady || cine || busy || dlg || flying || inside || deadT > 0 || wanted > 0) return;
+          clearInterval(id); const e = v.ev; s1event(e.at, e.title, e.sub, e.lines);
+        }, 1000); offList.push(() => clearInterval(id)); }
       const dipFirst = arr => { arr[0].dip = 1; return arr; };
       const hubSet = () => { P.x = P1.x; P.z = P1.z; P.ry = Math.PI; P.vx = P.vz = 0; kc.g.visible = true; kc.g.rotation.y = 0; };
       const hubCine = (title, lines, done) => {

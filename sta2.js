@@ -6262,38 +6262,41 @@ if (roof && alt - roof <= 1.2) {   // posé sur un toit : on descend dessus
         let seed = 2166136261; for (const ch of String(id || "?")) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0;
         const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
         const int = (n) => (rnd() * n) | 0;
-        // couleurs : teinte libre (360°), motif et accessoire dans des teintes qui contrastent
+        // couleurs douces : teinte libre (360°), motif dans la même famille, accessoire qui contraste
         const hue = rnd(), col = (dh, s, l) => new THREE.Color().setHSL((hue + dh + 1) % 1, s, l);
-        const base = col(0, 0.5 + rnd() * 0.3, 0.46 + rnd() * 0.14), second = col(rnd() < 0.5 ? 0.09 : 0.5, 0.65, 0.72), accent = col(0.33 + rnd() * 0.34, 0.8, 0.58);
+        const base = col(0, 0.5 + rnd() * 0.18, 0.56 + rnd() * 0.08), second = col(rnd() < 0.5 ? 0.06 : -0.06, 0.7, 0.81), accent = col(0.42 + rnd() * 0.16, 0.72, 0.58);
         const g = new THREE.Group();
         const mat = (c, e) => new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, roughness: 0.5, metalness: 0.08, flatShading: true });
         const add = (geo, m, x, y, z, par) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (par || g).add(o); return o; };
         const ball = (r, m, x, y, z) => add(new THREE.SphereGeometry(r, 12, 10), m, x, y, z);
-        const R = 1.05, shape = int(4);   // rond, haut, large, pointu
-        const sx = [1, 0.84, 1.16, 0.98][shape] + rnd() * 0.08, sy = [0.84, 1.08, 0.68, 0.94][shape] + rnd() * 0.06, sz = [0.98, 0.84, 1.04, 0.94][shape] + rnd() * 0.08, cy = R * sy * 0.82;
-        const pattern = int(4), ph = rnd() * 6, freq = 4 + rnd() * 3;   // taches, rayures, dégradé, bicolore
-        const stone = (r, p, paint) => { const geo = new THREE.IcosahedronGeometry(r, 3), a = geo.attributes.position, cols = [];
-          for (let n = 0; n < a.count; n++) { const x = a.getX(n), y = a.getY(n), z = a.getZ(n); let k = 1 + 0.06 * Math.sin(x * 4.1 + y * 5.3 + z * 3.7 + p) + 0.03 * Math.sin(x * 9 - z * 8 + p * 2); if (shape === 3 && y > 0) k *= 1 + 0.28 * Math.pow(y / r, 4);
+        const R = 1.05, shape = int(4);   // rond, haut, large, un peu pointu
+        const sx = [1, 0.92, 1.1, 0.98][shape] + rnd() * 0.05, sy = [0.88, 1.0, 0.8, 0.92][shape] + rnd() * 0.04, sz = [0.98, 0.92, 1.02, 0.95][shape] + rnd() * 0.05, cy = R * sy * 0.84;
+        const pattern = int(4), ph = rnd() * 6;   // pois, rayures, dégradé, calotte
+        rnd();
+        const soft01 = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+        const dots = []; for (let n = 0; n < 11; n++) { const h = 1 - 2 * (n + 0.5) / 11, r = Math.sqrt(1 - h * h), a = n * 2.4 + ph; dots.push([Math.cos(a) * r, h, Math.sin(a) * r, 0.17 + (n % 3) * 0.05]); }
+        const stone = (r, p) => { const geo = new THREE.SphereGeometry(r, 64, 48), a = geo.attributes.position, cols = [];
+          for (let n = 0; n < a.count; n++) { const x = a.getX(n), y = a.getY(n), z = a.getZ(n), u = x / r, v = y / r, w = z / r;
+            let k = 1 + 0.025 * Math.sin(u * 3.1 + v * 4.3 + p) + 0.015 * Math.sin(w * 5 - u * 4 + p * 2); if (shape === 3 && v > 0) k *= 1 + 0.18 * Math.pow(v, 4);
             a.setXYZ(n, x * k, y * k, z * k);
-            const u = x / r, v = y / r, w = z / r, c = base.clone();
-            if (pattern === 0) { if (Math.sin(u * freq + ph) * Math.sin(v * freq + ph * 2) * Math.sin(w * freq + ph * 3) > 0.22) c.copy(second); }
-            else if (pattern === 1) { if (Math.sin(v * freq * 2 + Math.sin(u * 3 + ph)) > 0.45) c.copy(second); }
-            else if (pattern === 2) c.lerp(second, Math.max(0, Math.min(1, v * 0.8 + 0.4)));
-            else if (v > 0.45 + 0.1 * Math.sin(u * 8 + ph) + 0.1 * Math.sin(w * 7)) c.copy(second);
-            c.multiplyScalar(0.82 + 0.18 * Math.max(0, Math.min(1, v + 0.7)));
+            let t = 0;
+            if (pattern === 0) { for (const [dx, dy, dz, dr] of dots) t = Math.max(t, 1 - soft01(dr - 0.02, dr + 0.02, Math.hypot(u - dx, v - dy, w - dz))); }
+            else if (pattern === 1) t = soft01(0.35, 0.55, Math.sin(v * 10 + Math.sin(u * 3 + ph) * 0.6));
+            else if (pattern === 2) t = soft01(-0.6, 0.9, v);
+            else t = soft01(-0.02, 0.02, v - 0.5 - 0.07 * Math.sin(Math.atan2(w, u) * 7 + ph));
+            const c = base.clone().lerp(second, t).multiplyScalar(0.84 + 0.16 * soft01(-0.8, 0.5, v));
             cols.push(c.r, c.g, c.b); }
           geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
-          const m = mat(0xffffff, base.clone().multiplyScalar(0.08)); m.vertexColors = true; if (!paint) return geo; return add(geo, m, 0, 0, 0); };
-        const body = stone(R, ph, true); body.position.y = cy; body.scale.set(sx, sy, sz);
-        for (let n = 0; n < 3; n++) { const a = 1.3 + rnd() * 3.7, r = 0.2 + rnd() * 0.18, p = stone(r, n, true); p.position.set(Math.sin(a) * R * sx, r * 0.6, Math.cos(a) * R * sz); p.scale.y = 0.75; }
+          const m = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: base.clone().multiplyScalar(0.1), roughness: 0.6, metalness: 0 }); m.vertexColors = true; return add(geo, m, 0, 0, 0); };
+        const body = stone(R, ph); body.position.y = cy; body.scale.set(sx, sy, sz);
+        for (const d of [-1, 1]) { const r = 0.2 + rnd() * 0.08, q = stone(r, d + 2); q.position.set(d * R * sx * 0.88, r * 0.7, R * sz * 0.3); q.scale.y = 0.78; }   // deux petits cailloux de chaque côté
         // ---------- visage ----------
-        const white = mat(0xffffff, 0x333333), black = mat(0x14141a), pink = mat(0xff8fa8, 0x3a1018), dm = mat(accent, accent.clone().multiplyScalar(0.18));
-        const front = R * sz * 0.93, ey = cy + 0.14, eyes = int(4), er = 0.13 + rnd() * 0.06;
-        const eye = (x, r) => { ball(r, white, x, ey, front); ball(r * 0.55, black, x, ey - 0.01, front + r * 0.75); ball(r * 0.2, white, x + r * 0.22, ey + r * 0.24, front + r * 1.25); };
-        if (eyes === 0) eye(0, er * 1.7);                                   // cyclope
-        else if (eyes === 1) { eye(-0.27, er); eye(0.27, er * 0.7); }       // un grand, un petit
-        else { eye(-0.27, er); eye(0.27, er); }
-        if (eyes === 3) { const fr = mat(accent); for (const x of [-0.27, 0.27]) add(new THREE.TorusGeometry(er * 1.35, 0.028, 8, 20), fr, x, ey, front + er); add(new THREE.BoxGeometry(Math.max(0.05, 0.54 - er * 2.7), 0.035, 0.035), fr, 0, ey, front + er); }   // lunettes
+        const smooth = (c, e, rough) => new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, roughness: rough === undefined ? 0.35 : rough, metalness: 0 });
+        const white = smooth(0xffffff, 0x444444), black = smooth(0x17141f, 0, 0.15), pink = smooth(0xff8fa8, 0x4a1420, 0.7), dm = mat(accent, accent.clone().multiplyScalar(0.18));
+        const front = R * sz * 0.95, ey = cy + 0.14, eyes = int(4), er = 0.16 + rnd() * 0.025;
+        const eye = (x, r) => { ball(r, white, x, ey, front - 0.02).scale.z = 0.7; ball(r * 0.68, black, x, ey - 0.01, front + r * 0.45).scale.z = 0.6; ball(r * 0.24, white, x + r * 0.24, ey + r * 0.24, front + r * 0.85); ball(r * 0.11, white, x - r * 0.24, ey - r * 0.24, front + r * 0.87); };
+        eye(-0.28, er); eye(0.28, er);
+        if (eyes === 3) { const fr = mat(accent); for (const x of [-0.28, 0.28]) add(new THREE.TorusGeometry(er * 1.22, 0.025, 10, 32), fr, x, ey, front + er * 0.75); add(new THREE.BoxGeometry(Math.max(0.04, 0.56 - er * 2.44), 0.03, 0.03), fr, 0, ey, front + er * 0.75); }   // lunettes
         const mouth = int(3), my = cy - 0.19;
         if (mouth === 2) ball(0.09, black, 0, my, front + 0.04).scale.z = 0.6;   // bouche ronde
         else { const s = add(new THREE.TorusGeometry(0.15, 0.028, 8, 16, Math.PI), black, 0, my + 0.04, front + 0.07); s.rotation.z = Math.PI; if (mouth === 1) add(new THREE.BoxGeometry(0.09, 0.09, 0.04), white, 0, my - 0.06, front + 0.09); }   // sourire (avec une dent)

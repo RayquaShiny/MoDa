@@ -6354,6 +6354,7 @@ if (roof && alt - roof <= 1.2) {   // posé sur un toit : on descend dessus
           for (let p = 0; p < 7; p++) { const b = p / 7 * 6.283, q = sub(Math.cos(b) * 0.11, 0, Math.sin(b) * 0.11, f); q.rotation.y = -b; orb(0.1, p % 2 ? light : main, 0, 0, 0, q).scale.set(1.2, 0.3, 0.7); }
           orb(0.075, gold, 0, 0.03, 0, f).scale.y = 0.7;
         }
+        g.scale.setScalar(0.7);   // taille du costume (1 = ancienne taille)
         return g;
       };
       const rockMesh = makeRock(mpUid); rockMesh.visible = false; scene.add(rockMesh);

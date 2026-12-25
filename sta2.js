@@ -195,6 +195,7 @@ export function createSta2Client(env) {
     if (cleanup) { try { cleanup(); } catch { } cleanup = null; }   // jamais deux parties en même temps (sinon fuite de contextes WebGL et de boucles)
     const me = env.getMe();
     const owner = !!(me && (me.owner || me.vip));   // owners et VIP : jeu complet tout de suite, sans compte à rebours
+    let mpDiag = "";   // état du multijoueur, affiché à côté du nom du serveur
     const nowS = () => (env.serverNow ? env.serverNow() : Date.now());   // heure du serveur Firebase (changer l'heure du téléphone ne débloque rien)
     let unlocked = owner || nowS() >= TARGET;
     const gw = $("gw");
@@ -205,7 +206,7 @@ export function createSta2Client(env) {
     const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); offList.push(() => t.removeEventListener(ev, fn, o)); };
     // étiquette du serveur (« Serveur STAII1 · 3 joueurs »), mise à jour régulièrement
     const srv = document.createElement("div"); srv.className = "s2srv";
-    const srvTick = () => { const l = env.getLobby && env.getLobby(), n = l && l.players ? Object.keys(l.players).length : 1; const t = "Serveur " + (env.getCode() || "") + " · " + n + (n > 1 ? " joueurs" : " joueur"); if (srv.textContent !== t) srv.textContent = t; };
+    const srvTick = () => { const l = env.getLobby && env.getLobby(), n = l && l.players ? Object.keys(l.players).length : 1; const t = "Serveur " + (env.getCode() || "") + " · " + n + (n > 1 ? " joueurs" : " joueur") + mpDiag; if (srv.textContent !== t) srv.textContent = t; };
     srvTick(); const srvTimer = setInterval(srvTick, 2000); offList.push(() => clearInterval(srvTimer));
     cleanup = () => {
       stop = true; cancelAnimationFrame(raf); clearInterval(timer);
@@ -2988,16 +2989,25 @@ const heliTick = (jx, jy, dt) => {
         const o = { n: myName, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ry: Math.round(ry * 100) / 100, s: Math.round(sp * 10) / 10, m: mpHash(String(mpUid)) % MPM.length, v: flying ? 4 : drv ? (drv.boat ? (drv.m.ship ? 3 : 2) : 1) : 0, ...(flying ? { y: Math.round(heli.y * 10) / 10 } : {}), vc: drv && drv.m ? drv.m.col | 0 : 0, i: inside ? 1 : 0, d: deadT > 0 ? 1 : 0, mo: Math.round(story.money) || 0, t: nowS() };
         try { Promise.resolve(env.set(env.R(mpPath + "/" + mpUid), o)).catch(e => { if (!MP.warned) { MP.warned = true; console.warn("[STA II] multijoueur : écriture refusée (règles Firebase : sta2players/$code/$uid ?)", e); } }); } catch { }
       };
+      // Fraîcheur mesurée avec NOTRE horloge (dernier changement reçu) : un appareil mal réglé reste visible.
+      const mpSeen = {};
+      const mpAlive = (u, d, now) => {
+        const t = +d.t || 0; let s = mpSeen[u];
+        if (!s) s = mpSeen[u] = { t, at: Math.abs(now - t) < 12000 ? now : -1e15 };
+        else if (s.t !== t) { s.t = t; s.at = now; }
+        return now - s.at < 12000;
+      };
       const mpTick = (dt) => {
         if (!mpOK) return;
         mpPublish(dt);
         const now = nowS(), data = MP.data || {};
         for (const u in data) {
           if (u === mpUid) continue; const d = data[u]; if (!d || typeof d !== "object") continue;
-          const fresh = now - (+d.t || 0) < 12000 && !d.i && !d.d;
+          const alive = mpAlive(u, d, now), fresh = alive && !d.i && !d.d;
           let a = MP.av[u];
+          if (a) a.on = fresh;
           if (!fresh) { if (a && a.g.visible) { a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; } continue; }
-          if (!a) { if (Object.keys(MP.av).length >= 30) continue; a = mkRemote(u, d); a.x = +d.x || 0; a.z = +d.z || 0; }
+          if (!a) { if (Object.keys(MP.av).length >= 30) continue; a = mkRemote(u, d); a.x = +d.x || 0; a.z = +d.z || 0; a.on = true; }
           const tx = +d.x || 0, tz = +d.z || 0, tr = +d.ry || 0;
           if (!a.g.visible || Math.hypot(tx - a.x, tz - a.z) > 30) { a.x = tx; a.z = tz; a.ry = tr; }
           const px = a.x, pz = a.z, k = Math.min(1, dt * 7);
@@ -3022,11 +3032,16 @@ const heliTick = (jx, jy, dt) => {
           const far = Math.hypot(a.x - P.x, a.z - P.z); a.lab.visible = far < 90; a.lab.position.set(a.x, veh === 4 ? a.y + 3.6 : veh ? 2.4 : (sea ? 1.9 : 2.5), a.z);
           a.money = +d.mo || 0;
         }
-        for (const u in MP.av) if (!data[u]) { const a = MP.av[u]; a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; }
+        for (const u in MP.av) if (!data[u]) { const a = MP.av[u]; a.on = false; a.g.visible = false; if (a.lab) a.lab.visible = false; if (a.vm) a.vm.g.visible = false; if (a.vm2) a.vm2.g.visible = false; if (a.vm3) a.vm3.g.visible = false; if (a.vm4) a.vm4.g.visible = false; }
+        {   // diagnostic
+          let tot = 0, on_ = 0, vis = 0;
+          for (const u in data) { const d = data[u]; if (u === mpUid || !d) continue; tot++; if (mpAlive(u, d, now)) { on_++; if (!d.i && !d.d) vis++; } }
+          mpDiag = MP.warned ? " · ⚠ écriture Firebase refusée" : " · reçus " + tot + ", actifs " + on_ + ", visibles " + vis;
+        }
         // classement de l'argent (touche L)
         if (MP.lbOn && (MP.lbT += dt) > 1) {
           MP.lbT = 0; const rows = [{ n: myName, m: story.money, me: 1 }];
-          for (const u in data) { if (u === mpUid) continue; const d = data[u]; if (d && now - (+d.t || 0) < 12000) rows.push({ n: cleanName(d.n) || "Joueur", m: +d.mo || 0 }); }
+          for (const u in data) { if (u === mpUid) continue; const d = data[u]; if (d && mpAlive(u, d, now)) rows.push({ n: cleanName(d.n) || "Joueur", m: +d.mo || 0 }); }
           rows.sort((p, q) => q.m - p.m); lbEl.textContent = "";
           const h = document.createElement("b"); h.textContent = "🏆 Classement · " + mpCode; lbEl.appendChild(h);
           rows.slice(0, 8).forEach((r, i) => { const row = document.createElement("div"); if (r.me) row.className = "me"; const a = document.createElement("span"), b = document.createElement("span"); a.textContent = (i + 1) + ". " + r.n; b.textContent = "$" + Math.round(r.m).toLocaleString("fr-FR"); row.appendChild(a); row.appendChild(b); lbEl.appendChild(row); });
@@ -4205,7 +4220,6 @@ const heliTick = (jx, jy, dt) => {
         // véhicules, passants, objets
         for (const c of cars) if (c !== drv && !c.sink && !c.dead) { const p = rp(c.x, c.z); rc.save(); rc.translate(p[0], p[1]); rc.rotate(a - c.h); rc.fillStyle = c.civ ? "#f4f6fa" : "#7fe0ff"; rc.strokeStyle = "#0a1424"; rc.lineWidth = u; const w = Math.max(3.5 * u, 1.9 * sc), l = Math.max(6.5 * u, 4.3 * sc); rc.fillRect(-w / 2, -l / 2, w, l); rc.strokeRect(-w / 2, -l / 2, w, l); rc.restore(); }
         if (mapBig) for (const k of peds) if (!k.dead && !k.runner) dot(k.x, k.z, "#e8e8e8", 1.8);
-        for (const u in MP.av) { const a = MP.av[u]; if (a.g.visible || a.veh) dot(a.x, a.z, "#6ad0ff", 3.2); }
         if (RN && !RN.off && !RN.dead && (story.step === 23 || story.step === 24)) dot(RN.x, RN.z, "#ff7a2a", 4.2);
         if (story.step === 27) for (const c of cases) if (!c.got) badge(rp(c.x, c.z), "M", "#8a5a2b", 5);
         for (const p of picks) if (p.g.visible) { const s = rp(p.x, p.z); badge(s, p.t === 5 ? "+" : p.t === 6 ? "A" : "•", p.t === 5 ? "#22a852" : p.t === 6 ? "#2f6fd6" : "#c08a10", 5); }
@@ -4221,6 +4235,12 @@ const heliTick = (jx, jy, dt) => {
         if (tg2) {   // objectif : losange jaune qui pulse
           const p = edge(rp(tg2.x, tg2.z), 9), r = (6.5 + Math.sin(tm * 5)) * u;
           rc.fillStyle = "#ffd24a"; rc.strokeStyle = "#0a1424"; rc.lineWidth = 1.5 * u; rc.beginPath(); rc.moveTo(p[0], p[1] - r); rc.lineTo(p[0] + r, p[1]); rc.lineTo(p[0], p[1] + r); rc.lineTo(p[0] - r, p[1]); rc.closePath(); rc.fill(); rc.stroke();
+        }
+        // les autres joueurs : la même flèche que nous, en rouge (ramenée sur le bord s'ils sont loin)
+        for (const id in MP.av) {
+          const q = MP.av[id]; if (!q.on) continue;
+          const p = edge(rp(q.x, q.z), 9);
+          rc.save(); rc.translate(p[0], p[1]); rc.rotate(a - q.ry + Math.PI); rc.scale(u, u); rc.fillStyle = "#ff3b3b"; rc.strokeStyle = "#0a1424"; rc.lineWidth = 1.8; rc.beginPath(); rc.moveTo(0, -9); rc.lineTo(6.5, 7); rc.lineTo(0, 3.5); rc.lineTo(-6.5, 7); rc.closePath(); rc.fill(); rc.stroke(); rc.restore();
         }
         // le joueur : flèche
         const h = a - P.ry + Math.PI;

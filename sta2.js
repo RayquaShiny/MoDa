@@ -2683,8 +2683,10 @@ export function createSta2Client(env) {
       // ================= voitures conduisibles =================
       const CAR_R = 1.0, CAR_OFF = 1.15, MAXV = 24, REV = 7;
       let carModelTemplate = null;
+      const carsWaiting = [];   // voitures créées avant la fin du chargement du modèle
       const applyCarModel = (group, color) => {
-        if (!carModelTemplate || group.userData.glbCar) return;
+        if (group.userData.glbCar) return;
+        if (!carModelTemplate) { carsWaiting.push([group, color]); return; }
         const model = carModelTemplate.clone(true);
         model.traverse(o => {
           if (!o.isMesh) return;
@@ -2698,7 +2700,7 @@ export function createSta2Client(env) {
         });
         model.scale.setScalar(2.27);
         model.position.y = 0.698;
-        group.children.forEach(child => { child.visible = !!child.userData.sta2Wheel; });
+        (group.userData.parts || group.children).forEach(child => { child.visible = !!child.userData.sta2Wheel; });   // seulement la carrosserie de secours
         const bb = new THREE.Box3().setFromObject(model), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3());
         if (size.z > size.x) group.children.forEach(c => { if (c.userData.sta2Wheel) { c.position.x = mid.x + Math.sign(c.position.x) * (size.x / 2 - 0.2); c.position.z = mid.z + Math.sign(c.position.z) * size.z * 0.31; } });
         group.add(model);
@@ -2735,6 +2737,7 @@ export function createSta2Client(env) {
           return { p, spin };
         };
         const w = { fl: wheel(-0.95, 1.35), fr: wheel(0.95, 1.35), rl: wheel(-0.95, -1.35), rr: wheel(0.95, -1.35) };
+        g.userData.parts = g.children.slice();
         applyCarModel(g, col);
         scene.add(g);
         return { g, w, col };
@@ -2750,7 +2753,7 @@ export function createSta2Client(env) {
         loader.load("./realistic-modern-car%202.glb", gltf => {
           if (stop) return;
           carModelTemplate = gltf.scene;
-          cars.forEach(car => { if (!car.boat) applyCarModel(car.m.g, car.m.col); });
+          carsWaiting.splice(0).forEach(([group, color]) => applyCarModel(group, color));   // toutes, y compris celles des autres joueurs
           console.info("[STA II] Modèle de voiture GLB chargé ; peintures indépendantes activées.");
         }, undefined, err => console.warn("[STA II] Modèle de voiture GLB indisponible, voitures de secours conservées.", err));
       });

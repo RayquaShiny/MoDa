@@ -6298,16 +6298,62 @@ if (roof && alt - roof <= 1.2) {   // posé sur un toit : on descend dessus
         if (mouth === 2) ball(0.09, black, 0, my, front + 0.04).scale.z = 0.6;   // bouche ronde
         else { const s = add(new THREE.TorusGeometry(0.15, 0.028, 8, 16, Math.PI), black, 0, my + 0.04, front + 0.07); s.rotation.z = Math.PI; if (mouth === 1) add(new THREE.BoxGeometry(0.09, 0.09, 0.04), white, 0, my - 0.06, front + 0.09); }   // sourire (avec une dent)
         for (const x of [-0.45, 0.45]) ball(0.09, pink, x, cy - 0.08, front - 0.05).scale.set(1, 0.6, 0.45);
-        // ---------- accessoire ----------
-        const y = cy + R * sy * (shape === 3 ? 1.2 : 0.97), deco = int(8), gold = mat(0xffcc33, 0x4a3200);
-        if (deco === 0) for (let n = 0; n < 5; n++) { const a = n * 1.26, d = n ? 0.25 : 0, h = n ? 0.34 : 0.6; const c = add(new THREE.ConeGeometry(0.11, h, 6), dm, Math.cos(a) * d, y + h * 0.3 - d * 0.2, Math.sin(a) * d); c.rotation.set(Math.sin(a) * d * 2, 0, -Math.cos(a) * d * 2); }   // cristaux
-        else if (deco === 1) for (let f = 0; f < 3; f++) { const x = (f - 1) * 0.34, fy = y - Math.abs(f - 1) * 0.08; for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28; ball(0.09, dm, x + Math.cos(a) * 0.1, fy, Math.sin(a) * 0.1).scale.y = 0.45; } ball(0.065, gold, x, fy + 0.04, 0); }   // fleurs
-        else if (deco === 2) { add(new THREE.CylinderGeometry(0.07, 0.1, 0.3, 10), white, 0, y + 0.1, 0); add(new THREE.SphereGeometry(0.34, 16, 10, 0, 6.29, 0, 1.6), dm, 0, y + 0.2, 0); for (let n = 0; n < 5; n++) ball(0.05, white, Math.cos(n * 1.26) * 0.23, y + 0.43, Math.sin(n * 1.26) * 0.23); }   // champignon
-        else if (deco === 3) { add(new THREE.CylinderGeometry(0.34, 0.3, 0.18, 12, 1, true), gold, 0, y + 0.06, 0).material.side = THREE.DoubleSide; for (let n = 0; n < 6; n++) { const a = n / 6 * 6.28; add(new THREE.ConeGeometry(0.075, 0.22, 4), gold, Math.cos(a) * 0.3, y + 0.24, Math.sin(a) * 0.3); ball(0.04, dm, Math.cos(a) * 0.33, y + 0.06, Math.sin(a) * 0.33); } }   // couronne
-        else if (deco === 4) { add(new THREE.CylinderGeometry(0.46, 0.46, 0.05, 20), black, 0, y, 0); add(new THREE.CylinderGeometry(0.27, 0.29, 0.45, 20), black, 0, y + 0.23, 0); add(new THREE.CylinderGeometry(0.295, 0.3, 0.1, 20), dm, 0, y + 0.09, 0); }   // haut-de-forme
-        else if (deco === 5) { for (const d of [-1, 1]) { add(new THREE.ConeGeometry(0.2, 0.34, 10), dm, d * 0.19, y + 0.08, 0).rotation.z = d * Math.PI / 2; } ball(0.11, gold, 0, y + 0.08, 0); }   // nœud
-        else if (deco === 6) { add(new THREE.ConeGeometry(0.28, 0.62, 16), dm, 0, y + 0.28, 0); ball(0.1, white, 0, y + 0.62, 0); add(new THREE.TorusGeometry(0.27, 0.04, 8, 20), gold, 0, y, 0).rotation.x = Math.PI / 2; }   // chapeau de fête
-        else { const green = mat(0x5fbf45, 0x0b2206); add(new THREE.CylinderGeometry(0.03, 0.045, 0.45, 6), green, 0, y + 0.18, 0); for (const d of [-1, 1]) { const l = ball(0.22, green, d * 0.19, y + 0.43, 0); l.scale.set(1, 0.25, 0.55); l.rotation.z = d * 0.45; } }   // petite pousse
+        // ---------- accessoire (formes lisses, posé un peu de travers) ----------
+        const y = cy + R * sy * (shape === 3 ? 1.2 : 0.97), deco = int(8);
+        const acc = new THREE.Group(); acc.position.set(0, y, 0); acc.rotation.z = (rnd() - 0.5) * 0.24; acc.scale.setScalar(1.12); g.add(acc);
+        const soft = (c, rough, metal, e) => new THREE.MeshStandardMaterial({ color: c, roughness: rough === undefined ? 0.55 : rough, metalness: metal || 0, emissive: e || 0 });
+        const gold = soft(0xffc62e, 0.28, 0.55, 0x5a3a00), main = soft(accent, 0.45, 0.05, accent.clone().multiplyScalar(0.16)), light = soft(accent.clone().lerp(new THREE.Color(0xffffff), 0.55), 0.4, 0, accent.clone().multiplyScalar(0.12)), cream = soft(0xfff6e6, 0.7, 0, 0x2a261c), felt = soft(0x1d1b24, 0.75), green = soft(0x5cc24a, 0.55, 0, 0x0c2a08), leafD = soft(0x3a9a3c, 0.6, 0, 0x08200a);
+        const put = (geo, m, x, py, z, par) => add(geo, m, x, py, z, par || acc);
+        const orb = (r, m, x, py, z, par) => put(new THREE.SphereGeometry(r, 18, 14), m, x, py, z, par);
+        const tube = (rt, rb, h, m, x, py, z, seg, par) => put(new THREE.CylinderGeometry(rt, rb, h, seg || 28), m, x, py, z, par);
+        const ring = (r, t, m, py, par) => { const o = put(new THREE.TorusGeometry(r, t, 10, 36), m, 0, py, 0, par); o.rotation.x = Math.PI / 2; return o; };
+        const sub = (x, py, z, par) => { const s = new THREE.Group(); s.position.set(x, py, z); (par || acc).add(s); return s; };
+        const leaf = (x, py, z, turn, tilt, k, par) => { const p = sub(x, py, z, par); p.rotation.set(0, turn, tilt); orb(0.2 * k, green, 0.18 * k, 0, 0, p).scale.set(1.15, 0.2, 0.62); const rib = tube(0.008, 0.014, 0.36 * k, leafD, 0.18 * k, 0.042 * k, 0, 6, p); rib.rotation.z = -Math.PI / 2; };
+        if (deco === 0) {   // bouquet de cristaux facettés
+          const glass = [main, light].map(m => { const c = m.clone(); c.flatShading = true; c.roughness = 0.12; c.metalness = 0.25; c.transparent = true; c.opacity = 0.92; return c; });
+          for (let n = 0; n < 7; n++) { const a = n * 1.047, d = n ? 0.2 + (n % 2) * 0.09 : 0, h = n ? 0.24 + rnd() * 0.22 : 0.62, w = n ? 0.075 + (n % 2) * 0.015 : 0.14; const p = sub(Math.cos(a) * d, -d * 0.2, Math.sin(a) * d); p.rotation.set(Math.sin(a) * d * 2.2, 0, -Math.cos(a) * d * 2.2);
+            const m = glass[n % 2]; tube(w, w * 0.75, h, m, 0, h / 2, 0, 6, p); put(new THREE.ConeGeometry(w, w * 2, 6), m, 0, h + w, 0, p); }
+          for (let n = 0; n < 4; n++) { const s = put(new THREE.OctahedronGeometry(0.045), cream, Math.cos(n * 1.7) * 0.52, 0.45 + (n % 3) * 0.2, Math.sin(n * 1.7) * 0.3); s.scale.y = 1.7; }   // éclats
+        } else if (deco === 1) {   // couronne de fleurs
+          for (let n = 0; n < 7; n++) { const a = n / 7 * 6.283 + 0.45, fx = Math.cos(a) * 0.46, fz = Math.sin(a) * 0.46, f = sub(fx, -0.04, fz), k = n % 2 ? 0.82 : 1.1; f.rotation.set(Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);
+            const petal = [main, light, cream][n % 3];
+            for (let p = 0; p < 6; p++) { const b = p / 6 * 6.283, q = sub(Math.cos(b) * 0.085 * k, 0.05, Math.sin(b) * 0.085 * k, f); q.rotation.y = -b; orb(0.085 * k, petal, 0, 0, 0, q).scale.set(1.15, 0.34, 0.72); }
+            orb(0.055 * k, gold, 0, 0.08, 0, f).scale.y = 0.7; leaf(fx * 0.98, -0.07, fz * 0.98, -a - 0.45, 0.1, 0.62); }
+        } else if (deco === 2) {   // trio de champignons
+          for (const [x, z, k, tilt] of [[0, 0, 1, 0], [-0.4, 0.08, 0.58, 0.45], [0.38, -0.06, 0.45, -0.5]]) { const p = sub(x, -Math.abs(x) * 0.22, z); p.rotation.z = tilt; p.scale.setScalar(k);
+            tube(0.09, 0.15, 0.38, cream, 0, 0.17, 0, 20, p); tube(0.4, 0.12, 0.07, cream, 0, 0.37, 0, 28, p);
+            put(new THREE.SphereGeometry(0.42, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), main, 0, 0.4, 0, p).scale.y = 0.82; ring(0.405, 0.028, main, 0.4, p);
+            for (let n = 0; n < 7; n++) { const a = n * 0.9, t = n ? 0.62 + (n % 2) * 0.42 : 0.05, dot = orb(n % 2 ? 0.052 : 0.075, cream, Math.sin(t) * Math.cos(a) * 0.42, 0.4 + Math.cos(t) * 0.344, Math.sin(t) * Math.sin(a) * 0.42, p); dot.scale.y = 0.5; dot.rotation.set(Math.sin(a) * t, 0, -Math.cos(a) * t); } }
+        } else if (deco === 3) {   // couronne royale
+          const velvet = soft(0x8f1537, 0.9, 0, 0x22030c);
+          orb(0.33, velvet, 0, 0.1, 0).scale.y = 0.85;
+          const band = put(new THREE.CylinderGeometry(0.41, 0.36, 0.2, 32, 1, true), gold.clone(), 0, 0.08, 0); band.material.side = THREE.DoubleSide;
+          ring(0.362, 0.035, gold, -0.02); ring(0.41, 0.03, gold, 0.18);
+          for (let n = 0; n < 8; n++) { const a = n / 8 * 6.283 + 1.571, c = Math.cos(a), s = Math.sin(a), h = n % 2 ? 0.2 : 0.32; const tip = put(new THREE.ConeGeometry(0.09, h, 4), gold, c * 0.41, 0.18 + h / 2, s * 0.41); tip.rotation.y = -a; tip.scale.x = 0.45; orb(0.045, n % 2 ? cream : gold, c * 0.41, 0.2 + h, s * 0.41); const gem = put(new THREE.OctahedronGeometry(n % 2 ? 0.05 : 0.075), n % 2 ? light : main, c * 0.4, 0.08, s * 0.4); gem.scale.y = 1.3; gem.rotation.y = -a; }
+        } else if (deco === 4) {   // haut-de-forme à ruban
+          tube(0.53, 0.53, 0.045, felt, 0, 0, 0); ring(0.53, 0.028, felt, 0);
+          tube(0.34, 0.3, 0.5, felt, 0, 0.27, 0); ring(0.325, 0.02, felt, 0.52);
+          tube(0.317, 0.31, 0.14, main, 0, 0.11, 0);
+          put(new THREE.BoxGeometry(0.15, 0.13, 0.04), gold, 0, 0.11, 0.32); put(new THREE.BoxGeometry(0.07, 0.055, 0.045), main, 0, 0.11, 0.325);
+          const f = sub(0.3, 0.2, 0.12); f.rotation.z = -0.4; orb(0.11, light, 0, 0.2, 0, f).scale.set(0.55, 2.4, 0.18); tube(0.008, 0.012, 0.5, cream, 0, 0.17, 0.025, 6, f);   // plume
+        } else if (deco === 5) {   // gros nœud à pois
+          acc.position.y += 0.06;
+          for (const d of [-1, 1]) { const p = sub(d * 0.3, 0.1, 0); p.rotation.z = d * 0.28; orb(0.29, main, 0, 0, 0, p).scale.set(1.15, 0.78, 0.45); orb(0.17, soft(accent.clone().multiplyScalar(0.65), 0.6), -d * 0.07, 0, 0.075, p).scale.set(1.2, 0.55, 0.45);
+            for (const [u, v] of [[0.12, 0.1], [0.16, -0.08], [-0.02, 0.14], [-0.02, -0.14]]) orb(0.03, cream, d * u, v, 0.12 - Math.abs(u) * 0.12, p).scale.z = 0.4;
+            const t = sub(d * 0.2, -0.04, 0.17); t.rotation.z = d * 0.65; put(new THREE.BoxGeometry(0.13, 0.34, 0.035), main, 0, -0.12, 0, t); }
+          orb(0.13, light, 0, 0.1, 0.07).scale.set(0.9, 1.1, 0.95);
+        } else if (deco === 6) {   // chapeau de fête rayé
+          for (let n = 0; n < 6; n++) tube(0.32 * (1 - (n + 1) / 6) + 0.012, 0.32 * (1 - n / 6) + 0.012, 0.125, n % 2 ? cream : main, 0, 0.0625 + n * 0.125, 0);
+          for (let n = 0; n < 16; n++) orb(0.052, n % 2 ? gold : light, Math.cos(n * 0.3927) * 0.34, 0.015, Math.sin(n * 0.3927) * 0.34);
+          orb(0.11, gold, 0, 0.8, 0); for (let n = 0; n < 9; n++) orb(0.045, n % 2 ? light : gold, Math.cos(n * 2.4) * 0.11, 0.8 + (n / 8 - 0.5) * 0.18, Math.sin(n * 2.4) * 0.11);
+        } else {   // jeune pousse avec sa fleur
+          orb(0.17, soft(0x6b4a2b, 0.95), 0, -0.02, 0).scale.y = 0.45;
+          tube(0.028, 0.048, 0.26, leafD, 0, 0.13, 0, 10); const s = tube(0.022, 0.028, 0.3, leafD, 0.035, 0.39, 0, 10); s.rotation.z = -0.23;
+          leaf(0, 0.24, 0, 0, 0.42, 1.35); leaf(0, 0.3, 0, Math.PI, 0.48, 1.15);
+          const f = sub(0.075, 0.57, 0); f.rotation.x = 0.85;
+          for (let p = 0; p < 7; p++) { const b = p / 7 * 6.283, q = sub(Math.cos(b) * 0.11, 0, Math.sin(b) * 0.11, f); q.rotation.y = -b; orb(0.1, p % 2 ? light : main, 0, 0, 0, q).scale.set(1.2, 0.3, 0.7); }
+          orb(0.075, gold, 0, 0.03, 0, f).scale.y = 0.7;
+        }
         return g;
       };
       const rockMesh = makeRock(mpUid); rockMesh.visible = false; scene.add(rockMesh);

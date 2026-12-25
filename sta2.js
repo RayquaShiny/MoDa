@@ -2979,13 +2979,53 @@ const heliTick = (jx, jy, dt) => {
         offList.push(mpRemove);
         on(window, "pagehide", mpRemove);
       }
+      // ---------- tirs entre joueurs : sta2hits/<serveur>/<cible>/<tireur> = dégâts cumulés infligés ----------
+      const mpHitPath = "sta2hits/" + mpCode, mpSess = Math.floor(Math.random() * 1e9);
+      const mpOut = {}, mpDirty = new Set();
+      let mpIn = {}, mpBase = null, mpShield = 0;
+      if (mpOK) {
+        try {
+          const offHit = env.onValue(env.R(mpHitPath + "/" + mpUid), snap => { mpIn = snap.val() || {}; if (!mpBase) mpBase = { ...mpIn }; });
+          if (typeof offHit === "function") offList.push(offHit);
+        } catch (e) { console.warn("[STA II] tirs entre joueurs indisponibles", e); }
+      }
+      const mpHit = (id, dmg) => { mpOut[id] = (mpOut[id] || 0) + dmg; mpDirty.add(id); };
+      const mpCombat = (now) => {
+        for (const id of mpDirty) {
+          try { Promise.resolve(env.set(env.R(mpHitPath + "/" + id + "/" + mpUid), { s: mpSess, n: Math.round(mpOut[id] * 10) / 10, t: now })).catch(e => { console.warn("[STA II] tir refusé (règles Firebase : sta2hits ?)", e); note("⚠ Tir refusé par Firebase"); }); } catch { }
+        }
+        mpDirty.clear();
+        if (deadT > 0) mpShield = now + 3000;   // 3 s de protection après la réapparition
+        if (!mpBase) return;
+        for (const id in mpIn) {
+          const v = mpIn[id], old = mpBase[id]; if (!v) continue;
+          const dmg = Math.min(200, (+v.n || 0) - (old && old.s === v.s ? +old.n || 0 : 0));
+          mpBase[id] = v;
+          if (!(dmg > 0) || deadT > 0 || inside || flying || now < mpShield) continue;
+          const a = MP.av[id];
+          if (a) tracer(a.x, 1.4, a.z, P.x, 1.2, P.z);
+          hurt(dmg);
+          note((deadT > 0 ? "💀 Tué par " : "🔫 Touché par ") + ((a && a.name) || "un joueur"));
+        }
+      };
+      // joueur visé par un rayon (o, v), plus proche que maxT
+      const mpRay = (o, v, maxT) => {
+        let best = null, t = maxT;
+        if (inside) return null;
+        for (const id in MP.av) {
+          const q = MP.av[id]; if (!q.on || q.veh === 4) continue;
+          const cx = q.x - o.x, cy = (q.veh === 1 ? 0.9 : 1.1) - o.y, cz = q.z - o.z, tt = cx * v.x + cy * v.y + cz * v.z; if (tt < 1 || tt > t) continue;
+          const px = cx - v.x * tt, py = cy - v.y * tt, pz = cz - v.z * tt; if (px * px + py * py + pz * pz < (q.veh === 1 ? 2.6 : 0.7)) { t = tt; best = { id, q, t }; }
+        }
+        return best;
+      };
       const mpPublish = (dt) => {
         if (!mpOK) return;
         MP.pubT += dt; MP.hbT += dt;
         const x = P.x, z = P.z, ry = flying ? heli.h : drv ? drv.h : P.ry, moved = (flying && Math.abs(heli.y - (MP.ly || 0)) > 0.3) || Math.hypot(x - MP.lx, z - MP.lz) > 0.04 || Math.abs(mpAng(MP.lry, ry)) > 0.03;
-        if (!(MP.pubT >= 0.25 && (moved || MP.hbT >= 3 || MP.pubT >= 50))) return;
+        if (!(MP.pubT >= 0.25 && (moved || (deadT > 0 ? 1 : 0) !== MP.ld || MP.hbT >= 3 || MP.pubT >= 50))) return;
         const sp = Math.min(30, Math.hypot(x - MP.lx, z - MP.lz) / Math.max(0.05, Math.min(MP.pubT, 1)));
-        MP.pubT = 0; MP.hbT = 0; MP.lx = x; MP.lz = z; MP.lry = ry; MP.ly = heli.y;
+        MP.pubT = 0; MP.hbT = 0; MP.lx = x; MP.lz = z; MP.lry = ry; MP.ly = heli.y; MP.ld = deadT > 0 ? 1 : 0;
         const o = { n: myName, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, ry: Math.round(ry * 100) / 100, s: Math.round(sp * 10) / 10, m: mpHash(String(mpUid)) % MPM.length, v: flying ? 4 : drv ? (drv.boat ? (drv.m.ship ? 3 : 2) : 1) : 0, ...(flying ? { y: Math.round(heli.y * 10) / 10 } : {}), vc: drv && drv.m ? drv.m.col | 0 : 0, i: inside ? 1 : 0, d: deadT > 0 ? 1 : 0, mo: Math.round(story.money) || 0, t: nowS() };
         try { Promise.resolve(env.set(env.R(mpPath + "/" + mpUid), o)).catch(e => { if (!MP.warned) { MP.warned = true; console.warn("[STA II] multijoueur : écriture refusée (règles Firebase : sta2players/$code/$uid ?)", e); } }); } catch { }
       };
@@ -3001,6 +3041,7 @@ const heliTick = (jx, jy, dt) => {
         if (!mpOK) return;
         mpPublish(dt);
         const now = nowS(), data = MP.data || {};
+        mpCombat(now);
         for (const u in data) {
           if (u === mpUid) continue; const d = data[u]; if (!d || typeof d !== "object") continue;
           const alive = mpAlive(u, d, now), fresh = alive && !d.i && !d.d;
@@ -3793,7 +3834,9 @@ const heliTick = (jx, jy, dt) => {
       const fire = () => { if (flying) return;
         const w = WP[cur]; if (deadT > 0 || dlg) return;
         cam.getWorldDirection(vD); P.ry = Math.atan2(vD.x, vD.z); aimT = 1.4;
-        if (w.mel) { cool = w.rt; addW(0.02); let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); } return; }
+        if (w.mel) { cool = w.rt; addW(0.02); let bk = null, bd = 2.6; for (const k of cops.concat(peds)) { if (!k.on || k.dead) continue; const d = Math.hypot(k.x - P.x, k.z - P.z); if (d < bd && (k.x - P.x) * vD.x + (k.z - P.z) * vD.z > 0) { bd = d; bk = k; } } if (bk) { hitCop(bk, w.dmg); puff(bk.x, 1.3, bk.z, 0.8, 0.12, 0xffd0a0); }
+          else if (!inside) for (const id in MP.av) { const q = MP.av[id]; if (!q.on || q.veh) continue; if (Math.hypot(q.x - P.x, q.z - P.z) < 2.6 && (q.x - P.x) * vD.x + (q.z - P.z) * vD.z > 0) { mpHit(id, w.dmg); puff(q.x, 1.3, q.z, 0.8, 0.12, 0xffd0a0); break; } }
+          return; }
         const rg = inside && inside.range;   // stand de tir de l'Ammu-Nation : munitions illimitées, aucune alerte
         if (ammo[cur] <= 0 && !rg) { cool = 0.35; note("Plus de munitions !"); return; }
         if (!rg && clip[cur] <= 0) { reload(); return; }
@@ -3823,10 +3866,17 @@ const heliTick = (jx, jy, dt) => {
             const cx = tg.x - o.x, cy = tg.y - o.y, cz = tg.z - o.z, tt = cx * v3.x + cy * v3.y + cz * v3.z; if (tt < 1 || tt > t) continue;
             const px = cx - v3.x * tt, py = cy - v3.y * tt, pz = cz - v3.z * tt; if (px * px + py * py + pz * pz < 0.36) { t = tt; rt = tg; tgt = null; hc = null; }
           }
+          const pl2 = rg ? null : mpRay(o, v3, t);
+          if (pl2) {
+            t = pl2.t; tgt = null; hc = null;
+            const hx = pl2.q.x - o.x, hy = 1.65 - o.y, hz = pl2.q.z - o.z, ht = hx * v3.x + hy * v3.y + hz * v3.z;
+            const head = !pl2.q.veh && (hx - v3.x * ht) ** 2 + (hy - v3.y * ht) ** 2 + (hz - v3.z * ht) ** 2 < 0.07;
+            mpHit(pl2.id, w.dmg * (head ? (w.pel ? 1.5 : 2.5) : 1)); marked = Math.max(marked, 1);
+          }
           const ex = o.x + v3.x * t, ey = o.y + v3.y * t, ez = o.z + v3.z * t;
-          if (!tgt && !hc && !rt) amb.impact(ex, ey, ez);
+          if (!tgt && !hc && !rt && !pl2) amb.impact(ex, ey, ez);
           if (hc) { hc.byP = true; if (hc.civ) addW(0.25); dmgCar(hc, w.dmg * 0.7 * (w.pel ? 0.5 : 1)); }
-          tracer(mx, my, mz, ex, ey, ez); puff(ex, ey, ez, 0.5, 0.18, tgt ? 0xff5030 : 0xffe0a0);
+          tracer(mx, my, mz, ex, ey, ez); puff(ex, ey, ez, 0.5, 0.18, tgt || pl2 ? 0xff5030 : 0xffe0a0);
           if (tgt) {
             const hx = tgt.x - o.x, hy = 1.65 - o.y, hz = tgt.z - o.z, ht = hx * v3.x + hy * v3.y + hz * v3.z;
             const head = (hx - v3.x * ht) ** 2 + (hy - v3.y * ht) ** 2 + (hz - v3.z * ht) ** 2 < 0.07;

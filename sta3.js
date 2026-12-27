@@ -364,7 +364,8 @@ export async function openSta3(net) {
       const m = mat.clone(); m.map = tex; return m;
     };
     const STYLES = [[[0, 1, 2], 1], [[2, 1, 0], 1], [[1, 0, 2], 1], [[1, 2, 0], 0.9], [[2, 0, 1], 1.1], [[0, 1, 2], 0.45], [[0, 1, 2], 1.4]];
-    const pick = l => l[Math.floor(Math.random() * l.length)], cache = [];
+    const cache = [];
+    const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let v = Math.imul(s ^ (s >>> 15), 1 | s); v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v; return ((v ^ (v >>> 14)) >>> 0) / 4294967296; };
     const spawn = (i, x, z, type, style) => {
       const file = loaded[i]; if (!file) return;
       const body = THREE.SkeletonUtils.clone(file.scene), root = new THREE.Group(), tilt = new THREE.Group();
@@ -379,18 +380,20 @@ export async function openSta3(net) {
       if (!cache[i]) { const c = RT.prepare(body, sk, ual.scene, srcMesh); cache[i] = ["Idle_Loop", "Hit_Chest", "Hit_Head", "Walk_Loop", "Punch_Jab", "Sprint_Loop"].map(n => { const clip = ual.animations.find(q => q.name === n); return clip && [n, RT.retarget(c, body, sk, ual.scene, srcMesh, clip, 24)]; }).filter(Boolean); }
       const mx = new THREE.AnimationMixer(body), a = {};
       for (const [n, clip] of cache[i]) a[n] = mx.clipAction(clip);
-      if (a.Idle_Loop) { a.Idle_Loop.play(); a.Idle_Loop.time = Math.random() * 2; }
+      for (const n of ["Idle_Loop", "Walk_Loop", "Sprint_Loop"]) if (a[n]) { a[n].play(); a[n].setEffectiveWeight(n === "Idle_Loop" ? 1 : 0); }
       tilt.add(body); root.add(tilt); root.position.set(x, 0, z); scene.add(root);
-      npcs.push({ flee: 0, turn: 0, female: i === 1 || i === 3, angry: 0, wait: 0, swing: 0, root, tilt, mx, a, hits: 0, down: 0, fall: 0, hit: 0, cur: null });
+      npcs.push({ female: i === 1 || i === 3, root, tilt, mx, a, home: [x, z], to: null, st: 0, hits: 0, down: 0, fall: 0, stun: 0, angry: 0, flee: 0, turn: 0, wait: 0, sw: 0, ht: 0, seenSw: 0, seenHt: 0, busy: 0, blow: 0, who: "" });
     };
-    const clone = (x, z) => {
-      const i = Math.floor(Math.random() * 5), female = i === 1 || i === 3;
-      spawn(i, x, z, pick(female ? ["normal", "mince", "rond", "gros", "poitrine", "poitrine+"] : ["normal", "mince", "rond", "gros"]), pick(STYLES));
+    // civil n° k : identique pour tout le monde
+    const civil = k => {
+      if (k < 5) return spawn(k, -4.8 + k * 2.4, 0, ["gros", "poitrine", "normal", "normal", "normal"][k], null);
+      const r = rng(k * 7919), pick = l => l[Math.floor(r() * l.length)], i = Math.floor(r() * 5), female = i === 1 || i === 3;
+      const type = pick(female ? ["normal", "mince", "rond", "gros", "poitrine", "poitrine+"] : ["normal", "mince", "rond", "gros"]), style = pick(STYLES);
+      spawn(i, k < 10 ? -4.8 + (k - 5) * 2.4 : -12 + r() * 24, k < 10 ? -2.5 : 10 + r() * 10, type, style);
     };
-    // les 5 d'origine, puis 5 clones au hasard
-    ["gros", "poitrine", "normal", "normal", "normal"].forEach((type, i) => spawn(i, -4.8 + i * 2.4, 0, type, null));
-    for (let i = 0; i < 5; i++) clone(-4.8 + i * 2.4, -2.5);
-    on(addB, "pointerdown", () => { if (npcs.length < 25) clone(-12 + Math.random() * 24, 10 + Math.random() * 10); });
+    let count = 10, rage = false;
+    for (let k = 0; k < count; k++) civil(k);
+    const grow = n => { for (let k = count; k < Math.min(25, n); k++) civil(k); count = Math.max(count, Math.min(25, n)); };
     let punchT = 0, punchN = "Punch_Jab", struck = true;
     const punch = () => {
       if (climb || punchT > 0 || ko > 0) return;
@@ -398,64 +401,73 @@ export async function openSta3(net) {
       const act = acts[punchN]; punchT = act ? Math.min(0.7, act.getClip().duration / 1.3) : 0.4;
       if (act) { act.reset().setLoop(THREE.LoopOnce); act.clampWhenFinished = true; act.timeScale = 1.3; act.play(); }
     };
+    const facing = (x, z) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return d < 1.4 && (dx * Math.sin(P.ry) + dz * Math.cos(P.ry)) / (d || 1) >= 0.5; };
+    const hitCivil = (q, by, from) => {
+      const r = q.root.position, dx = r.x - from.x, dz = r.z - from.z, d = Math.hypot(dx, dz) || 1;
+      if (q.down > 0) return;
+      r.x += dx / d * 0.25; r.z += dz / d * 0.25; q.root.rotation.y = Math.atan2(-dx, -dz);
+      q.ht++; q.stun = 0.45; q.busy = 0;
+      if (q.angry <= 0 && Math.random() < (q.female ? 0.04 : 0.85)) { q.angry = 10; q.wait = 0.6; } else if (q.angry > 0) q.angry = 10;
+      q.who = by; q.flee = q.female && q.angry <= 0 ? 8 : 0;
+      if (++q.hits >= 3) { q.down = 5; q.hits = 0; }
+    };
     const strike = () => {
       hitPlayers();
-      for (const q of npcs) {
-        const dx = q.root.position.x - P.x, dz = q.root.position.z - P.z, d = Math.hypot(dx, dz);
-        if (q.down > 0 || d > 1.3 || Math.abs(P.y) > 1 || (dx * Math.sin(P.ry) + dz * Math.cos(P.ry)) / (d || 1) < 0.5) continue;
-        q.root.rotation.y = Math.atan2(-dx, -dz);
-        q.root.position.x += dx / (d || 1) * 0.25; q.root.position.z += dz / (d || 1) * 0.25;
-        q.cur = q.a[punchN === "Punch_Jab" ? "Hit_Chest" : "Hit_Head"] || null;
-        if (q.cur) { q.cur.reset().setLoop(THREE.LoopOnce); q.cur.play(); q.hit = q.cur.getClip().duration; if (q.a.Idle_Loop) q.a.Idle_Loop.setEffectiveWeight(0); }
-        // les hommes ripostent presque toujours, les femmes presque jamais
-        if (q.angry <= 0 && Math.random() < (q.female ? 0.04 : 0.85)) q.wait = 0.6;
-        if (q.angry > 0 || q.wait === 0.6) q.angry = 10;
-        q.swing = 0;
-        if (q.female && q.angry <= 0) q.flee = 8; // pas de riposte : elle s'enfuit
-        else q.flee = 0;
-        if (++q.hits >= 3) { q.down = 5; q.hits = 0; }
+      const list = [];
+      npcs.forEach((q, k) => { if (q.fall < 0.3 && Math.abs(P.y) < 1 && facing(q.root.position.x, q.root.position.z)) list.push(k); });
+      if (!list.length) return;
+      if (isHost()) list.forEach(k => hitCivil(npcs[k], uid, P));
+      else set(R(`${WORLD}/hit/${uid}`), { l: list.join(), x: P.x, z: P.z, t: Date.now() }).catch(fail);
+    };
+    const think = (q, dt) => { // hôte uniquement
+      const r = q.root.position, all = players().filter(p => !p.dead);
+      q.stun = Math.max(0, q.stun - dt); q.wait = Math.max(0, q.wait - dt); q.angry = Math.max(0, q.angry - dt);
+      q.down = Math.max(0, q.down - dt);
+      let p = all.find(o => o.id === q.who);
+      if (rage || (q.angry > 0 && !p)) p = all.sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z))[0];
+      q.st = 0; if (q.down > 0 || q.stun > 0) return;
+      q.busy = Math.max(0, q.busy - dt);
+      if (!p) return;
+      const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
+      if (!rage && q.flee > 0) {
+        q.flee -= dt;
+        const dir = Math.atan2(-dx, -dz) + q.turn, ox = r.x, oz = r.z;
+        r.x = Math.max(-29, Math.min(29, r.x + Math.sin(dir) * 4.5 * dt)); r.z = Math.max(-29, Math.min(29, r.z + Math.cos(dir) * 4.5 * dt)); unclip(r, 0);
+        if (Math.hypot(r.x - ox, r.z - oz) < 2.7 * dt) q.turn += Math.PI / 3;
+        q.root.rotation.y = Math.atan2(r.x - ox, r.z - oz); q.st = 2; return;
+      }
+      q.turn = 0;
+      if (!rage && (q.angry <= 0 || d > 12)) return;
+      q.who = p.id; q.root.rotation.y = Math.atan2(dx, dz);
+      if (d > 1.05 && q.busy <= 0) { const v = d > 4 ? 4.2 : 2; r.x += dx / d * v * dt; r.z += dz / d * v * dt; unclip(r, 0); q.st = v > 3 ? 2 : 1; }
+      else if (d <= 1.15 && q.wait <= 0 && Math.abs(p.y) < 1) { q.sw++; q.busy = 0.6; q.wait = 1.3; }
+      for (const o of npcs) { // ils ne s'empilent pas
+        const ex = r.x - o.root.position.x, ez = r.z - o.root.position.z, e = Math.hypot(ex, ez);
+        if (o !== q && o.down <= 0 && e && e < 0.55) { r.x += ex / e * (0.55 - e) * 0.5; r.z += ez / e * (0.55 - e) * 0.5; }
       }
     };
-    const updateNpcs = dt => {
-      for (const q of npcs) {
-        if (q.hit > 0 && (q.hit -= dt) <= 0) { if (q.cur) q.cur.stop(); if (q.a.Idle_Loop) q.a.Idle_Loop.setEffectiveWeight(1); }
-        q.down = Math.max(0, q.down - dt);
-        q.angry = Math.max(0, q.angry - dt); q.wait = Math.max(0, q.wait - dt);
-        const r = q.root.position, dx = P.x - r.x, dz = P.z - r.z, d = Math.hypot(dx, dz);
-        const active = q.angry > 0 && q.down <= 0 && q.hit <= 0 && ko <= 0 && d < 12;
-        const walking = active && d > 1.05 && q.swing <= 0;
-        const fleeing = q.flee > 0 && q.down <= 0 && q.hit <= 0 && q.fall < 0.1;
-        if (q.down <= 0) q.flee = Math.max(0, q.flee - dt);
-        if (fleeing) { // à l'opposé du joueur ; elle contourne si un cube ou le bord la bloque
-          const dir = Math.atan2(-dx, -dz) + q.turn, ox = r.x, oz = r.z;
-          r.x = Math.max(-29, Math.min(29, r.x + Math.sin(dir) * 4.5 * dt)); r.z = Math.max(-29, Math.min(29, r.z + Math.cos(dir) * 4.5 * dt)); unclip(r, 0);
-          if (Math.hypot(r.x - ox, r.z - oz) < 2.7 * dt) q.turn += Math.PI / 3;
-          q.root.rotation.y = Math.atan2(r.x - ox, r.z - oz);
-        } else q.turn = 0;
-        if (q.a.Sprint_Loop) { q.a.Sprint_Loop.play(); q.a.Sprint_Loop.setEffectiveWeight(fleeing ? 1 : 0); }
-        if (active) q.root.rotation.y = Math.atan2(dx, dz);
-        if (walking) { r.x += dx / d * 2 * dt; r.z += dz / d * 2 * dt; unclip(r, 0); }
-        else if (active && d <= 1.15 && q.wait <= 0 && q.swing <= 0 && Math.abs(P.y) < 1) {
-          q.swing = 0.6; q.struck = false; q.wait = 1.3;
-          if (q.a.Punch_Jab) { q.a.Punch_Jab.reset().setLoop(THREE.LoopOnce); q.a.Punch_Jab.play(); }
+    const play = (q, n) => { const a = q.a[n]; if (a) { a.reset().setLoop(THREE.LoopOnce); a.setEffectiveWeight(8); a.play(); } };
+    let sentW = 0;
+    const updateNpcs = (dt, now) => {
+      const host = isHost(), r2 = v => Math.round(v * 100) / 100;
+      npcs.forEach(q => {
+        const r = q.root.position;
+        if (host) think(q, dt);
+        else if (q.to) {
+          const [x, z, ry, st, down, sw, ht, who] = q.to, k = Math.min(1, dt * 10);
+          r.x += (x - r.x) * k; r.z += (z - r.z) * k; q.root.rotation.y = ry; q.st = st; q.down = down; q.sw = sw; q.ht = ht; q.who = who;
         }
-        if (q.swing > 0) {
-          q.swing -= dt;
-          if (!q.struck && q.swing < 0.35) {
-            q.struck = true;
-            if (d < 1.35 && ko <= 0 && !climb && Math.abs(P.y) < 1) {
-              hurt = 0.35; regen = 6; const hit = acts.Hit_Chest; if (hit) { hit.reset().setLoop(THREE.LoopOnce); hit.play(); }
-              P.x += dx / (d || 1) * 0.2; P.z += dz / (d || 1) * 0.2;
-              if (--hp <= 0) { ko = 3; punchT = 0; }
-            }
-          }
-          if (q.swing <= 0 && q.a.Punch_Jab) q.a.Punch_Jab.stop();
-        }
-        if (q.a.Walk_Loop) { q.a.Walk_Loop.play(); q.a.Walk_Loop.setEffectiveWeight(walking ? 1 : 0); }
-        if (q.a.Idle_Loop && q.hit <= 0) q.a.Idle_Loop.setEffectiveWeight(walking || fleeing || q.swing > 0 ? 0 : 1);
+        if (q.ht !== q.seenHt) { q.seenHt = q.ht; play(q, q.ht % 2 ? "Hit_Chest" : "Hit_Head"); }
+        if (q.sw !== q.seenSw) { q.seenSw = q.sw; play(q, "Punch_Jab"); if (q.who === uid) q.blow = 0.3; }
+        if (q.blow > 0 && (q.blow -= dt) <= 0 && ko <= 0 && !climb && Math.abs(P.y) < 1 && Math.hypot(P.x - r.x, P.z - r.z) < 1.5) damage(8);
         q.fall += ((q.down > 0 ? 1 : 0) - q.fall) * Math.min(1, dt * (q.down > 0 ? 7 : 3));
         q.tilt.rotation.x = -q.fall * Math.PI / 2; q.tilt.position.y = q.fall * 0.14;
-        q.mx.update(q.down > 0 && q.hit <= 0 ? 0 : dt);
+        ["Idle_Loop", "Walk_Loop", "Sprint_Loop"].forEach((n, k) => { if (q.a[n]) q.a[n].setEffectiveWeight(q.st === k ? 1 : 0); });
+        q.mx.update(dt);
+      });
+      if (host && now - sentW > 120) {
+        sentW = now;
+        set(R(`${WORLD}/s`), JSON.stringify(npcs.map(q => [r2(q.root.position.x), r2(q.root.position.z), r2(q.root.rotation.y), q.st, r2(q.down), q.sw, q.ht, q.who]))).catch(fail);
       }
     };
     // sort un personnage des blocs, même si son centre est déjà à l'intérieur
@@ -467,9 +479,25 @@ export async function openSta3(net) {
         if (m === l) o.x -= l; else if (m === r) o.x += r; else if (m === u) o.z -= u; else o.z += v;
       }
     };
-    let hp = 5, hurt = 0, ko = 0, fall = 0, regen = 0;
+    let hp = 100, hurt = 0, ko = 0, fall = 0, regen = 0;
+    const damage = n => {
+      if (ko > 0) return;
+      hp = Math.max(0, hp - n); hurt = 0.35; regen = 5;
+      const act = acts.Hit_Chest; if (act) { act.reset().setLoop(THREE.LoopOnce); act.play(); }
+      if (!hp) { ko = 4; punchT = 0; }
+    };
+    const el = (css, text) => { const d = document.createElement("div"); d.style.cssText = "position:absolute;" + css; if (text) d.textContent = text; box.appendChild(d); return d; };
+    const flash = el("inset:0;pointer-events:none;box-shadow:inset 0 0 90px 30px #c00;opacity:0");
+    const bar = el("right:88px;top:calc(22px + env(safe-area-inset-top));width:150px;height:12px;background:#000a;border:2px solid #000"), life = el(""); bar.appendChild(life); life.style.cssText = "height:100%;background:#5cb85c";
+    const wasted = el("left:0;right:0;top:38%;text-align:center;pointer-events:none;font:900 64px Impact,sans-serif;letter-spacing:4px;color:#c8202a;text-shadow:0 0 6px #000;display:none", "WASTED");
+    // panneau admin (tout le monde ici est owner)
+    const adminB = el("right:12px;top:calc(84px + env(safe-area-inset-top));padding:8px 12px;border-radius:8px;background:#000a;color:#fff;font:700 13px sans-serif", "ADMIN");
+    const panel = el("right:12px;top:calc(124px + env(safe-area-inset-top));padding:10px;border-radius:10px;background:#000d;display:none"), rageB = document.createElement("button");
+    rageB.style.cssText = "padding:10px;border:0;border-radius:8px;background:#c8202a;color:#fff;font:700 14px sans-serif"; panel.appendChild(rageB);
+    const label = () => { rageB.textContent = rage ? "😇 Calmer les civils" : "👊 Tous les civils nous attaquent"; };
+    label(); on(adminB, "pointerdown", () => { panel.style.display = panel.style.display === "none" ? "block" : "none"; });
     // ---------- multijoueur : chemins Firebase propres à STA III (sta3players, sta3hits) ----------
-    const { R, set, update, remove, onValue, onDisconnect, uid, name } = net, CODE = "MAIN", SESS = Math.floor(Math.random() * 1e9);
+    const { get: dbGet, R, set, remove, onValue, onDisconnect, uid, name } = net, CODE = "MAIN", SESS = Math.floor(Math.random() * 1e9);
     const mine = `sta3players/${CODE}/${uid}`, remotes = new Map(), dealt = {}, seen = {};
     const fail = e => { console.warn("[STA III] réseau", e); msg.textContent = "⚠️ Multijoueur refusé par Firebase"; };
     onDisconnect(R(mine)).remove(); onDisconnect(R(`sta3hits/${CODE}/${uid}`)).remove();
@@ -503,10 +531,7 @@ export async function openSta3(net) {
         const h = all[from], old = seen[from];
         const dmg = old && old.s === h.s ? h.n - old.n : first ? 0 : h.n;
         seen[from] = { s: h.s, n: h.n };
-        if (dmg > 0 && ko <= 0) {
-          hurt = 0.35; regen = 6; const act = acts.Hit_Chest; if (act) { act.reset().setLoop(THREE.LoopOnce); act.play(); }
-          if ((hp -= dmg) <= 0) { ko = 3; punchT = 0; }
-        }
+        if (dmg > 0) damage(dmg * 12);
       }
       first = false;
     }, fail);
@@ -539,7 +564,26 @@ export async function openSta3(net) {
         q.mx.update(dt);
       }
     };
-    leave = () => { offP(); offH(); for (const path of [mine, `sta3hits/${CODE}/${uid}`]) remove(R(path)).catch(() => {}); };
+    const WORLD = `sta3world/${CODE}`;
+    const isHost = () => [...remotes.keys()].every(id => uid < id);
+    const players = () => [{ id: uid, x: P.x, y: P.y, z: P.z, dead: ko > 0 }, ...[...remotes].filter(([, q]) => q.to).map(([id, q]) => ({ id, x: q.to.x, y: q.to.y, z: q.to.z, dead: !!q.to.d }))];
+    const here = (await dbGet(R(`sta3players/${CODE}`)).catch(() => null))?.val();
+    if (!Object.keys(here || {}).some(id => id !== uid)) await remove(R(WORLD)).catch(() => {}); // personne : monde neuf
+    const hitSeen = {};
+    const offs = [
+      onValue(R(`${WORLD}/s`), s => { if (!isHost() && s.val()) JSON.parse(s.val()).forEach((v, k) => { if (npcs[k]) npcs[k].to = v; }); }, fail),
+      onValue(R(`${WORLD}/n`), s => grow(s.val() || 10), fail),
+      onValue(R(`${WORLD}/rage`), s => { rage = !!s.val(); label(); }, fail),
+      onValue(R(`${WORLD}/hit`), s => {
+        for (const [id, h] of Object.entries(s.val() || {})) {
+          if (h.t === hitSeen[id]) continue; hitSeen[id] = h.t;
+          if (isHost() && id !== uid) String(h.l).split(",").forEach(k => { if (npcs[k]) hitCivil(npcs[k], id, h); });
+        }
+      }, fail)
+    ];
+    on(rageB, "pointerdown", () => set(R(`${WORLD}/rage`), !rage).catch(fail));
+    on(addB, "pointerdown", () => { if (count < 25) set(R(`${WORLD}/n`), count + 1).catch(fail); });
+    leave = () => { offs.forEach(f => f()); offP(); offH(); for (const path of [mine, `sta3hits/${CODE}/${uid}`]) remove(R(path)).catch(() => {}); };
     const keys = {}, P = { x: 0, z: 4, y: 0, vy: 0, ry: Math.PI };
     let climb = null, yaw = 0, pitch = 0.35, jx = 0, jy = 0, jid = null, cid = null, lx = 0, ly = 0;
     const ground = () => boxes.reduce((t, b) => P.x > b.x0 && P.x < b.x1 && P.z > b.z0 && P.z < b.z1 && b.h <= P.y + 0.3 ? Math.max(t, b.h) : t, 0);
@@ -576,10 +620,11 @@ export async function openSta3(net) {
       const run = keys.ShiftLeft || keys.ShiftRight || (jid !== null && len > 0.95), speed = run ? 6.5 : 2.6;
       if (ko > 0) ix = iz = 0;
       const dx = ix * Math.cos(yaw) + iz * Math.sin(yaw), dz = iz * Math.cos(yaw) - ix * Math.sin(yaw), moving = Math.hypot(dx, dz) > 0.1;
-      if (ko > 0) { ix = iz = 0; if ((ko -= dt) <= 0) hp = 5; }
-      else if (hp < 5 && (regen -= dt) <= 0) { hp++; regen = 2; }
+      if (ko > 0) { ix = iz = 0; if ((ko -= dt) <= 0) { hp = 100; P.x = 0; P.z = 4; P.y = 0; P.vy = 0; climb = null; } }
+      else if (hp < 50 && (regen -= dt) <= 0) { hp++; regen = 0.25; } // comme GTA V : remonte jusqu'à la moitié
       hurt = Math.max(0, hurt - dt);
-      const hearts = "❤️".repeat(Math.max(0, hp)); if (hp < 5 && msg.textContent !== hearts) msg.textContent = hearts;
+      life.style.width = hp + "%"; life.style.background = hp > 25 ? "#5cb85c" : "#d9342b"; flash.style.opacity = hurt * 2.5;
+      wasted.style.display = ko > 0 && ko < 3.2 ? "block" : "none"; renderer.domElement.style.filter = ko > 0 ? "grayscale(1)" : "";
       restoreClimbPose(actor);
       if (climb) {
         climb.t = Math.min(1, climb.t + dt / climb.duration);
@@ -610,7 +655,7 @@ export async function openSta3(net) {
         const ex = P.x - q.root.position.x, ez = P.z - q.root.position.z, d = Math.hypot(ex, ez);
         if (!climb && q.down <= 0 && d && d < 0.65 && P.y < 1.6) { P.x += ex / d * (0.65 - d); P.z += ez / d * (0.65 - d); }
       }
-      updateNpcs(dt); updateRemotes(dt, now); send(now, moving && !climb ? speed : 0);
+      updateNpcs(dt, now); updateRemotes(dt, now); send(now, moving && !climb ? speed : 0);
       if (!climb) unclip(P, P.y);
       const want = climb ? "Idle_Loop" : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
       for (const n in acts) { // le coup pèse bien plus lourd que la marche sur le haut du corps

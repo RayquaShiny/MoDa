@@ -8,10 +8,10 @@ export async function openSta3() {
   box.style.cssText = "position:fixed;inset:0;z-index:9999;background:#9fc4e8;touch-action:none;user-select:none;-webkit-user-select:none";
   const btn = (t, css) => `<button style="position:absolute;width:64px;height:64px;border-radius:50%;border:0;font-size:26px;background:#0007;color:#fff;${css}">${t}</button>`;
   box.innerHTML = '<div style="position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;color:#fff;font:700 18px sans-serif;text-shadow:0 1px 3px #000">STA III<div id="s3msg" style="font-size:13px">Chargement…</div></div>' +
-    btn("✕", "right:12px;top:calc(10px + env(safe-area-inset-top))") + btn("⬆️", "right:20px;bottom:40px") + btn("👊", "right:100px;bottom:40px") +
+    btn("✕", "right:12px;top:calc(10px + env(safe-area-inset-top))") + btn("⬆️", "right:20px;bottom:40px") + btn("👊", "right:100px;bottom:40px") + btn("➕", "right:20px;bottom:120px") +
     '<div style="position:absolute;left:24px;bottom:32px;width:120px;height:120px;border-radius:50%;background:#0004"></div>';
   document.body.appendChild(box);
-  const [quit, jumpB, punchB] = box.querySelectorAll("button"), joy = box.lastElementChild, msg = box.querySelector("#s3msg");
+  const [quit, jumpB, punchB, addB] = box.querySelectorAll("button"), joy = box.lastElementChild, msg = box.querySelector("#s3msg");
   const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
   let stop = false, renderer = null;
   const close = () => { stop = true; running = false; off.forEach(f => f()); if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } box.remove(); };
@@ -174,7 +174,10 @@ export async function openSta3() {
     const mixer = new THREE.AnimationMixer(model), acts = {}, weights = {};
     for (const n of ["Idle_Loop", "Walk_Loop", "Sprint_Loop", "Jump_Loop", "Punch_Jab", "Punch_Cross"]) {
       const clip = ual.animations.find(c => c.name === n); if (!clip) continue;
-      acts[n] = mixer.clipAction(RT.retarget(ctx, model, mesh, ual.scene, srcMesh, clip, 24));
+      const full = RT.retarget(ctx, model, mesh, ual.scene, srcMesh, clip, 24);
+      // coups de poing : haut du corps seulement, les jambes continuent de marcher ou courir
+      if (n.startsWith("Punch")) full.tracks = full.tracks.filter(k => /^(Spine|Chest|Neck|Head|UpperArm|LowerArm|Hand)/.test(k.name));
+      acts[n] = mixer.clipAction(full);
       acts[n].play(); weights[n] = n === "Idle_Loop" ? 1 : 0; acts[n].setEffectiveWeight(weights[n]);
     }
     model.traverse(o => { if (o.material && o.material.map) o.material.map.encoding = THREE.LinearEncoding; }); // couleurs fidèles sans changer le décor
@@ -322,20 +325,71 @@ export async function openSta3() {
     const npcs = [];
     const loaded = await Promise.all([1, 2, 3, 4, 5].map(i => get(`./pnj${i}.glb`).catch(() => null)));
     if (stop) return;
-    loaded.forEach((file, i) => {
-      if (!file) return;
+    // Morphologie : déplace les sommets d'une copie de la géométrie (repère du modèle : z = haut, -y = avant)
+    const reshape = (mesh, type) => {
+      const geo = mesh.geometry = mesh.geometry.clone(), V = geo.attributes.position, J = geo.attributes.skinIndex, Wt = geo.attributes.skinWeight;
+      const bones = mesh.skeleton.bones, at = bones.map((_, k) => new THREE.Vector3().setFromMatrixPosition(mesh.skeleton.boneInverses[k].clone().invert()));
+      const id = n => bones.findIndex(q => q.name === n), chest = at[id("Chest")], spine = at[id("Spine")];
+      const fat = type === "gros" ? 1 : type === "rond" ? 0.5 : type === "mince" ? -0.4 : 0, bust = type === "poitrine" ? 0.075 : type === "poitrine+" ? 0.095 : 0;
+      const limbs = [];
+      for (const s of ["L", "R"]) for (const [u, v, k] of [["UpperLeg", "LowerLeg", 0.28], ["LowerLeg", "Foot", 0.14], ["UpperArm", "LowerArm", 0.3], ["LowerArm", "Hand", 0.15]]) limbs.push([id(u + "_" + s), at[id(u + "_" + s)], at[id(v + "_" + s)], k]);
+      const p = new THREE.Vector3(), d = new THREE.Vector3(), near = new THREE.Vector3(), line = new THREE.Line3();
+      for (let i = 0; i < V.count; i++) {
+        p.fromBufferAttribute(V, i); d.set(0, 0, 0);
+        const w = {}; for (const c of ["X", "Y", "Z", "W"]) w[J["get" + c](i)] = (w[J["get" + c](i)] || 0) + Wt["get" + c](i);
+        let torso = 0; for (const k in w) if (/^(Hips|Spine|Chest)$|Spine1/.test(bones[k].name)) torso += w[k];
+        if (fat) {
+          d.x = p.x * 0.38 * torso; d.y = (p.y - spine.y) * 0.35 * torso;
+          if (p.y < spine.y) d.y -= 0.11 * Math.exp(-(((p.z - spine.z) / 0.2) ** 2)) * torso;
+          for (const [k, A, B, amount] of limbs) if (w[k]) { line.set(A, B).closestPointToPoint(p, true, near); d.addScaledVector(near.subVectors(p, near), amount * w[k]); }
+          d.multiplyScalar(fat);
+        }
+        if (bust && p.y < chest.y - 0.02) for (const x of [-0.085, 0.085]) { const g = Math.exp(-(((p.x - x) / 0.085) ** 2 + ((p.z - chest.z + 0.07) / 0.11) ** 2)) * Math.min(1, torso); d.y -= bust * g; d.z -= bust * 0.05 * g; }
+        V.setXYZ(i, p.x + d.x, p.y + d.y, p.z + d.z);
+      }
+    };
+    // Couleurs des vêtements : on permute les canaux de la texture, sans toucher aux tons de peau
+    const recolor = (mat, style) => {
+      const img = mat.map.image, cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+      const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
+      const px = cx.getImageData(0, 0, cv.width, cv.height), a = px.data, [order, light] = style;
+      for (let i = 0; i < a.length; i += 4) {
+        const c = [a[i], a[i + 1], a[i + 2]];
+        if (c[0] > 95 && c[0] > c[1] + 15 && c[1] > c[2] + 5) continue;
+        for (let k = 0; k < 3; k++) a[i + k] = c[order[k]] * light;
+      }
+      cx.putImageData(px, 0, 0);
+      const tex = new THREE.CanvasTexture(cv); tex.flipY = false;
+      const m = mat.clone(); m.map = tex; return m;
+    };
+    const STYLES = [[[0, 1, 2], 1], [[2, 1, 0], 1], [[1, 0, 2], 1], [[1, 2, 0], 0.9], [[2, 0, 1], 1.1], [[0, 1, 2], 0.45], [[0, 1, 2], 1.4]];
+    const pick = l => l[Math.floor(Math.random() * l.length)], cache = [];
+    const spawn = (i, x, z, type, style) => {
+      const file = loaded[i]; if (!file) return;
       const body = THREE.SkeletonUtils.clone(file.scene), root = new THREE.Group(), tilt = new THREE.Group();
       let sk = null;
-      body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material.map) o.material.map.encoding = THREE.LinearEncoding; } if (!sk && o.isSkinnedMesh) sk = o; });
-      const c = RT.prepare(body, sk, ual.scene, srcMesh), mx = new THREE.AnimationMixer(body), a = {};
-      for (const n of ["Idle_Loop", "Hit_Chest", "Hit_Head"]) {
-        const clip = ual.animations.find(q => q.name === n);
-        if (clip) a[n] = mx.clipAction(RT.retarget(c, body, sk, ual.scene, srcMesh, clip, 24));
-      }
-      if (a.Idle_Loop) { a.Idle_Loop.play(); a.Idle_Loop.time = i * 0.4; }
-      tilt.add(body); root.add(tilt); root.position.set(-4.8 + i * 2.4, 0, 0); scene.add(root);
+      body.traverse(o => {
+        if (!o.isSkinnedMesh) return;
+        sk = sk || o; o.castShadow = true; o.frustumCulled = false;
+        if (o.material.map) o.material.map.encoding = THREE.LinearEncoding;
+        if (type !== "normal") reshape(o, type);
+        if (style && /body/.test(o.material.name)) o.material = recolor(o.material, style);
+      });
+      if (!cache[i]) { const c = RT.prepare(body, sk, ual.scene, srcMesh); cache[i] = ["Idle_Loop", "Hit_Chest", "Hit_Head"].map(n => { const clip = ual.animations.find(q => q.name === n); return clip && [n, RT.retarget(c, body, sk, ual.scene, srcMesh, clip, 24)]; }).filter(Boolean); }
+      const mx = new THREE.AnimationMixer(body), a = {};
+      for (const [n, clip] of cache[i]) a[n] = mx.clipAction(clip);
+      if (a.Idle_Loop) { a.Idle_Loop.play(); a.Idle_Loop.time = Math.random() * 2; }
+      tilt.add(body); root.add(tilt); root.position.set(x, 0, z); scene.add(root);
       npcs.push({ root, tilt, mx, a, hits: 0, down: 0, fall: 0, hit: 0, cur: null });
-    });
+    };
+    const clone = (x, z) => {
+      const i = Math.floor(Math.random() * 5), female = i === 1 || i === 3;
+      spawn(i, x, z, pick(female ? ["normal", "mince", "rond", "gros", "poitrine", "poitrine+"] : ["normal", "mince", "rond", "gros"]), pick(STYLES));
+    };
+    // les 5 d'origine, puis 5 clones au hasard
+    ["gros", "poitrine", "normal", "normal", "normal"].forEach((type, i) => spawn(i, -4.8 + i * 2.4, 0, type, null));
+    for (let i = 0; i < 5; i++) clone(-4.8 + i * 2.4, -2.5);
+    on(addB, "pointerdown", () => { if (npcs.length < 25) clone(-12 + Math.random() * 24, 10 + Math.random() * 10); });
     let punchT = 0, punchN = "Punch_Jab", struck = true;
     const punch = () => {
       if (climb || punchT > 0) return;
@@ -422,14 +476,17 @@ export async function openSta3() {
         if (!climb) { P.vy -= 18 * dt; P.y += P.vy * dt; const gy = ground(); if (P.y <= gy) { P.y = gy; P.vy = 0; } }
       }
       const air = !climb && P.y > ground() + 0.05;
+      if (climb) { punchT = 0; struck = true; } // l’escalade interrompt le coup
       if (punchT > 0) { punchT -= dt; if (!struck && punchT < 0.3) { struck = true; strike(); } }
       for (const q of npcs) { // on ne traverse pas les passants debout
         const ex = P.x - q.root.position.x, ez = P.z - q.root.position.z, d = Math.hypot(ex, ez);
         if (!climb && q.down <= 0 && d && d < 0.65 && P.y < 1.6) { P.x += ex / d * (0.65 - d); P.z += ez / d * (0.65 - d); }
       }
       updateNpcs(dt);
-      const want = climb ? "Idle_Loop" : punchT > 0 && acts[punchN] ? punchN : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
-      for (const n in acts) { weights[n] += ((n === want ? 1 : 0) - weights[n]) * Math.min(1, dt * 10); acts[n].setEffectiveWeight(weights[n]); }
+      const want = climb ? "Idle_Loop" : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
+      for (const n in acts) { // le coup pèse bien plus lourd que la marche sur le haut du corps
+        const goal = n.startsWith("Punch") ? (punchT > 0.08 && n === punchN ? 8 : 0) : (n === want ? 1 : 0);
+        weights[n] += (goal - weights[n]) * Math.min(1, dt * (n.startsWith("Punch") ? 18 : 10)); acts[n].setEffectiveWeight(weights[n]); }
       mixer.update(dt);
       player.position.set(P.x, P.y, P.z); player.rotation.y = P.ry;
       if (climb) poseModelClimb(actor, climb, RAD);

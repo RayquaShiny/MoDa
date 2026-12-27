@@ -8,10 +8,10 @@ export async function openSta3() {
   box.style.cssText = "position:fixed;inset:0;z-index:9999;background:#9fc4e8;touch-action:none;user-select:none;-webkit-user-select:none";
   const btn = (t, css) => `<button style="position:absolute;width:64px;height:64px;border-radius:50%;border:0;font-size:26px;background:#0007;color:#fff;${css}">${t}</button>`;
   box.innerHTML = '<div style="position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;color:#fff;font:700 18px sans-serif;text-shadow:0 1px 3px #000">STA III<div id="s3msg" style="font-size:13px">Chargement…</div></div>' +
-    btn("✕", "right:12px;top:calc(10px + env(safe-area-inset-top))") + btn("⬆️", "right:20px;bottom:40px") +
+    btn("✕", "right:12px;top:calc(10px + env(safe-area-inset-top))") + btn("⬆️", "right:20px;bottom:40px") + btn("👊", "right:100px;bottom:40px") +
     '<div style="position:absolute;left:24px;bottom:32px;width:120px;height:120px;border-radius:50%;background:#0004"></div>';
   document.body.appendChild(box);
-  const [quit, jumpB] = box.querySelectorAll("button"), joy = box.lastElementChild, msg = box.querySelector("#s3msg");
+  const [quit, jumpB, punchB] = box.querySelectorAll("button"), joy = box.lastElementChild, msg = box.querySelector("#s3msg");
   const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
   let stop = false, renderer = null;
   const close = () => { stop = true; running = false; off.forEach(f => f()); if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } box.remove(); };
@@ -172,7 +172,7 @@ export async function openSta3() {
     model.traverse(o => { if (!mesh && o.isSkinnedMesh) mesh = o; });
     const RT = makeUalRetargeter(THREE), ctx = RT.prepare(model, mesh, ual.scene, srcMesh);
     const mixer = new THREE.AnimationMixer(model), acts = {}, weights = {};
-    for (const n of ["Idle_Loop", "Walk_Loop", "Sprint_Loop", "Jump_Loop"]) {
+    for (const n of ["Idle_Loop", "Walk_Loop", "Sprint_Loop", "Jump_Loop", "Punch_Jab", "Punch_Cross"]) {
       const clip = ual.animations.find(c => c.name === n); if (!clip) continue;
       acts[n] = mixer.clipAction(RT.retarget(ctx, model, mesh, ual.scene, srcMesh, clip, 24));
       acts[n].play(); weights[n] = n === "Idle_Loop" ? 1 : 0; acts[n].setEffectiveWeight(weights[n]);
@@ -255,13 +255,16 @@ export async function openSta3() {
           const A = pos(a), J = pos(b), la = A.distanceTo(J), lb = J.distanceTo(pos(end));
           const dir = goal.clone().sub(A), d = Math.max(Math.abs(la - lb) + 0.01, Math.min(la + lb - 0.01, dir.length()));
           dir.normalize();
+          if (leg) pole = fwd.clone().multiplyScalar(-dir.y).addScaledVector(up, dir.dot(fwd)).addScaledVector(right, pole.dot(right) * 0.5);
+          const hinge = leg ? dir.clone().cross(pole).normalize() : null;
+          const front = (from, to) => hinge.clone().cross(pos(to).sub(pos(from)).normalize());
           const side = pole.clone().addScaledVector(dir, -pole.dot(dir)); if (side.lengthSq() < 1e-4) side.copy(right).addScaledVector(dir, -right.dot(dir)); side.normalize();
           const cos = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d)));
           const joint = A.clone().addScaledVector(dir, la * cos).addScaledVector(side, la * Math.sqrt(1 - cos * cos));
           aim(a, b, joint);
-          if (leg) twist(a, b, pole);
+          if (leg) twist(a, b, front(a, b));
           aim(b, end, A.clone().addScaledVector(dir, d));
-          if (leg) { twist(b, end, pole); flatFoot(end); }
+          if (leg) { twist(b, end, front(b, end)); flatFoot(end); }
           a.quaternion.copy(qa.slerp(a.quaternion.clone(), w)); b.quaternion.copy(qb.slerp(b.quaternion.clone(), w)); if (leg) end.quaternion.copy(qe.slerp(end.quaternion.clone(), w));
           a.updateMatrixWorld(true);
         };
@@ -315,13 +318,58 @@ export async function openSta3() {
         const lat = c.nx ? c.sz + (c.tz - c.sz) * k : c.sx + (c.tx - c.sx) * k;
         return { x: c.nx ? c.fx + c.nx * d : lat, z: c.nz ? c.fz + c.nz * d : lat, y: c.sy + climbCurve(yk, t) };
       };
+    // Passants immobiles : on peut les frapper, ils tombent au 3e coup puis se relèvent
+    const npcs = [];
+    const loaded = await Promise.all([1, 2, 3, 4, 5].map(i => get(`./pnj${i}.glb`).catch(() => null)));
+    if (stop) return;
+    loaded.forEach((file, i) => {
+      if (!file) return;
+      const body = THREE.SkeletonUtils.clone(file.scene), root = new THREE.Group(), tilt = new THREE.Group();
+      let sk = null;
+      body.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material.map) o.material.map.encoding = THREE.LinearEncoding; } if (!sk && o.isSkinnedMesh) sk = o; });
+      const c = RT.prepare(body, sk, ual.scene, srcMesh), mx = new THREE.AnimationMixer(body), a = {};
+      for (const n of ["Idle_Loop", "Hit_Chest", "Hit_Head"]) {
+        const clip = ual.animations.find(q => q.name === n);
+        if (clip) a[n] = mx.clipAction(RT.retarget(c, body, sk, ual.scene, srcMesh, clip, 24));
+      }
+      if (a.Idle_Loop) { a.Idle_Loop.play(); a.Idle_Loop.time = i * 0.4; }
+      tilt.add(body); root.add(tilt); root.position.set(-4.8 + i * 2.4, 0, 0); scene.add(root);
+      npcs.push({ root, tilt, mx, a, hits: 0, down: 0, fall: 0, hit: 0, cur: null });
+    });
+    let punchT = 0, punchN = "Punch_Jab", struck = true;
+    const punch = () => {
+      if (climb || punchT > 0) return;
+      punchN = punchN === "Punch_Jab" ? "Punch_Cross" : "Punch_Jab"; struck = false;
+      const act = acts[punchN]; punchT = act ? Math.min(0.7, act.getClip().duration / 1.3) : 0.4;
+      if (act) { act.reset().setLoop(THREE.LoopOnce); act.clampWhenFinished = true; act.timeScale = 1.3; act.play(); }
+    };
+    const strike = () => {
+      for (const q of npcs) {
+        const dx = q.root.position.x - P.x, dz = q.root.position.z - P.z, d = Math.hypot(dx, dz);
+        if (q.down > 0 || d > 1.3 || Math.abs(P.y) > 1 || (dx * Math.sin(P.ry) + dz * Math.cos(P.ry)) / (d || 1) < 0.5) continue;
+        q.root.rotation.y = Math.atan2(-dx, -dz);
+        q.root.position.x += dx / (d || 1) * 0.25; q.root.position.z += dz / (d || 1) * 0.25;
+        q.cur = q.a[punchN === "Punch_Jab" ? "Hit_Chest" : "Hit_Head"] || null;
+        if (q.cur) { q.cur.reset().setLoop(THREE.LoopOnce); q.cur.play(); q.hit = q.cur.getClip().duration; if (q.a.Idle_Loop) q.a.Idle_Loop.setEffectiveWeight(0); }
+        if (++q.hits >= 3) { q.down = 5; q.hits = 0; }
+      }
+    };
+    const updateNpcs = dt => {
+      for (const q of npcs) {
+        if (q.hit > 0 && (q.hit -= dt) <= 0) { if (q.cur) q.cur.stop(); if (q.a.Idle_Loop) q.a.Idle_Loop.setEffectiveWeight(1); }
+        q.down = Math.max(0, q.down - dt);
+        q.fall += ((q.down > 0 ? 1 : 0) - q.fall) * Math.min(1, dt * (q.down > 0 ? 7 : 3));
+        q.tilt.rotation.x = -q.fall * Math.PI / 2; q.tilt.position.y = q.fall * 0.14;
+        q.mx.update(q.down > 0 && q.hit <= 0 ? 0 : dt);
+      }
+    };
     const keys = {}, P = { x: 0, z: 4, y: 0, vy: 0, ry: Math.PI };
     let climb = null, yaw = 0, pitch = 0.35, jx = 0, jy = 0, jid = null, cid = null, lx = 0, ly = 0;
     const ground = () => boxes.reduce((t, b) => P.x > b.x0 && P.x < b.x1 && P.z > b.z0 && P.z < b.z1 && b.h <= P.y + 0.3 ? Math.max(t, b.h) : t, 0);
     const jump = () => { if (!climb && P.y <= ground() + 0.02) { P.vy = 6.9; } };
-    on(window, "keydown", e => { e.stopImmediatePropagation(); e.preventDefault(); if (e.code === "Escape") return close(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); }, true);
+    on(window, "keydown", e => { e.stopImmediatePropagation(); e.preventDefault(); if (e.code === "Escape") return close(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
     on(window, "keyup", e => { keys[e.code] = false; }, true);
-    on(jumpB, "pointerdown", jump);
+    on(jumpB, "pointerdown", jump); on(punchB, "pointerdown", punch);
     const stick = e => { const r = joy.getBoundingClientRect(); jx = (e.clientX - r.left - 60) / 50; jy = (e.clientY - r.top - 60) / 50; const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; } };
     on(joy, "pointerdown", e => { jid = e.pointerId; joy.setPointerCapture(jid); stick(e); });
     on(joy, "pointermove", e => { if (e.pointerId === jid) stick(e); });
@@ -337,7 +385,7 @@ export async function openSta3() {
       W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
     };
     resize();
-    msg.textContent = "ZQSD / flèches · Maj : courir · Espace : sauter · avance vers un cube pour grimper";
+    msg.textContent = "ZQSD / flèches · Maj : courir · Espace : sauter · F : frapper · avance vers un cube pour grimper";
 
     const RAD = 0.42;
     let last = performance.now();
@@ -374,7 +422,13 @@ export async function openSta3() {
         if (!climb) { P.vy -= 18 * dt; P.y += P.vy * dt; const gy = ground(); if (P.y <= gy) { P.y = gy; P.vy = 0; } }
       }
       const air = !climb && P.y > ground() + 0.05;
-      const want = climb ? "Idle_Loop" : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
+      if (punchT > 0) { punchT -= dt; if (!struck && punchT < 0.3) { struck = true; strike(); } }
+      for (const q of npcs) { // on ne traverse pas les passants debout
+        const ex = P.x - q.root.position.x, ez = P.z - q.root.position.z, d = Math.hypot(ex, ez);
+        if (!climb && q.down <= 0 && d && d < 0.65 && P.y < 1.6) { P.x += ex / d * (0.65 - d); P.z += ez / d * (0.65 - d); }
+      }
+      updateNpcs(dt);
+      const want = climb ? "Idle_Loop" : punchT > 0 && acts[punchN] ? punchN : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
       for (const n in acts) { weights[n] += ((n === want ? 1 : 0) - weights[n]) * Math.min(1, dt * 10); acts[n].setEffectiveWeight(weights[n]); }
       mixer.update(dt);
       player.position.set(P.x, P.y, P.z); player.rotation.y = P.ry;

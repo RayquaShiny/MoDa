@@ -375,12 +375,12 @@ export async function openSta3() {
         if (type !== "normal") reshape(o, type);
         if (style && /body/.test(o.material.name)) o.material = recolor(o.material, style);
       });
-      if (!cache[i]) { const c = RT.prepare(body, sk, ual.scene, srcMesh); cache[i] = ["Idle_Loop", "Hit_Chest", "Hit_Head", "Walk_Loop", "Punch_Jab"].map(n => { const clip = ual.animations.find(q => q.name === n); return clip && [n, RT.retarget(c, body, sk, ual.scene, srcMesh, clip, 24)]; }).filter(Boolean); }
+      if (!cache[i]) { const c = RT.prepare(body, sk, ual.scene, srcMesh); cache[i] = ["Idle_Loop", "Hit_Chest", "Hit_Head", "Walk_Loop", "Punch_Jab", "Sprint_Loop"].map(n => { const clip = ual.animations.find(q => q.name === n); return clip && [n, RT.retarget(c, body, sk, ual.scene, srcMesh, clip, 24)]; }).filter(Boolean); }
       const mx = new THREE.AnimationMixer(body), a = {};
       for (const [n, clip] of cache[i]) a[n] = mx.clipAction(clip);
       if (a.Idle_Loop) { a.Idle_Loop.play(); a.Idle_Loop.time = Math.random() * 2; }
       tilt.add(body); root.add(tilt); root.position.set(x, 0, z); scene.add(root);
-      npcs.push({ female: i === 1 || i === 3, angry: 0, wait: 0, swing: 0, root, tilt, mx, a, hits: 0, down: 0, fall: 0, hit: 0, cur: null });
+      npcs.push({ flee: 0, turn: 0, female: i === 1 || i === 3, angry: 0, wait: 0, swing: 0, root, tilt, mx, a, hits: 0, down: 0, fall: 0, hit: 0, cur: null });
     };
     const clone = (x, z) => {
       const i = Math.floor(Math.random() * 5), female = i === 1 || i === 3;
@@ -409,6 +409,8 @@ export async function openSta3() {
         if (q.angry <= 0 && Math.random() < (q.female ? 0.04 : 0.85)) q.wait = 0.6;
         if (q.angry > 0 || q.wait === 0.6) q.angry = 10;
         q.swing = 0;
+        if (q.female && q.angry <= 0) q.flee = 8; // pas de riposte : elle s'enfuit
+        else q.flee = 0;
         if (++q.hits >= 3) { q.down = 5; q.hits = 0; }
       }
     };
@@ -420,6 +422,15 @@ export async function openSta3() {
         const r = q.root.position, dx = P.x - r.x, dz = P.z - r.z, d = Math.hypot(dx, dz);
         const active = q.angry > 0 && q.down <= 0 && q.hit <= 0 && ko <= 0 && d < 12;
         const walking = active && d > 1.05 && q.swing <= 0;
+        const fleeing = q.flee > 0 && q.down <= 0 && q.hit <= 0 && q.fall < 0.1;
+        if (q.down <= 0) q.flee = Math.max(0, q.flee - dt);
+        if (fleeing) { // à l'opposé du joueur ; elle contourne si un cube ou le bord la bloque
+          const dir = Math.atan2(-dx, -dz) + q.turn, ox = r.x, oz = r.z;
+          r.x = Math.max(-29, Math.min(29, r.x + Math.sin(dir) * 4.5 * dt)); r.z = Math.max(-29, Math.min(29, r.z + Math.cos(dir) * 4.5 * dt)); unclip(r, 0);
+          if (Math.hypot(r.x - ox, r.z - oz) < 2.7 * dt) q.turn += Math.PI / 3;
+          q.root.rotation.y = Math.atan2(r.x - ox, r.z - oz);
+        } else q.turn = 0;
+        if (q.a.Sprint_Loop) { q.a.Sprint_Loop.play(); q.a.Sprint_Loop.setEffectiveWeight(fleeing ? 1 : 0); }
         if (active) q.root.rotation.y = Math.atan2(dx, dz);
         if (walking) { r.x += dx / d * 2 * dt; r.z += dz / d * 2 * dt; unclip(r, 0); }
         else if (active && d <= 1.15 && q.wait <= 0 && q.swing <= 0 && Math.abs(P.y) < 1) {
@@ -439,7 +450,7 @@ export async function openSta3() {
           if (q.swing <= 0 && q.a.Punch_Jab) q.a.Punch_Jab.stop();
         }
         if (q.a.Walk_Loop) { q.a.Walk_Loop.play(); q.a.Walk_Loop.setEffectiveWeight(walking ? 1 : 0); }
-        if (q.a.Idle_Loop && q.hit <= 0) q.a.Idle_Loop.setEffectiveWeight(walking || q.swing > 0 ? 0 : 1);
+        if (q.a.Idle_Loop && q.hit <= 0) q.a.Idle_Loop.setEffectiveWeight(walking || fleeing || q.swing > 0 ? 0 : 1);
         q.fall += ((q.down > 0 ? 1 : 0) - q.fall) * Math.min(1, dt * (q.down > 0 ? 7 : 3));
         q.tilt.rotation.x = -q.fall * Math.PI / 2; q.tilt.position.y = q.fall * 0.14;
         q.mx.update(q.down > 0 && q.hit <= 0 ? 0 : dt);

@@ -151,7 +151,7 @@ export async function openSta3(net) {
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;margin:0;border:0;border-radius:0";
     box.prepend(renderer.domElement);
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc4e8);
-    const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
+    const cam = new THREE.PerspectiveCamera(60, 1, 0.3, 5000);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x555560, 0.85));
     const sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(15, 30, 10); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, far: 90 }); scene.add(sun);
@@ -490,7 +490,22 @@ export async function openSta3(net) {
     const boom = at => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.8 })); m.position.copy(at); m.userData.boom = true; effect(m, 0.4); };
     const blocked = p => boxes.some(b => p.y < b.h && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1);
     let wi = 0, firing = false, aiming = false;
-    block(0, -1.1, 0, 700, 1, 700, 0x6f7f5a); // grand terrain autour de la plaque pour voler
+    block(0, -1.1, 0, 4000, 1, 4000, 0x6f7f5a); // grand terrain autour de la plaque pour voler
+    { // des repères à voir depuis le ciel : routes, maisons, immeubles et nuages (les mêmes pour tout le monde)
+      let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let k = -300; k <= 300; k += 100) if (k) { block(k, -0.55, 0, 8, 0.05, 700, 0x44464a); block(0, -0.54, k, 700, 0.05, 8, 0x44464a); }
+      const colors = [0xd8c7a8, 0xb5553c, 0xe6e2da, 0x7b8fa6, 0xc9a24b];
+      for (let x = -250; x <= 250; x += 100) for (let z = -250; z <= 250; z += 100) for (let n = 0; n < 3; n++) {
+        const bx = x + (rnd() - 0.5) * 70, bz = z + (rnd() - 0.5) * 70, w = 7 + rnd() * 9, h = 4 + rnd() * rnd() * 30, c = colors[Math.floor(rnd() * 5)];
+        if (Math.abs(bx) < 60 && Math.abs(bz) < 60) continue; // place libre autour du parking
+        block(bx, h / 2 - 0.6, bz, w, h, w, c); boxes.push({ x0: bx - w / 2, x1: bx + w / 2, z0: bz - w / 2, z1: bz + w / 2, h: h - 0.6 });
+      }
+      const puff = new THREE.SphereGeometry(1, 10, 8), white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+      for (let n = 0; n < 40; n++) {
+        const x = (rnd() - 0.5) * 900, y = 100 + rnd() * 90, z = (rnd() - 0.5) * 900;
+        for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(puff, white); m.position.set(x + k * 9 - 9, y + rnd() * 3, z + rnd() * 6); m.scale.set(9 + rnd() * 6, 4 + rnd() * 2, 7 + rnd() * 4); scene.add(m); }
+      }
+    }
     const mJet = await get("./jet.glb").catch(() => null);
     if (stop) return;
     const realJet = () => { // oriente, met à la taille et pose au sol le modèle téléchargé
@@ -532,16 +547,29 @@ export async function openSta3(net) {
     const mHeli = await get("./heli.glb").catch(() => null);
     if (stop) return;
     const makeHeli = () => {
-      const heli = new THREE.Group(); let spin = () => {};
+      const heli = new THREE.Group(); let spin = () => {}, top3 = 3;
       if (mHeli) {
         const turner = new THREE.Group(), m = THREE.SkeletonUtils.clone(mHeli.scene); turner.add(m);
-        const measure = () => { turner.updateMatrixWorld(true); return new THREE.Box3().setFromObject(turner); };
+        const mx = new THREE.AnimationMixer(m); mHeli.animations.forEach(a => mx.clipAction(a).play()); mx.update(0); spin = dt => mx.update(dt);
+        const measure = () => { // mesure les vrais sommets affichés (les modèles animés trompent Box3)
+          turner.updateMatrixWorld(true);
+          const box = new THREE.Box3(), v = new THREE.Vector3();
+          m.traverse(o => {
+            if (!o.isMesh) return;
+            if (o.isSkinnedMesh) o.skeleton.update();
+            const a = o.geometry.attributes.position;
+            for (let k = 0; k < a.count; k++) { v.fromBufferAttribute(a, k); if (o.isSkinnedMesh) o.boneTransform(k, v); box.expandByPoint(v.applyMatrix4(o.matrixWorld)); }
+          });
+          return box;
+        };
         let size = measure().getSize(new THREE.Vector3());
         if (size.x > size.z * 1.3) turner.rotation.y = Math.PI / 2;
-        turner.scale.setScalar(9 / Math.max(size.x, size.z));
-        const box = measure(), c = box.getCenter(new THREE.Vector3()); turner.position.set(-c.x, -box.min.y, -c.z);
-        m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-        const mx = new THREE.AnimationMixer(m); mHeli.animations.forEach(a => mx.clipAction(a).play()); spin = dt => mx.update(dt);
+        turner.scale.setScalar(16 / Math.max(size.x, size.z));
+        const box = measure(), c = box.getCenter(new THREE.Vector3()); turner.position.set(-c.x, -box.min.y, -c.z); top3 = box.max.y - box.min.y;
+        m.traverse(o => { // faces visibles des deux côtés : l'intérieur de la cabine n'est plus vide
+          if (!o.isMesh) return; o.castShadow = true; o.frustumCulled = false;
+          [].concat(o.material).forEach(mat => { mat.side = THREE.DoubleSide; mat.depthWrite = true; mat.needsUpdate = true; });
+        });
         heli.add(turner);
       } else {
         const part = (w, h, d, color, x, y, z, to = heli) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })); q.position.set(x, y, z); q.castShadow = true; to.add(q); return q; };
@@ -552,13 +580,15 @@ export async function openSta3(net) {
         part(8.6, 0.05, 0.28, 0x1b1b1b, 0, 0, 0, top); part(0.28, 0.05, 8.6, 0x1b1b1b, 0, 0, 0, top); part(0.05, 1.6, 0.14, 0x1b1b1b, 0, 0, 0, tail);
         spin = dt => { top.rotation.y += dt * 22; tail.rotation.x += dt * 30; };
       }
-      heli.userData = { heli: true, spin }; heli.rotation.order = "YXZ"; scene.add(heli); return heli;
+      const pilot = THREE.SkeletonUtils.clone(man.scene); pilot.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+      pilot.position.set(0.45, mHeli ? top3 * 0.2 - 0.35 : 0.5, mHeli ? 2.6 : 1.2); pilot.visible = false; heli.add(pilot);
+      heli.userData = { heli: true, spin, pilot, reach: mHeli ? 7 : 4, top: mHeli ? top3 * 0.9 : 2.4 }; heli.rotation.order = "YXZ"; scene.add(heli); return heli;
     };
     const HOME = [[-18, 18], [18, 18], [0, 22]]; // places de parking : 2 avions + 1 hélico
     const jets = [makeJet(), makeJet(), makeHeli()];
     jets.forEach((m, k) => { m.position.set(HOME[k][0], 0, HOME[k][1]); m.rotation.y = Math.PI; });
     let ride = null, speed3 = 0, jp = 0, gas = false, missileAt = 0;
-    const near = () => jets.find(j => j.visible && Math.hypot(j.position.x - P.x, j.position.z - P.z) < 4.5 && Math.abs(j.position.y - P.y) < 2);
+    const near = () => jets.find(j => j.visible && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
     const canExit = () => P.y <= ground() + 0.1 && Math.abs(speed3) <= 6;
     const board = () => {
       if (ride) { if (!canExit()) return; ride = null; P.x += Math.cos(P.ry) * 3; P.z -= Math.sin(P.ry) * 3; speed3 = vy = 0; return; }
@@ -604,7 +634,16 @@ export async function openSta3(net) {
       }
       for (const c of jets) {
         const u = c.userData; if (!c.visible) continue;
-        if (u.heli) u.spin(ride === c ? dt : 0);
+        if (u.heli) {
+          u.spin(ride === c ? dt : 0); u.pilot.visible = ride === c;
+          if (ride === c) {
+            const f = new THREE.Vector3(Math.sin(c.rotation.y), 0, Math.cos(c.rotation.y)), down = new THREE.Vector3(f.x * 0.15, -1, f.z * 0.15), flat = f.clone().setY(-0.1);
+            for (const side of ["R", "L"]) {
+              const [a, b, e] = ["UpperLeg_", "LowerLeg_", "Foot_"].map(n => u.pilot.getObjectByName(n + side));
+              if (a && b && e) { aim(a, b, flat); aim(b, e, down); }
+            }
+          }
+        }
         if (!u.side) continue;
         updateWing(c);
         if (Math.random() < dt * 14) fire(c.position.clone().add(new THREE.Vector3(0, 1.6, 0)), 0.35, 0x444444, 0.9); // fumée
@@ -620,9 +659,9 @@ export async function openSta3(net) {
       setWing(ride, side);
     };
     const wingTouches = () => {
-      const u = ride.userData, reach = u.heli ? 4 : 3.4;
+      const u = ride.userData, reach = u.heli ? u.reach : 3.4;
       for (const side of [1, -1]) {
-        const y = P.y + (u.heli ? 2.4 : 1.3 + side * Math.sin(roll) * reach);
+        const y = P.y + (u.heli ? u.top : 1.3 + side * Math.sin(roll) * reach);
         const tip = { x: P.x + Math.cos(P.ry) * side * reach, y, z: P.z - Math.sin(P.ry) * side * reach };
         if (blocked(tip) || (!u.heli && y < 0.05 && speed3 > 20)) return side;
       }
@@ -1115,8 +1154,8 @@ export async function openSta3(net) {
       if (ride) { // caméra qui suit avec un léger retard, s'incline dans les virages et s'ouvre avec la vitesse
         const k = Math.min(1, dt * 4);
         camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * k; camP += (jp - camP) * k;
-        const back = 13 + Math.abs(speed3) * 0.05, fx3 = Math.sin(camRy) * Math.cos(camP), fz3 = Math.cos(camRy) * Math.cos(camP), fy3 = Math.sin(camP);
-        cam.position.set(P.x - fx3 * back, Math.max(0.8, P.y + 4 - fy3 * back), P.z - fz3 * back); cam.lookAt(P.x + fx3 * 6, P.y + 1.5 + fy3 * 6, P.z + fz3 * 6); cam.rotateZ(-roll * 0.35);
+        const back = (ride.userData.heli ? 21 : 13) + Math.abs(speed3) * 0.05, fx3 = Math.sin(camRy) * Math.cos(camP), fz3 = Math.cos(camRy) * Math.cos(camP), fy3 = Math.sin(camP);
+        cam.position.set(P.x - fx3 * back, Math.max(0.8, P.y + 4 - fy3 * back), P.z - fz3 * back); cam.lookAt(P.x + fx3 * 6, P.y + 1.5 + fy3 * 6 - Math.min(P.y, 150) * 0.05, P.z + fz3 * 6); // plus haut = on regarde un peu vers le sol cam.rotateZ(-roll * 0.35);
         cam.fov = 60 + Math.abs(speed3) * 0.18; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
         lock = findLock();
         const aimAt = lock ? lock.clone().setY(lock.y + 1) : new THREE.Vector3(P.x + Math.sin(P.ry) * Math.cos(jp) * 60, P.y + 1 + Math.sin(jp) * 60, P.z + Math.cos(P.ry) * Math.cos(jp) * 60);

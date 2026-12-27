@@ -11,6 +11,7 @@ import {startBlockDash,createBlockDashClient,soloActive,soloSave} from "./blockd
 import {createHighwayClient} from "./highway.js";
 import {startCandy,createCandyClient} from "./candy.js";
 import {createSta2Client} from "./sta2.js";
+import {openSta3} from "./sta3.js";
 import {createFishClient} from "./fishgrow.js";
 import {createDinoClient} from "./dino.js";
 import {createVoice} from "./voice.js";
@@ -348,7 +349,7 @@ const mkLobby=game=>async()=>{
   await set(R(`lobbies/${c}`),{host:me.uid,game,status:"lobby",opts:{sp:1,wr:0,bo:1},players:{[me.uid]:{name:me.name,color:COLORS[0],ready:true,...ownTag()}}});
   onDisconnect(R(`lobbies/${c}`)).remove();enter(c);
 };
-$("tsnake").onclick=mkLobby("snake");$("tcandy").onclick=()=>joinCandy();$("tsta").onclick=()=>joinSta();$("tsurv").onclick=mkLobby("surv");$("tbr").onclick=mkLobby("br");$("ttk").onclick=mkLobby("tk");$("tlab").onclick=mkLobby("lab");$("tsim").onclick=mkLobby("sim");$("tsumo").onclick=mkLobby("sumo");$("tbarre").onclick=mkLobby("barre");$("tfruit").onclick=mkLobby("fruit");$("tamog").onclick=mkLobby("amog");$("tblockdash").onclick=mkLobby("blockdash");$("tfish").onclick=()=>joinFish();$("thighway").onclick=()=>joinHighway();$("tsta2").onclick=()=>joinSta2();$("tdino").onclick=()=>joinDino();
+$("tsnake").onclick=mkLobby("snake");$("tcandy").onclick=()=>joinCandy();$("tsta").onclick=()=>joinSta();$("tsta3").onclick=()=>{if(auth.currentUser?.email==="rayqua@moda.owner")openSta3()};onAuthStateChanged(auth,u=>{$("tsta3").hidden=u?.email!=="rayqua@moda.owner"});$("tsurv").onclick=mkLobby("surv");$("tbr").onclick=mkLobby("br");$("ttk").onclick=mkLobby("tk");$("tlab").onclick=mkLobby("lab");$("tsim").onclick=mkLobby("sim");$("tsumo").onclick=mkLobby("sumo");$("tbarre").onclick=mkLobby("barre");$("tfruit").onclick=mkLobby("fruit");$("tamog").onclick=mkLobby("amog");$("tblockdash").onclick=mkLobby("blockdash");$("tfish").onclick=()=>joinFish();$("thighway").onclick=()=>joinHighway();$("tsta2").onclick=()=>joinSta2();$("tdino").onclick=()=>joinDino();
 // ---------- Highway Builder : jeu solo en 3D, pas de lobby à remplir (un lobby privé « en cours » est créé pour toi) ----------
 async function joinHighway(){
   if(isMaintained("highway"))return toast(maintMsg("highway"));

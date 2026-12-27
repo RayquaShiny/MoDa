@@ -1,0 +1,382 @@
+/* MoDa : STA III (réservé à rayqua). Animations et escalade reprises de sta2.js. */
+const CDN = "https://cdn.jsdelivr.net/npm/three@0.126.0/examples/js/";
+const load = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error(src)); }; document.head.appendChild(s); });
+let running = false;
+export async function openSta3() {
+  if (running) return; running = true;
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:9999;background:#9fc4e8;touch-action:none;user-select:none;-webkit-user-select:none";
+  const btn = (t, css) => `<button style="position:absolute;width:64px;height:64px;border-radius:50%;border:0;font-size:26px;background:#0007;color:#fff;${css}">${t}</button>`;
+  box.innerHTML = '<div style="position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;color:#fff;font:700 18px sans-serif;text-shadow:0 1px 3px #000">STA III<div id="s3msg" style="font-size:13px">Chargement…</div></div>' +
+    btn("✕", "right:12px;top:calc(10px + env(safe-area-inset-top))") + btn("⬆️", "right:20px;bottom:40px") +
+    '<div style="position:absolute;left:24px;bottom:32px;width:120px;height:120px;border-radius:50%;background:#0004"></div>';
+  document.body.appendChild(box);
+  const [quit, jumpB] = box.querySelectorAll("button"), joy = box.lastElementChild, msg = box.querySelector("#s3msg");
+  const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
+  let stop = false, renderer = null;
+  const close = () => { stop = true; running = false; off.forEach(f => f()); if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } box.remove(); };
+  quit.onclick = close;
+  try {
+    if (!window.THREE) await load("https://cdnjs.cloudflare.com/ajax/libs/three.js/r126/three.min.js");
+    const THREE = window.THREE;
+    if (!THREE.GLTFLoader) await load(CDN + "loaders/GLTFLoader.js");
+    if (!THREE.SkeletonUtils) await load(CDN + "utils/SkeletonUtils.js");
+    const loader = new THREE.GLTFLoader(), get = u => new Promise((ok, ko) => loader.load(new URL(u, import.meta.url).href, ok, undefined, ko));
+    const [man, ual] = await Promise.all([get("./casual-man.glb"), get("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb")]);
+    if (stop) return;
+
+      const UAL_BONE_MAP = {
+        Hips:"pelvis", Spine:"spine_01", Chest:"spine_03", Neck:"neck_01", Head:"Head",
+        UpperArm_L:"upperarm_l", LowerArm_L:"lowerarm_l", Hand_L:"hand_l",
+        UpperArm_R:"upperarm_r", LowerArm_R:"lowerarm_r", Hand_R:"hand_r",
+        UpperLeg_L:"thigh_l", LowerLeg_L:"calf_l", Foot_L:"foot_l",
+        UpperLeg_R:"thigh_r", LowerLeg_R:"calf_r", Foot_R:"foot_r"
+      };
+      // Retargeting UAL -> rigs MoDa, calculé dans l'espace monde (indépendant des axes locaux et de la T-pose / A-pose).
+      const makeUalRetargeter = (THREE) => {
+        const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+        // Table cible -> source (les os de la cible sont insensibles à la casse / aux « _ »).
+        // mode : "full" = delta complet depuis la pose de repos (tronc, tête) ; "swing" = aligne la direction de l'os sur celle de la source (bras, jambes) ;
+        //        "leaf" = mouvement propre de l'os par rapport à son parent (mains, pieds).
+        const SPEC = [
+          ["Hips", "pelvis", "full"], ["Spine", "spine_01", "full"], ["Chest", "spine_03", "full"], ["Neck", "neck_01", "full"], ["Head", "Head", "leaf"],
+          ["UpperArm_L", "upperarm_l", "swing", "LowerArm_L"], ["LowerArm_L", "lowerarm_l", "swing", "Hand_L"], ["Hand_L", "hand_l", "leaf"],
+          ["UpperArm_R", "upperarm_r", "swing", "LowerArm_R"], ["LowerArm_R", "lowerarm_r", "swing", "Hand_R"], ["Hand_R", "hand_r", "leaf"],
+          ["UpperLeg_L", "thigh_l", "swing", "LowerLeg_L"], ["LowerLeg_L", "calf_l", "swing", "Foot_L"], ["Foot_L", "foot_l", "leaf"],
+          ["UpperLeg_R", "thigh_r", "swing", "LowerLeg_R"], ["LowerLeg_R", "calf_r", "swing", "Foot_R"], ["Foot_R", "foot_r", "leaf"]
+        ];
+        const norm = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
+        const quatOf = m => { m.decompose(_p, _q, _s); return _q.clone(); };
+        const posOf = m => new THREE.Vector3().setFromMatrixPosition(m);
+
+        // Repos d'un squelette, dans l'espace du modèle : { bone: {q, pos} } d'après skeleton.boneInverses (indépendant de la pose actuelle).
+        const restOf = (mesh, frame) => {
+          mesh.updateMatrixWorld(true); frame.updateMatrixWorld(true);
+          const frameInv = new THREE.Matrix4().copy(frame.matrixWorld).invert();
+          const bindInv = new THREE.Matrix4().copy(mesh.bindMatrix).invert();
+          const meshToFrame = new THREE.Matrix4().multiplyMatrices(frameInv, mesh.matrixWorld);
+          const out = new Map();
+          mesh.skeleton.bones.forEach((b, i) => {
+            const w = new THREE.Matrix4().copy(mesh.skeleton.boneInverses[i]).invert();        // monde au moment du bind
+            const inFrame = new THREE.Matrix4().multiplyMatrices(meshToFrame, new THREE.Matrix4().multiplyMatrices(bindInv, w));
+            out.set(b, { q: quatOf(inFrame), pos: posOf(inFrame) });
+          });
+          return out;
+        };
+
+        const srcCache = new WeakMap();
+        const prepare = (targetModel, targetMesh, srcRoot, srcMesh) => {
+          const tRest = restOf(targetMesh, targetModel);
+          let sRest = srcCache.get(srcMesh); if (!sRest) { sRest = restOf(srcMesh, srcRoot); srcCache.set(srcMesh, sRest); }
+          const tBy = new Map(), sBy = new Map();
+          targetMesh.skeleton.bones.forEach(b => tBy.set(norm(b.name), b));
+          srcMesh.skeleton.bones.forEach(b => sBy.set(norm(b.name), b));
+          const items = [], missing = [];
+          for (const [tn, sn, mode, childName] of SPEC) {
+            const t = tBy.get(norm(tn)), s = sBy.get(norm(sn));
+            if (!t || !s) { missing.push(tn + (t ? "" : " (cible)") + (s ? "" : " (source)")); continue; }
+            const it = { t, s, mode, tn };
+            if (mode === "swing") { const ct = tBy.get(norm(childName)), cs = sBy.get(norm(SPEC.find(x => x[0] === childName)[1])); if (!ct || !cs) { it.mode = "full"; } else { it.ct = ct; it.cs = cs; } }
+            items.push(it);
+          }
+          // Ordre : parents d'abord (ordre de profondeur dans la hiérarchie de la cible).
+          const depth = b => { let d = 0; for (let o = b; o && o !== targetModel; o = o.parent) d++; return d; };
+          items.sort((a, b) => depth(a.t) - depth(b.t));
+          return { tRest, sRest, items, missing };
+        };
+
+        // Retourne un THREE.AnimationClip dont les pistes se nomment « Os.quaternion » (mixer sur le modèle entier).
+        const retarget = (ctx, targetModel, targetMesh, srcRoot, srcMesh, srcClip, fps = 24) => {
+          const { tRest, sRest, items } = ctx;
+          const mixer = new THREE.AnimationMixer(srcRoot);
+          const action = mixer.clipAction(srcClip); action.play();
+          const frameInv = new THREE.Matrix4(), srcInv = new THREE.Matrix4();
+          targetModel.updateMatrixWorld(true);
+          const nF = Math.max(2, Math.round(srcClip.duration * fps) + 1);
+          const times = new Float32Array(nF), vals = items.map(() => new Float32Array(nF * 4));
+          // Orientation monde (dans le modèle) du parent hors-squelette (Armature…), constante.
+          const armQ = new Map();
+          items.forEach(it => { const p = it.t.parent; if (p && !p.isBone && !armQ.has(p)) { frameInv.copy(targetModel.matrixWorld).invert(); armQ.set(p, quatOf(new THREE.Matrix4().multiplyMatrices(frameInv, p.matrixWorld))); } });
+          const newW = new Map();   // os cible -> quaternion monde recalculé pour l'image courante
+          const worldOf = b => { if (newW.has(b)) return newW.get(b); const p = b.parent; const pq = p && p.isBone ? worldOf(p) : (armQ.get(p) || new THREE.Quaternion()); const r = tRest.get(b); const rp = p && p.isBone ? tRest.get(p).q : (armQ.get(p) || new THREE.Quaternion()); const q = pq.clone().multiply(rp.clone().invert()).multiply(r.q); newW.set(b, q); return q; };   // os non piloté : garde sa rotation locale de repos
+          for (let f = 0; f < nF; f++) {
+            const t = Math.min(srcClip.duration, f / fps); times[f] = t;
+            mixer.setTime(t); srcRoot.updateMatrixWorld(true);
+            srcInv.copy(srcRoot.matrixWorld).invert();
+            const sQ = new Map(), sP = new Map();
+            items.forEach(it => { _m.multiplyMatrices(srcInv, it.s.matrixWorld); sQ.set(it.s, quatOf(_m)); sP.set(it.s, posOf(_m)); });
+            newW.clear();
+            const delta = new Map();   // delta monde de chaque os piloté (pour les « leaf »)
+            items.forEach((it, i) => {
+              const tr = tRest.get(it.t), sr = sRest.get(it.s);
+              let q;
+              if (it.mode === "full") {
+                q = sQ.get(it.s).clone().multiply(sr.q.clone().invert()).multiply(tr.q);
+                delta.set(it.t, q.clone().multiply(tr.q.clone().invert()));
+              } else if (it.mode === "swing") {
+                const p = it.t.parent; const pq = p && p.isBone ? worldOf(p) : (armQ.get(p) || new THREE.Quaternion()); const rp = p && p.isBone ? tRest.get(p).q : (armQ.get(p) || new THREE.Quaternion());
+                const q0 = pq.clone().multiply(rp.clone().invert()).multiply(tr.q);        // sans mouvement propre
+                const restDirW = tRest.get(it.ct).pos.clone().sub(tr.pos).normalize();
+                const restDirLocal = restDirW.clone().applyQuaternion(tr.q.clone().invert());
+                const cur = restDirLocal.clone().applyQuaternion(q0).normalize();
+                const want = sP.get(it.cs).clone().sub(sP.get(it.s)).normalize();
+                q = new THREE.Quaternion().setFromUnitVectors(cur, want).multiply(q0);
+                delta.set(it.t, q.clone().multiply(tr.q.clone().invert()));
+              } else {   // leaf : suit son parent, plus son mouvement propre
+                const par = it.t.parent; const pd = par && delta.get(par) ? delta.get(par) : new THREE.Quaternion();
+                const srcPar = it.s.parent; const sd = (srcPar && sQ.has(srcPar) && sRest.get(srcPar)) ? sQ.get(srcPar).clone().multiply(sRest.get(srcPar).q.clone().invert()) : new THREE.Quaternion();
+                const own = sQ.get(it.s).clone().multiply(sr.q.clone().invert());
+                const rel = own.clone().multiply(sd.clone().invert());                       // mouvement propre dans le repère monde
+                q = rel.multiply(pd).multiply(tr.q);
+                delta.set(it.t, q.clone().multiply(tr.q.clone().invert()));
+              }
+              newW.set(it.t, q);
+            });
+            items.forEach((it, i) => {
+              const p = it.t.parent; const pq = p && p.isBone ? worldOf(p) : (armQ.get(p) || new THREE.Quaternion());
+              const local = pq.clone().invert().multiply(newW.get(it.t)).normalize();
+              vals[i].set([local.x, local.y, local.z, local.w], f * 4);
+            });
+          }
+          mixer.stopAllAction(); mixer.uncacheRoot(srcRoot);
+          const tracks = items.map((it, i) => new THREE.QuaternionKeyframeTrack(it.t.name + ".quaternion", times, vals[i]));
+          return new THREE.AnimationClip(srcClip.name, srcClip.duration, tracks);
+        };
+        return { prepare, retarget };
+      };
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.shadowMap.enabled = true;
+    renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+    box.prepend(renderer.domElement);
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc4e8);
+    const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 300);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x555560, 0.85));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(15, 30, 10); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, far: 90 }); scene.add(sun);
+
+    // Grande plaque grise + cubes gris
+    const HALF = 30, boxes = [];
+    const block = (x, y, z, w, h, d, color) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+    block(0, -0.5, 0, HALF * 2, 1, HALF * 2, 0x8b8d91);
+    // [x, z, largeur, hauteur]
+    [[4, -5, 2, 0.8], [8, -5, 2, 1.3], [12, -5, 2, 1.9], [-6, -6, 3, 1], [-6, -9, 3, 2], [-6, -12, 3, 3], [-6, -15, 3, 4],
+     [7, 7, 4, 1.6], [-10, 6, 2, 0.8], [-13, 6, 2, 1.6], [0, -16, 5, 2]].forEach(([x, z, w, h]) => {
+      block(x, h / 2, z, w, h, w, 0x6f7277); boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - w / 2, z1: z + w / 2, h });
+    });
+
+    const player = new THREE.Group(), model = THREE.SkeletonUtils.clone(man.scene), g = player;
+    model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    let srcMesh = null, mesh = null;
+    ual.scene.updateMatrixWorld(true);
+    ual.scene.traverse(o => { if (!srcMesh && o.isSkinnedMesh) srcMesh = o; });
+    model.traverse(o => { if (!mesh && o.isSkinnedMesh) mesh = o; });
+    const RT = makeUalRetargeter(THREE), ctx = RT.prepare(model, mesh, ual.scene, srcMesh);
+    const mixer = new THREE.AnimationMixer(model), acts = {}, weights = {};
+    for (const n of ["Idle_Loop", "Walk_Loop", "Sprint_Loop", "Jump_Loop"]) {
+      const clip = ual.animations.find(c => c.name === n); if (!clip) continue;
+      acts[n] = mixer.clipAction(RT.retarget(ctx, model, mesh, ual.scene, srcMesh, clip, 24));
+      acts[n].play(); weights[n] = n === "Idle_Loop" ? 1 : 0; acts[n].setEffectiveWeight(weights[n]);
+    }
+    player.add(model); scene.add(player); mixer.update(0);
+    const norm = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
+    const findBone = names => { for (const n of names) { let f = null; model.traverse(o => { if (!f && o.isBone && norm(o.name) === norm(n)) f = o; }); if (f) return f; } return null; };
+    const target = { key: "casual-man" }, ualActs = acts, ualWeights = weights, aimBones = {};
+        const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]), spine: findBone(["mixamorigSpine","Spine","spine"]), hips: findBone(["mixamorigHips","Hips","hips"]), rightKnee: findBone(["mixamorigRightLeg","RightLeg","LowerLeg_R"]), leftKnee: findBone(["mixamorigLeftLeg","LeftLeg","LowerLeg_L"]), chest: findBone(["mixamorigSpine2","Spine2","spine.002"]), head: findBone(["mixamorigHead","Head","head"]), rightHand: findBone(["mixamorigRightHand","RightHand","Hand_R","HandR"]), leftHand: findBone(["mixamorigLeftHand","LeftHand","Hand_L","HandL"]), rightFoot: findBone(["mixamorigRightFoot","RightFoot","Foot_R","FootR"]), leftFoot: findBone(["mixamorigLeftFoot","LeftFoot","Foot_L","FootL"]) };
+        const climbBase = {};
+        for (const [name, bone] of Object.entries(climbBones)) if (bone) climbBase[name] = bone.quaternion.clone();
+        const actor = { g, key: target.key, model, mixer, acts, w: { idle: 1, walk: 0, run: 0 }, ualActs, ualWeights, speed: 0, aimBones, climbBones, climbBase, aimWeight: 0, aimTarget: 0, aimSupport: 0 };
+        if (climbBones.rightFoot) { g.updateMatrixWorld(true); actor.ankle = Math.max(0.04, Math.min(0.2, climbBones.rightFoot.getWorldPosition(new THREE.Vector3()).y - g.getWorldPosition(new THREE.Vector3()).y)); }
+        actor.legRef = new Map();
+        try {
+          model.updateMatrixWorld(true);
+          const qm = model.getWorldQuaternion(new THREE.Quaternion()).invert(), V3 = () => new THREE.Vector3();
+          const relInv = bone => bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(qm).invert();
+          for (const [a, b] of [[climbBones.rightLeg, climbBones.rightKnee], [climbBones.rightKnee, climbBones.rightFoot], [climbBones.leftLeg, climbBones.leftKnee], [climbBones.leftKnee, climbBones.leftFoot]]) {
+            if (!a || !b) continue;
+            const axis = b.getWorldPosition(V3()).sub(a.getWorldPosition(V3())).applyQuaternion(qm).normalize();
+            const ref = new THREE.Vector3(0, 0, 1).addScaledVector(axis, -axis.z);        // devant du genou au repos
+            if (ref.lengthSq() > 1e-3) actor.legRef.set(a, ref.normalize().applyQuaternion(relInv(a)));
+          }
+          for (const f of [climbBones.rightFoot, climbBones.leftFoot]) if (f) actor.legRef.set(f, new THREE.Vector3(0, 0, 1).applyQuaternion(relInv(f)));   // pointe du pied au repos
+        } catch (e) { actor.legRef = new Map(); }
+      const climbRamp = (t, a, b) => { const v = Math.max(0, Math.min(1, (t - a) / (b - a))); return v * v * (3 - 2 * v); };
+      // Courbe lisse (Hermite monotone) passant par des clés [t, valeur] : pas d'arrêt net à chaque étape.
+      const climbCurve = (keys, t) => {
+        const n = keys.length, sl = i => (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0]);
+        const tan = i => { if (i === 0 || i === n - 1) return 0; const a = sl(i - 1), b = sl(i); return a * b <= 0 ? 0 : 2 * a * b / (a + b); };
+        let i = 0; while (i < n - 2 && t > keys[i + 1][0]) i++;
+        const h = keys[i + 1][0] - keys[i][0], u = Math.max(0, Math.min(1, (t - keys[i][0]) / h)), u2 = u * u, u3 = u2 * u;
+        return (2 * u3 - 3 * u2 + 1) * keys[i][1] + (u3 - 2 * u2 + u) * h * tan(i) + (-2 * u3 + 3 * u2) * keys[i + 1][1] + (u3 - u2) * h * tan(i + 1);
+      };
+      // Remet les os comme avant l'IK (le mixer ne réécrit pas les pistes restées constantes).
+      const restoreClimbPose = actor => {
+        if (!actor || !actor.ikSaved) return;
+        for (const [bone, q] of actor.ikSaved) bone.quaternion.copy(q);
+        actor.ikSaved = null;
+      };
+      const poseModelClimb = (actor, c, rad) => {
+        if (!actor || !actor.climbBones) return;
+        const B = actor.climbBones, t = c.t, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+        actor.ikSaved = Object.values(B).filter(Boolean).map(b => [b, b.quaternion.clone()]);
+        actor.g.updateMatrixWorld(true);
+        const pos = o => o.getWorldPosition(V());
+        const up = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(c.nx, 0, c.nz), right = new THREE.Vector3(-c.nz, 0, c.nx);
+        // Rebord : face de l'obstacle, à la hauteur où les pieds finiront.
+        const edge = new THREE.Vector3(c.fx, c.ledgeW, c.fz);
+        const at = (d, side, y) => edge.clone().addScaledVector(fwd, d).addScaledVector(right, side).addScaledVector(up, y);
+        const setWorld = (bone, q) => { bone.quaternion.copy(bone.parent.getWorldQuaternion(Q()).invert().multiply(q)); bone.updateMatrixWorld(true); };
+        const turn = (bone, angle) => { if (bone) setWorld(bone, Q().setFromAxisAngle(right.clone().negate(), angle).multiply(bone.getWorldQuaternion(Q()))); };
+        // Oriente « bone » pour que son enfant pointe vers « goal ».
+        const aim = (bone, child, goal) => {
+          const o = pos(bone), a = pos(child).sub(o).normalize(), b = goal.clone().sub(o).normalize();
+          setWorld(bone, Q().setFromUnitVectors(a, b).multiply(bone.getWorldQuaternion(Q())));
+        };
+        const under = (o, root) => { for (let p = o.parent; p; p = p.parent) if (p === root) return true; return false; };
+        // Empêche la jambe de vriller : le devant du genou garde la direction « pole » autour de l'axe de l'os.
+        const twist = (bone, child, want) => {
+          const ref = actor.legRef && actor.legRef.get(bone); if (!ref) return;
+          const ax = pos(child).sub(pos(bone)).normalize(), wq = bone.getWorldQuaternion(Q());
+          const r = ref.clone().applyQuaternion(wq).addScaledVector(ax, -ref.clone().applyQuaternion(wq).dot(ax)), p = want.clone().addScaledVector(ax, -want.dot(ax));
+          if (r.lengthSq() < 1e-6 || p.lengthSq() < 1e-6) return;
+          r.normalize(); p.normalize();
+          setWorld(bone, Q().setFromAxisAngle(ax, Math.atan2(ax.dot(r.clone().cross(p)), r.dot(p))).multiply(wq));
+        };
+        // Pied : la pointe regarde dans le sens de la marche, sans roulis.
+        const flatFoot = foot => {
+          const ref = actor.legRef && actor.legRef.get(foot); if (!ref) return;
+          const wq = foot.getWorldQuaternion(Q()), cur = ref.clone().applyQuaternion(wq);
+          setWorld(foot, Q().setFromUnitVectors(cur.normalize(), fwd).multiply(wq));
+        };
+        // IK à deux os (épaule-coude-main ou hanche-genou-pied) ; « pole » indique où pointe le coude ou le genou.
+        const reach = (a, b, end, goal, pole, w, leg) => {
+          if (!a || !b || !end || !under(b, a) || !under(end, b) || w < 0.001) return;
+          const qa = a.quaternion.clone(), qb = b.quaternion.clone(), qe = end.quaternion.clone();
+          const A = pos(a), J = pos(b), la = A.distanceTo(J), lb = J.distanceTo(pos(end));
+          const dir = goal.clone().sub(A), d = Math.max(Math.abs(la - lb) + 0.01, Math.min(la + lb - 0.01, dir.length()));
+          dir.normalize();
+          const side = pole.clone().addScaledVector(dir, -pole.dot(dir)); if (side.lengthSq() < 1e-4) side.copy(right).addScaledVector(dir, -right.dot(dir)); side.normalize();
+          const cos = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d)));
+          const joint = A.clone().addScaledVector(dir, la * cos).addScaledVector(side, la * Math.sqrt(1 - cos * cos));
+          aim(a, b, joint);
+          if (leg) twist(a, b, pole);
+          aim(b, end, A.clone().addScaledVector(dir, d));
+          if (leg) { twist(b, end, pole); flatFoot(end); }
+          a.quaternion.copy(qa.slerp(a.quaternion.clone(), w)); b.quaternion.copy(qb.slerp(b.quaternion.clone(), w)); if (leg) end.quaternion.copy(qe.slerp(end.quaternion.clone(), w));
+          a.updateMatrixWorld(true);
+        };
+        // Buste penché vers l'avant pendant le passage du poids sur le rebord ; la tête reste droite.
+        const lean = c.vault ? climbCurve([[0, 0], [0.38, 0.45], [0.65, 0.35], [1, 0]], t)
+          : climbCurve([[0, 0], [0.2, 0.05], [0.45, 0.22], [0.72, 0.7], [1, 0]], t);
+        turn(B.spine, lean * 0.6); turn(B.chest, lean * 0.4); turn(B.head, -lean * 0.65);
+        // Mains : posées sur le dessus (inutiles sur un tout petit caillou).
+        const L = c.ty - c.sy;
+        const hw = c.vault ? (L > 0.85 ? climbRamp(t, 0.08, 0.3) * (1 - climbRamp(t, 0.55, 0.78)) : 0)
+          : climbRamp(t, 0, c.mid ? 0.24 : 0.17) * (1 - climbRamp(t, c.mid ? 0.64 : 0.7, 0.88));
+        for (const [s, a, b, e] of [[1, B.right, B.rightFore, B.rightHand], [-1, B.left, B.leftFore, B.leftHand]]) {
+          const pole = right.clone().multiplyScalar(s).addScaledVector(fwd, -0.5).addScaledVector(up, -0.3);
+          reach(a, b, e, at(0.08, s * 0.24, 0.05), pole, hw);
+        }
+        // Jambes : prise contre la paroi, puis un pied monte sur le rebord, puis l'autre.
+        const legs = [
+          [1, B.rightLeg, B.rightKnee, B.rightFoot, c.vault ? [0.06, 0.4] : c.mid ? [0.42, 0.66] : [0.52, 0.74], 0.2, 0.5],
+          [-1, B.leftLeg, B.leftKnee, B.leftFoot, c.vault ? [0.48, 0.84] : c.mid ? [0.66, 0.9] : [0.73, 0.94], 0.45, 0.25]
+        ];
+        const ankle = actor.ankle || 0.1;
+        for (const [s, a, b, e, win, depth, wallY] of legs) {
+          if (!e) continue;
+          let from = pos(e), w = climbRamp(t, win[0], win[0] + 0.08);
+          if (!c.vault) {
+            const onWall = climbRamp(t, 0.12, 0.26);
+            const wall = at(-0.08, s * 0.14, 0); wall.y = Math.min(edge.y - 0.2, actor.g.position.y + wallY);
+            from.lerp(wall, onWall); w = Math.max(w, onWall);
+          }
+          const k = climbRamp(t, win[0], win[1]), top = at(depth, s * 0.14, ankle + c.topOff);
+          const goal = from.clone().lerp(top, k * k);           // le pied monte d'abord, avance ensuite
+          goal.y = from.y + (top.y - from.y) * (1 - (1 - k) * (1 - k)) + Math.sin(Math.PI * k) * 0.14;
+          reach(a, b, e, goal, fwd.clone().addScaledVector(right, s * 0.25), w * (1 - climbRamp(t, 0.9, 1)), true);
+        }
+      };
+      const climbTrack = (c, t) => {
+        const L = c.ty - c.sy, end = c.endD, d0 = (c.sx - c.fx) * c.nx + (c.sz - c.fz) * c.nz;
+        let dk, yk;
+        if (c.vault) {          // grande enjambée : un pied sur le support, on pousse dessus, l'autre suit
+          dk = [[0, d0], [0.35, -0.26], [0.72, 0.14], [1, end]];
+          yk = [[0, 0], [0.16, -0.07], [0.42, L * 0.22], [0.75, L * 0.9], [1, L]];
+        } else if (c.mid) {     // mains sur le rebord, petite impulsion, un genou puis l'autre
+          dk = [[0, d0], [0.22, -0.32], [0.55, -0.27], [0.78, 0.05], [1, end]];
+          yk = [[0, 0], [0.16, -0.09], [0.52, L - 0.62], [0.76, L - 0.3], [1, L]];
+        } else {                // saut d'accroche, traction, pied sur le rebord, on se redresse
+          const hang = Math.max(0, L - 1.7);
+          dk = [[0, d0], [0.18, -0.32], [0.55, -0.27], [0.76, -0.02], [1, end]];
+          yk = [[0, 0], [0.1, -0.1], [0.24, hang + 0.1], [0.32, hang + 0.04], [0.6, L - 0.8], [0.76, L - 0.4], [1, L]];
+        }
+        const d = climbCurve(dk, t), k = climbRamp(t, 0, 0.25);
+        const lat = c.nx ? c.sz + (c.tz - c.sz) * k : c.sx + (c.tx - c.sx) * k;
+        return { x: c.nx ? c.fx + c.nx * d : lat, z: c.nz ? c.fz + c.nz * d : lat, y: c.sy + climbCurve(yk, t) };
+      };
+    const keys = {}, P = { x: 0, z: 4, y: 0, vy: 0, ry: Math.PI };
+    let climb = null, yaw = 0, pitch = 0.35, jx = 0, jy = 0, jid = null, cid = null, lx = 0, ly = 0;
+    const ground = () => boxes.reduce((t, b) => P.x > b.x0 && P.x < b.x1 && P.z > b.z0 && P.z < b.z1 && b.h <= P.y + 0.3 ? Math.max(t, b.h) : t, 0);
+    const jump = () => { if (!climb && P.y <= ground() + 0.02) { P.vy = 6.9; } };
+    on(window, "keydown", e => { e.stopImmediatePropagation(); e.preventDefault(); if (e.code === "Escape") return close(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); }, true);
+    on(window, "keyup", e => { keys[e.code] = false; }, true);
+    on(jumpB, "pointerdown", jump);
+    const stick = e => { const r = joy.getBoundingClientRect(); jx = (e.clientX - r.left - 60) / 50; jy = (e.clientY - r.top - 60) / 50; const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; } };
+    on(joy, "pointerdown", e => { jid = e.pointerId; joy.setPointerCapture(jid); stick(e); });
+    on(joy, "pointermove", e => { if (e.pointerId === jid) stick(e); });
+    const end = e => { if (e.pointerId === jid) { jid = null; jx = jy = 0; } if (e.pointerId === cid) cid = null; };
+    on(window, "pointerup", end); on(window, "pointercancel", end);
+    on(renderer.domElement, "pointerdown", e => { cid = e.pointerId; lx = e.clientX; ly = e.clientY; });
+    on(window, "pointermove", e => { if (e.pointerId !== cid) return; yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(0.05, Math.min(1.2, pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
+    const resize = () => { renderer.setSize(box.clientWidth, box.clientHeight, false); cam.aspect = box.clientWidth / box.clientHeight; cam.updateProjectionMatrix(); };
+    on(window, "resize", resize); resize();
+    msg.textContent = "ZQSD / flèches · Maj : courir · Espace : sauter · avance vers un cube pour grimper";
+
+    const RAD = 0.42;
+    let last = performance.now();
+    const loop = now => {
+      if (stop) return; requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      // e.code désigne la position physique : KeyW = Z sur un clavier AZERTY
+      let ix = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      let iz = jy + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+      const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
+      const run = keys.ShiftLeft || keys.ShiftRight || (jid !== null && len > 0.95), speed = run ? 6.5 : 2.6;
+      const dx = ix * Math.cos(yaw) + iz * Math.sin(yaw), dz = iz * Math.cos(yaw) - ix * Math.sin(yaw), moving = Math.hypot(dx, dz) > 0.1;
+      restoreClimbPose(actor);
+      if (climb) {
+        climb.t = Math.min(1, climb.t + dt / climb.duration);
+        const p = climbTrack(climb, climb.t); P.x = p.x; P.z = p.z; P.y = p.y;
+        P.ry = Math.atan2(climb.nx, climb.nz);
+        if (climb.t >= 1) { P.x = climb.tx; P.z = climb.tz; P.y = climb.ty; P.vy = 0; climb = null; }
+      } else {
+        if (moving) { P.ry = Math.atan2(dx, dz); P.x += dx * speed * dt; P.z += dz * speed * dt; }
+        for (const b of boxes) {
+          const rel = b.h - P.y; if (rel <= 0.3) continue;
+          const cx = Math.max(b.x0, Math.min(b.x1, P.x)), cz = Math.max(b.z0, Math.min(b.z1, P.z)), ex = P.x - cx, ez = P.z - cz, d = Math.hypot(ex, ez);
+          if (d >= RAD || !d) continue;
+          P.x = cx + ex / d * RAD; P.z = cz + ez / d * RAD;
+          const alongX = Math.abs(ex) > Math.abs(ez), nx = alongX ? -Math.sign(ex) : 0, nz = alongX ? 0 : -Math.sign(ez);
+          if (!moving || rel > 2.1 || (dx * nx + dz * nz) / Math.hypot(dx, dz) < 0.8) continue;
+          const vault = rel < 1.05, mid = !vault && rel < 1.5;
+          climb = { t: 0, vault, mid, nx, nz, sx: P.x, sz: P.z, sy: P.y, fx: cx, fz: cz, ledgeW: b.h, ty: b.h, tx: cx + nx * (RAD + 0.14), tz: cz + nz * (RAD + 0.14),
+            endD: RAD + 0.14, topOff: 0, duration: vault ? 0.75 : mid ? 1.05 : 1.45 };
+          break;
+        }
+        P.x = Math.max(-HALF + RAD, Math.min(HALF - RAD, P.x)); P.z = Math.max(-HALF + RAD, Math.min(HALF - RAD, P.z));
+        if (!climb) { P.vy -= 18 * dt; P.y += P.vy * dt; const gy = ground(); if (P.y <= gy) { P.y = gy; P.vy = 0; } }
+      }
+      const air = !climb && P.y > ground() + 0.05;
+      const want = climb ? "Idle_Loop" : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
+      for (const n in acts) { weights[n] += ((n === want ? 1 : 0) - weights[n]) * Math.min(1, dt * 10); acts[n].setEffectiveWeight(weights[n]); }
+      mixer.update(dt);
+      player.position.set(P.x, P.y, P.z); player.rotation.y = P.ry;
+      if (climb) poseModelClimb(actor, climb, RAD);
+      const c = Math.cos(pitch) * 6.5;
+      cam.position.set(P.x + Math.sin(yaw) * c, P.y + 1.3 + Math.sin(pitch) * 6.5, P.z + Math.cos(yaw) * c);
+      cam.lookAt(P.x, P.y + 1.2, P.z);
+      renderer.render(scene, cam);
+    };
+    requestAnimationFrame(loop);
+  } catch (e) { console.warn("[STA III]", e); msg.textContent = "⚠️ Chargement impossible : " + (e && e.message || "erreur réseau"); }
+}

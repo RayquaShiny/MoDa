@@ -365,6 +365,50 @@ export async function openSta3(net) {
     };
     const STYLES = [[[0, 1, 2], 1], [[2, 1, 0], 1], [[1, 0, 2], 1], [[1, 2, 0], 0.9], [[2, 0, 1], 1.1], [[0, 1, 2], 0.45], [[0, 1, 2], 1.4]];
     const cache = [];
+    // ---------- armes (modélisées ici, canon vers +z) ----------
+    const ARMS = [ // nom, dégâts joueur, force sur civil, portée, délai
+      ["👊 Poings", 12, 1, 1.4, 0.45], ["Pistolet", 15, 1, 30, 0.4], ["Desert Eagle", 35, 2, 35, 0.8], ["Fusil d’assaut", 12, 1, 45, 0.12],
+      ["AK-47", 14, 1.2, 45, 0.14], ["Lance-roquettes", 80, 3, 50, 1.8], ["Katana", 40, 2, 2, 0.55]];
+    const PARTS = { // [couleur, largeur, hauteur, longueur, y, z, inclinaison]
+      1: [[0x222222, .045, .06, .22, .04, .07], [0x111111, .04, .12, .055, -.03, 0, .25]],
+      2: [[0xb8bcc2, .06, .085, .32, .05, .11], [0x1c1c1c, .05, .14, .065, -.035, 0, .25]],
+      3: [[0x25272b, .055, .09, .42, .05, .08], [0x111111, .025, .025, .28, .07, .42], [0x1a1a1a, .045, .16, .07, -.06, .14, -.15], [0x25272b, .05, .1, .2, .03, -.22]],
+      4: [[0x2b2b2b, .055, .085, .36, .05, .08], [0x111111, .025, .025, .34, .065, .42], [0x8a4f22, .06, .06, .17, .04, .3], [0x3a3a3a, .045, .2, .07, -.07, .17, -.45], [0x8a4f22, .05, .09, .24, .02, -.22, -.15]],
+      5: [[0x4d5a32, .12, .12, 1, .09, .05], [0x2d341d, .17, .17, .1, .09, -.48], [0xa33a22, .09, .09, .2, .09, .62], [0x222222, .04, .13, .06, -.02, 0, .2]],
+      6: [[0x151515, .035, .045, .26, 0, -.02], [0xc9a227, .09, .09, .02, 0, .12], [0xe6eaf0, .012, .045, .85, 0, .56]] };
+    const weapon = i => {
+      const g3 = new THREE.Group();
+      for (const [c, w, h, d, y, z, rx] of PARTS[i] || []) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.set(0, y, z); m.rotation.x = rx || 0; m.castShadow = true; g3.add(m); }
+      return g3;
+    };
+    const va = new THREE.Vector3(), vb = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
+    const aim = (bone, child, dir) => { // tourne un os pour que son prolongement vise dir
+      bone.updateWorldMatrix(true, true); bone.getWorldPosition(va); child.getWorldPosition(vb).sub(va).normalize();
+      qa.setFromUnitVectors(vb, dir.clone().normalize()); bone.getWorldQuaternion(qb); bone.parent.getWorldQuaternion(qc).invert();
+      bone.quaternion.copy(qc.multiply(qa).multiply(qb));
+    };
+    const hold = (who, body, wi, yaw, show) => { // arme dans la main droite, bras levés pour les armes à feu
+      if (who.wi !== wi) { if (who.gunMesh) scene.remove(who.gunMesh); who.gunMesh = wi ? weapon(wi) : null; if (who.gunMesh) scene.add(who.gunMesh); who.wi = wi; }
+      if (!who.gunMesh) return;
+      who.gunMesh.visible = show; if (!show) return;
+      if (!who.bones) { const b = n => body.getObjectByName(n); who.bones = ["R", "L"].map(s => [b("UpperArm_" + s), b("LowerArm_" + s), b("Hand_" + s)]); }
+      const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(-f.z, 0, f.x), [R1, L1] = who.bones;
+      if (R1[2] && wi !== 6) {
+        const long = wi >= 3;
+        aim(R1[0], R1[1], f.clone().multiplyScalar(long ? 0.4 : 1).addScaledVector(right, 0.15).add(new THREE.Vector3(0, long ? -0.8 : -0.1, 0)));
+        aim(R1[1], R1[2], f.clone().addScaledVector(right, long ? -0.25 : -0.05));
+        if (long || wi === 2) { aim(L1[0], L1[1], f.clone().addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.45, 0))); aim(L1[1], L1[2], f.clone().addScaledVector(right, 0.6)); }
+      }
+      if (R1[2]) { R1[2].updateWorldMatrix(true, false); R1[2].getWorldPosition(who.gunMesh.position).addScaledVector(f, 0.07); }
+      who.gunMesh.rotation.set(wi === 6 ? -0.9 : 0, yaw, 0, "YXZ");
+    };
+    const fx = [];
+    const effect = (mesh, life) => { scene.add(mesh); fx.push({ mesh, life }); };
+    const tracer = (from, to) => effect(new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: 0xffdd66 })), 0.07);
+    const boom = at => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.8 })); m.position.copy(at); m.userData.boom = true; effect(m, 0.4); };
+    const blocked = p => boxes.some(b => p.y < b.h && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1);
+    let wi = 0, firing = false;
+    const me3 = {};
     const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let v = Math.imul(s ^ (s >>> 15), 1 | s); v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v; return ((v ^ (v >>> 14)) >>> 0) / 4294967296; };
     const spawn = (i, x, z, type, style) => {
       const file = loaded[i]; if (!file) return;
@@ -392,32 +436,47 @@ export async function openSta3(net) {
       spawn(i, k < 10 ? -4.8 + (k - 5) * 2.4 : -12 + r() * 24, k < 10 ? -2.5 : 10 + r() * 10, type, style);
     };
     let count = 10, rage = false;
-    for (let k = 0; k < count; k++) civil(k);
-    const grow = n => { for (let k = count; k < Math.min(25, n); k++) civil(k); count = Math.max(count, Math.min(25, n)); };
+    const build = k => { const before = npcs.length; civil(k); const q = npcs[before], r = rng(k * 104729 + 7); if (q) q.gun = r() < 0.1 ? 1 + Math.floor(r() * 6) : 0; };
+    for (let k = 0; k < count; k++) build(k);
+    const grow = n => { for (let k = count; k < Math.min(25, n); k++) build(k); count = Math.max(count, Math.min(25, n)); };
     let punchT = 0, punchN = "Punch_Jab", struck = true;
     const punch = () => {
       if (climb || punchT > 0 || ko > 0) return;
+      if (wi) { punches++; punchT = ARMS[wi][4]; struck = true; if (wi === 6) { const act = acts.Punch_Cross; if (act) { act.reset().setLoop(THREE.LoopOnce); act.play(); } punchN = "Punch_Cross"; } strike(); return; }
       punches++; punchN = punches % 2 ? "Punch_Jab" : "Punch_Cross"; struck = false;
       const act = acts[punchN]; punchT = act ? Math.min(0.7, act.getClip().duration / 1.3) : 0.4;
       if (act) { act.reset().setLoop(THREE.LoopOnce); act.clampWhenFinished = true; act.timeScale = 1.3; act.play(); }
     };
     const facing = (x, z) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return d < 1.4 && (dx * Math.sin(P.ry) + dz * Math.cos(P.ry)) / (d || 1) >= 0.5; };
-    const hitCivil = (q, by, from) => {
+    const hitCivil = (q, by, from, power = 1) => {
       const r = q.root.position, dx = r.x - from.x, dz = r.z - from.z, d = Math.hypot(dx, dz) || 1;
       if (q.down > 0) return;
       r.x += dx / d * 0.25; r.z += dz / d * 0.25; q.root.rotation.y = Math.atan2(-dx, -dz);
       q.ht++; q.stun = 0.45; q.busy = 0;
-      if (q.angry <= 0 && Math.random() < (q.female ? 0.04 : 0.85)) { q.angry = 10; q.wait = 0.6; } else if (q.angry > 0) q.angry = 10;
-      q.who = by; q.flee = q.female && q.angry <= 0 ? 8 : 0;
-      if (++q.hits >= 3) { q.down = 5; q.hits = 0; }
+      if (q.angry <= 0 && Math.random() < (q.gun ? 1 : q.female ? 0.04 : 0.85)) { q.angry = 10; q.wait = 0.6; } else if (q.angry > 0) q.angry = 10;
+      q.who = by; q.flee = q.female && !q.gun && q.angry <= 0 ? 8 : 0;
+      if ((q.hits += power) >= 3) { q.down = 5; q.hits = 0; }
     };
     const strike = () => {
-      hitPlayers();
-      const list = [];
-      npcs.forEach((q, k) => { if (q.fall < 0.3 && Math.abs(P.y) < 1 && facing(q.root.position.x, q.root.position.z)) list.push(k); });
-      if (!list.length) return;
-      if (isHost()) list.forEach(k => hitCivil(npcs[k], uid, P));
-      else set(R(`${WORLD}/hit/${uid}`), { l: list.join(), x: P.x, z: P.z, t: Date.now() }).catch(fail);
+      const [, dmg, power, range] = ARMS[wi], f = new THREE.Vector3(Math.sin(P.ry), 0, Math.cos(P.ry)), from = new THREE.Vector3(P.x, P.y + 1.35, P.z);
+      const targets = [];
+      npcs.forEach((q, k) => { if (q.fall < 0.3) targets.push({ k, p: q.root.position }); });
+      for (const [id, q] of remotes) if (q.to && !q.to.d) targets.push({ id, p: q.root.position });
+      const along = o => (o.p.x - P.x) * f.x + (o.p.z - P.z) * f.z, side = o => Math.abs((o.p.x - P.x) * f.z - (o.p.z - P.z) * f.x);
+      const gun = wi >= 1 && wi <= 5;
+      let reach = range;
+      if (gun) for (let d = 0.5; d < range; d += 0.5) if (blocked(from.clone().addScaledVector(f, d))) { reach = d; break; }
+      let list = targets.filter(o => Math.abs(o.p.y - P.y) < (gun ? 2 : 1) && along(o) > 0 && along(o) <= reach && side(o) < (gun ? 0.8 : 0.9)).sort((x, y) => along(x) - along(y));
+      if (wi === 5) {
+        const at = from.clone().addScaledVector(f, list[0] ? along(list[0]) : reach);
+        tracer(from, at); boom(at);
+        list = targets.filter(o => Math.hypot(o.p.x - at.x, o.p.z - at.z) < 4);
+      } else if (gun) { list = list.slice(0, 1); tracer(from, from.clone().addScaledVector(f, list[0] ? along(list[0]) : reach)); }
+      const civils = list.filter(o => o.k !== undefined).map(o => o.k);
+      for (const o of list) if (o.id) { dealt[o.id] = (dealt[o.id] || 0) + dmg; set(R(`sta3hits/${CODE}/${o.id}/${uid}`), { s: SESS, n: dealt[o.id], t: Date.now() }).catch(fail); }
+      if (!civils.length) return;
+      if (isHost()) civils.forEach(k => hitCivil(npcs[k], uid, P, power));
+      else set(R(`${WORLD}/hit/${uid}`), { l: civils.join(), p: power, x: P.x, z: P.z, t: Date.now() }).catch(fail);
     };
     const think = (q, dt) => { // hôte uniquement
       const r = q.root.position, all = players().filter(p => !p.dead);
@@ -439,8 +498,9 @@ export async function openSta3(net) {
       q.turn = 0;
       if (!rage && (q.angry <= 0 || d > 12)) return;
       q.who = p.id; q.root.rotation.y = Math.atan2(dx, dz);
-      if (d > 1.05 && q.busy <= 0) { const v = d > 4 ? 4.2 : 2; r.x += dx / d * v * dt; r.z += dz / d * v * dt; unclip(r, 0); q.st = v > 3 ? 2 : 1; }
-      else if (d <= 1.15 && q.wait <= 0 && Math.abs(p.y) < 1) { q.sw++; q.busy = 0.6; q.wait = 1.3; }
+      const near = q.gun && q.gun < 6 ? 8 : 1.05;
+      if (d > near && q.busy <= 0) { const v = d > 4 ? 4.2 : 2; r.x += dx / d * v * dt; r.z += dz / d * v * dt; unclip(r, 0); q.st = v > 3 ? 2 : 1; }
+      else if (d <= near + 0.1 && q.wait <= 0 && Math.abs(p.y) < 2) { q.sw++; q.busy = 0.6; q.wait = q.gun ? [0, 1.2, 2, 0.7, 0.7, 4, 1.2][q.gun] : 1.3; }
       for (const o of npcs) { // ils ne s'empilent pas
         const ex = r.x - o.root.position.x, ez = r.z - o.root.position.z, e = Math.hypot(ex, ez);
         if (o !== q && o.down <= 0 && e && e < 0.55) { r.x += ex / e * (0.55 - e) * 0.5; r.z += ez / e * (0.55 - e) * 0.5; }
@@ -454,20 +514,26 @@ export async function openSta3(net) {
         const r = q.root.position;
         if (host) think(q, dt);
         else if (q.to) {
-          const [x, z, ry, st, down, sw, ht, who] = q.to, k = Math.min(1, dt * 10);
-          r.x += (x - r.x) * k; r.z += (z - r.z) * k; q.root.rotation.y = ry; q.st = st; q.down = down; q.sw = sw; q.ht = ht; q.who = who;
+          const [x, z, ry, st, down, sw, ht, who, mad] = q.to, k = Math.min(1, dt * 10);
+          r.x += (x - r.x) * k; r.z += (z - r.z) * k; q.root.rotation.y = ry; q.st = st; q.down = down; q.sw = sw; q.ht = ht; q.who = who; q.angry = mad;
         }
         if (q.ht !== q.seenHt) { q.seenHt = q.ht; play(q, q.ht % 2 ? "Hit_Chest" : "Hit_Head"); }
-        if (q.sw !== q.seenSw) { q.seenSw = q.sw; play(q, "Punch_Jab"); if (q.who === uid) q.blow = 0.3; }
-        if (q.blow > 0 && (q.blow -= dt) <= 0 && ko <= 0 && !climb && Math.abs(P.y) < 1 && Math.hypot(P.x - r.x, P.z - r.z) < 1.5) damage(8);
+        const gunner = q.gun && q.gun < 6;
+        if (q.sw !== q.seenSw) {
+          q.seenSw = q.sw; if (!gunner) play(q, "Punch_Jab"); if (q.who === uid) q.blow = 0.3;
+          const p = players().find(o => o.id === q.who);
+          if (gunner && p) { const from = new THREE.Vector3(r.x, 1.35, r.z), to = new THREE.Vector3(p.x, p.y + 1.1, p.z); tracer(from, to); if (q.gun === 5) boom(to); }
+        }
+        if (q.blow > 0 && (q.blow -= dt) <= 0 && ko <= 0 && !climb && Math.abs(P.y) < 1 && Math.hypot(P.x - r.x, P.z - r.z) < (gunner ? 10 : q.gun === 6 ? 2 : 1.5)) damage(q.gun ? [0, 8, 16, 7, 8, 35, 20][q.gun] : 8);
         q.fall += ((q.down > 0 ? 1 : 0) - q.fall) * Math.min(1, dt * (q.down > 0 ? 7 : 3));
         q.tilt.rotation.x = -q.fall * Math.PI / 2; q.tilt.position.y = q.fall * 0.14;
         ["Idle_Loop", "Walk_Loop", "Sprint_Loop"].forEach((n, k) => { if (q.a[n]) q.a[n].setEffectiveWeight(q.st === k ? 1 : 0); });
         q.mx.update(dt);
+        hold(q, q.tilt, q.gun || 0, q.root.rotation.y, (rage || q.angry > 0) && q.down <= 0);
       });
       if (host && now - sentW > 120) {
         sentW = now;
-        set(R(`${WORLD}/s`), JSON.stringify(npcs.map(q => [r2(q.root.position.x), r2(q.root.position.z), r2(q.root.rotation.y), q.st, r2(q.down), q.sw, q.ht, q.who]))).catch(fail);
+        set(R(`${WORLD}/s`), JSON.stringify(npcs.map(q => [r2(q.root.position.x), r2(q.root.position.z), r2(q.root.rotation.y), q.st, r2(q.down), q.sw, q.ht, q.who, rage || q.angry > 0 ? 1 : 0]))).catch(fail);
       }
     };
     // sort un personnage des blocs, même si son centre est déjà à l'intérieur
@@ -520,8 +586,9 @@ export async function openSta3(net) {
         let q = remotes.get(id);
         if (!q) { q = newRemote(String(d.n || "owner")); remotes.set(id, q); q.root.position.set(d.x, d.y || 0, d.z); }
         if (q.to && q.to.t !== d.t) q.at = performance.now();
-        if (q.punch !== null && d.vc !== q.punch) q.swing = 0.45;
-        q.punch = d.vc; q.to = d;
+        const shots = Math.floor(d.vc / 10);
+        if (q.punch !== null && shots !== q.punch) { q.swing = 0.45; const w = d.vc % 10; if (w >= 1 && w <= 5) { const from = new THREE.Vector3(d.x, (d.y || 0) + 1.35, d.z), to = from.clone().add(new THREE.Vector3(Math.sin(d.ry) * 20, 0, Math.cos(d.ry) * 20)); tracer(from, to); } }
+        q.punch = shots; q.to = d;
       }
     }, fail);
     let first = true, punches = 0, sent = 0;
@@ -531,22 +598,14 @@ export async function openSta3(net) {
         const h = all[from], old = seen[from];
         const dmg = old && old.s === h.s ? h.n - old.n : first ? 0 : h.n;
         seen[from] = { s: h.s, n: h.n };
-        if (dmg > 0) damage(dmg * 12);
+        if (dmg > 0) damage(dmg);
       }
       first = false;
     }, fail);
     const send = (now, speed) => {
       if (now - sent < 100) return; sent = now;
       const n2 = v => Math.round(v * 100) / 100; // vc = compteur de coups
-      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(P.ry), s: n2(speed), vc: punches, d: ko > 0 ? 1 : 0, t: Date.now() }).catch(fail);
-    };
-    const hitPlayers = () => {
-      for (const [id, q] of remotes) {
-        const dx = q.root.position.x - P.x, dz = q.root.position.z - P.z, d = Math.hypot(dx, dz);
-        if (!q.to || q.to.d || d > 1.4 || Math.abs(q.root.position.y - P.y) > 1 || (dx * Math.sin(P.ry) + dz * Math.cos(P.ry)) / (d || 1) < 0.5) continue;
-        dealt[id] = (dealt[id] || 0) + 1;
-        set(R(`sta3hits/${CODE}/${id}/${uid}`), { s: SESS, n: dealt[id], t: Date.now() }).catch(fail);
-      }
+      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(P.ry), s: n2(speed), vc: punches * 10 + wi, d: ko > 0 ? 1 : 0, t: Date.now() }).catch(fail);
     };
     const updateRemotes = (dt, now) => {
       for (const [id, q] of remotes) {
@@ -558,10 +617,10 @@ export async function openSta3(net) {
         q.swing = Math.max(0, q.swing - dt); q.fall += ((d.d ? 1 : 0) - q.fall) * Math.min(1, dt * 5);
         q.tilt.rotation.x = -q.fall * Math.PI / 2; q.tilt.position.y = q.fall * 0.14;
         const move = d.y > 0.05 && d.s > 0 && Math.abs(d.y - p.y) > 0.05 ? "Jump_Loop" : d.s > 4 ? "Sprint_Loop" : d.s > 0.2 ? "Walk_Loop" : "Idle_Loop";
-        const punchName = d.vc % 2 ? "Punch_Jab" : "Punch_Cross";
+        const punchName = Math.floor(d.vc / 10) % 2 ? "Punch_Jab" : "Punch_Cross";
         if (q.swing > 0.4 && q.a[punchName]) { q.a[punchName].reset().setLoop(THREE.LoopOnce); q.a[punchName].play(); }
         for (const n in q.a) q.a[n].setEffectiveWeight(n.startsWith("Punch") ? (q.swing > 0 && n === punchName ? 8 : 0) : n === move ? 1 : 0);
-        q.mx.update(dt);
+        q.mx.update(dt); hold(q, q.tilt, d.vc % 10, q.root.rotation.y, !d.d);
       }
     };
     const WORLD = `sta3world/${CODE}`;
@@ -577,7 +636,7 @@ export async function openSta3(net) {
       onValue(R(`${WORLD}/hit`), s => {
         for (const [id, h] of Object.entries(s.val() || {})) {
           if (h.t === hitSeen[id]) continue; hitSeen[id] = h.t;
-          if (isHost() && id !== uid) String(h.l).split(",").forEach(k => { if (npcs[k]) hitCivil(npcs[k], id, h); });
+          if (isHost() && id !== uid) String(h.l).split(",").forEach(k => { if (npcs[k]) hitCivil(npcs[k], id, h, h.p || 1); });
         }
       }, fail)
     ];
@@ -590,7 +649,12 @@ export async function openSta3(net) {
     const jump = () => { if (!climb && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
     on(window, "keydown", e => { e.stopImmediatePropagation(); e.preventDefault(); if (e.code === "Escape") return close(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
     on(window, "keyup", e => { keys[e.code] = false; }, true);
-    on(jumpB, "pointerdown", jump); on(punchB, "pointerdown", punch);
+    on(jumpB, "pointerdown", jump); on(punchB, "pointerdown", () => { firing = true; punch(); }); on(window, "pointerup", () => { firing = false; }); on(window, "pointercancel", () => { firing = false; });
+    const armB = el("right:180px;bottom:52px;padding:10px 14px;border-radius:20px;background:#000a;color:#fff;font:700 14px sans-serif");
+    const arm = i => { wi = i % ARMS.length; armB.textContent = "🔁 " + ARMS[wi][0]; punchB.textContent = wi === 0 ? "👊" : wi === 6 ? "⚔️" : "🔫"; };
+    on(armB, "pointerdown", () => arm(wi + 1)); arm(0);
+    on(window, "keydown", e => { const n = /^(Digit|Numpad)([1-7])$/.exec(e.code); if (n) arm(n[2] - 1); if (e.code === "KeyF") firing = true; }, true);
+    on(window, "keyup", e => { if (e.code === "KeyF") firing = false; }, true);
     const stick = e => { const r = joy.getBoundingClientRect(); jx = (e.clientX - r.left - 60) / 50; jy = (e.clientY - r.top - 60) / 50; const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; } };
     on(joy, "pointerdown", e => { jid = e.pointerId; joy.setPointerCapture(jid); stick(e); });
     on(joy, "pointermove", e => { if (e.pointerId === jid) stick(e); });
@@ -665,6 +729,9 @@ export async function openSta3(net) {
       fall += ((ko > 0 ? 1 : 0) - fall) * Math.min(1, dt * 5);
       player.position.set(P.x, P.y + fall * 0.14, P.z); player.rotation.set(-fall * Math.PI / 2, P.ry, 0, "YXZ");
       if (climb) poseModelClimb(actor, climb, RAD);
+      if (firing && (wi === 3 || wi === 4)) punch();
+      hold(me3, model, wi, P.ry, !climb && ko <= 0);
+      for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); e.mesh.geometry.dispose(); fx.splice(k, 1); } }
       let far = 0.6;
       const at = k => [P.x + Math.sin(yaw) * Math.cos(pitch) * k, P.y + 1.3 + Math.sin(pitch) * k, P.z + Math.cos(yaw) * Math.cos(pitch) * k];
       while (far < 6.5) { const [x, y, z] = at(far + 0.2); if (boxes.some(q => y < q.h + 0.15 && x > q.x0 - 0.15 && x < q.x1 + 0.15 && z > q.z0 - 0.15 && z < q.z1 + 0.15)) break; far += 0.2; }

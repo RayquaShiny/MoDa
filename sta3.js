@@ -369,7 +369,8 @@ export async function openSta3(net) {
     // ---------- armes (modélisées ici, canon vers +z) ----------
     const ARMS = [ // nom, dégâts au torse (sur 100), -, portée, délai
       ["👊 Poings", 8, 0, 1.4, 0.45], ["Pistolet", 34, 0, 30, 0.4], ["Desert Eagle", 53, 0, 35, 0.8], ["Fusil d’assaut", 40, 0, 45, 0.12],
-      ["AK-47", 45, 0, 45, 0.14], ["Lance-roquettes", 200, 0, 50, 2.6], ["Katana", 60, 0, 2, 0.55]];
+      ["AK-47", 45, 0, 45, 0.14], ["Lance-roquettes", 200, 0, 50, 2.6], ["Katana", 60, 0, 2, 0.55], ["AK-47 OG", 45, 0, 45, 0.14]];
+    const isGun = w => (w >= 1 && w <= 5) || w === 7;
     const MULT = { tete: 4, torse: 1, bras: 0.6, jambe: 0.7 };
     const randomZone = () => { const r = Math.random(); return r < 0.05 ? "tete" : r < 0.55 ? "torse" : r < 0.75 ? "bras" : "jambe"; };
     const zoneAt = (h, ecart) => h > 1.5 ? (ecart < 0.18 ? "tete" : "bras") : h < 0.85 ? "jambe" : ecart < 0.22 ? "torse" : "bras";
@@ -412,6 +413,11 @@ export async function openSta3(net) {
       const g3 = new THREE.Group();
       if (i === 3) return rifle(g3);
       if (i === 6) return katana(g3);
+      if (i === 7) { // AK-47 OG : l'ancienne, énorme, exactement comme avant
+        if (!mAK || !mAK.scene) return rifle(g3);
+        const m = mAK.scene.clone(true); m.scale.setScalar(0.62); m.position.set(0, 0, 0); m.rotation.y = -Math.PI / 2; g3.add(m);
+        m.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g3;
+      }
       if (i === 4) { const ak = mAK && mAK.scene && fit(mAK.scene, 0.88, -Math.PI / 2, 0.06, 0.16); if (!ak) return rifle(g3); g3.add(ak); return g3; }
       const [file, size, offset, tint] = KIT[i]; if (!file) return g3;
       const m = file.scene.clone(true); m.scale.setScalar(size); m.position.set(...offset); g3.add(m); g3.userData.rocket = i === 5 ? m.getObjectByName("rocket") : null;
@@ -427,7 +433,7 @@ export async function openSta3(net) {
       qa.setFromUnitVectors(vb, dir.clone().normalize()); bone.getWorldQuaternion(qb); bone.parent.getWorldQuaternion(qc).invert();
       bone.quaternion.copy(qc.multiply(qa).multiply(qb));
     };
-    const POSE = [0, [0.25, 0.35], [0.4, 0.8], [0.3, 0.07], [0.3, 0.1], [0.9, 0.5], [0.5, 0]]; // [durée, force du recul]
+    const POSE = [0, [0.25, 0.35], [0.4, 0.8], [0.3, 0.07], [0.3, 0.1], [0.9, 0.5], [0.5, 0], [0.3, 0.1]]; // [durée, force du recul]
     const newRocket = () => {
       const g3 = new THREE.Group(), node = mRpg && mRpg.scene.getObjectByName("rocket");
       if (node) { const m = node.clone(true), c = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()); m.position.sub(c); g3.add(m); }
@@ -473,7 +479,7 @@ export async function openSta3(net) {
         aim(R1[0], R1[1], v(1, 0.15, pitch - 0.1 + kick)); aim(R1[1], R1[2], v(1, -0.05, pitch + kick * 1.5));
         if (wi === 2) { aim(L1[0], L1[1], v(1, 0.45, pitch - 0.35)); aim(L1[1], L1[2], v(1, 0.55, pitch + kick)); }
       }
-      R1[2].updateWorldMatrix(true, false); R1[2].getWorldPosition(who.gunMesh.position).addScaledVector(f, 0.07 - (wi < 6 ? kick * 0.08 : 0));
+      R1[2].updateWorldMatrix(true, false); R1[2].getWorldPosition(who.gunMesh.position).addScaledVector(f, 0.07 - (wi !== 6 ? kick * 0.08 : 0));
       if (wi === 5) who.gunMesh.position.y -= 0.08;
       who.gunMesh.rotation.set(wi === 6 ? Math.PI / 2 + tilt : tilt, yaw, 0, "YXZ");
       if (wi === 5) reload(who, v, L1);
@@ -485,7 +491,30 @@ export async function openSta3(net) {
     const blocked = p => boxes.some(b => p.y < b.h && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1);
     let wi = 0, firing = false, aiming = false;
     block(0, -1.1, 0, 700, 1, 700, 0x6f7f5a); // grand terrain autour de la plaque pour voler
+    const mJet = await get("./jet.glb").catch(() => null);
+    if (stop) return;
+    const realJet = () => { // oriente, met à la taille et pose au sol le modèle téléchargé
+      const jet = new THREE.Group(), turner = new THREE.Group(), m = mJet.scene.clone(true); turner.add(m);
+      const measure = () => { turner.updateMatrixWorld(true); return new THREE.Box3().setFromObject(turner); };
+      let size = measure().getSize(new THREE.Vector3());
+      if (size.x > size.z) turner.rotation.y = Math.PI / 2; // le fuselage (le plus long) passe sur Z
+      const box = measure(), len = box.max.z - box.min.z, front = [Infinity, -Infinity], back = [Infinity, -Infinity], v = new THREE.Vector3();
+      m.traverse(o => { // le nez est le bout le plus étroit : s'il est derrière, on retourne l'avion
+        if (!o.isMesh) return; o.castShadow = true;
+        const a = o.geometry.attributes.position;
+        for (let k = 0; k < a.count; k++) {
+          v.fromBufferAttribute(a, k).applyMatrix4(o.matrixWorld);
+          const end = v.z > box.max.z - len * 0.1 ? front : v.z < box.min.z + len * 0.1 ? back : null;
+          if (end) { end[0] = Math.min(end[0], v.x); end[1] = Math.max(end[1], v.x); }
+        }
+      });
+      if (front[1] - front[0] > back[1] - back[0]) turner.rotation.y += Math.PI;
+      turner.scale.setScalar(10 / len);
+      const fitted = measure(), c = fitted.getCenter(new THREE.Vector3()); turner.position.set(-c.x, -fitted.min.y, -c.z);
+      jet.add(turner); return jet;
+    };
     const makeJet = () => {
+      if (mJet) { const real = realJet(); real.rotation.order = "YXZ"; scene.add(real); return real; }
       const jet = new THREE.Group(), grey = 0x7d8893;
       const part = (geo, color, x, y, z) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })); m.position.set(x, y, z); m.castShadow = true; jet.add(m); return m; };
       const flat = (pts, depth) => { const s = new THREE.Shape(); pts.forEach(([x, y], k) => s[k ? "lineTo" : "moveTo"](x, y)); return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }); };
@@ -585,7 +614,7 @@ export async function openSta3(net) {
       else set(R(`${WORLD}/hit/${uid}`), { l: list.map(c => c.join(":")).join(), p: 1, x: P.x, z: P.z, t: Date.now() }).catch(fail);
     };
     const strike = () => {
-      const w = wi, [, , , range] = ARMS[w], gun = wi >= 1 && wi <= 5, sight = aiming && gun;
+      const w = wi, [, , , range] = ARMS[w], gun = isGun(wi), sight = aiming && gun;
       const from = sight ? cam.position.clone() : new THREE.Vector3(P.x, P.y + 1.35, P.z);
       const f = sight ? cam.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(Math.sin(P.ry), 0, Math.cos(P.ry));
       const targets = [];
@@ -724,8 +753,8 @@ export async function openSta3(net) {
         let q = remotes.get(id);
         if (!q) { q = newRemote(String(d.n || "owner")); remotes.set(id, q); q.root.position.set(d.x, d.y || 0, d.z); }
         if (q.to && q.to.t !== d.t) q.at = performance.now();
-        const shots = Math.floor(d.vc / 10);
-        if (q.punch !== null && shots !== q.punch) { q.swing = 0.45; q.k = 1; const w = d.vc % 10; if (w >= 1 && w <= 5) { const from = new THREE.Vector3(d.x, (d.y || 0) + 1.35, d.z), to = from.clone().add(new THREE.Vector3(Math.sin(d.ry) * 20, 0, Math.cos(d.ry) * 20)); if (w === 5) { q.reload = performance.now() + 2400; launch(from, to, () => boom(to)); } else tracer(from, to); } }
+        const shots = Math.floor(d.vc / 10), held = d.vc % 10 === 8 ? 7 : d.vc % 10;
+        if (q.punch !== null && shots !== q.punch) { q.swing = 0.45; q.k = 1; const w = held; if (isGun(w)) { const from = new THREE.Vector3(d.x, (d.y || 0) + 1.35, d.z), to = from.clone().add(new THREE.Vector3(Math.sin(d.ry) * 20, 0, Math.cos(d.ry) * 20)); if (w === 5) { q.reload = performance.now() + 2400; launch(from, to, () => boom(to)); } else tracer(from, to); } }
         q.punch = shots; q.to = d;
       }
     }, fail);
@@ -743,7 +772,7 @@ export async function openSta3(net) {
     const send = (now, speed) => {
       if (now - sent < 100) return; sent = now;
       const n2 = v => Math.round(v * 100) / 100; // vc = compteur de coups
-      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(P.ry), s: n2(speed), vc: punches * 10 + (ride ? 7 : wi), d: ko > 0 ? 1 : 0, t: Date.now() }).catch(fail);
+      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(P.ry), s: n2(speed), vc: punches * 10 + (ride ? 7 : wi === 7 ? 8 : wi), d: ko > 0 ? 1 : 0, t: Date.now() }).catch(fail);
     };
     const updateRemotes = (dt, now) => {
       for (const [id, q] of remotes) {
@@ -762,7 +791,7 @@ export async function openSta3(net) {
         if (flying && !q.jet) q.jet = makeJet();
         if (q.jet) { q.jet.visible = flying; q.jet.position.copy(p); q.jet.rotation.y = q.root.rotation.y; }
         q.tilt.visible = !flying;
-        hold(q, q.tilt, flying ? 0 : d.vc % 10, q.root.rotation.y, !d.d);
+        hold(q, q.tilt, flying ? 0 : d.vc % 10 === 8 ? 7 : d.vc % 10, q.root.rotation.y, !d.d);
       }
     };
     const WORLD = `sta3world/${CODE}`;
@@ -821,7 +850,7 @@ export async function openSta3(net) {
     on(window, "keydown", e => { if (e.code === "KeyV" && !e.repeat) setAim(!aiming); }, true);
     const arm = i => { wi = i % ARMS.length; armB.textContent = "🔁 " + ARMS[wi][0]; punchB.textContent = wi === 0 ? "👊" : wi === 6 ? "⚔️" : "🔫"; };
     on(armB, "pointerdown", () => arm(wi + 1)); arm(0);
-    on(window, "keydown", e => { const n = /^(Digit|Numpad)([1-7])$/.exec(e.code); if (n) arm(n[2] - 1); if (e.code === "KeyF") firing = true; }, true);
+    on(window, "keydown", e => { const n = /^(Digit|Numpad)([1-8])$/.exec(e.code); if (n) arm(n[2] - 1); if (e.code === "KeyF") firing = true; }, true);
     on(window, "keyup", e => { if (e.code === "KeyF") firing = false; }, true);
     const stick = e => { const r = joy.getBoundingClientRect(); jx = (e.clientX - r.left - 60) / 50; jy = (e.clientY - r.top - 60) / 50; const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; } };
     on(joy, "pointerdown", e => { jid = e.pointerId; joy.setPointerCapture(jid); stick(e); });
@@ -921,8 +950,8 @@ export async function openSta3(net) {
       fall += ((ko > 0 ? 1 : 0) - fall) * Math.min(1, dt * 5);
       player.position.set(P.x, P.y + fall * 0.14, P.z); player.rotation.set(-fall * Math.PI / 2, P.ry, 0, "YXZ");
       if (climb) poseModelClimb(actor, climb, RAD);
-      if (firing && (wi === 3 || wi === 4)) punch();
-      if (aiming && !climb && ko <= 0 && wi >= 1 && wi <= 5) { P.ry = yaw + Math.PI; player.rotation.y = P.ry; }
+      if (firing && (wi === 3 || wi === 4 || wi === 7)) punch();
+      if (aiming && !climb && ko <= 0 && isGun(wi)) { P.ry = yaw + Math.PI; player.rotation.y = P.ry; }
       model.visible = !ride;
       hold(me3, model, wi, P.ry, !ride && !climb && ko <= 0, aiming ? -Math.sin(pitch) : 0);
       for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) e.mesh.position.lerpVectors(e.from, e.to, 1 - Math.max(0, e.life) / e.total); if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (e.mesh.geometry) e.mesh.geometry.dispose(); fx.splice(k, 1); if (e.done) e.done(); } }
@@ -930,7 +959,7 @@ export async function openSta3(net) {
       const at = k => [P.x + Math.sin(yaw) * Math.cos(pitch) * k, P.y + 1.3 + Math.sin(pitch) * k, P.z + Math.cos(yaw) * Math.cos(pitch) * k];
       while (far < 6.5) { const [x, y, z] = at(far + 0.2); if (boxes.some(q => y < q.h + 0.15 && x > q.x0 - 0.15 && x < q.x1 + 0.15 && z > q.z0 - 0.15 && z < q.z1 + 0.15)) break; far += 0.2; }
       cam.position.set(...at(far));
-      const sight = aiming && wi >= 1 && wi <= 5 && ko <= 0;
+      const sight = aiming && isGun(wi) && ko <= 0;
       cross.style.display = sight ? "block" : "none";
       const fov = sight ? 45 : 60; if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
       if (sight) { // caméra à l'épaule

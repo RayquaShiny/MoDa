@@ -2,6 +2,7 @@
 const CDN = "https://cdn.jsdelivr.net/npm/three@0.126.0/examples/js/";
 const load = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error(src)); }; document.head.appendChild(s); });
 let running = false;
+const REPRISE = "moda-sta3-reprise"; // sauvegarde pour revenir en partie après une mise à jour
 export async function openSta3(net) {
   if (running) return; running = true;
   const box = document.createElement("div");
@@ -15,7 +16,7 @@ export async function openSta3(net) {
   const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
   let stop = false, renderer = null;
   let leave = () => {};
-  const close = () => { leave(); stop = true; running = false; off.forEach(f => f()); if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } box.remove(); };
+  const close = () => { try { localStorage.removeItem(REPRISE); } catch {} leave(); stop = true; running = false; off.forEach(f => f()); if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } box.remove(); };
   quit.onclick = close;
   try {
     if (!window.THREE) await load("https://cdnjs.cloudflare.com/ajax/libs/three.js/r126/three.min.js");
@@ -366,25 +367,57 @@ export async function openSta3(net) {
     const STYLES = [[[0, 1, 2], 1], [[2, 1, 0], 1], [[1, 0, 2], 1], [[1, 2, 0], 0.9], [[2, 0, 1], 1.1], [[0, 1, 2], 0.45], [[0, 1, 2], 1.4]];
     const cache = [];
     // ---------- armes (modélisées ici, canon vers +z) ----------
-    const ARMS = [ // nom, dégâts joueur, force sur civil, portée, délai
-      ["👊 Poings", 12, 1, 1.4, 0.45], ["Pistolet", 15, 1, 30, 0.4], ["Desert Eagle", 35, 2, 35, 0.8], ["Fusil d’assaut", 12, 1, 45, 0.12],
-      ["AK-47", 14, 1.2, 45, 0.14], ["Lance-roquettes", 80, 3, 50, 2.6], ["Katana", 40, 2, 2, 0.55]];
+    const ARMS = [ // nom, dégâts au torse (sur 100), -, portée, délai
+      ["👊 Poings", 8, 0, 1.4, 0.45], ["Pistolet", 34, 0, 30, 0.4], ["Desert Eagle", 53, 0, 35, 0.8], ["Fusil d’assaut", 40, 0, 45, 0.12],
+      ["AK-47", 45, 0, 45, 0.14], ["Lance-roquettes", 200, 0, 50, 2.6], ["Katana", 60, 0, 2, 0.55]];
+    const MULT = { tete: 4, torse: 1, bras: 0.6, jambe: 0.7 };
+    const randomZone = () => { const r = Math.random(); return r < 0.05 ? "tete" : r < 0.55 ? "torse" : r < 0.75 ? "bras" : "jambe"; };
+    const zoneAt = (h, ecart) => h > 1.5 ? (ecart < 0.18 ? "tete" : "bras") : h < 0.85 ? "jambe" : ecart < 0.22 ? "torse" : "bras";
+    const damageFor = (w, zone) => Math.round(ARMS[w][1] * (w === 0 && zone === "tete" ? 2 : MULT[zone]));
+    const blast = (max, rayon, d) => Math.round(max * Math.max(0, 1 - d / rayon)); // explosion : moins forte de loin
     const [mPistol, mM4, mRpg, mKatana, mKit] = await Promise.all(["arme-pistolet", "arme-m4", "arme-roquette", "arme-katana", "armes-quaternius"].map(n => get(`./${n}.glb`).catch(() => null)));
     const mAK = mKit && { scene: mKit.scene.getObjectByName("AK") };
     if (stop) return;
-    const KIT = { 1: [mPistol, 1, [0, -0.05, 0.07]], 2: [mPistol, 1.3, [0, -0.065, 0.09], 0xc9ccd2], 3: [mM4, 1.2, [0, 0.12, 0.14], 0, Math.PI],
-      4: [mAK, 0.62, [0, 0, 0], 0, -Math.PI / 2], 5: [mRpg, 1, [0, -0.05, 0.05]], 6: [mKatana, 1, [0, -0.13, 0]] };
+    const KIT = { 1: [mPistol, 1, [0, -0.05, 0.07]], 2: [mPistol, 1.3, [0, -0.065, 0.09], 0xc9ccd2], 5: [mRpg, 1, [0, -0.05, 0.05]] };
+    // M4 et katana dessinés en code (toujours visibles, à la bonne taille) ; l'AK est remis à l'échelle. Le canon pointe vers +Z.
+    const piece = (g, w, h, d, color, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; g.add(m); };
+    const rifle = g => {
+      const noir = 0x23262b, gris = 0x3c4149;
+      piece(g, 0.055, 0.1, 0.34, gris, 0, 0.09, 0.1);            // boîtier
+      piece(g, 0.065, 0.075, 0.24, noir, 0, 0.09, 0.39);         // garde-main
+      piece(g, 0.025, 0.025, 0.22, noir, 0, 0.1, 0.61);          // canon
+      piece(g, 0.045, 0.085, 0.22, noir, 0, 0.07, -0.17);        // crosse
+      piece(g, 0.04, 0.12, 0.055, noir, 0, -0.01, 0, 0.3);       // poignée
+      piece(g, 0.04, 0.17, 0.075, gris, 0, -0.03, 0.18, -0.2);   // chargeur
+      piece(g, 0.02, 0.05, 0.14, noir, 0, 0.165, 0.08);          // viseur
+      return g;
+    };
+    const katana = g => { // lame vers le haut, la main à l'origine
+      piece(g, 0.04, 0.26, 0.04, 0x1c1c22, 0, -0.02, 0);         // poignée
+      piece(g, 0.11, 0.025, 0.11, 0xc9a227, 0, 0.12, 0);         // garde
+      piece(g, 0.016, 0.72, 0.045, 0xdfe6ee, 0, 0.49, 0);        // lame
+      piece(g, 0.016, 0.075, 0.032, 0xdfe6ee, 0, 0.875, -0.007, -0.25); // pointe
+      return g;
+    };
+    const fit = (model, length, turn, cy, cz) => { // taille réelle voulue, quelles que soient les unités du fichier
+      const pivot = new THREE.Group(), m = model.clone(true); m.position.set(0, 0, 0); pivot.add(m); pivot.rotation.y = turn;
+      const size = new THREE.Box3().setFromObject(pivot).getSize(new THREE.Vector3()), longest = Math.max(size.x, size.y, size.z);
+      if (!longest || !isFinite(longest)) return null;
+      pivot.scale.setScalar(length / longest);
+      const c = new THREE.Box3().setFromObject(pivot).getCenter(new THREE.Vector3()); pivot.position.set(-c.x, cy - c.y, cz - c.z);
+      m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      return pivot;
+    };
     const weapon = i => {
-      const g3 = new THREE.Group(), [file, size, offset, tint, turn] = KIT[i]; if (!file) return g3;
-      const m = file.scene.clone(true); m.scale.setScalar(size); m.position.set(...offset); g3.add(m); m.rotation.y = turn || 0; g3.userData.rocket = i === 5 ? m.getObjectByName("rocket") : null;
+      const g3 = new THREE.Group();
+      if (i === 3) return rifle(g3);
+      if (i === 6) return katana(g3);
+      if (i === 4) { const ak = mAK && mAK.scene && fit(mAK.scene, 0.88, -Math.PI / 2, 0.06, 0.16); if (!ak) return rifle(g3); g3.add(ak); return g3; }
+      const [file, size, offset, tint] = KIT[i]; if (!file) return g3;
+      const m = file.scene.clone(true); m.scale.setScalar(size); m.position.set(...offset); g3.add(m); g3.userData.rocket = i === 5 ? m.getObjectByName("rocket") : null;
       m.traverse(o => {
         if (!o.isMesh) return; o.castShadow = true;
         if (tint && (i === 2 || /matte/.test(o.name + o.parent.name))) { o.material = o.material.clone(); o.material.color.set(tint); }
-        if (i === 6) { // le fourreau devient une lame d'acier : on colore tout ce qui dépasse la poignée
-          const geo = o.geometry = o.geometry.clone(), p = geo.attributes.position, cols = [], steel = new THREE.Color(0xdfe6ee), own = o.material.color;
-          for (let k = 0; k < p.count; k++) { const c = p.getY(k) > 0.28 ? steel : own; cols.push(c.r, c.g, c.b); }
-          geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)); o.material = new THREE.MeshLambertMaterial({ vertexColors: true });
-        }
       });
       return g3;
     };
@@ -490,10 +523,10 @@ export async function openSta3(net) {
       launch(from, to, () => {
         boom(to);
         const hit = p => Math.hypot(p.x - to.x, p.z - to.z) < 6 && Math.abs(p.y + 1 - to.y) < 6;
-        const civils = []; npcs.forEach((q, k) => { if (q.fall < 0.3 && hit(q.root.position)) civils.push(k); });
-        for (const [id, q] of remotes) if (q.to && hit(q.root.position)) { dealt[id] = (dealt[id] || 0) + 80; set(R(`sta3hits/${CODE}/${id}/${uid}`), { s: SESS, n: dealt[id], t: Date.now() }).catch(fail); }
-        if (!civils.length) return;
-        if (isHost()) civils.forEach(k => hitCivil(npcs[k], uid, P, 3)); else set(R(`${WORLD}/hit/${uid}`), { l: civils.join(), p: 3, x: P.x, z: P.z, t: Date.now() }).catch(fail);
+        const power = p => blast(300, 7, Math.hypot(p.x - to.x, p.z - to.z));
+        const civils = []; npcs.forEach((q, k) => { if (q.fall < 0.3 && hit(q.root.position)) civils.push([k, power(q.root.position)]); });
+        for (const [id, q] of remotes) if (q.to && hit(q.root.position)) { dealt[id] = (dealt[id] || 0) + power(q.root.position); set(R(`sta3hits/${CODE}/${id}/${uid}`), { s: SESS, n: dealt[id], t: Date.now() }).catch(fail); }
+        hurtCivils(civils);
       });
     };
     const me3 = {};
@@ -514,7 +547,7 @@ export async function openSta3(net) {
       for (const [n, clip] of cache[i]) a[n] = mx.clipAction(clip);
       for (const n of ["Idle_Loop", "Walk_Loop", "Sprint_Loop"]) if (a[n]) { a[n].play(); a[n].setEffectiveWeight(n === "Idle_Loop" ? 1 : 0); }
       tilt.add(body); root.add(tilt); root.position.set(x, 0, z); scene.add(root);
-      npcs.push({ female: i === 1 || i === 3, root, tilt, mx, a, home: [x, z], to: null, st: 0, hits: 0, down: 0, fall: 0, stun: 0, angry: 0, flee: 0, turn: 0, wait: 0, sw: 0, ht: 0, seenSw: 0, seenHt: 0, busy: 0, blow: 0, who: "" });
+      npcs.push({ hp: 100, female: i === 1 || i === 3, root, tilt, mx, a, home: [x, z], to: null, st: 0, hits: 0, down: 0, fall: 0, stun: 0, angry: 0, flee: 0, turn: 0, wait: 0, sw: 0, ht: 0, seenSw: 0, seenHt: 0, busy: 0, blow: 0, who: "" });
     };
     // civil n° k : identique pour tout le monde
     const civil = k => {
@@ -537,17 +570,22 @@ export async function openSta3(net) {
       if (act) { act.reset().setLoop(THREE.LoopOnce); act.clampWhenFinished = true; act.timeScale = 1.3; act.play(); }
     };
     const facing = (x, z) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return d < 1.4 && (dx * Math.sin(P.ry) + dz * Math.cos(P.ry)) / (d || 1) >= 0.5; };
-    const hitCivil = (q, by, from, power = 1) => {
+    const hitCivil = (q, by, from, amount = 0) => {
       const r = q.root.position, dx = r.x - from.x, dz = r.z - from.z, d = Math.hypot(dx, dz) || 1;
       if (q.down > 0) return;
       r.x += dx / d * 0.25; r.z += dz / d * 0.25; q.root.rotation.y = Math.atan2(-dx, -dz);
       q.ht++; q.stun = 0.45; q.busy = 0;
       if (q.angry <= 0 && Math.random() < (q.gun ? 1 : q.female ? 0.04 : 0.85)) { q.angry = 10; q.wait = 0.6; } else if (q.angry > 0) q.angry = 10;
       q.who = by; q.flee = q.female && !q.gun && q.angry <= 0 ? 8 : 0;
-      if ((q.hits += power) >= 3) { q.down = 5; q.hits = 0; }
+      if ((q.hp -= amount) <= 0) { q.down = 5; q.hp = 100; }
+    };
+    const hurtCivils = list => { // liste de [n° du civil, dégâts]
+      if (!list.length) return;
+      if (isHost()) list.forEach(([k, n]) => hitCivil(npcs[k], uid, P, n));
+      else set(R(`${WORLD}/hit/${uid}`), { l: list.map(c => c.join(":")).join(), p: 1, x: P.x, z: P.z, t: Date.now() }).catch(fail);
     };
     const strike = () => {
-      const [, dmg, power, range] = ARMS[wi], gun = wi >= 1 && wi <= 5, sight = aiming && gun;
+      const w = wi, [, , , range] = ARMS[w], gun = wi >= 1 && wi <= 5, sight = aiming && gun;
       const from = sight ? cam.position.clone() : new THREE.Vector3(P.x, P.y + 1.35, P.z);
       const f = sight ? cam.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(Math.sin(P.ry), 0, Math.cos(P.ry));
       const targets = [];
@@ -565,19 +603,22 @@ export async function openSta3(net) {
       const end = from.clone().addScaledVector(f, list[0] ? along(list[0]) : reach);
       if (wi === 5) { me3.reload = performance.now() + 2400; list = targets.filter(o => Math.hypot(o.p.x - end.x, o.p.z - end.z) < 4); }
       else if (gun) { list = list.slice(0, 1); tracer(muzzle, end); }
+      const amount = o => {
+        if (w === 5) return blast(ARMS[5][1], 6, Math.hypot(o.p.x - end.x, o.p.z - end.z));
+        // en visant, la zone dépend de l'endroit touché ; sans viser, elle est tirée au sort
+        return damageFor(w, sight ? zoneAt(from.y + f.y * along(o) - o.p.y, side(o)) : randomZone());
+      };
+      const hits = list.map(o => ({ id: o.id, k: o.k, n: amount(o) })); // calculé au moment du tir
       const apply = () => {
-      const civils = list.filter(o => o.k !== undefined).map(o => o.k);
-      for (const o of list) if (o.id) { dealt[o.id] = (dealt[o.id] || 0) + dmg; set(R(`sta3hits/${CODE}/${o.id}/${uid}`), { s: SESS, n: dealt[o.id], t: Date.now() }).catch(fail); }
-      if (!civils.length) return;
-      if (isHost()) civils.forEach(k => hitCivil(npcs[k], uid, P, power));
-      else set(R(`${WORLD}/hit/${uid}`), { l: civils.join(), p: power, x: P.x, z: P.z, t: Date.now() }).catch(fail);
+        for (const o of hits) if (o.id) { dealt[o.id] = (dealt[o.id] || 0) + o.n; set(R(`sta3hits/${CODE}/${o.id}/${uid}`), { s: SESS, n: dealt[o.id], t: Date.now() }).catch(fail); }
+        hurtCivils(hits.filter(o => o.k !== undefined).map(o => [o.k, o.n]));
       };
       if (wi === 5) launch(muzzle, end, () => { boom(end); apply(); }); else apply();
     };
     const think = (q, dt) => { // hôte uniquement
       const r = q.root.position, all = players().filter(p => !p.dead);
       q.stun = Math.max(0, q.stun - dt); q.wait = Math.max(0, q.wait - dt); q.angry = Math.max(0, q.angry - dt);
-      if (q.down > 0 && (q.down -= dt) <= 0) { r.set(q.home[0], 0, q.home[1]); q.root.rotation.y = 0; q.down = q.hits = q.angry = q.flee = q.stun = q.busy = 0; q.who = ""; q.st = 0; return; }
+      if (q.down > 0 && (q.down -= dt) <= 0) { r.set(q.home[0], 0, q.home[1]); q.root.rotation.y = 0; q.down = q.angry = q.flee = q.stun = q.busy = 0; q.hp = 100; q.who = ""; q.st = 0; return; }
       let p = all.find(o => o.id === q.who);
       if (rage || (q.angry > 0 && !p)) p = all.sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z))[0];
       q.st = 0; if (q.down > 0 || q.stun > 0) return;
@@ -621,7 +662,7 @@ export async function openSta3(net) {
           q.k = q.gun ? 1 : 0;
           if (gunner && p) { const from = new THREE.Vector3(r.x, 1.35, r.z), to = new THREE.Vector3(p.x, p.y + 1.1, p.z); tracer(from, to); if (q.gun === 5) { q.reload = performance.now() + 2400; launch(from, to, () => boom(to)); } }
         }
-        if (q.blow > 0 && (q.blow -= dt) <= 0 && ko <= 0 && !climb && Math.abs(P.y) < 1 && Math.hypot(P.x - r.x, P.z - r.z) < (gunner ? 10 : q.gun === 6 ? 2 : 1.5)) damage(q.gun ? [0, 8, 16, 7, 8, 35, 20][q.gun] : 8);
+        if (q.blow > 0 && (q.blow -= dt) <= 0 && ko <= 0 && !climb && Math.abs(P.y) < 1 && Math.hypot(P.x - r.x, P.z - r.z) < (gunner ? 10 : q.gun === 6 ? 2 : 1.5)) damage(damageFor(q.gun || 0, randomZone()));
         q.fall = q.down > 0 ? q.fall + (1 - q.fall) * Math.min(1, dt * 7) : 0;
         q.tilt.rotation.x = -q.fall * Math.PI / 2; q.tilt.position.y = q.fall * 0.14;
         ["Idle_Loop", "Walk_Loop", "Sprint_Loop"].forEach((n, k) => { if (q.a[n]) q.a[n].setEffectiveWeight(q.st === k ? 1 : 0); });
@@ -642,9 +683,9 @@ export async function openSta3(net) {
         if (m === l) o.x -= l; else if (m === r) o.x += r; else if (m === u) o.z -= u; else o.z += v;
       }
     };
-    let hp = 100, hurt = 0, ko = 0, fall = 0, regen = 0;
+    let shield = 0, hp = 100, hurt = 0, ko = 0, fall = 0, regen = 0;
     const damage = n => {
-      if (ko > 0) return;
+      if (ko > 0 || shield > 0) return;
       hp = Math.max(0, hp - n); hurt = 0.35; regen = 5;
       const act = acts.Hit_Chest; if (act) { act.reset().setLoop(THREE.LoopOnce); act.play(); }
       if (!hp) { ko = 4; punchT = 0; }
@@ -727,9 +768,26 @@ export async function openSta3(net) {
     const WORLD = `sta3world/${CODE}`;
     const isHost = () => [...remotes.keys()].every(id => uid < id);
     const players = () => [{ id: uid, x: P.x, y: P.y, z: P.z, dead: ko > 0 }, ...[...remotes].filter(([, q]) => q.to).map(([id, q]) => ({ id, x: q.to.x, y: q.to.y, z: q.to.z, dead: !!q.to.d }))];
-    const here = (await dbGet(R(`sta3players/${CODE}`)).catch(() => null))?.val();
-    if (!Object.keys(here || {}).some(id => id !== uid)) await remove(R(WORLD)).catch(() => {}); // personne : monde neuf
-    const hitSeen = {};
+    let save = null;
+    try { const v = JSON.parse(localStorage.getItem(REPRISE)); if (v && v.uid === uid && Date.now() - v.t < 600000) save = v; } catch {}
+    const read = async path => (await dbGet(R(path)).catch(() => null))?.val();
+    const here = await read(`sta3players/${CODE}`);
+    const alone = !Object.keys(here || {}).some(id => id !== uid);
+    let world = save && save.world;
+    if (!alone) { // d'autres joueurs sont là : leur monde fait foi
+      const [n, st, mad] = await Promise.all([read(`${WORLD}/n`), read(`${WORLD}/s`), read(`${WORLD}/rage`)]);
+      if (st) world = { n: n || 10, rage: !!mad, npcs: JSON.parse(st) };
+    } else await remove(R(WORLD)).catch(() => {}); // personne : monde neuf (ou restauré)
+    if (stop) return;
+    if (world) {
+      grow(world.n); rage = world.rage; label();
+      world.npcs.forEach(([x, z, ry, st, down, sw, ht, who, mad, life], k) => {
+        const q = npcs[k]; if (!q) return;
+        q.root.position.set(x, 0, z); q.root.rotation.y = ry; q.st = st; q.down = down; q.sw = q.seenSw = sw; q.ht = q.seenHt = ht; q.who = who; q.angry = mad ? 10 : 0; q.hp = life ?? 100; q.fall = down > 0 ? 1 : 0;
+      });
+      if (alone) { set(R(`${WORLD}/n`), count).catch(fail); set(R(`${WORLD}/rage`), rage).catch(fail); }
+    }
+    const hitSeen = {}; let firstHit = true;
     const offs = [
       onValue(R(`${WORLD}/s`), s => { if (!isHost() && s.val()) JSON.parse(s.val()).forEach((v, k) => { if (npcs[k]) npcs[k].to = v; }); }, fail),
       onValue(R(`${WORLD}/n`), s => grow(s.val() || 10), fail),
@@ -737,8 +795,9 @@ export async function openSta3(net) {
       onValue(R(`${WORLD}/hit`), s => {
         for (const [id, h] of Object.entries(s.val() || {})) {
           if (h.t === hitSeen[id]) continue; hitSeen[id] = h.t;
-          if (isHost() && id !== uid) String(h.l).split(",").forEach(k => { if (npcs[k]) hitCivil(npcs[k], id, h, h.p || 1); });
+          if (!firstHit && isHost() && id !== uid) String(h.l).split(",").forEach(c => { const [k, n] = c.split(":"); if (npcs[k]) hitCivil(npcs[k], id, h, +n || 0); });
         }
+        firstHit = false;
       }, fail)
     ];
     on(rageB, "pointerdown", () => set(R(`${WORLD}/rage`), !rage).catch(fail));
@@ -779,6 +838,26 @@ export async function openSta3(net) {
       W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
     };
     resize();
+    if (save) {
+      const p = save.p; P.x = p.x; P.y = p.y; P.z = p.z; P.ry = p.ry; yaw = p.yaw; pitch = p.pitch; hp = p.hp > 0 ? p.hp : 100; arm(p.wi);
+      save.jets.forEach(([x, y, z, rx, ry, rz], k) => { if (jets[k]) { jets[k].position.set(x, y, z); jets[k].rotation.set(rx, ry, rz); } });
+      if (save.ride >= 0) { ride = jets[save.ride]; speed3 = save.speed; jp = save.jp; }
+      shield = 3; // 3 s à l'abri, avion figé, le temps de reprendre la manette
+    }
+    let savedAt = 0;
+    const persist = () => {
+      if (stop) return;
+      const a = v => [v.x, v.y, v.z];
+      try {
+        localStorage.setItem(REPRISE, JSON.stringify({ uid, t: Date.now(),
+          p: { x: P.x, y: P.y, z: P.z, ry: P.ry, yaw, pitch, hp: ko > 0 ? 100 : hp, wi },
+          jets: jets.map(j => [...a(j.position), j.rotation.x, j.rotation.y, j.rotation.z]), ride: jets.indexOf(ride), speed: speed3, jp,
+          world: { n: count, rage, npcs: npcs.map(q => [q.root.position.x, q.root.position.z, q.root.rotation.y, q.st, q.down, q.sw, q.ht, q.who, q.angry > 0 ? 1 : 0, q.hp]) } }));
+      } catch {}
+    };
+    persist();
+    on(window, "pagehide", persist); on(document, "visibilitychange", persist);
+    if (navigator.serviceWorker) on(navigator.serviceWorker, "message", e => { if (e.data && e.data.type === "sw-update") persist(); });
     msg.textContent = "ZQSD / flèches · Maj : courir · Espace : sauter · F : frapper · avance vers un cube pour grimper";
 
     const RAD = 0.42;
@@ -800,7 +879,9 @@ export async function openSta3(net) {
       wasted.style.display = ko > 0 && ko < 3.2 ? "block" : "none"; renderer.domElement.style.filter = ko > 0 ? "grayscale(1)" : "";
       restoreClimbPose(actor);
       if (ride && ko > 0) ride = null;
-      if (ride) fly(dt, ix, iz);
+      shield = Math.max(0, shield - dt);
+      if (now - savedAt > 500) { savedAt = now; persist(); }
+      if (ride) { if (shield <= 0) fly(dt, ix, iz); }
       else if (climb) {
         climb.t = Math.min(1, climb.t + dt / climb.duration);
         const p = climbTrack(climb, climb.t); P.x = p.x; P.z = p.z; P.y = p.y;

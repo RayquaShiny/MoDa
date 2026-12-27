@@ -349,7 +349,7 @@ const mkLobby=game=>async()=>{
   await set(R(`lobbies/${c}`),{host:me.uid,game,status:"lobby",opts:{sp:1,wr:0,bo:1},players:{[me.uid]:{name:me.name,color:COLORS[0],ready:true,...ownTag()}}});
   onDisconnect(R(`lobbies/${c}`)).remove();enter(c);
 };
-$("tsnake").onclick=mkLobby("snake");$("tcandy").onclick=()=>joinCandy();$("tsta").onclick=()=>joinSta();$("tsta3").onclick=()=>{const u=auth.currentUser,o=u&&ownerOf(u);if(o)openSta3({R,get,set,update,remove,onValue,onDisconnect,uid:u.uid,name:me?.name||o})};onAuthStateChanged(auth,u=>{$("tsta3").hidden=!(u&&ownerOf(u))});$("tsurv").onclick=mkLobby("surv");$("tbr").onclick=mkLobby("br");$("ttk").onclick=mkLobby("tk");$("tlab").onclick=mkLobby("lab");$("tsim").onclick=mkLobby("sim");$("tsumo").onclick=mkLobby("sumo");$("tbarre").onclick=mkLobby("barre");$("tfruit").onclick=mkLobby("fruit");$("tamog").onclick=mkLobby("amog");$("tblockdash").onclick=mkLobby("blockdash");$("tfish").onclick=()=>joinFish();$("thighway").onclick=()=>joinHighway();$("tsta2").onclick=()=>joinSta2();$("tdino").onclick=()=>joinDino();
+$("tsnake").onclick=mkLobby("snake");$("tcandy").onclick=()=>joinCandy();$("tsta").onclick=()=>joinSta();$("tsta3").onclick=()=>launchSta3();onAuthStateChanged(auth,u=>{$("tsta3").hidden=!(u&&ownerOf(u))});$("tsurv").onclick=mkLobby("surv");$("tbr").onclick=mkLobby("br");$("ttk").onclick=mkLobby("tk");$("tlab").onclick=mkLobby("lab");$("tsim").onclick=mkLobby("sim");$("tsumo").onclick=mkLobby("sumo");$("tbarre").onclick=mkLobby("barre");$("tfruit").onclick=mkLobby("fruit");$("tamog").onclick=mkLobby("amog");$("tblockdash").onclick=mkLobby("blockdash");$("tfish").onclick=()=>joinFish();$("thighway").onclick=()=>joinHighway();$("tsta2").onclick=()=>joinSta2();$("tdino").onclick=()=>joinDino();
 // ---------- Highway Builder : jeu solo en 3D, pas de lobby à remplir (un lobby privé « en cours » est créé pour toi) ----------
 async function joinHighway(){
   if(isMaintained("highway"))return toast(maintMsg("highway"));
@@ -611,8 +611,11 @@ async function tryUpdate(){
   location.reload();
 }
 setInterval(tryUpdate,3000);
+function launchSta3(){const u=auth.currentUser,o=u&&ownerOf(u);if(o)openSta3({R,get,set,update,remove,onValue,onDisconnect,uid:u.uid,name:me?.name||o})}
 async function resumeAfterUpdate(){   // appelée une fois connecté : si on a rechargé pour une mise à jour, on retourne dans la partie / le lobby
   let r=null;try{r=JSON.parse(localStorage.getItem(RESUME_KEY)||"null");localStorage.removeItem(RESUME_KEY)}catch{}
+  let s3=null;try{s3=JSON.parse(localStorage.getItem("moda-sta3-reprise")||"null")}catch{}
+  if(s3&&s3.uid===me.uid&&Date.now()-s3.t<600000&&!code&&cur!=="game"){launchSta3();return}   // STA III : retour en partie (sta3.js remet tout en place)
   if(!r||r.u!==me.uid||!(Date.now()-r.t<120000)||code||cur==="game")return;
   toast("✅ Mise à jour installée : retour dans ta partie…");
   if(r.g==="sta")return joinSta(r.c).catch(err);

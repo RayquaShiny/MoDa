@@ -205,7 +205,7 @@ export async function openSta3(net) {
     sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, far: 90 }); scene.add(sun, sun.target);
 
     // ---------- la carte Côte Solara ----------
-    const map = await loadSolara(THREE, scene);
+    const map = await loadSolara(THREE, scene, get);
     if (stop) return;
     const boxes = map.boxes, relief = map.H, floorAt = (x, z, y) => map.floor(x, z, y);
     const block = (x, y, z, w, h, d, color) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
@@ -1211,28 +1211,74 @@ export async function openSta3(net) {
     persist();
     on(window, "pagehide", persist); on(document, "visibilitychange", persist);
     if (navigator.serviceWorker) on(navigator.serviceWorker, "message", e => { if (e.data && e.data.type === "sw-update") persist(); });
-    // ---------- la carte : où suis-je, et toucher un endroit pour s'y rendre ----------
+    // ---------- la carte : zoom, et téléportation après confirmation ----------
     const mapB = el("right:88px;top:calc(46px + env(safe-area-inset-top));padding:8px 12px;border-radius:8px;background:#000a;color:#fff;font:700 13px sans-serif", "CARTE");
-    const sheet = el("inset:0;background:#0a1f38ee;display:none;z-index:5"), frame = document.createElement("div"), picture = document.createElement("img"), shut = document.createElement("button");
-    frame.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(96vw,calc(80vh * 1.412));aspect-ratio:1600/1133";
-    picture.src = map.carte; picture.style.cssText = "width:100%;height:100%;display:block;margin:0";
-    shut.textContent = "Fermer"; shut.style.cssText = "position:absolute;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));padding:10px 16px;border:0;border-radius:8px;background:#c8202a;color:#fff;font:700 14px sans-serif";
-    frame.appendChild(picture); sheet.append(frame, shut);
-    let marks = [];
-    const drawMarks = () => {
-      marks.forEach(m => m.remove()); marks = [];
-      const pin = (x, z, color) => { const [u, v] = map.toMap(x, z), d = document.createElement("div"); d.style.cssText = `position:absolute;left:${u * 100}%;top:${v * 100}%;width:12px;height:12px;margin:-8px;border-radius:50%;border:2px solid #fff;background:${color};box-shadow:0 0 6px #000;pointer-events:none`; frame.appendChild(d); marks.push(d); };
+    const sheet = el("inset:0;background:#0a1f38;display:none;z-index:5;overflow:hidden;touch-action:none"), frame = document.createElement("div"), picture = document.createElement("img");
+    frame.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0";
+    picture.src = map.carte; picture.draggable = false; picture.style.cssText = "width:100%;height:100%;display:block;margin:0;max-width:none;pointer-events:none";
+    frame.appendChild(picture); sheet.appendChild(frame);
+    const button = (text, css, parent = sheet) => { const b = document.createElement("button"); b.textContent = text; b.style.cssText = "min-width:48px;padding:12px 16px;border:0;border-radius:10px;background:#000c;color:#fff;font:700 15px sans-serif;" + css; parent.appendChild(b); return b; };
+    const shut = button("Fermer", "position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top));background:#c8202a"),
+      plus = button("+", "position:absolute;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));font-size:22px"),
+      minus = button("−", "position:absolute;right:12px;bottom:calc(24px + env(safe-area-inset-bottom));font-size:22px");
+    const ask = document.createElement("div"), question = document.createElement("div");
+    ask.style.cssText = "position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:14px;border-radius:14px;background:#000e;color:#fff;font:700 15px sans-serif;text-align:center;display:none;white-space:nowrap";
+    question.style.marginBottom = "10px"; ask.appendChild(question); sheet.appendChild(ask);
+    const no = button("Annuler", "margin:0 6px;background:#555", ask), yes = button("Se téléporter", "margin:0 6px;background:#2e8b3d", ask);
+    let zoom = 1, ox = 0, oy = 0, bw = 0, bh = 0, marks = [], chosen = null;
+    const apply = () => { // la carte reste toujours à l'écran
+      const W2 = sheet.clientWidth, H2 = sheet.clientHeight, w = bw * zoom, h = bh * zoom;
+      ox = w <= W2 ? (W2 - w) / 2 : Math.min(0, Math.max(W2 - w, ox));
+      oy = h <= H2 ? (H2 - h) / 2 : Math.min(0, Math.max(H2 - h, oy));
+      frame.style.width = w + "px"; frame.style.height = h + "px"; frame.style.transform = `translate(${ox}px,${oy}px)`;
+    };
+    const zoomAt = (k, x = sheet.clientWidth / 2, y = sheet.clientHeight / 2) => { const z = Math.max(1, Math.min(10, zoom * k)); ox = x - (x - ox) * z / zoom; oy = y - (y - oy) * z / zoom; zoom = z; apply(); };
+    const pin = (x, z, color) => { const [u, v] = map.toMap(x, z), d = document.createElement("div"); d.style.cssText = `position:absolute;left:${u * 100}%;top:${v * 100}%;width:12px;height:12px;margin:-8px;border-radius:50%;border:2px solid #fff;background:${color};box-shadow:0 0 6px #000;pointer-events:none`; frame.appendChild(d); marks.push(d); return d; };
+    let target3 = null;
+    const cancel = () => { chosen = null; ask.style.display = "none"; if (target3) target3.remove(); target3 = null; };
+    const hide = () => { cancel(); sheet.style.display = "none"; };
+    on(mapB, "pointerdown", () => {
+      sheet.style.display = "block"; cancel(); marks.forEach(m => m.remove()); marks = [];
+      bw = Math.min(sheet.clientWidth, sheet.clientHeight * 1600 / 1133); bh = bw * 1133 / 1600; zoom = 1; apply();
       for (const [, q] of remotes) pin(q.root.position.x, q.root.position.z, "#2196f3");
       pin(P.x, P.z, "#ffeb3b");
-    };
-    on(mapB, "pointerdown", () => { sheet.style.display = "block"; drawMarks(); });
-    on(shut, "pointerdown", () => { sheet.style.display = "none"; });
-    on(picture, "pointerdown", e => {
-      e.preventDefault();
-      if (ride || ko > 0 || climb) return;
-      const r = picture.getBoundingClientRect(), [x, z] = map.fromMap((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-      P.x = x; P.z = z; P.y = Math.max(relief(x, z), SEA); P.vy = 0; chute = false; unclip(P, P.y); shield = 2; sheet.style.display = "none";
     });
+    on(shut, "click", hide);
+    on(plus, "click", () => zoomAt(1.6)); on(minus, "click", () => zoomAt(1 / 1.6));
+    on(no, "click", cancel);
+    on(yes, "click", () => {
+      if (!chosen || ride || ko > 0 || climb) return hide();
+      const [x, z] = chosen; P.x = x; P.z = z; P.y = Math.max(relief(x, z), SEA); P.vy = 0; chute = false; unclip(P, P.y); shield = 2; hide();
+    });
+    const touches = new Map(); let moved = 0;
+    on(sheet, "wheel", e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+    on(sheet, "pointerdown", e => { if (e.target !== sheet && e.target !== frame) return; e.preventDefault(); if (!touches.size) moved = 0; touches.set(e.pointerId, [e.clientX, e.clientY]); });
+    on(window, "pointermove", e => {
+      const old = touches.get(e.pointerId); if (!old) return;
+      const other = [...touches].find(([id]) => id !== e.pointerId);
+      const now = [e.clientX, e.clientY]; touches.set(e.pointerId, now);
+      moved += Math.hypot(now[0] - old[0], now[1] - old[1]);
+      if (other) { // deux doigts : pincer pour zoomer
+        const [, o] = other, before = Math.hypot(old[0] - o[0], old[1] - o[1]), after = Math.hypot(now[0] - o[0], now[1] - o[1]);
+        moved += 20; ox += (now[0] - old[0]) / 2; oy += (now[1] - old[1]) / 2;
+        if (before > 0) zoomAt(after / before, (now[0] + o[0]) / 2, (now[1] + o[1]) / 2);
+      } else { ox += now[0] - old[0]; oy += now[1] - old[1]; apply(); }
+    });
+    const release = e => {
+      if (!touches.delete(e.pointerId) || e.type !== "pointerup" || touches.size || moved > 8) return;
+      const r = frame.getBoundingClientRect(), u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+      if (u < 0 || u > 1 || v < 0 || v > 1) return;
+      cancel();
+      if (ride || ko > 0 || climb) { question.textContent = "Descends d'abord pour te téléporter"; yes.style.display = "none"; }
+      else {
+        chosen = map.fromMap(u, v); yes.style.display = "";
+        const where = map.near(...chosen), wet = relief(...chosen) < SEA;
+        question.textContent = `Te téléporter ${wet ? "dans l'eau " : ""}${where ? "près de " + where : "ici"} ?`;
+        target3 = pin(...chosen, "#ff2d87");
+      }
+      ask.style.display = "block";
+    };
+    on(window, "pointerup", release); on(window, "pointercancel", release);
     msg.textContent = "ZQSD / flèches · Maj : courir · Espace : sauter · F : frapper · avance vers un cube pour grimper";
 
     const RAD = 0.42;

@@ -6,7 +6,7 @@ export const SEA = -4;                         // niveau de la mer
 const SWIM = -5.2;                             // hauteur des pieds quand on nage
 export const BOUNDS = { x0: -SX + 10, x1: W - SX - 10, z0: -SZ + 10, z1: D - SZ - 10 };
 
-export async function loadSolara(THREE, scene) {
+export async function loadSolara(THREE, scene, get) {
   const url = f => new URL(f, import.meta.url).href;
   const need = async f => { const r = await fetch(url(f)); if (!r.ok) throw new Error(f); return r; };
   const image = f => new Promise((ok, ko) => new THREE.TextureLoader().load(url(f), ok, undefined, () => ko(new Error(f))));
@@ -71,9 +71,42 @@ export async function loadSolara(THREE, scene) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, pz, w] of roadGrid.get(key(x + a * 64, z + b * 64)) || []) if (Math.hypot(px - x, pz - z) < w / 2 + pad) return true;
     return false;
   };
+  const register = (pts, w) => { for (const [x, z] of pts) { const k = key(x, z); if (!roadGrid.has(k)) roadGrid.set(k, []); roadGrid.get(k).push([x, z, w]); } };
+  const smooth = list => { // courbe qui passe par tous les points de la carte, sans angles cassés
+    const out = [list[0]];
+    for (let k = 0; k < list.length - 1; k++) {
+      const a = list[Math.max(0, k - 1)], b = list[k], c = list[k + 1], d = list[Math.min(list.length - 1, k + 2)];
+      for (let i = 1; i <= 6; i++) { const t = i / 6; out.push([0, 1].map(n => 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t * t * t))); }
+    }
+    return out;
+  };
+  const disc = (x, z, radius, y, mat) => { const g = new THREE.CircleGeometry(radius, 16); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(x, H(x, z) + y, z); m.receiveShadow = true; scene.add(m); };
+  const street = flatMat(0x55575c, 1);
+  // rues : le tour de chaque îlot de la carte (quadrillage de 133 m, tourné comme la ville)
+  const PITCH = 400 / 3, towns = new Map();
+  for (const lot of data.batiments) { const k = lot.rotation_deg; if (!towns.has(k)) towns.set(k, []); towns.get(k).push([lot.centre[0] - SX, lot.centre[1] - SZ]); }
+  const nodes = [];
+  for (const [deg, lots] of towns) {
+    const rot = -deg * Math.PI / 180, c = Math.cos(rot), sn = Math.sin(rot);
+    const uv = lots.map(([x, z]) => [x * c - z * sn, x * sn + z * c]);
+    const phase = n => { let a = 0, b = 0; for (const q of uv) { const t = q[n] / PITCH * Math.PI * 2; a += Math.sin(t); b += Math.cos(t); } return Math.atan2(a, b) / (Math.PI * 2) * PITCH; };
+    const u0 = phase(0), v0 = phase(1), edges = new Set();
+    for (const [u, v] of uv) { const i = Math.round((u - u0) / PITCH), j = Math.round((v - v0) / PITCH); for (const e of [`h,${i},${j}`, `h,${i},${j + 1}`, `v,${i},${j}`, `v,${i + 1},${j}`]) edges.add(e); }
+    const at = (i, j) => { const u = u0 + (i - 0.5) * PITCH, v = v0 + (j - 0.5) * PITCH; return [u * c + v * sn, -u * sn + v * c]; };
+    for (const e of edges) {
+      const [dir, i, j] = e.split(","), a = at(+i, +j), b = dir === "h" ? at(+i + 1, +j) : at(+i, +j + 1);
+      const pts = []; for (let n = 0; n <= 14; n++) pts.push([a[0] + (b[0] - a[0]) * n / 14, a[1] + (b[1] - a[1]) * n / 14]);
+      if (pts.some(([x, z]) => H(x, z) < -0.5 || Math.hypot(x, z) < 90)) continue;
+      register(pts, 9); roads.push(pts); ribbon(pts, 9, (x, z) => H(x, z) + 0.09, street);
+      for (const [x, z] of [a, b]) { disc(x, z, 4.5, 0.09, street); nodes.push([x, z]); }
+    }
+  }
+  const ends = [];
   for (const r of data.routes) {
-    const pts = dense(r.points), bridge = r.type === "pont", w = r.largeur_m;
-    for (const [x, z] of pts) { const k = key(x, z); if (!roadGrid.has(k)) roadGrid.set(k, []); roadGrid.get(k).push([x, z, w]); }
+    const raw = r.points.map(([x, z]) => [x - SX, z - SZ]);
+    const pts = dense((r.type === "pont" ? raw : smooth(raw)).map(([x, z]) => [x + SX, z + SZ])), bridge = r.type === "pont", w = r.largeur_m;
+    register(pts, w);
+    for (const e of [pts[0], pts[pts.length - 1]]) ends.push({ e, w, bridge, r });
     if (bridge) {
       for (let k = 0; k < r.points.length - 1; k++) bridges.push({ ax: r.points[k][0] - SX, az: r.points[k][1] - SZ, bx: r.points[k + 1][0] - SX, bz: r.points[k + 1][1] - SZ, w });
       const y = (x, z) => Math.max(0.12, H(x, z) + 0.2);
@@ -85,6 +118,17 @@ export async function loadSolara(THREE, scene) {
       ribbon(pts, w, (x, z) => H(x, z) + 0.12, r.type === "principale" ? asphalt : track);
       if (r.type === "principale") ribbon(pts, 0.4, (x, z) => H(x, z) + 0.16, white);
     }
+  }
+  // chaque bout de route est raccordé : carrefour rond, et rue d'accès après les ponts des îles
+  for (const { e: [x, z], w, bridge, r } of ends) {
+    if (H(x, z) < -0.5) continue;
+    disc(x, z, w / 2, r.type === "principale" ? 0.12 : 0.11, r.type === "principale" ? asphalt : bridge ? street : track);
+    const touches = ends.some(o => o.r !== r && Math.hypot(o.e[0] - x, o.e[1] - z) < 20);
+    if (!bridge || touches) continue;
+    let best = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; best = n; } }
+    if (!best || d < 8) continue;
+    const link = dense([[x + SX, z + SZ], [best[0] + SX, best[1] + SZ]]);
+    register(link, 10); roads.push(link); ribbon(link, 10, (a, b) => H(a, b) + 0.13, street); disc(best[0], best[1], 5, 0.13, street);
   }
   const [ra, rb] = data.piste_aerodrome.points.map(([x, z]) => [x - SX, z - SZ]), rw = data.piste_aerodrome.largeur_m;
   ribbon(dense(data.piste_aerodrome.points), rw, () => 0.14, asphalt);
@@ -161,11 +205,15 @@ export async function loadSolara(THREE, scene) {
       vec3 sz = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
       vUv = abs(normal.y) > 0.5 ? vec2(0.01) : uv * vec2(abs(normal.x) > 0.5 ? sz.z : sz.x, sz.y) / 12.0;`);
   };
-  const cube = new THREE.BoxGeometry(1, 1, 1), cone = new THREE.ConeGeometry(0.72, 1, 4); cone.rotateY(Math.PI / 4);
+  const cube = new THREE.BoxGeometry(1, 1, 1);
+  const cone = new THREE.BufferGeometry(); { // toit à deux pans, avec pignons
+    const A = [-0.5, -0.5, -0.5], B = [0.5, -0.5, -0.5], C = [0.5, -0.5, 0.5], E = [-0.5, -0.5, 0.5], F = [-0.5, 0.5, 0], G = [0.5, 0.5, 0];
+    cone.setAttribute("position", new THREE.Float32BufferAttribute([E, C, G, E, G, F, B, A, F, B, F, G, A, E, F, C, B, G].flat(), 3)); cone.computeVertexNormals(); }
   const dummy = new THREE.Object3D(), tint = new THREE.Color();
   const place = (m, i, x, y, z, sx, sy, sz, ry = 0) => { dummy.position.set(x, y, z); dummy.scale.set(sx, sy, sz); dummy.rotation.set(0, ry, 0); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
   const instances = (geo, mat, count, into) => { const m = new THREE.InstancedMesh(geo, mat, count); m.frustumCulled = false; into.add(m); return m; };
-  const tile = lam(0x9c4a32), slab = lam(0x55585e), chunks = [];
+  const tile = lam(0x9c4a32, { side: THREE.DoubleSide }), slab = lam(0x55585e), chunks = [];
+  const pave = flatMat(0xb9b4a9, 1), plinth = lam(0x8a857c), door = lam(0x3b2a20), awning = lam(0xb8433a), metal = lam(0xaeb3b8), brick = lam(0x8d5040);
   const byChunk = new Map();
   for (const b of boxes) { const k = `${Math.floor(b.x / 500)},${Math.floor(b.z / 500)}`; if (!byChunk.has(k)) byChunk.set(k, []); byChunk.get(k).push(b); }
   const draw = (b, hits) => { // hits : nombre d’explosions subies
@@ -175,6 +223,7 @@ export async function loadSolara(THREE, scene) {
     b.mesh.setColorAt(b.i, tint.setHex(b.color).multiplyScalar(hits === 0 ? 1 : hits === 1 ? 0.5 : 0.25)); b.mesh.instanceColor.needsUpdate = true;
     if (!b.top) return;
     const [m, i] = b.top;
+    if (hits >= 3 && b.fine) b.fine.slice(2).forEach(f => { if (!f) return; const mat = new THREE.Matrix4(), pos = new THREE.Vector3(); for (let n = 0; n < f.count; n++) { f.getMatrixAt(n, mat); pos.setFromMatrixPosition(mat); if (Math.hypot(pos.x - b.x, pos.z - b.z) < b.r + 1) f.setMatrixAt(n, mat.makeScale(0, 0, 0)); } f.instanceMatrix.needsUpdate = true; });
     if (hits >= 3) place(m, i, b.x, -50, b.z, 0, 0, 0);
     else if (b.roof === "tile") place(m, i, b.x, b.h + 1.1, b.z, b.hw * 2 + 0.6, 2.2, b.hd * 2 + 0.6, b.rot || 0);
     else place(m, i, b.x, b.h + 0.25, b.z, b.hw * 2 + 0.5, 0.5, b.hd * 2 + 0.5, b.rot || 0);
@@ -186,51 +235,125 @@ export async function loadSolara(THREE, scene) {
     const tm = tiles.length && instances(cone, tile, tiles.length, group), sm = slabs.length && instances(cube, slab, slabs.length, group);
     tiles.forEach((b, i) => b.top = [tm, i]); slabs.forEach((b, i) => b.top = [sm, i]);
     list.forEach((b, i) => { b.mesh = mesh; b.i = i; draw(b, 0); });
-    scene.add(group); chunks.push({ group, x: list[0].x, z: list[0].z, range: 3200 });
+    // détails : visibles seulement de près
+    const fine = new THREE.Group(), houses = list.filter(b => b.roof !== "none");
+    const deco = (items, mat, fn) => { if (!items.length) return; const m = instances(cube, mat, items.length, fine); items.forEach((b, i) => { const [x, y, z, sx, sy, sz] = fn(b); place(m, i, x, y, z, sx, sy, sz, b.rot); }); return m; };
+    const at = (b, u, v) => world(b, u, v), floorY = b => H(b.x, b.z);
+    const extra = [
+      deco(houses, pave, b => [b.x, floorY(b) + 0.03, b.z, b.hw * 2 + 3.2, 0.1, b.hd * 2 + 3.2]),                       // parvis
+      deco(houses, plinth, b => [b.x, (b.base + floorY(b) + 0.7) / 2, b.z, b.hw * 2 + 0.3, floorY(b) + 0.7 - b.base, b.hd * 2 + 0.3]), // soubassement
+      deco(houses, door, b => { const [x, z] = at(b, 0, b.hd + 0.06); return [x, floorY(b) + 1.15, z, 1.4, 2.3, 0.16]; }),
+      deco(houses, awning, b => { const [x, z] = at(b, 0, b.hd + 0.6); return [x, floorY(b) + 2.65, z, Math.min(b.hw * 1.5, 7), 0.16, 1.3]; }),
+      deco(houses.filter(b => b.roof === "flat"), plinth, b => [b.x, b.h0 - 0.15, b.z, b.hw * 2 + 0.7, 0.35, b.hd * 2 + 0.7]),       // corniche
+      deco(houses.filter(b => b.roof === "flat"), metal, b => { const [x, z] = at(b, b.hw * 0.4, -b.hd * 0.3); return [x, b.h0 + 1, z, 2.4, 1.2, 2]; }),
+      deco(houses.filter(b => b.roof === "tile"), brick, b => { const [x, z] = at(b, b.hw * 0.5, -b.hd * 0.4); return [x, b.h0 + 1.6, z, 0.8, 1.8, 0.8]; })
+    ];
+    list.forEach(b => b.fine = extra);
+    group.add(fine); scene.add(group); chunks.push({ group, fine, x: list[0].x, z: list[0].z, range: 3200 });
   }
 
   // ---------- végétation : créée seulement autour de la caméra ----------
-  const trunkG = new THREE.CylinderGeometry(0.22, 0.35, 1, 6), leafG = new THREE.IcosahedronGeometry(1, 0), palmG = new THREE.ConeGeometry(1, 0.45, 7), rockG = new THREE.DodecahedronGeometry(1, 0);
-  const trunkM = lam(0x6b4a30), leafM = lam(0x3f7d34), palmM = lam(0x4f9a45), mangM = lam(0x38614a), rockM = lam(0x7d756b);
-  const TILE = 200, veg = new Map();
+  // Deux niveaux : de près les modèles du pack de forêt, de loin des formes simples (pour rester fluide).
+  const FOREST = "./sta2-assets/forest/Free Forest Nature Pack/";
+  const models = {};
+  const flatten = gltf => { // un modèle -> une liste de [géométrie, matière], posée au sol et haute de 1
+    gltf.scene.updateMatrixWorld(true);
+    const parts = [], box = new THREE.Box3();
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const g = o.geometry.clone().applyMatrix4(o.matrixWorld); g.computeBoundingBox(); box.union(g.boundingBox);
+      const src = [].concat(o.material)[0], color = src.color.clone();
+      if (src.map) src.map.encoding = THREE.LinearEncoding; else color.convertLinearToSRGB();
+      parts.push([g, new THREE.MeshLambertMaterial({ color, map: src.map, vertexColors: src.vertexColors, alphaTest: src.alphaTest || (src.transparent ? 0.5 : 0), side: src.side })]);
+    });
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), k = 1 / (size.y || 1);
+    for (const [g] of parts) g.translate(-c.x, -box.min.y, -c.z).scale(k, k, k);
+    return parts;
+  };
+  const veg = new Map();
+  if (get) for (const [name, file] of Object.entries({
+    oak: "Trees/Oak/Flat_Tree_Oak_large_green", birch: "Trees/Birch/Flat_Tree_Birch_large_green", park: "Trees/Park Trees/Flat_Tree_Park_large_green",
+    pine: "Trees/Pine/Flat_Tree_Pine_large", cypress: "Trees/Cypress/Flat_Tree_Cypress_large", bush: "Bushes/Flat_Bush_medium", rock: "Rocks/Flat_Rock_01", boulder: "Rocks/Flat_Boulder_01"
+  })) get(FOREST + file + ".glb").then(g => { models[name] = flatten(g); for (const t of veg.values()) scene.remove(t); veg.clear(); }).catch(() => {});
+
+  const trunkG = new THREE.CylinderGeometry(0.22, 0.35, 1, 6), leafG = new THREE.IcosahedronGeometry(1, 0), rockG = new THREE.DodecahedronGeometry(1, 0);
+  const trunkM = lam(0x6b4a30), leafM = lam(0x3f7d34), mangM = lam(0x38614a), rockM = lam(0x7d756b), palmM = lam(0x4f9a45, { side: THREE.DoubleSide }), poleM = lam(0x4a4f55);
+  const crownG = new THREE.BufferGeometry(); { // palmier : 8 palmes qui retombent
+    const pos = [];
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, p = (r, y, side) => [Math.cos(a) * r - Math.sin(a) * side, y, Math.sin(a) * r + Math.cos(a) * side];
+      const q = [p(0, 0, 0), p(0.5, 0.18, 0.16), p(0.5, 0.18, -0.16), p(1, -0.22, 0)];
+      pos.push(...q[0], ...q[1], ...q[2], ...q[1], ...q[3], ...q[2]);
+    }
+    crownG.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); crownG.computeVertexNormals(); }
+  const TILE = 200;
   const grow = (i, j) => {
     let s = ((i * 73856093) ^ (j * 19349663)) >>> 0 || 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    const spots = { 1: [], 2: [], 3: [], 4: [], 5: [], palm: [] };
-    for (let n = 0; n < 70; n++) {
-      const x = (i + r()) * TILE, z = (j + r()) * TILE, k = zone(x, z), size = 0.7 + r() * 0.8, h = H(x, z);
-      if (!k || h < -0.5 || !clear(x, z, 3) || Math.hypot(x, z) < 120 || around(x, z).some(b => inside(b, x, z, 3))) continue;
+    const spots = [];
+    for (let n = 0; n < 80; n++) {
+      const x = (i + r()) * TILE, z = (j + r()) * TILE, k = zone(x, z), size = 0.75 + r() * 0.6, h = H(x, z), a = r(), pick = r();
+      if (!k || h < -0.5 || !clear(x, z, 3) || Math.hypot(x, z) < 120 || around(x, z).some(b => inside(b, x, z, 4))) continue;
       if ((k === 4 && n % 8) || (k === 5 && n % 4)) continue;
-      const beach = k === 5 ? x + SX > 12500 : x + SX > 12500 || H(x + 60, z) < SEA || H(x - 60, z) < SEA || H(x, z + 60) < SEA || H(x, z - 60) < SEA;
-      spots[beach || k === 4 ? "palm" : k].push([x, h, z, size, r()]);
+      const isle = x + SX > 12500, beach = isle || H(x + 60, z) < SEA || H(x - 60, z) < SEA || H(x, z + 60) < SEA || H(x, z - 60) < SEA;
+      let type;
+      if (beach || k === 4) type = "palm";
+      else if (k === 3) type = pick < 0.6 ? "mangrove" : "bush";
+      else if (k === 2) type = pick < 0.6 ? "pine" : pick < 0.75 ? "boulder" : "rock";
+      else if (k === 5) type = pick < 0.5 ? "park" : "cypress";
+      else type = pick < 0.34 ? "oak" : pick < 0.54 ? "birch" : pick < 0.68 ? "pine" : pick < 0.92 ? "bush" : "rock";
+      const tall = { oak: 9, birch: 9, park: 7, pine: 11, cypress: 10, bush: 1.6, rock: 1.3, boulder: 3, palm: 8, mangrove: 4 }[type] * size;
+      spots.push({ type, x, y: h, z, tall, turn: a * 6.28 });
     }
-    const group = new THREE.Group(), wood = [...spots[1], ...spots[2], ...spots[5]], trunks = [...wood, ...spots[3], ...spots.palm];
-    if (trunks.length) { const m = instances(trunkG, trunkM, trunks.length, group); trunks.forEach(([x, y, z, k], n) => { const tall = (n < wood.length ? 2.6 : n < wood.length + spots[3].length ? 1.6 : 5.5) * k; place(m, n, x, y + tall / 2, z, k, tall, k); }); }
-    if (wood.length) { const m = instances(leafG, leafM, wood.length, group); wood.forEach(([x, y, z, k, a], n) => place(m, n, x, y + 3.6 * k, z, 1.9 * k, 2.2 * k, 1.9 * k, a * 6)); }
-    if (spots[3].length) { const m = instances(leafG, mangM, spots[3].length, group); spots[3].forEach(([x, y, z, k, a], n) => place(m, n, x, y + 1.9 * k, z, 2.6 * k, 1.1 * k, 2.6 * k, a * 6)); }
-    if (spots.palm.length) { const m = instances(palmG, palmM, spots.palm.length, group); spots.palm.forEach(([x, y, z, k, a], n) => place(m, n, x, y + 5.7 * k, z, 2.8 * k, 2.8 * k, 2.8 * k, a * 6)); }
-    const rocks = spots[2].filter(p => p[4] < 0.35);
-    if (rocks.length) { const m = instances(rockG, rockM, rocks.length, group); rocks.forEach(([x, y, z, k, a], n) => place(m, n, x + 4, y + 0.3, z, 2.2 * k, 1.4 * k, 1.8 * k, a * 18)); }
-    scene.add(group); return group;
+    const group = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(); group.add(near, far);
+    const many = (list, geo, mat, into, fn, shadow) => { if (!list.length) return; const m = instances(geo, mat, list.length, into); m.castShadow = !!shadow; list.forEach((q, n) => { const [x, y, z, sx, sy, sz] = fn(q); place(m, n, x, y, z, sx, sy, sz, q.turn); }); };
+    const of = (...t) => spots.filter(q => t.includes(q.type));
+    const trunks = of("oak", "birch", "park", "pine", "cypress"), rocks = of("rock", "boulder");
+    // de loin
+    many(trunks, trunkG, trunkM, far, q => [q.x, q.y + q.tall * 0.2, q.z, 1, q.tall * 0.4, 1]);
+    many(trunks, leafG, leafM, far, q => [q.x, q.y + q.tall * 0.65, q.z, q.tall * 0.26, q.tall * 0.36, q.tall * 0.26]);
+    // de près : le modèle s'il est chargé, sinon la forme simple
+    for (const name of ["oak", "birch", "park", "pine", "cypress", "bush", "rock", "boulder"]) {
+      const list = of(name); if (!list.length) continue;
+      if (models[name]) for (const [g, m] of models[name]) many(list, g, m, near, q => [q.x, q.y - 0.05, q.z, q.tall, q.tall, q.tall], true);
+      else if (name === "rock" || name === "boulder") many(list, rockG, rockM, near, q => [q.x, q.y + q.tall * 0.2, q.z, q.tall, q.tall * 0.6, q.tall], true);
+      else { many(list, trunkG, trunkM, near, q => [q.x, q.y + q.tall * 0.2, q.z, 0.8, q.tall * 0.4, 0.8]); many(list, leafG, leafM, near, q => [q.x, q.y + q.tall * 0.62, q.z, q.tall * 0.26, q.tall * 0.38, q.tall * 0.26], true); }
+    }
+    // palmiers et mangroves (absents du pack), visibles aux deux distances
+    many(of("palm"), trunkG, trunkM, group, q => [q.x, q.y + q.tall / 2, q.z, 0.8, q.tall, 0.8], true);
+    many(of("palm"), crownG, palmM, group, q => [q.x, q.y + q.tall, q.z, q.tall * 0.45, q.tall * 0.45, q.tall * 0.45], true);
+    many(of("mangrove"), trunkG, trunkM, group, q => [q.x, q.y + q.tall * 0.2, q.z, 2, q.tall * 0.4, 2]);
+    many(of("mangrove"), leafG, mangM, group, q => [q.x, q.y + q.tall * 0.55, q.z, q.tall * 0.7, q.tall * 0.35, q.tall * 0.7], true);
+    // lampadaires de cette zone
+    const posts = lamps.filter(p => Math.floor(p.x / TILE) === i && Math.floor(p.z / TILE) === j && p.y > 1).map(p => ({ x: p.x, y: p.y, z: p.z, turn: 0 }));
+    many(posts, trunkG, poleM, group, q => [q.x, q.y - 2.5, q.z, 0.4, 5, 0.4]);
+    scene.add(group); group.userData = { near, far, i, j }; return group;
   };
+  // aérodrome : aire de stationnement, hangars et tour de contrôle
+  { const apron = new THREE.Mesh(new THREE.BoxGeometry(70, 0.06, 56), flatMat(0x6c6f74, 3)); apron.position.set(0, 0.04, 14); apron.receiveShadow = true; scene.add(apron);
+    const shed = (x, z, w, h, d, color) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color)); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); add({ x, z, hw: w / 2, hd: d / 2, h }); };
+    for (const x of [-62, -84]) { shed(x, 40, 18, 7, 22, 0xc7ccd1); const roof = new THREE.Mesh(new THREE.CylinderGeometry(9.3, 9.3, 22, 18, 1, false, -Math.PI / 2, Math.PI), lam(0x7d8893, { side: THREE.DoubleSide })); roof.rotation.x = -Math.PI / 2; roof.scale.z = 0.35; roof.position.set(x, 7, 40); scene.add(roof); }
+    shed(62, 46, 6, 20, 6, 0xd9d4c8); shed(62, 46, 10, 1, 10, 0x55585e);
+    const cab = new THREE.Mesh(new THREE.CylinderGeometry(5, 3.8, 3.4, 8), lam(0x2f5f7f)); cab.position.set(62, 22, 46); scene.add(cab);
+    const lid = new THREE.Mesh(new THREE.ConeGeometry(5.6, 1.6, 8), lam(0x8a2f2a)); lid.position.set(62, 24.5, 46); scene.add(lid); }
 
   // lampadaires des routes et balises de piste (visibles la nuit)
   const lamps = [];
-  for (const pts of roads) pts.forEach(([x, z], k) => { if (k % 5 === 0) lamps.push(new THREE.Vector3(x + 5, H(x + 5, z) + 3, z)); });
+  for (const pts of roads) pts.forEach(([x, z], k) => { if (k % (pts.length === 15 ? 14 : 5) === 0) lamps.push(new THREE.Vector3(x + 5, H(x + 5, z) + 3, z)); });
   for (let k = 0; k <= 40; k++) { const t = k / 40, dx = rb[0] - ra[0], dz = rb[1] - ra[1], l = Math.hypot(dx, dz); for (const s of [-1, 1]) lamps.push(new THREE.Vector3(ra[0] + dx * t - s * dz / l * (rw / 2 + 1), 0.3, ra[1] + dz * t + s * dx / l * (rw / 2 + 1))); }
-  const street = new THREE.Points(new THREE.BufferGeometry().setFromPoints(lamps), new THREE.PointsMaterial({ color: 0xffdf80, size: 1.6 })); scene.add(street);
+  const glow = new THREE.Points(new THREE.BufferGeometry().setFromPoints(lamps), new THREE.PointsMaterial({ color: 0xffdf80, size: 1.6 })); scene.add(glow);
 
   let nextVeg = 0;
   const update = (at, now, dark) => {
-    street.visible = dark; walls.emissive.setHex(dark ? 0xffffff : 0);
+    glow.visible = dark; walls.emissive.setHex(dark ? 0xffffff : 0);
     if (now < nextVeg) return; nextVeg = now + 120;
-    for (const c of chunks) c.group.visible = Math.hypot(c.x - at.x, c.z - at.z) < c.range;
+    for (const c of chunks) { const d = Math.hypot(c.x - at.x, c.z - at.z); c.group.visible = d < c.range; c.fine.visible = d < 800; }
     const ci = Math.floor(at.x / TILE), cj = Math.floor(at.z / TILE), R = 3; let made = 0;
     for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
       const k = `${ci + a},${cj + b}`;
-      if (!veg.has(k) && made < 4) { veg.set(k, grow(ci + a, cj + b)); made++; }
+      if (!veg.has(k) && made < 3) { veg.set(k, grow(ci + a, cj + b)); made++; }
     }
-    for (const [k, g] of veg) { const [i, j] = k.split(",").map(Number); if (Math.abs(i - ci) > R + 1 || Math.abs(j - cj) > R + 1) { scene.remove(g); veg.delete(k); } }
+    for (const [k, g] of veg) { const { i, j, near, far } = g.userData, close = Math.hypot((i + 0.5) * TILE - at.x, (j + 0.5) * TILE - at.z) < 260 && at.y < 150; near.visible = close; far.visible = !close; if (Math.abs(i - ci) > R + 1 || Math.abs(j - cj) > R + 1) { scene.remove(g); veg.delete(k); } }
   };
 
-  return { H, floor, onRunway, zone, boxes, around, add, local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
+  return { H, floor, onRunway, zone, boxes, around, add, near: (x, z) => Object.entries(places).reduce((b, [n, [a, c]]) => Math.hypot(a - x, c - z) < b[1] ? [n, Math.hypot(a - x, c - z)] : b, ["", 1500])[0], local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
 }

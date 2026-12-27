@@ -535,20 +535,47 @@ export async function openSta3(net) {
       if (ride) { if (ride.position.y > 0.1 || speed3 > 6 || Math.abs(P.x) > 26 || Math.abs(P.z) > 26) return; ride = null; P.x += Math.cos(P.ry) * 3; P.z -= Math.sin(P.ry) * 3; speed3 = 0; return; }
       const j = near(); if (!j || ko > 0 || climb) return; ride = j; speed3 = jp = 0; P.x = j.position.x; P.z = j.position.z; P.y = j.position.y; P.ry = j.rotation.y;
     };
-    const fly = (dt, ix, iz) => { // joystick : gauche/droite pour virer, bas pour monter ; ⬆️ / Espace : gaz
-      const thrust = gas || keys.Space, air = P.y > 0.05;
-      speed3 = Math.max(air ? 22 : 0, Math.min(70, speed3 + (thrust ? 18 : air ? -5 : -12) * dt));
-      P.ry -= ix * dt * (air ? 1.1 : Math.min(1, speed3 / 10));
-      jp += ((speed3 > 25 || air ? iz * 0.7 : 0) - jp) * Math.min(1, dt * 3);
+    // pilotage façon GTA : manche à gauche/droite = roulis (l'avion tourne en s'inclinant), bas = cabrer, haut = piquer
+    let roll = 0, braking = false, lock = null, wing = 1, camRy = 0, camP = 0;
+    const crash = () => {
+      const k = jets.indexOf(ride), jet = ride;
+      boom(jet.position.clone());
+      ride = null; speed3 = jp = roll = 0;
+      jet.position.set(k ? 18 : -18, 0, 18); jet.rotation.set(0, Math.PI, 0); // l'avion réapparaît au parking
+      P.y = 0; P.x = Math.max(-25, Math.min(25, P.x)); P.z = Math.max(-25, Math.min(25, P.z));
+      damage(100);
+    };
+    const fly = (dt, ix, iz) => {
+      const thrust = gas || keys.Space, brake = braking || keys.ShiftLeft || keys.ShiftRight, air = P.y > 0.05;
+      speed3 += (thrust ? 20 : brake ? -25 : air ? (speed3 > 45 ? -3 : 0) : -8) * dt;
+      if (air) speed3 -= Math.sin(jp) * 14 * dt; // on perd de la vitesse en montant, on en gagne en piquant
+      speed3 = Math.max(0, Math.min(85, speed3));
+      roll += ((air ? ix * 1.15 : 0) - roll) * Math.min(1, dt * 3);
+      P.ry -= (air ? Math.sin(roll) * 1.4 : ix * Math.min(1, speed3 / 10)) * dt;
+      if (air) { jp += iz * 1.1 * dt; if (Math.abs(iz) < 0.15) jp -= jp * dt * 0.5; }
+      else jp = speed3 > 28 ? Math.max(0, iz) * 0.45 : 0; // décollage
+      if (air && speed3 < 22) { jp -= 0.6 * dt; P.y -= (22 - speed3) * 0.8 * dt; } // décrochage
+      jp = Math.max(-1.2, Math.min(1.2, jp));
       P.x = Math.max(-340, Math.min(340, P.x + Math.sin(P.ry) * Math.cos(jp) * speed3 * dt)); P.z = Math.max(-340, Math.min(340, P.z + Math.cos(P.ry) * Math.cos(jp) * speed3 * dt));
-      P.y = Math.max(0, Math.min(150, P.y + Math.sin(jp) * speed3 * dt));
-      ride.position.set(P.x, P.y, P.z); ride.rotation.set(-jp, P.ry, air ? ix * 0.6 : 0);
+      P.y = Math.min(150, P.y + Math.sin(jp) * speed3 * dt);
+      const rough = air && P.y <= 0 && (speed3 > 48 || jp < -0.35 || Math.abs(roll) > 0.55);
+      if (P.y <= 0) { P.y = 0; if (air && !rough) { jp = 0; roll = 0; } }
+      ride.position.set(P.x, P.y, P.z); ride.rotation.set(-jp, P.ry, roll);
+      if (rough || (speed3 > 20 && blocked({ x: P.x, y: P.y + 0.5, z: P.z }))) crash();
+    };
+    const findLock = () => { // cible la plus proche du nez de l'avion
+      const f = new THREE.Vector3(Math.sin(P.ry) * Math.cos(jp), Math.sin(jp), Math.cos(P.ry) * Math.cos(jp)), me = new THREE.Vector3(P.x, P.y + 1, P.z);
+      let best = null, score = 0.93;
+      const test = pos => { const d = pos.clone().setY(pos.y + 1).sub(me), len = d.length(); if (len < 8 || len > 160) return; const c = d.dot(f) / len; if (c > score) { score = c; best = pos; } };
+      npcs.forEach(q => { if (q.fall < 0.3) test(q.root.position); });
+      for (const [, q] of remotes) if (q.to && !q.to.d) test(q.root.position);
+      return best;
     };
     const missile = () => {
-      const now = performance.now(); if (now - missileAt < 900) return; missileAt = now; punches++;
-      const f = new THREE.Vector3(Math.sin(P.ry) * Math.cos(jp), Math.sin(jp), Math.cos(P.ry) * Math.cos(jp)), from = new THREE.Vector3(P.x, P.y + 1, P.z).addScaledVector(f, 5);
-      let d = 1; while (d < 90 && from.y + f.y * d > 0) d++;
-      const to = from.clone().addScaledVector(f, d);
+      const now = performance.now(); if (now - missileAt < 900) return; missileAt = now; punches++; wing = -wing;
+      const f = new THREE.Vector3(Math.sin(P.ry) * Math.cos(jp), Math.sin(jp), Math.cos(P.ry) * Math.cos(jp)), from = new THREE.Vector3(P.x - Math.cos(P.ry) * 2.5 * wing, P.y + 1, P.z + Math.sin(P.ry) * 2.5 * wing).addScaledVector(f, 2);
+      let d = 1; while (d < 160 && from.y + f.y * d > 0) d++;
+      const to = lock ? lock.clone().setY(lock.y + 1) : from.clone().addScaledVector(f, d);
       launch(from, to, () => {
         boom(to);
         const hit = p => Math.hypot(p.x - to.x, p.z - to.z) < 6 && Math.abs(p.y + 1 - to.y) < 6;
@@ -846,9 +873,20 @@ export async function openSta3(net) {
     const jetB = el("left:50%;margin-left:-70px;bottom:180px;width:140px;text-align:center;padding:10px;border-radius:20px;background:#c8202a;color:#fff;font:700 14px sans-serif;display:none");
     on(jetB, "pointerdown", board); on(window, "keydown", e => { if (e.code === "KeyE" && !e.repeat) board(); }, true);
     on(jumpB, "pointerdown", () => { gas = true; }); on(window, "pointerup", () => { gas = false; }); on(window, "pointercancel", () => { gas = false; });
-    on(aimB, "pointerdown", () => setAim(!aiming));
-    on(window, "keydown", e => { if (e.code === "KeyV" && !e.repeat) setAim(!aiming); }, true);
-    const arm = i => { wi = i % ARMS.length; armB.textContent = "🔁 " + ARMS[wi][0]; punchB.textContent = wi === 0 ? "👊" : wi === 6 ? "⚔️" : "🔫"; };
+    on(aimB, "pointerdown", () => setAim(!aiming && !ride));
+    on(window, "keydown", e => { if (e.code === "KeyV" && !e.repeat) setAim(!aiming && !ride); }, true);
+    const brakeB = el("right:100px;bottom:120px;width:64px;height:64px;line-height:64px;text-align:center;border-radius:50%;background:#0007;color:#fff;font:700 13px sans-serif;display:none", "FREIN");
+    const hud = el("left:12px;top:calc(70px + env(safe-area-inset-top));color:#fff;font:700 15px sans-serif;text-shadow:0 1px 3px #000;display:none");
+    on(brakeB, "pointerdown", () => { braking = true; }); on(window, "pointerup", () => { braking = false; }); on(window, "pointercancel", () => { braking = false; });
+    let flying = false;
+    const flightUi = () => { // en avion : seule arme, le missile
+      if (!!ride === flying) return;
+      flying = !!ride;
+      brakeB.style.display = hud.style.display = flying ? "block" : "none"; aimB.style.display = addB.style.display = flying ? "none" : "";
+      if (flying) { setAim(false); armB.textContent = "🚀 Missile"; punchB.textContent = "🚀"; camRy = P.ry; camP = jp; }
+      else { braking = false; lock = null; roll = 0; cross.style.left = cross.style.top = "50%"; cross.style.borderColor = "#fff"; arm(wi); }
+    };
+    const arm = i => { if (ride) return; wi = i % ARMS.length; armB.textContent = "🔁 " + ARMS[wi][0]; punchB.textContent = wi === 0 ? "👊" : wi === 6 ? "⚔️" : "🔫"; };
     on(armB, "pointerdown", () => arm(wi + 1)); arm(0);
     on(window, "keydown", e => { const n = /^(Digit|Numpad)([1-8])$/.exec(e.code); if (n) arm(n[2] - 1); if (e.code === "KeyF") firing = true; }, true);
     on(window, "keyup", e => { if (e.code === "KeyF") firing = false; }, true);
@@ -967,7 +1005,19 @@ export async function openSta3(net) {
         cam.position.set(P.x + Math.cos(yaw) * 0.6, P.y + 1.65, P.z - Math.sin(yaw) * 0.6).addScaledVector(d, -2.2);
         cam.lookAt(cam.position.clone().add(d));
       } else cam.lookAt(P.x, P.y + 1.2, P.z);
-      if (ride) { cam.position.set(P.x - Math.sin(P.ry) * 14, P.y + 5 - Math.sin(jp) * 8, P.z - Math.cos(P.ry) * 14); cam.lookAt(P.x, P.y + 1.5, P.z); }
+      flightUi();
+      if (ride) { // caméra qui suit avec un léger retard, s'incline dans les virages et s'ouvre avec la vitesse
+        const k = Math.min(1, dt * 4);
+        camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * k; camP += (jp - camP) * k;
+        const back = 13 + speed3 * 0.05, fx3 = Math.sin(camRy) * Math.cos(camP), fz3 = Math.cos(camRy) * Math.cos(camP), fy3 = Math.sin(camP);
+        cam.position.set(P.x - fx3 * back, Math.max(0.8, P.y + 4 - fy3 * back), P.z - fz3 * back); cam.lookAt(P.x + fx3 * 6, P.y + 1.5 + fy3 * 6, P.z + fz3 * 6); cam.rotateZ(-roll * 0.35);
+        cam.fov = 60 + speed3 * 0.18; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+        lock = findLock();
+        const aimAt = lock ? lock.clone().setY(lock.y + 1) : new THREE.Vector3(P.x + Math.sin(P.ry) * Math.cos(jp) * 60, P.y + 1 + Math.sin(jp) * 60, P.z + Math.cos(P.ry) * Math.cos(jp) * 60);
+        aimAt.project(cam);
+        cross.style.display = "block"; cross.style.left = (aimAt.x + 1) * 50 + "%"; cross.style.top = (1 - aimAt.y) * 50 + "%"; cross.style.borderColor = lock ? "#ff2b2b" : "#fff";
+        hud.textContent = `${Math.round(speed3 * 6)} km/h · ${Math.round(P.y)} m`;
+      }
       const can = ride ? P.y <= 0.1 && speed3 <= 6 && Math.abs(P.x) <= 26 && Math.abs(P.z) <= 26 : !!near();
       jetB.style.display = can ? "block" : "none"; jetB.textContent = ride ? "⬇️ Descendre (E)" : "✈️ Piloter (E)";
       cam.updateMatrixWorld();

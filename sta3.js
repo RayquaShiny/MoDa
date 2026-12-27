@@ -1,5 +1,6 @@
 /* MoDa : STA III (réservé à rayqua). Animations et escalade reprises de sta2.js. */
 import { loadSolara, BOUNDS, SEA } from "./sta3-map.js";
+import { creerTrafic } from "./sta3-trafic.js";
 const CDN = "https://cdn.jsdelivr.net/npm/three@0.126.0/examples/js/";
 const load = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error(src)); }; document.head.appendChild(s); });
 let running = false;
@@ -10,14 +11,14 @@ export async function openSta3(net) {
   box.style.cssText = "position:fixed;inset:0;z-index:9999;background:#9fc4e8;touch-action:none;user-select:none;-webkit-user-select:none";
   const btn = (t, css) => `<button style="position:absolute;width:64px;height:64px;border-radius:50%;border:2px solid #fff6;font-size:14px;font-weight:700;background:#0008;color:#fff;${css}">${t}</button>`;
   box.innerHTML = '<div style="position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;color:#fff;font:700 18px sans-serif;text-shadow:0 1px 3px #000"><span class="pd">STA III</span><div id="s3msg" style="font-size:13px">Chargement…</div></div>' +
-    btn("×", "right:12px;top:calc(10px + env(safe-area-inset-top))") + btn("SAUT", "right:20px;bottom:40px") + btn("COUP", "right:100px;bottom:40px") + btn("+1 PNJ", "right:20px;bottom:120px") +
+    btn("×", "right:12px;top:calc(10px + env(safe-area-inset-top))") + btn("SAUT", "right:20px;bottom:40px") + btn("COUP", "right:100px;bottom:40px") +
     '<div style="position:absolute;left:24px;bottom:32px;width:120px;height:120px;border-radius:50%;background:#0004"></div>';
   box.id = "s3";
   const look = document.createElement("style");
   look.textContent = `@font-face{font-family:s3pd;src:url("${new URL("./pricedown.otf", import.meta.url).href}")}#s3 *{font-family:"Avenir Next Condensed","Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase}#s3 .pd{font-family:s3pd,sans-serif;font-size:24px}`;
   box.insertBefore(look, box.firstChild);
   document.body.appendChild(box);
-  const [quit, jumpB, punchB, addB] = box.querySelectorAll("button"), joy = box.lastElementChild, msg = box.querySelector("#s3msg");
+  const [quit, jumpB, punchB] = box.querySelectorAll("button"), joy = box.lastElementChild, msg = box.querySelector("#s3msg");
   const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
   let stop = false, renderer = null;
   // ---------- son (fabriqué en direct, aucun fichier) : plus fort quand on est près ----------
@@ -59,6 +60,7 @@ export async function openSta3(net) {
     for (const c of list) {
       const u = c.userData; let e = engines.get(c); if (!e) engines.set(c, e = makeEngine(u.heli));
       const t = ac.currentTime, manned = c.visible && !!u.driver;
+      if (u.car) { const v = Math.abs(u.speed || 0); e.out.gain.setTargetAtTime(manned ? 0.5 * near01(c.position, 30) : 0, t, 0.15); e.osc.frequency.setTargetAtTime(40 + (v % 13) * 6 + v, t, 0.1); e.filter.frequency.setTargetAtTime(220 + v * 12, t, 0.2); continue; }
       e.out.gain.setTargetAtTime(manned ? (u.heli ? 0.9 : 0.7) * near01(c.position, 30) : 0, t, 0.15);
       if (!u.heli) { e.osc.frequency.setTargetAtTime(u.thrust ? 420 : 220, t, 0.4); e.filter.frequency.setTargetAtTime(u.thrust ? 2200 : 900, t, 0.4); }
     }
@@ -649,7 +651,11 @@ export async function openSta3(net) {
     let ride = null, speed3 = 0, jp = 0, gas = false, missileAt = 0;
     const near = () => jets.find(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)) && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
     const canExit = () => P.y >= SEA && P.y <= ground() + 0.1 && Math.abs(speed3) <= 6;
+    let trafic = null, autoUi = false;
+    const quitterAuto = () => { if (trafic?.voiture) trafic.descendre(P); };
     const board = () => {
+      if (trafic?.voiture) { if (Math.abs(trafic.voiture.v) < 5) quitterAuto(); return; }
+      if (!ride && !near() && ko <= 0 && !climb) { if (trafic?.monter(P)) { camRy = P.ry; punchT = 0; struck = true; firing = false; setAim(false); chute = false; } return; }
       if (ride) { if (!canExit()) return; const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.userData.to = null; ride = null; pubVeh(k); P.x += Math.cos(P.ry) * 3; P.z -= Math.sin(P.ry) * 3; speed3 = vy = 0; return; }
       const j = near(); if (!j || ko > 0 || climb) return; j.userData.driver = uid; j.userData.to = null; ride = j; speed3 = jp = vy = 0; P.x = j.position.x; P.z = j.position.z; P.y = j.position.y; P.ry = j.rotation.y;
     };
@@ -862,10 +868,16 @@ export async function openSta3(net) {
     const build = k => { const before = npcs.length; civil(k); const q = npcs[before], r = rng(k * 104729 + 7); if (q) q.gun = r() < 0.1 ? 1 + Math.floor(r() * 6) : 0; };
     for (let k = 0; k < count; k++) build(k);
     const grow = n => { for (let k = count; k < Math.min(25, n); k++) build(k); count = Math.max(count, Math.min(25, n)); };
+    // voitures et piétons des villes : les piétons réutilisent les personnages, sans entrer dans la liste des civils frappables
+    trafic = await creerTrafic({ THREE, scene, map, get, floorAt, pieton: k => {
+      const avant = npcs.length; spawn(k % 5, 0, 0, "normal", STYLES[k % STYLES.length]);
+      return npcs.length > avant ? npcs.pop() : null;
+    } });
+    if (stop) return;
     let punchT = 0, punchN = "Punch_Jab", struck = true;
     const punch = () => {
       if (ride) return missile();
-      if (climb || punchT > 0 || ko > 0) return;
+      if (climb || punchT > 0 || ko > 0 || trafic.voiture) return;
       if (!useAmmo()) return;
       if (wi) { punches++; punchT = ARMS[wi][4]; struck = true; me3.k = 1; strike(); return; }
       punches++; punchN = punches % 2 ? "Punch_Jab" : "Punch_Cross"; struck = false;
@@ -1022,7 +1034,7 @@ export async function openSta3(net) {
     const mine = `sta3players/${CODE}/${uid}`, remotes = new Map(), dealt = {}, seen = {};
     const fail = e => { console.warn("[STA III] réseau", e); msg.textContent = "Multijoueur refusé par Firebase"; };
     onDisconnect(R(mine)).remove(); onDisconnect(R(`sta3hits/${CODE}/${uid}`)).remove();
-    const drop = id => { const q = remotes.get(id); if (q) { scene.remove(q.root); if (q.jet) scene.remove(q.jet); if (q.heli) scene.remove(q.heli); if (q.gunMesh) scene.remove(q.gunMesh); remotes.delete(id); } };
+    const drop = id => { trafic?.distante(id, null); const q = remotes.get(id); if (q) { scene.remove(q.root); if (q.jet) scene.remove(q.jet); if (q.heli) scene.remove(q.heli); if (q.gunMesh) scene.remove(q.gunMesh); remotes.delete(id); } };
     const newRemote = label => {
       const body = THREE.SkeletonUtils.clone(man.scene), root = new THREE.Group(), tilt = new THREE.Group(), mx = new THREE.AnimationMixer(body), a = {};
       body.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
@@ -1061,9 +1073,9 @@ export async function openSta3(net) {
     const send = (now, speed) => {
       if (now - sent < 100) return; sent = now;
       const n2 = v => Math.round(v * 100) / 100; // vc = compteur de coups
-      const state = [P.x, P.y, P.z, P.ry, speed, punches, wi, ride ? 1 : 0, ko > 0, chute].map(v => Number(v).toFixed(2)).join();
+      const state = [P.x, P.y, P.z, P.ry, speed, punches, wi, ride ? 1 : 0, ko > 0, chute, trafic.voiture?.cle ?? -1].map(v => Number(v).toFixed(2)).join();
       if (state === lastState && now - lastBeat < 2000) return; lastState = state; lastBeat = now;
-      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(P.ry), s: n2(speed), vc: punches * 10 + (ride ? (ride.userData.heli ? 9 : 7) : wi === 7 ? 8 : wi), d: ko > 0 ? 1 : 0, ...(chute && { p: 1 }), t: Date.now() }).catch(fail);
+      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(P.ry), s: n2(speed), vc: punches * 10 + (ride ? (ride.userData.heli ? 9 : 7) : wi === 7 ? 8 : wi), d: ko > 0 ? 1 : 0, ...(trafic.voiture ? { p: 2 + trafic.voiture.cle } : chute && { p: 1 }), t: Date.now() }).catch(fail);
     };
     const updateRemotes = (dt, now) => {
       for (const [id, q] of remotes) {
@@ -1079,8 +1091,9 @@ export async function openSta3(net) {
         if (q.swing > 0.4 && q.a[punchName]) { q.a[punchName].reset().setLoop(THREE.LoopOnce); q.a[punchName].play(); }
         for (const n in q.a) q.a[n].setEffectiveWeight(n.startsWith("Punch") ? (q.swing > 0 && n === punchName ? 8 : 0) : n === move ? 1 : 0);
         q.mx.update(dt); const flying = d.vc % 10 === 7, inHeli = d.vc % 10 === 9;
-        q.tilt.visible = !flying && !inHeli;
-        if (d.p && !q.chute) q.root.add(q.chute = canopy()); if (q.chute) q.chute.visible = !!d.p;
+        q.tilt.visible = !flying && !inHeli && !(d.p >= 2);
+        trafic.distante(id, d.p >= 2 ? d.p - 2 : null, p, q.root.rotation.y);
+        if (d.p === 1 && !q.chute) q.root.add(q.chute = canopy()); if (q.chute) q.chute.visible = d.p === 1;
         hold(q, q.tilt, flying || inHeli ? 0 : d.vc % 10 === 8 ? 7 : d.vc % 10, q.root.rotation.y, !d.d);
       }
     };
@@ -1141,12 +1154,11 @@ export async function openSta3(net) {
       }, fail)
     ];
     on(rageB, "pointerdown", () => set(R(`${WORLD}/rage`), !rage).catch(fail));
-    on(addB, "pointerdown", () => { if (count < 25) set(R(`${WORLD}/n`), count + 1).catch(fail); });
     leave = () => { if (ride) { const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.position.y = 0; ride.rotation.x = ride.rotation.z = 0; ride = null; pubVeh(k); } offs.forEach(f => f()); offP(); offH(); for (const path of [mine, `sta3hits/${CODE}/${uid}`]) remove(R(path)).catch(() => {}); };
     const keys = {}, P = { x: 0, z: 4, y: 0, vy: 0, ry: Math.PI };
     let climb = null, yaw = 0, pitch = 0.35, jx = 0, jy = 0, jid = null, cid = null, lx = 0, ly = 0;
     const ground = () => map.around(P.x, P.z).reduce((t, b) => b.h <= P.y + 0.3 && map.inside(b, P.x, P.z) ? Math.max(t, b.h) : t, floorAt(P.x, P.z, P.y));
-    const jump = () => { if (!ride && !climb && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
+    const jump = () => { if (!ride && !trafic.voiture && !climb && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
     on(window, "keydown", e => { e.stopImmediatePropagation(); e.preventDefault(); if (e.code === "Escape") return close(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
     on(window, "keyup", e => { keys[e.code] = false; }, true);
     on(jumpB, "pointerdown", jump); on(punchB, "pointerdown", () => { firing = true; punch(); }); on(window, "pointerup", () => { firing = false; }); on(window, "pointercancel", () => { firing = false; });
@@ -1166,7 +1178,7 @@ export async function openSta3(net) {
     const flightUi = () => { // en avion : seule arme, le missile
       if (!!ride === flying) return;
       flying = !!ride; brakeB.textContent = ride?.userData.heli ? "DESC." : "FREIN";
-      brakeB.style.display = hud.style.display = flying ? "block" : "none"; aimB.style.display = addB.style.display = flying ? "none" : "";
+      brakeB.style.display = hud.style.display = flying ? "block" : "none"; aimB.style.display = flying ? "none" : "";
       if (flying) { setAim(false); armB.textContent = "Missile"; punchB.textContent = "FEU"; camRy = P.ry; camP = jp; }
       else { braking = false; lock = null; roll = 0; cross.style.left = cross.style.top = "50%"; cross.style.borderColor = "#fff"; arm(wi); }
     };
@@ -1248,7 +1260,7 @@ export async function openSta3(net) {
     on(no, "click", cancel);
     on(yes, "click", () => {
       if (!chosen || ride || ko > 0 || climb) return hide();
-      const [x, z] = chosen; P.x = x; P.z = z; P.y = Math.max(relief(x, z), SEA); P.vy = 0; chute = false; unclip(P, P.y); shield = 2; hide();
+      quitterAuto(); const [x, z] = chosen; P.x = x; P.z = z; P.y = Math.max(relief(x, z), SEA); P.vy = 0; chute = false; unclip(P, P.y); shield = 2; hide();
     });
     const touches = new Map(); let moved = 0;
     on(sheet, "wheel", e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
@@ -1367,7 +1379,7 @@ export async function openSta3(net) {
       firstVhit = false;
     }, fail));
     const extras = (dt, now) => {
-      stepSound(uid, new THREE.Vector3(P.x, P.y, P.z), !ride && !chute && ko <= 0 && P.y <= ground() + 0.05);
+      stepSound(uid, new THREE.Vector3(P.x, P.y, P.z), !ride && !trafic.voiture && !chute && ko <= 0 && P.y <= ground() + 0.05);
       for (const [id, q] of remotes) if (q.to && q.tilt.visible && !q.to.d && !q.to.p) stepSound(id, q.root.position, q.root.position.y < 0.1);
       if (now > smokeAt) { smokeAt = now + 250; for (const b of damaged) { // fumée et flammes des immeubles touchés
         const at = new THREE.Vector3(b.x + (Math.random() - 0.5) * b.hw * 2, b.h + Math.random() * 3, b.z + (Math.random() - 0.5) * b.hd * 2);
@@ -1414,10 +1426,16 @@ export async function openSta3(net) {
       wasted.style.display = ko > 0 && ko < 3.2 ? "block" : "none"; renderer.domElement.style.filter = ko > 0 ? "grayscale(1)" : "";
       restoreClimbPose(actor);
       if (ride && ko > 0) crash();
+      if (ko > 0) quitterAuto();
       tickCraft(dt);
       shield = Math.max(0, shield - dt);
       if (now - savedAt > 500) { savedAt = now; persist(); }
       if (ride) { if (shield <= 0) fly(dt, ix, iz); }
+      else if (trafic.voiture) {
+        const auto = trafic.voiture;
+        auto.m.userData.driver = uid;
+        auto.m.userData.speed = trafic.conduire(dt, P, Math.max(-1, Math.min(1, ix)), gas || iz < -0.25, braking || iz > 0.35, !!keys.Space, BOUNDS);
+      }
       else if (climb) {
         climb.t = Math.min(1, climb.t + dt / climb.duration);
         const p = climbTrack(climb, climb.t); P.x = p.x; P.z = p.z; P.y = p.y;
@@ -1446,12 +1464,12 @@ export async function openSta3(net) {
       if (punchT > 0) { punchT -= dt; if (!struck && punchT < 0.3) { struck = true; strike(); } }
       for (const q of npcs) { // on ne traverse pas les passants debout
         const ex = P.x - q.root.position.x, ez = P.z - q.root.position.z, d = Math.hypot(ex, ez);
-        if (!climb && q.down <= 0 && d && d < 0.65 && Math.abs(P.y - q.root.position.y) < 1.6) { P.x += ex / d * (0.65 - d); P.z += ez / d * (0.65 - d); }
+        if (!climb && !trafic.voiture && q.down <= 0 && d && d < 0.65 && Math.abs(P.y - q.root.position.y) < 1.6) { P.x += ex / d * (0.65 - d); P.z += ez / d * (0.65 - d); }
       }
-      updateNpcs(dt, now); updateRemotes(dt, now); send(now, moving && !climb ? speed : 0);
+      updateNpcs(dt, now); trafic.update((Date.now() + skew) / 1000, dt, P, !ride && !trafic.voiture && !climb && ko <= 0); updateRemotes(dt, now); send(now, moving && !climb ? speed : 0);
       if (ride && now - vehSent > 100) { vehSent = now; ride.userData.thrust = gas || keys.Space ? 1 : 0; pubVeh(jets.indexOf(ride)); }
       if (fxDirty && now - fxSent > 80) { fxSent = now; fxDirty = false; set(R(`${WORLD}/fx/${uid}`), { s: SESS, l: JSON.stringify(out) }).catch(fail); }
-      if (!climb && !ride) unclip(P, P.y);
+      if (!climb && !ride && !trafic.voiture) unclip(P, P.y);
       const want = climb ? "Idle_Loop" : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
       for (const n in acts) { // le coup pèse bien plus lourd que la marche sur le haut du corps
         const goal = n.startsWith("Hit") ? (hurt > 0.05 ? 8 : 0) : n.startsWith("Punch") ? (punchT > 0.08 && n === punchN ? 8 : 0) : (n === want ? 1 : 0);
@@ -1462,8 +1480,8 @@ export async function openSta3(net) {
       if (climb) poseModelClimb(actor, climb, RAD);
       if (firing && (ride || wi === 3 || wi === 4 || wi === 7)) punch();
       if (aiming && !climb && ko <= 0 && isGun(wi)) { P.ry = yaw + Math.PI; player.rotation.y = P.ry; }
-      model.visible = !ride;
-      hold(me3, model, wi, P.ry, !ride && !climb && ko <= 0, aiming ? -Math.sin(pitch) : 0);
+      model.visible = !ride && !trafic.voiture;
+      hold(me3, model, wi, P.ry, !ride && !trafic.voiture && !climb && ko <= 0, aiming ? -Math.sin(pitch) : 0);
       for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) { const t = 1 - Math.max(0, e.life) / e.total; e.mesh.position.lerpVectors(e.from, e.to, e.ease ? Math.pow(t, e.ease) : t); } if (e.trail !== undefined && (e.trail -= dt) <= 0) { e.trail = 0.025; fire(e.mesh.position, 0.22, 0xff9a22, 0.08); fire(e.mesh.position, 0.32, 0xbbbbbb, 0.55); } if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (!e.mesh.userData.shared) { if (e.mesh.geometry) e.mesh.geometry.dispose(); if (e.mesh.material?.dispose) e.mesh.material.dispose(); } fx.splice(k, 1); if (e.done) e.done(); } }
       let far = 0.6;
       const at = k => [P.x + Math.sin(yaw) * Math.cos(pitch) * k, P.y + 1.3 + Math.sin(pitch) * k, P.z + Math.cos(yaw) * Math.cos(pitch) * k];
@@ -1490,11 +1508,26 @@ export async function openSta3(net) {
         cross.style.display = "block"; cross.style.left = (aimAt.x + 1) * 50 + "%"; cross.style.top = (1 - aimAt.y) * 50 + "%"; cross.style.borderColor = lock ? "#ff2b2b" : "#fff";
         hud.textContent = `${Math.round(Math.abs(speed3) * 6)} km/h · ${Math.round(P.y - SEA)} m${ride.userData.side ? (ride.userData.heli ? " · ROTOR ABÎMÉ" : " · AILE CASSÉE") : ""}`;
       }
-      const can = ride ? canExit() : !!near();
-      jetB.style.display = can ? "block" : "none"; jetB.textContent = ride ? "Descendre (E)" : (near()?.userData.heli ? "Piloter (E)" : "Piloter (E)");
+      const auto = trafic.voiture;
+      if (!!auto !== autoUi) {
+        autoUi = !!auto;
+        jumpB.textContent = auto ? "GAZ" : "SAUT"; brakeB.textContent = "FREIN"; brakeB.style.display = hud.style.display = auto ? "block" : "none";
+        punchB.style.display = armB.style.display = aimB.style.display = auto ? "none" : "";
+        if (!auto) braking = gas = false;
+      }
+      if (auto) { // caméra derrière la voiture
+        camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * Math.min(1, dt * 4);
+        const back = 9 + Math.abs(auto.v) * 0.08, x = P.x - Math.sin(camRy) * back, z = P.z - Math.cos(camRy) * back;
+        cam.position.set(x, Math.max(floorAt(x, z) + 0.8, P.y + 3.8), z); cam.lookAt(P.x, P.y + 1.3, P.z);
+        cam.fov = 60 + Math.abs(auto.v) * 0.3; cam.updateProjectionMatrix();
+        cross.style.display = "none"; hud.textContent = `${Math.round(Math.abs(auto.v) * 3.6)} km/h`;
+      }
+      const conduite = !ride && (auto ? Math.abs(auto.v) < 5 : !near() && !climb && ko <= 0 && !!trafic.proche(P));
+      jetB.style.display = (ride ? canExit() : auto ? conduite : !!near() || conduite) ? "block" : "none";
+      jetB.textContent = ride || auto ? "Descendre (E)" : near() ? "Piloter (E)" : "Conduire (E)";
       if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake * 0.9; cam.position.y += (Math.random() - 0.5) * shake * 0.9; shake = Math.max(0, shake - dt * 1.8); }
       cam.updateMatrixWorld();
-      ear = cam.position; engineSound(jets); extras(dt, now);
+      ear = cam.position; engineSound([...jets, ...trafic.moteurs]); extras(dt, now);
       resize();
       renderer.render(scene, cam);
     };

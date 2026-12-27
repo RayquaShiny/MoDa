@@ -65,7 +65,7 @@ export async function loadSolara(THREE, scene, get) {
     }
     const e = list[list.length - 1]; out.push([e[0] - SX, e[1] - SZ]); return out;
   };
-  const roads = [], bridges = [], asphalt = flatMat(0x3b3d42, 2), track = flatMat(0x8d8472, 1), white = flatMat(0xf2f0e6, 4), deck = lam(0xb9bcc0);
+  const roads = [], routes = [], bridges = [], asphalt = flatMat(0x3b3d42, 2), track = flatMat(0x8d8472, 1), white = flatMat(0xf2f0e6, 4), deck = lam(0xb9bcc0);
   const roadGrid = new Map(), key = (x, z) => `${Math.floor(x / 64)},${Math.floor(z / 64)}`;
   const nearRoad = (x, z, pad) => {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, pz, w] of roadGrid.get(key(x + a * 64, z + b * 64)) || []) if (Math.hypot(px - x, pz - z) < w / 2 + pad) return true;
@@ -114,7 +114,7 @@ export async function loadSolara(THREE, scene, get) {
       const pier = new THREE.BoxGeometry(1.6, 9, 1.6);
       pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -4.6, z); scene.add(m); } });
     } else {
-      roads.push(pts);
+      roads.push(pts); routes.push({ pts, w });
       ribbon(pts, w, (x, z) => H(x, z) + 0.12, r.type === "principale" ? asphalt : track);
       if (r.type === "principale") ribbon(pts, 0.4, (x, z) => H(x, z) + 0.16, white);
     }
@@ -355,5 +355,5 @@ export async function loadSolara(THREE, scene, get) {
     for (const [k, g] of veg) { const { i, j, near, far } = g.userData, close = Math.hypot((i + 0.5) * TILE - at.x, (j + 0.5) * TILE - at.z) < 260 && at.y < 150; near.visible = close; far.visible = !close; if (Math.abs(i - ci) > R + 1 || Math.abs(j - cj) > R + 1) { scene.remove(g); veg.delete(k); } }
   };
 
-  return { H, floor, onRunway, zone, boxes, around, add, near: (x, z) => Object.entries(places).reduce((b, [n, [a, c]]) => Math.hypot(a - x, c - z) < b[1] ? [n, Math.hypot(a - x, c - z)] : b, ["", 1500])[0], local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
+  return { routes, H, floor, onRunway, zone, boxes, around, add, near: (x, z) => Object.entries(places).reduce((b, [n, [a, c]]) => Math.hypot(a - x, c - z) < b[1] ? [n, Math.hypot(a - x, c - z)] : b, ["", 1500])[0], local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
 }

@@ -22,7 +22,7 @@ export async function openSta3() {
     if (!THREE.GLTFLoader) await load(CDN + "loaders/GLTFLoader.js");
     if (!THREE.SkeletonUtils) await load(CDN + "utils/SkeletonUtils.js");
     const loader = new THREE.GLTFLoader(), get = u => new Promise((ok, ko) => loader.load(new URL(u, import.meta.url).href, ok, undefined, ko));
-    const [man, ual] = await Promise.all([get("./casual-man.glb"), get("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb")]);
+    const [man, ual] = await Promise.all([get("./civil.glb"), get("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb")]);
     if (stop) return;
 
       const UAL_BONE_MAP = {
@@ -177,10 +177,11 @@ export async function openSta3() {
       acts[n] = mixer.clipAction(RT.retarget(ctx, model, mesh, ual.scene, srcMesh, clip, 24));
       acts[n].play(); weights[n] = n === "Idle_Loop" ? 1 : 0; acts[n].setEffectiveWeight(weights[n]);
     }
+    model.traverse(o => { if (o.material && o.material.map) o.material.map.encoding = THREE.LinearEncoding; }); // couleurs fidèles sans changer le décor
     player.add(model); scene.add(player); mixer.update(0);
     const norm = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
     const findBone = names => { for (const n of names) { let f = null; model.traverse(o => { if (!f && o.isBone && norm(o.name) === norm(n)) f = o; }); if (f) return f; } return null; };
-    const target = { key: "casual-man" }, ualActs = acts, ualWeights = weights, aimBones = {};
+    const target = { key: "civil" }, ualActs = acts, ualWeights = weights, aimBones = {};
         const climbBones = { right: findBone(["mixamorigRightArm","RightArm","UpperArm_R"]), rightFore: findBone(["mixamorigRightForeArm","RightForeArm","LowerArm_R"]), left: findBone(["mixamorigLeftArm","LeftArm","UpperArm_L"]), leftFore: findBone(["mixamorigLeftForeArm","LeftForeArm","LowerArm_L"]), rightLeg: findBone(["mixamorigRightUpLeg","RightUpLeg","UpperLeg_R"]), leftLeg: findBone(["mixamorigLeftUpLeg","LeftUpLeg","UpperLeg_L"]), spine: findBone(["mixamorigSpine","Spine","spine"]), hips: findBone(["mixamorigHips","Hips","hips"]), rightKnee: findBone(["mixamorigRightLeg","RightLeg","LowerLeg_R"]), leftKnee: findBone(["mixamorigLeftLeg","LeftLeg","LowerLeg_L"]), chest: findBone(["mixamorigSpine2","Spine2","spine.002"]), head: findBone(["mixamorigHead","Head","head"]), rightHand: findBone(["mixamorigRightHand","RightHand","Hand_R","HandR"]), leftHand: findBone(["mixamorigLeftHand","LeftHand","Hand_L","HandL"]), rightFoot: findBone(["mixamorigRightFoot","RightFoot","Foot_R","FootR"]), leftFoot: findBone(["mixamorigLeftFoot","LeftFoot","Foot_L","FootL"]) };
         const climbBase = {};
         for (const [name, bone] of Object.entries(climbBones)) if (bone) climbBase[name] = bone.quaternion.clone();
@@ -293,7 +294,7 @@ export async function openSta3() {
           const k = climbRamp(t, win[0], win[1]), top = at(depth, s * 0.14, ankle + c.topOff);
           const goal = from.clone().lerp(top, k * k);           // le pied monte d'abord, avance ensuite
           goal.y = from.y + (top.y - from.y) * (1 - (1 - k) * (1 - k)) + Math.sin(Math.PI * k) * 0.14;
-          reach(a, b, e, goal, fwd.clone().addScaledVector(right, s * 0.25), w * (1 - climbRamp(t, 0.9, 1)), true);
+          reach(a, b, e, goal, fwd.clone().addScaledVector(up, 0.9).addScaledVector(right, s * 0.08), w * (1 - climbRamp(t, 0.9, 1)), true);
         }
       };
       const climbTrack = (c, t) => {

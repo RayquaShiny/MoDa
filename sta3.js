@@ -440,6 +440,16 @@ export async function openSta3(net) {
       return g3;
     };
     const launch = (from, to, done) => { const m = newRocket(); m.position.copy(from); m.lookAt(to); const life = from.distanceTo(to) / 28 + 0.01; effect(m, life); Object.assign(fx[fx.length - 1], { from: from.clone(), to: to.clone(), total: life, done }); };
+    const launchMissile = (from, to, done) => {
+      const m = new THREE.Group();
+      const part = (geo, color, z) => { const q = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color })); q.position.z = z; m.add(q); return q; };
+      part(new THREE.CylinderGeometry(0.16, 0.16, 1.7, 10), 0xd9dde2, 0).rotation.x = Math.PI / 2;
+      part(new THREE.ConeGeometry(0.16, 0.45, 10), 0xc8202a, 1.07).rotation.x = Math.PI / 2;
+      part(new THREE.BoxGeometry(0.75, 0.04, 0.35), 0x40464d, -0.65); part(new THREE.BoxGeometry(0.04, 0.75, 0.35), 0x40464d, -0.65);
+      m.position.copy(from); m.lookAt(to);
+      const life = 0.2 + from.distanceTo(to) / 100; effect(m, life);
+      Object.assign(fx[fx.length - 1], { from: from.clone(), to: to.clone(), total: life, done, ease: 1.7, trail: 0 });
+    };
     const reload = (who, v, L1) => { // 2,4 s : la main prend une roquette à la hanche, puis l'enfile dans le tube
       const tube = who.gunMesh.userData.rocket, left = who.reload ? (who.reload - performance.now()) / 2400 : 0;
       if (tube) tube.visible = left <= 0;
@@ -490,7 +500,9 @@ export async function openSta3(net) {
     const share = (type, a, b) => { const r = v => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)]; out.push([++fxSeq, type, r(a), b ? r(b) : 0]); if (out.length > 12) out.shift(); fxDirty = true; };
     const effect = (mesh, life) => { scene.add(mesh); fx.push({ mesh, life }); };
     const tracer = (from, to) => effect(new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: 0xffdd66 })), 0.07);
+    let shake = 0;
     const boom = at => {
+      shake = Math.max(shake, 1 - Math.hypot(at.x - P.x, at.y - P.y, at.z - P.z) / 60); // l'écran tremble si c'est près
       const m = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.85 })); m.position.copy(at); m.userData.boom = true; effect(m, 0.4);
       for (let k = 0; k < 9; k++) { const q = new THREE.Mesh(new THREE.SphereGeometry(0.8 + Math.random() * 1.6, 8, 6), new THREE.MeshBasicMaterial({ color: [0xffd23a, 0xff5a00, 0x2f2f2f][k % 3], transparent: true, opacity: 0.75 })); q.position.set(at.x + (Math.random() - 0.5) * 6, at.y + Math.random() * 4, at.z + (Math.random() - 0.5) * 6); effect(q, 0.5 + Math.random() * 1.3); }
     };
@@ -700,7 +712,7 @@ export async function openSta3(net) {
       return 0;
     };
     const flyHeli = (dt, ix, iz) => {
-      const up = gas || keys.Space, down = braking || keys.ShiftLeft || keys.ShiftRight, hurtRotor = ride.userData.side, floor = ground(), air = P.y > floor + 0.05;
+      const up = gas || keys.Space, down = braking || keys.ShiftLeft || keys.ShiftRight, hurtRotor = ride.userData.side || 0, floor = ground(), air = P.y > floor + 0.05;
       vy += ((up ? (hurtRotor ? 6 : 12) : down ? -9 : hurtRotor && air ? -1.5 : 0) - vy) * Math.min(1, dt * 2.5);
       speed3 += ((air ? -iz * (hurtRotor ? 20 : 34) : 0) - speed3) * Math.min(1, dt * 1.2);
       if (air) P.ry -= (ix * 1.4 - hurtRotor * 0.7) * dt; // rotor abîmé : l'hélico part en vrille
@@ -746,12 +758,15 @@ export async function openSta3(net) {
       return best;
     };
     const missile = () => {
-      const now = performance.now(); if (now - missileAt < 900) return; missileAt = now; punches++; wing = -wing;
+      const now = performance.now(); if (now - missileAt < 500) return; missileAt = now; punches++; wing = -wing;
       const f = new THREE.Vector3(Math.sin(P.ry) * Math.cos(jp), Math.sin(jp), Math.cos(P.ry) * Math.cos(jp)), from = new THREE.Vector3(P.x - Math.cos(P.ry) * 2.5 * wing, P.y + 1, P.z + Math.sin(P.ry) * 2.5 * wing).addScaledVector(f, 2);
       let d = 1; while (d < 160 && from.y + f.y * d > 0) d++;
       const to = lock ? lock.clone().setY(lock.y + 1) : from.clone().addScaledVector(f, d);
-      share("m", from, to);
-      launch(from, to, () => {
+      // le missile explose sur le premier immeuble qu'il rencontre
+      const dir = to.clone().sub(from), len = dir.length(); dir.normalize();
+      for (let k = 2; k < len; k += 1) { const q = from.clone().addScaledVector(dir, k); if (blocked(q)) { to.copy(q); break; } }
+      share("M", from, to);
+      launchMissile(from, to, () => {
         boom(to);
         const hit = p => Math.hypot(p.x - to.x, p.z - to.z) < 6 && Math.abs(p.y + 1 - to.y) < 6;
         const power = p => blast(300, 7, Math.hypot(p.x - to.x, p.z - to.z));
@@ -1033,6 +1048,7 @@ export async function openSta3(net) {
             const from = new THREE.Vector3(...a), to = b ? new THREE.Vector3(...b) : null;
             if (type === "t") tracer(from, to);
             else if (type === "m") launch(from, to, () => boom(to));
+            else if (type === "M") launchMissile(from, to, () => boom(to));
             else if (type === "c") { boom(from); for (let k = 0; k < 4; k++) fire(from.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 2, (Math.random() - 0.5) * 4)), 1.2, 0x333333, 3); }
             else { fire(from, 0.8, 0xffaa22, 0.4); if (type === "w") debris(from); }
           }
@@ -1098,8 +1114,8 @@ export async function openSta3(net) {
     };
     resize();
     if (save) {
-      const p = save.p; P.x = p.x; P.y = p.y; P.z = p.z; P.ry = p.ry; yaw = p.yaw; pitch = p.pitch; hp = p.hp > 0 ? p.hp : 100; arm(p.wi);
-      save.jets.forEach(([x, y, z, rx, ry, rz, side], k) => { if (jets[k]) { jets[k].position.set(x, y, z); jets[k].rotation.set(rx, ry, rz); if (side) setWing(jets[k], side); } });
+      const p = save.p; P.x = +p.x || 0; P.y = +p.y || 0; P.z = +p.z || 0; P.ry = +p.ry || 0; yaw = +p.yaw || 0; pitch = +p.pitch || 0.35; hp = p.hp > 0 ? p.hp : 100; arm(p.wi);
+      save.jets.forEach(([x, y, z, rx, ry, rz, side], k) => { if (jets[k]) { jets[k].position.set(x ?? HOME[k][0], y ?? 0, z ?? HOME[k][1]); jets[k].rotation.set(rx || 0, ry ?? Math.PI, rz || 0); if (side) setWing(jets[k], side); } });
       if (save.ride >= 0) { ride = jets[save.ride]; speed3 = save.speed; jp = save.jp; }
       if (ride) ride.userData.driver = uid;
       shield = 3; // 3 s à l'abri, avion figé, le temps de reprendre la manette
@@ -1185,11 +1201,11 @@ export async function openSta3(net) {
       fall += ((ko > 0 ? 1 : 0) - fall) * Math.min(1, dt * 5);
       player.position.set(P.x, P.y + fall * 0.14, P.z); player.rotation.set(-fall * Math.PI / 2, P.ry, 0, "YXZ");
       if (climb) poseModelClimb(actor, climb, RAD);
-      if (firing && (wi === 3 || wi === 4 || wi === 7)) punch();
+      if (firing && (ride || wi === 3 || wi === 4 || wi === 7)) punch();
       if (aiming && !climb && ko <= 0 && isGun(wi)) { P.ry = yaw + Math.PI; player.rotation.y = P.ry; }
       model.visible = !ride;
       hold(me3, model, wi, P.ry, !ride && !climb && ko <= 0, aiming ? -Math.sin(pitch) : 0);
-      for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) e.mesh.position.lerpVectors(e.from, e.to, 1 - Math.max(0, e.life) / e.total); if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (e.mesh.geometry) e.mesh.geometry.dispose(); fx.splice(k, 1); if (e.done) e.done(); } }
+      for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) { const t = 1 - Math.max(0, e.life) / e.total; e.mesh.position.lerpVectors(e.from, e.to, e.ease ? Math.pow(t, e.ease) : t); } if (e.trail !== undefined && (e.trail -= dt) <= 0) { e.trail = 0.025; fire(e.mesh.position, 0.22, 0xff9a22, 0.08); fire(e.mesh.position, 0.32, 0xbbbbbb, 0.55); } if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (e.mesh.geometry) e.mesh.geometry.dispose(); fx.splice(k, 1); if (e.done) e.done(); } }
       let far = 0.6;
       const at = k => [P.x + Math.sin(yaw) * Math.cos(pitch) * k, P.y + 1.3 + Math.sin(pitch) * k, P.z + Math.cos(yaw) * Math.cos(pitch) * k];
       while (far < 6.5) { const [x, y, z] = at(far + 0.2); if (boxes.some(q => y < q.h + 0.15 && x > q.x0 - 0.15 && x < q.x1 + 0.15 && z > q.z0 - 0.15 && z < q.z1 + 0.15)) break; far += 0.2; }
@@ -1217,6 +1233,7 @@ export async function openSta3(net) {
       }
       const can = ride ? canExit() : !!near();
       jetB.style.display = can ? "block" : "none"; jetB.textContent = ride ? "⬇️ Descendre (E)" : (near()?.userData.heli ? "🚁 Piloter (E)" : "✈️ Piloter (E)");
+      if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake * 0.9; cam.position.y += (Math.random() - 0.5) * shake * 0.9; shake = Math.max(0, shake - dt * 1.8); }
       cam.updateMatrixWorld();
       resize();
       renderer.render(scene, cam);

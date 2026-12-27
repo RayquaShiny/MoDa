@@ -146,7 +146,7 @@ export async function openSta3() {
       };
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.shadowMap.enabled = true;
-    renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+    renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;margin:0;border:0;border-radius:0";
     box.prepend(renderer.domElement);
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc4e8);
     const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 300);
@@ -328,8 +328,14 @@ export async function openSta3() {
     on(window, "pointerup", end); on(window, "pointercancel", end);
     on(renderer.domElement, "pointerdown", e => { cid = e.pointerId; lx = e.clientX; ly = e.clientY; });
     on(window, "pointermove", e => { if (e.pointerId !== cid) return; yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(0.05, Math.min(1.2, pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
-    const resize = () => { renderer.setSize(box.clientWidth, box.clientHeight, false); cam.aspect = box.clientWidth / box.clientHeight; cam.updateProjectionMatrix(); };
-    on(window, "resize", resize); resize();
+    // taille réellement affichée, revérifiée à chaque image (rotation du téléphone, barre du navigateur…)
+    let W = 0, H = 0;
+    const resize = () => {
+      const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+      if (!w || !h || (w === W && h === H)) return;
+      W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+    };
+    resize();
     msg.textContent = "ZQSD / flèches · Maj : courir · Espace : sauter · avance vers un cube pour grimper";
 
     const RAD = 0.42;
@@ -375,6 +381,7 @@ export async function openSta3() {
       const c = Math.cos(pitch) * 6.5;
       cam.position.set(P.x + Math.sin(yaw) * c, P.y + 1.3 + Math.sin(pitch) * 6.5, P.z + Math.cos(yaw) * c);
       cam.lookAt(P.x, P.y + 1.2, P.z);
+      resize();
       renderer.render(scene, cam);
     };
     requestAnimationFrame(loop);

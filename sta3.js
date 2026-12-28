@@ -1,6 +1,7 @@
 /* MoDa : STA III (réservé à rayqua). Animations et escalade reprises de sta2.js. */
 import { loadSolara, BOUNDS, SEA } from "./sta3-map.js";
 import { creerTrafic } from "./sta3-trafic.js";
+import { creerGps } from "./sta3-gps.js";
 const CDN = "https://cdn.jsdelivr.net/npm/three@0.126.0/examples/js/";
 const load = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error(src)); }; document.head.appendChild(s); });
 let running = false;
@@ -1238,14 +1239,17 @@ export async function openSta3(net) {
     frame.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0";
     picture.src = map.carte; picture.draggable = false; picture.style.cssText = "width:100%;height:100%;display:block;margin:0;max-width:none;pointer-events:none";
     frame.appendChild(picture); sheet.appendChild(frame);
+    const gps = creerGps({ map, el, on, joy, P, cam, autres: () => [...remotes.values()].map(q => [q.root.position.x, q.root.position.z]), ouvrirCarte: () => ouvrirCarte() });
+    frame.appendChild(gps.svg); offs.push(gps.fermer);
     const button = (text, css, parent = sheet) => { const b = document.createElement("button"); b.textContent = text; b.style.cssText = "min-width:48px;padding:12px 16px;border:0;border-radius:10px;background:#000c;color:#fff;font:700 15px sans-serif;" + css; parent.appendChild(b); return b; };
     const shut = button("Fermer", "position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top));background:#c8202a"),
       plus = button("+", "position:absolute;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));font-size:22px"),
       minus = button("−", "position:absolute;right:12px;bottom:calc(24px + env(safe-area-inset-bottom));font-size:22px");
     const ask = document.createElement("div"), question = document.createElement("div");
-    ask.style.cssText = "position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:14px;border-radius:14px;background:#000e;color:#fff;font:700 15px sans-serif;text-align:center;display:none;white-space:nowrap";
+    ask.style.cssText = "position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:14px;border-radius:14px;background:#000e;color:#fff;font:700 15px sans-serif;text-align:center;display:none;width:max-content;max-width:92vw;box-sizing:border-box";
     question.style.marginBottom = "10px"; ask.appendChild(question); sheet.appendChild(ask);
-    const no = button("Annuler", "margin:0 6px;background:#555", ask), yes = button("Se téléporter", "margin:0 6px;background:#2e8b3d", ask);
+    const no = button("Annuler", "margin:4px;background:#555", ask), way = button("GPS ici", "margin:4px;background:#7b2fd0", ask), yes = button("Se téléporter", "margin:4px;background:#2e8b3d", ask);
+    let spot = null;
     let zoom = 1, ox = 0, oy = 0, bw = 0, bh = 0, marks = [], chosen = null;
     const apply = () => { // la carte reste toujours à l'écran
       const W2 = sheet.clientWidth, H2 = sheet.clientHeight, w = bw * zoom, h = bh * zoom;
@@ -1258,15 +1262,17 @@ export async function openSta3(net) {
     let target3 = null;
     const cancel = () => { chosen = null; ask.style.display = "none"; if (target3) target3.remove(); target3 = null; };
     const hide = () => { cancel(); sheet.style.display = "none"; };
-    on(mapB, "pointerdown", () => {
+    const ouvrirCarte = () => {
       sheet.style.display = "block"; cancel(); marks.forEach(m => m.remove()); marks = [];
       bw = Math.min(sheet.clientWidth, sheet.clientHeight * 1600 / 1133); bh = bw * 1133 / 1600; zoom = 1; apply();
       for (const [, q] of remotes) pin(q.root.position.x, q.root.position.z, "#2196f3");
-      pin(P.x, P.z, "#ffeb3b");
-    });
+      pin(P.x, P.z, "#ffeb3b"); gps.tracer();
+    };
+    on(mapB, "pointerdown", ouvrirCarte);
     on(shut, "click", hide);
     on(plus, "click", () => zoomAt(1.6)); on(minus, "click", () => zoomAt(1 / 1.6));
     on(no, "click", cancel);
+    on(way, "click", () => { if (spot) gps.aller(...spot); cancel(); gps.tracer(); });
     on(yes, "click", () => {
       if (!chosen || ride || ko > 0 || climb) return hide();
       quitterAuto(); const [x, z] = chosen; P.x = x; P.z = z; P.y = Math.max(relief(x, z), SEA); P.vy = 0; chute = false; unclip(P, P.y); shield = 2; hide();
@@ -1290,7 +1296,8 @@ export async function openSta3(net) {
       const r = frame.getBoundingClientRect(), u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
       if (u < 0 || u > 1 || v < 0 || v > 1) return;
       cancel();
-      if (ride || ko > 0 || climb) { question.textContent = "Descends d'abord pour te téléporter"; yes.style.display = "none"; }
+      spot = map.fromMap(u, v);
+      if (ride || ko > 0 || climb) { question.textContent = "Descends d'abord pour te téléporter"; yes.style.display = "none"; target3 = pin(...spot, "#ff2d87"); }
       else {
         chosen = map.fromMap(u, v); yes.style.display = "";
         const where = map.near(...chosen), wet = relief(...chosen) < SEA;
@@ -1538,6 +1545,7 @@ export async function openSta3(net) {
       cam.updateMatrixWorld();
       ear = cam.position; engineSound([...jets, ...trafic.moteurs]); extras(dt, now);
       resize();
+      gps.update(now, ride ? Math.abs(speed3) : auto ? Math.abs(auto.v) : 0);
       renderer.render(scene, cam);
     };
     requestAnimationFrame(loop);

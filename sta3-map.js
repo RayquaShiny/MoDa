@@ -364,8 +364,8 @@ async function loadSolara(THREE, scene, get) {
         const dot = Math.abs(mx * n1[0] + mz * n1[1]);
         nx = mx; nz = mz; scale = Math.min(half / Math.max(0.35, dot), half * 2.5);
       }
-      sections.push([[p[0] + nx * scale, p[1] + nz * scale], [p[0] - nx * scale, p[1] - nz * scale], long]);
       if (k) long += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+      sections.push([[p[0] + nx * scale, p[1] + nz * scale], [p[0] - nx * scale, p[1] - nz * scale], long]);
     }
     for (let k = 1; k < sections.length; k++) {
       const a = sections[k - 1], b = sections[k], [px, pz] = pts[k - 1], [x, z] = pts[k];

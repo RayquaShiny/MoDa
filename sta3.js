@@ -1,5 +1,13 @@
-/* MoDa : STA III (réservé à rayqua). Animations et escalade reprises de sta2.js. */
-import { loadSolara, creerCarte, BOUNDS, SEA } from "./sta3-map.js";
+/* MoDa : STA III (réservé à rayqua). Animations et escalade reprises de sta2.js.
+   RÈGLE DE RANGEMENT : les seuls fichiers de code de STA III sont sta3.js et sta3-map.js.
+   - sta3.js (ce fichier) : tout ce qui n'est PAS en rapport avec la carte (commandes, personnages, trafic,
+     véhicules, armes, réseau, courses, météo, crocodiles…).
+   - sta3-map.js : uniquement ce qui est en rapport avec la carte (relief, routes, bâtiments, décor, lieux,
+     grande carte, mini-carte, GPS, téléportation et données).
+   Ne pas créer d'autre fichier de code : tout nouvel ajout va dans l'un de ces deux fichiers. */
+import { loadSolara, creerCarte, graphe, chemin, BOUNDS, SEA, COURSES, MARAIS } from "./sta3-map.js";
+
+let adherence = 1; // 1 = route sèche, moins quand il pleut
 
 // ==================== commandes souris et clavier ====================
 const { PC, commandesPc } = (() => {
@@ -14,6 +22,7 @@ const AIDE = [
   ["Voiture", "Z : accélérer · S : freiner et reculer · Q D : tourner · Espace : frein à main"],
   ["Avion", "Espace : gaz · Maj : frein · Q D : pencher · S : cabrer · Z : piquer · G : train · J : éjecter"],
   ["Hélico", "Espace : monter · Maj : descendre · ZQSD : se diriger"],
+  ["Courses", "K : liste des courses"],
   ["Cartes", "M : grande carte · N : GPS · H : cette aide · Échap : libérer la souris et fermer"]
 ];
 
@@ -78,7 +87,6 @@ const VOITURES = 24, PIETONS = 14;            // nombre maximum affiché autour 
 const ECART = 140;                            // mètres entre deux voitures d'une même file
 const hasard = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-const SEA = -4;
 async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exploser }) {
   const lam = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
   const boite = new THREE.BoxGeometry(1, 1, 1), boule = new THREE.SphereGeometry(0.17, 10, 8);
@@ -313,10 +321,10 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     let v = moi.v;
     if (main) v -= Math.sign(v) * Math.min(Math.abs(v), 28 * dt);
     else if (gaz) v += (v < 0 ? 30 : 13 * (1 - v / 42)) * dt;
-    else if (frein) v -= (v > 0.5 ? 26 : 7) * dt;
+    else if (frein) v -= (v > 0.5 ? 26 * adherence : 7) * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), (2 + Math.abs(v) * 0.08) * dt);
     v = Math.max(-9, Math.min(40, v));
-    const ry = P.ry - volant * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt;
+    const ry = P.ry - volant * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1);
     const fx = Math.sin(ry), fz = Math.cos(ry);
     const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), y = floorAt(x, z, P.y + 0.5);
     const bout = Math.sign(v) * 2.1;
@@ -347,6 +355,183 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   };
 }
 return { creerTrafic };
+})();
+
+// ==================== courses, météo et crocodiles ====================
+const { creerPlus } = (() => {
+/* MoDa : STA III, courses, météo et crocodiles. Modèle croco.glb : « Crocodile » de Poly by Google (CC BY).
+   Les tracés des courses et la position du marais sont dans sta3-map.js. */
+const METEO = ["clair", "clair", "pluie", "clair", "brouillard", "orage"];
+
+function creerPlus(o) {
+  const { THREE, scene, map, el, on, off, P, cam, floorAt, SEA, get, damage, etat, heure, net, WORLD } = o;
+  const { R, set, onValue, uid, name } = net;
+  const rien = e => console.warn("[STA III plus]", e);
+  const bouton = (parent, texte, fn) => { const b = document.createElement("button"); b.textContent = texte; b.style.cssText = "display:block;width:100%;margin:5px 0;padding:9px 12px;border:1px solid #fff6;border-radius:8px;background:#222d;color:#fff;font:700 13px sans-serif"; on(b, "pointerdown", e => { e.stopPropagation(); fn(b); }); parent.appendChild(b); return b; };
+
+  // ---------- courses ----------
+  const coin = el("right:90px;top:calc(84px + env(safe-area-inset-top));width:130px");
+  const panneau = el("left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);max-height:80vh;overflow:auto;padding:12px;border-radius:12px;background:#000e;color:#fff;font:600 13px sans-serif;display:none;z-index:8");
+  const info = el("left:0;right:0;top:calc(46px + env(safe-area-inset-top));text-align:center;pointer-events:none;color:#fff;font:800 18px sans-serif;text-shadow:0 0 4px #000");
+  const fleche = el("left:50%;top:calc(72px + env(safe-area-inset-top));width:30px;margin-left:-15px;text-align:center;pointer-events:none;color:#ffd21f;font:900 30px sans-serif;text-shadow:0 0 4px #000;display:none", "▲");
+  const balise = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+  balise.visible = false; scene.add(balise);
+  let reseau = null, course = null, records = {}, message = "", finMessage = 0;
+  const dire = (t, s = 5) => { message = t; finMessage = performance.now() + s * 1000; };
+  const chrono = ms => (ms / 1000).toFixed(1) + " s";
+
+  const tracer = (air, pts) => {
+    if (air) return pts.map(([x, z]) => [x, z]);
+    reseau = reseau || graphe(map.voies);
+    const route = chemin(reseau, pts[0], pts[1]), out = [route[1] || route[0]];
+    let d = 0;
+    for (let i = 2; i < route.length - 1; i++) { d += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]); if (d >= 220) { out.push(route[i]); d = 0; } }
+    out.push(route[route.length - 2]);
+    return out;
+  };
+  const arreter = () => { course = null; balise.visible = false; fleche.style.display = "none"; };
+  const rejoindre = i => { const [nom, air, pts] = COURSES[i]; course = { i, nom, air, pts: tracer(air, pts), n: 0, debut: 0 }; panneau.style.display = "none"; dire("Va au départ : " + nom); };
+  const menu = () => {
+    if (panneau.style.display !== "none") { panneau.style.display = "none"; return; }
+    if (document.pointerLockElement) document.exitPointerLock();
+    panneau.textContent = ""; panneau.style.display = "block";
+    COURSES.forEach(([nom], i) => {
+      const top = Object.values(records[i] || {}).sort((a, b) => a.t - b.t).slice(0, 3);
+      bouton(panneau, nom, () => { rejoindre(i); set(R(`${WORLD}/race`), { i, n: name || "?", u: uid, at: Math.round(heure() * 1000) }).catch(rien); });
+      const d = document.createElement("div"); d.textContent = top.map((r, k) => `${k + 1}. ${r.n} ${chrono(r.t)}`).join(" · ") || "Aucun record"; panneau.appendChild(d);
+    });
+    bouton(panneau, "Abandonner", () => { arreter(); panneau.style.display = "none"; });
+    bouton(panneau, "Fermer", () => { panneau.style.display = "none"; });
+    panneau.append("Crocodile : Poly by Google (CC BY)");
+  };
+  bouton(coin, "COURSES", menu);
+  on(window, "keydown", e => { if (e.code === "KeyK" && !e.repeat) menu(); });
+  const invite = bouton(coin, "", () => { invite.style.display = "none"; rejoindre(+invite.dataset.i); }); invite.style.display = "none";
+  off.push(onValue(R(`${WORLD}/race`), s => {
+    const r = s.val(); if (!r || r.u === uid || !COURSES[r.i] || heure() * 1000 - r.at > 60000) return;
+    invite.dataset.i = r.i; invite.textContent = `Rejoindre ${r.n} : ${COURSES[r.i][0]}`; invite.style.display = "block";
+    setTimeout(() => { invite.style.display = "none"; }, 30000);
+  }, rien));
+  off.push(onValue(R(`${WORLD}/records`), s => { records = s.val() || {}; }, rien));
+
+  const courir = now => {
+    info.textContent = now < finMessage ? message : "";
+    if (!course) return;
+    const [x, z] = course.pts[course.n], d = Math.hypot(x - P.x, z - P.z), rayon = course.air ? 60 : 18, v = etat().vehicule;
+    const bon = course.air ? v === "air" : v === "auto";
+    const y = course.air ? 0 : floorAt(x, z, 1000);
+    balise.visible = true; balise.position.set(x, course.air ? 150 : y + 30, z); balise.scale.set(rayon / 2, course.air ? 300 : 60, rayon / 2);
+    const f = cam.getWorldDirection(new THREE.Vector3());
+    fleche.style.display = "block"; fleche.style.transform = `rotate(${Math.atan2(f.x, f.z) - Math.atan2(x - P.x, z - P.z)}rad)`;
+    if (now >= finMessage) info.textContent = `${course.n}/${course.pts.length - 1} · ${Math.round(d)} m` + (course.debut ? " · " + chrono(now - course.debut) : " (départ)") + (bon ? "" : course.air ? " · prends un avion ou un hélico" : " · prends une voiture");
+    if (d > rayon || !bon) return;
+    if (!course.n) course.debut = now;
+    if (++course.n < course.pts.length) return;
+    const t = Math.round(now - course.debut), ancien = records[course.i]?.[uid]?.t;
+    dire(`Arrivée ! ${chrono(t)}` + (!ancien || t < ancien ? " · record perso" : ""), 8);
+    if (!ancien || t < ancien) set(R(`${WORLD}/records/${course.i}/${uid}`), { n: name || "?", t }).catch(rien);
+    arreter();
+  };
+
+  // ---------- météo (la même pour tous : elle dépend de l'heure) ----------
+  let choix = "auto";
+  const choixMeteo = ["auto", "clair", "pluie", "orage", "brouillard"];
+  bouton(coin, "Météo : auto", b => { choix = choixMeteo[(choixMeteo.indexOf(choix) + 1) % choixMeteo.length]; b.textContent = "Météo : " + choix; });
+  const N = 1500, pos = new Float32Array(N * 6);
+  for (let i = 0; i < N; i++) { const x = Math.random() * 50 - 25, y = Math.random() * 30, z = Math.random() * 50 - 25; pos.set([x, y, z, x, y - 0.7, z], i * 6); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const pluie = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xbfd4ee, transparent: true, opacity: 0.55 }));
+  pluie.frustumCulled = false; scene.add(pluie);
+  const gris = new THREE.Color(), BLANC = new THREE.Color(0xffffff);
+  let eclair = 0;
+  const meteo = dt => {
+    const k = Math.floor(heure() / 240), type = choix === "auto" ? METEO[(k * 7 + (k >> 2)) % METEO.length] : choix;
+    const mouille = type === "pluie" || type === "orage";
+    pluie.visible = mouille;
+    if (mouille) {
+      for (let i = 1; i < pos.length; i += 6) { let y = pos[i] - 28 * dt; if (y < 0) y += 30; pos[i] = y; pos[i + 3] = y - 0.7; }
+      geo.attributes.position.needsUpdate = true;
+      pluie.position.set(cam.position.x, cam.position.y - 12, cam.position.z);
+    }
+    if (scene.fog) [scene.fog.near, scene.fog.far] = type === "brouillard" ? [10, 160] : mouille ? [40, 900] : [250, 3800];
+    if (type !== "clair") { // la couleur et la lumière sont remises à neuf à chaque image par le jeu
+      const b = scene.background, l = (b.r + b.g + b.b) / 3 * (type === "orage" ? 0.5 : 0.85);
+      b.lerp(gris.setRGB(l, l, l * 1.05), 0.8);
+      o.hemi.intensity *= type === "orage" ? 0.65 : 0.85; o.sun.intensity *= 0.4;
+      if (type === "orage" && Math.random() < dt * 0.12) eclair = 0.15;
+      if ((eclair -= dt) > 0) { o.hemi.intensity += 1.2; b.lerp(BLANC, 0.6); }
+      if (scene.fog) scene.fog.color.copy(b);
+    }
+    return type === "orage" ? 0.55 : type === "pluie" ? 0.7 : 1; // adhérence
+  };
+
+  // ---------- crocodiles (chacun voit les siens) ----------
+  let crocos = null;
+  const dessin = () => {
+    const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: 0x3f6b35 });
+    for (const [w, h, d, x, y, z] of [[0.8, 0.4, 1.6, 0, 0.35, 0], [0.5, 0.25, 0.9, 0, 0.35, 1.2], [0.4, 0.25, 1.4, 0, 0.3, -1.4], [0.2, 0.3, 0.2, 0.45, 0.15, 0.6], [0.2, 0.3, 0.2, -0.45, 0.15, 0.6], [0.2, 0.3, 0.2, 0.45, 0.15, -0.6], [0.2, 0.3, 0.2, -0.45, 0.15, -0.6]]) {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); c.position.set(x, y, z); g.add(c);
+    }
+    return g;
+  };
+  const creerCrocos = async () => {
+    crocos = [];
+    const gltf = await get("./croco.glb").catch(() => null);
+    const points = [];
+    for (let i = 0; i < 800; i++) { const x = MARAIS[0] + Math.random() * 500 - 250, z = MARAIS[1] + Math.random() * 500 - 250; points.push([x, z, floorAt(x, z, 100)]); }
+    points.sort((a, b) => Math.abs(a[2] - SEA) - Math.abs(b[2] - SEA));
+    for (const [x, z] of points) {
+      if (crocos.length >= 10) break;
+      if (crocos.some(c => Math.hypot(c.x - x, c.z - z) < 30)) continue;
+      const root = new THREE.Group(); let mx = null;
+      if (gltf) {
+        const m = THREE.SkeletonUtils.clone(gltf.scene), tour = new THREE.Group(); tour.add(m);
+        const taille = () => { tour.updateMatrixWorld(true); return new THREE.Box3().setFromObject(tour); };
+        let s = taille().getSize(new THREE.Vector3()); if (s.x > s.z) m.rotation.y += Math.PI / 2; // si le croco avance à reculons, ajouter Math.PI ici
+        s = taille().getSize(new THREE.Vector3()); tour.scale.setScalar(3.5 / Math.max(s.x, s.z));
+        const b = taille(), c = b.getCenter(new THREE.Vector3()); tour.position.set(-c.x, -b.min.y, -c.z);
+        root.add(tour);
+        if (gltf.animations.length) { mx = new THREE.AnimationMixer(m); mx.clipAction(gltf.animations.find(a => /walk|swim/i.test(a.name)) || gltf.animations[0]).play(); }
+      } else root.add(dessin());
+      scene.add(root);
+      crocos.push({ root, mx, x, z, x0: x, z0: z, cap: Math.random() * 6.28, pv: 3, mort: 0, morsure: 0 });
+    }
+  };
+  const marais = dt => {
+    const loin = Math.hypot(P.x - MARAIS[0], P.z - MARAIS[1]) > 700;
+    if (!crocos) { if (!loin) creerCrocos().catch(rien); return; }
+    if (loin) return;
+    const { vehicule, ko } = etat();
+    for (const c of crocos) {
+      if (c.mort > 0) { if ((c.mort -= dt) <= 0) { c.pv = 3; c.x = c.x0; c.z = c.z0; c.root.rotation.z = 0; } continue; }
+      const d = Math.hypot(P.x - c.x, P.z - c.z), chasse = !vehicule && ko <= 0 && d < 22 && Math.abs(P.y - floorAt(c.x, c.z, 100)) < 4;
+      if (vehicule === "auto" && d < 3) { c.mort = 60; c.root.rotation.z = Math.PI; continue; }
+      if (chasse) c.cap = Math.atan2(P.x - c.x, P.z - c.z);
+      else if (Math.hypot(c.x - c.x0, c.z - c.z0) > 15) c.cap = Math.atan2(c.x0 - c.x, c.z0 - c.z);
+      else if (Math.random() < dt * 0.3) c.cap = Math.random() * 6.28;
+      const v = chasse ? (d > 1.8 ? 4.2 : 0) : 0.6;
+      c.x += Math.sin(c.cap) * v * dt; c.z += Math.cos(c.cap) * v * dt;
+      c.root.position.set(c.x, Math.max(floorAt(c.x, c.z, 100), SEA - 0.15), c.z); c.root.rotation.y = c.cap;
+      c.mx?.update(dt * (chasse ? 2 : 0.6));
+      c.morsure -= dt;
+      if (chasse && d < 2.2 && c.morsure <= 0) { c.morsure = 1.2; damage(15); }
+    }
+  };
+  const ligne = new THREE.Line3(), proche = new THREE.Vector3(), centre = new THREE.Vector3();
+
+  return {
+    tir(de, vers) { // trois balles pour un croco
+      for (const c of crocos || []) {
+        if (c.mort > 0) continue;
+        centre.copy(c.root.position).y += 0.5;
+        ligne.set(de, vers).closestPointToPoint(centre, true, proche);
+        if (proche.distanceTo(centre) < 1.6 && --c.pv <= 0) { c.mort = 60; c.root.rotation.z = Math.PI; }
+      }
+    },
+    maj(dt, now) { courir(now); marais(dt); return meteo(dt); }
+  };
+}
+return { creerPlus };
 })();
 
 // ==================== le jeu ====================
@@ -559,11 +744,6 @@ export async function openSta3(net) {
     const map = await loadSolara(THREE, scene, get);
     if (stop) return;
     const boxes = map.boxes, relief = map.H, floorAt = (x, z, y) => map.floor(x, z, y);
-    const block = (x, y, z, w, h, d, color) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
-    // caisses d'entraînement à l'escalade, à côté du point de départ
-    const crates = [[34, -5, 2, 0.8], [38, -5, 2, 1.3], [42, -5, 2, 1.9], [34, 7, 4, 1.6]].map(([x, z, w, h]) => {
-      map.add({ x, z, hw: w / 2, hd: w / 2, h }); return block(x, h / 2, z, w, h, w, 0xffffff);
-    });
     const player = new THREE.Group(), model = THREE.SkeletonUtils.clone(man.scene), g = player;
     model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
     let srcMesh = null, mesh = null;
@@ -798,6 +978,7 @@ export async function openSta3(net) {
       piece(g, 0.016, 0.075, 0.032, 0xdfe6ee, 0, 0.875, -0.007, -0.25); // pointe
       return g;
     };
+    let plus = null;
     const fit = (model, length, turn, cy, cz) => { // taille réelle voulue, quelles que soient les unités du fichier
       const pivot = new THREE.Group(), m = model.clone(true); m.position.set(0, 0, 0); pivot.add(m); pivot.rotation.y = turn;
       const size = new THREE.Box3().setFromObject(pivot).getSize(new THREE.Vector3()), longest = Math.max(size.x, size.y, size.z);
@@ -898,7 +1079,7 @@ export async function openSta3(net) {
     const out = []; let fxSeq = 0, fxDirty = false, fxSent = 0;
     const share = (type, a, b) => { const r = v => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)]; out.push([++fxSeq, type, r(a), b ? r(b) : 0]); if (out.length > 12) out.shift(); fxDirty = true; };
     const effect = (mesh, life) => { scene.add(mesh); fx.push({ mesh, life }); };
-    const tracer = (from, to) => (sfx("tir", from), fire(from.clone(), 0.18, 0xffe08a, 0.06), effect(new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: 0xffdd66 })), 0.07));
+    const tracer = (from, to) => (plus?.tir(from, to), sfx("tir", from), fire(from.clone(), 0.18, 0xffe08a, 0.06), effect(new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: 0xffdd66 })), 0.07));
     let shake = 0;
     const boom = at => {
       sfx("boom", at);
@@ -908,14 +1089,6 @@ export async function openSta3(net) {
     };
     const blocked = p => p.y < relief(p.x, p.z) - 0.05 || map.around(p.x, p.z).some(b => p.y < b.h && map.inside(b, p.x, p.z));
     let wi = 0, firing = false, aiming = false;
-    { // nuages (les mêmes pour tout le monde)
-      let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      const puff = new THREE.SphereGeometry(1, 10, 8), white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
-      for (let n = 0; n < 160; n++) {
-        const x = BOUNDS.x0 + rnd() * (BOUNDS.x1 - BOUNDS.x0), y = 1000 + rnd() * 250, z = BOUNDS.z0 + rnd() * (BOUNDS.z1 - BOUNDS.z0);
-        for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(puff, white); m.position.set(x + k * 40 - 40, y + rnd() * 12, z + rnd() * 25); m.scale.set(40 + rnd() * 25, 16 + rnd() * 8, 30 + rnd() * 16); scene.add(m); }
-      }
-    }
     const mJet = await get("./jet.glb").catch(() => null);
     if (stop) return;
     const realJet = () => { // oriente, met à la taille et pose au sol le modèle téléchargé
@@ -1626,10 +1799,6 @@ export async function openSta3(net) {
     try { offs.push(onValue(R(".info/serverTimeOffset"), v => { skew = v.val() || 0; }, () => {})); } catch {}
     offs.push(onValue(R(`${WORLD}/dmg`), v => { damages = v.val() || {}; showDamage(); }, fail));
     // ---------- jour et nuit (même heure pour tous : horloge de l'appareil, cycle de 8 min) ----------
-    const paint = draw => { const c = document.createElement("canvas"); c.width = c.height = 256; draw(c.getContext("2d")); return new THREE.CanvasTexture(c); };
-    // caisses en bois
-    const crate = paint(g => { g.fillStyle = "#b98a52"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 700; i++) { g.fillStyle = i % 2 ? "#a97c47" : "#c99a60"; g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); } g.strokeStyle = "#6e4a24"; g.lineWidth = 22; g.strokeRect(11, 11, 234, 234); g.beginPath(); g.moveTo(22, 22); g.lineTo(234, 234); g.stroke(); });
-    crates.forEach(m => { m.material.map = crate; m.material.needsUpdate = true; });
     const gears = jets.map(c => { if (c.userData.heli) return null; const g = new THREE.Group(); for (const [x, z] of [[0, 2.6], [1.3, -1], [-1.3, -1]]) { ball(g, 0x111111, 0.28, x, -0.62, z); const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), new THREE.MeshLambertMaterial({ color: 0x999999 })); leg.position.set(x, -0.3, z); g.add(leg); } g.position.y = 0.9; c.add(g); return g; });
     const night = new THREE.Color(0x0b1024), dusk = new THREE.Color(0xf08a4b), day = new THREE.Color(0x9fc4e8);
     // ---------- parachute et siège éjectable ----------
@@ -1716,6 +1885,9 @@ export async function openSta3(net) {
       sun.position.set(P.x + 15, P.y + 30, P.z + 10); sun.target.position.set(P.x, P.y, P.z); // les ombres suivent le joueur
       if (now > nextCheck) { nextCheck = now + 10000; showDamage(); }
     };
+    plus = creerPlus({ THREE, scene, map, el, on, off, P, cam, floorAt, SEA, get, damage, net, WORLD, hemi, sun,
+      heure: () => (Date.now() + skew) / 1000,
+      etat: () => ({ vehicule: ride ? "air" : trafic.voiture ? "auto" : null, ko }) });
     const loop = now => {
       if (stop) return; requestAnimationFrame(loop);
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -1840,6 +2012,7 @@ export async function openSta3(net) {
       ear = cam.position; engineSound([...jets, ...trafic.moteurs]); extras(dt, now);
       resize();
       gps.update(now, ride ? Math.abs(speed3) : auto ? Math.abs(auto.v) : 0);
+      adherence = plus.maj(dt, now);
       renderer.render(scene, cam);
     };
     requestAnimationFrame(loop);

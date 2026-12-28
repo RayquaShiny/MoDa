@@ -1,4 +1,8 @@
-/* MoDa : STA III, tout ce qui concerne la carte Côte Solara : relief et décor, grande carte, téléportation, mini-carte, GPS et données. */
+/* MoDa : STA III, tout ce qui concerne la carte Côte Solara : relief et décor, grande carte, téléportation, mini-carte, GPS et données.
+   RÈGLE DE RANGEMENT : les seuls fichiers de code de STA III sont sta3.js et sta3-map.js.
+   - sta3-map.js (ce fichier) : uniquement ce qui est en rapport avec la carte.
+   - sta3.js : tout le reste.
+   Ne pas créer d'autre fichier de code : tout nouvel ajout va dans l'un de ces deux fichiers. */
 const PC = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
 // ==================== mini-carte et GPS ====================
@@ -769,6 +773,27 @@ async function loadSolara(THREE, scene, get) {
     const cab = new THREE.Mesh(new THREE.CylinderGeometry(5, 3.8, 3.4, 8), lam(0x2f5f7f)); cab.position.set(62, 22, 46); scene.add(cab);
     const lid = new THREE.Mesh(new THREE.ConeGeometry(5.6, 1.6, 8), lam(0x8a2f2a)); lid.position.set(62, 24.5, 46); scene.add(lid); }
 
+  // caisses en bois d'entraînement à l'escalade, à côté du point de départ
+  {
+    const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+    g.fillStyle = "#b98a52"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 700; i++) { g.fillStyle = i % 2 ? "#a97c47" : "#c99a60"; g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); }
+    g.strokeStyle = "#6e4a24"; g.lineWidth = 22; g.strokeRect(11, 11, 234, 234); g.beginPath(); g.moveTo(22, 22); g.lineTo(234, 234); g.stroke();
+    const bois = lam(0xffffff, { map: new THREE.CanvasTexture(c) });
+    for (const [x, z, w, h] of [[34, -5, 2, 0.8], [38, -5, 2, 1.3], [42, -5, 2, 1.9], [34, 7, 4, 1.6]]) {
+      add({ x, z, hw: w / 2, hd: w / 2, h });
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), bois); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+    }
+  }
+
+  { // nuages (les mêmes pour tout le monde)
+    let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const puff = new THREE.SphereGeometry(1, 10, 8), white = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+    for (let n = 0; n < 160; n++) {
+      const x = BOUNDS.x0 + rnd() * (BOUNDS.x1 - BOUNDS.x0), y = 1000 + rnd() * 250, z = BOUNDS.z0 + rnd() * (BOUNDS.z1 - BOUNDS.z0);
+      for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(puff, white); m.position.set(x + k * 40 - 40, y + rnd() * 12, z + rnd() * 25); m.scale.set(40 + rnd() * 25, 16 + rnd() * 8, 30 + rnd() * 16); scene.add(m); }
+    }
+  }
+
   // lampadaires des routes et balises de piste (visibles la nuit)
   const lamps = [];
   for (const pts of roads) pts.forEach(([x, z], k) => { if (k % (pts.length === 15 ? 14 : 5) === 0) lamps.push(new THREE.Vector3(x + 5, H(x + 5, z) + 3, z)); });
@@ -877,8 +902,16 @@ function creerCarte({ map, el, on, joy, P, cam, panel, offs, autres, bloque, tel
     return { gps, ouvrirCarte, hide, basculer };
 }
 
-export { loadSolara, creerCarte, BOUNDS, SEA };
+// ==================== courses et marais (lieux sur la carte) ====================
+const COURSES = [ // [nom, air ?, points en mètres]
+  ["Aérodrome → Néon Bay", false, [[0, 0], [1883, 2310]]],
+  ["Val-Corail → Aérodrome", false, [[1550, -890], [0, 0]]],
+  ["Carrefour → Port Rouille", false, [[-1650, 2843], [-1517, 5710]]],
+  ["Tour aérien (avion ou hélico)", true, [[0, -300], [700, 200], [900, 1100], [0, 1500], [-700, 700], [0, -300]]]
+];
+const MARAIS = [-4850, 4377]; // là où vivent les crocodiles
 
+export { loadSolara, creerCarte, graphe, chemin, BOUNDS, SEA, COURSES, MARAIS };
 
 // ==================== données de la carte (ne pas modifier à la main) ====================
 const DONNEES = {

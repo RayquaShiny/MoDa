@@ -999,7 +999,8 @@ export async function openSta3(net) {
     jets.forEach((m, k) => { m.position.set(HOME[k][0], 0, HOME[k][1]); m.rotation.y = Math.PI; });
     let ride = null, speed3 = 0, jp = 0, gas = false, missileAt = 0;
     const near = () => jets.find(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)) && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
-    const canExit = () => P.y >= SEA && P.y <= ground() + 0.1 && Math.abs(speed3) <= 6;
+    const surface = (x, z, y) => Math.max(floorAt(x, z, y), SEA); // les appareils se posent sur l'eau et y flottent
+    const canExit = () => P.y >= SEA && P.y <= Math.max(ground(), SEA) + 0.1 && Math.abs(speed3) <= 6;
     let trafic = null, autoUi = false;
     const quitterAuto = () => { if (trafic?.voiture) trafic.descendre(P); };
     const board = () => {
@@ -1077,7 +1078,7 @@ export async function openSta3(net) {
           c.position.x += (x - c.position.x) * k; c.position.y += (y - c.position.y) * k; c.position.z += (z - c.position.z) * k;
           c.rotation.set(turn(c.rotation.x, rx), turn(c.rotation.y, ry), turn(c.rotation.z, rz));
         }
-        if (other && !remotes.has(u.driver) && performance.now() - joined > 4000) { u.driver = null; u.to = null; u.thrust = 0; c.position.y = floorAt(c.position.x, c.position.z); c.rotation.x = c.rotation.z = 0; } // pilote parti
+        if (other && !remotes.has(u.driver) && performance.now() - joined > 4000) { u.driver = null; u.to = null; u.thrust = 0; c.position.y = surface(c.position.x, c.position.z); c.rotation.x = c.rotation.z = 0; } // pilote parti
         if (other && u.thrust && !u.heli && Math.random() < dt * 30) fire(new THREE.Vector3(0, 1.3, -4.6).applyQuaternion(c.quaternion).add(c.position), 0.28, 0x66aaff, 0.07);
         if (u.heli) {
           const manned = ride === c || other; u.spin(manned ? dt : 0); u.pilot.visible = !!manned;
@@ -1114,12 +1115,12 @@ export async function openSta3(net) {
       for (const side of [1, -1]) {
         const y = P.y + (u.heli ? u.top : 1.3 + side * Math.sin(roll) * reach);
         const tip = { x: P.x + Math.cos(P.ry) * side * reach, y, z: P.z - Math.sin(P.ry) * side * reach };
-        if (blocked(tip) || (!u.heli && y < floorAt(tip.x, tip.z, P.y) + 0.05 && speed3 > 20)) return side;
+        if (blocked(tip) || (!u.heli && y < surface(tip.x, tip.z, P.y) + 0.05 && speed3 > 20)) return side;
       }
       return 0;
     };
     const flyHeli = (dt, ix, iz) => {
-      const up = gas || keys.Space, down = braking || keys.ShiftLeft || keys.ShiftRight, hurtRotor = ride.userData.side || 0, floor = ground(), air = P.y > floor + 0.05, clampX = v => Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, v)), clampZ = v => Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, v));
+      const up = gas || keys.Space, down = braking || keys.ShiftLeft || keys.ShiftRight, hurtRotor = ride.userData.side || 0, floor = Math.max(ground(), SEA), air = P.y > floor + 0.05, clampX = v => Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, v)), clampZ = v => Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, v));
       vy += ((up ? (hurtRotor ? 6 : 12) : down ? -9 : hurtRotor && air ? -1.5 : 0) - vy) * Math.min(1, dt * 2.5);
       speed3 += ((air ? -iz * (hurtRotor ? 20 : 34) : 0) - speed3) * Math.min(1, dt * 1.2);
       if (air) P.ry -= (ix * 1.4 - hurtRotor * 0.7) * dt; // rotor abîmé : l'hélico part en vrille
@@ -1128,16 +1129,16 @@ export async function openSta3(net) {
       P.x = clampX(P.x + Math.sin(P.ry) * speed3 * dt); P.z = clampZ(P.z + Math.cos(P.ry) * speed3 * dt);
       if (blocked({ x: P.x, y: P.y + 0.6, z: P.z })) { if (Math.abs(speed3) > 8) return crash(); P.x = ox; P.z = oz; speed3 = 0; }
       P.y = Math.min(1500, P.y + vy * dt);
-      const under = ground();
+      const under = Math.max(ground(), SEA);
       if (under - P.y > 2 && Math.abs(speed3) > 8) return crash(); // flanc de montagne
-      if (P.y <= under) { if ((air && vy < -7.5) || P.y < SEA) return crash(); P.y = under; vy = Math.max(0, vy); roll = 0; }
+      if (P.y <= under) { if (air && vy < -7.5) return crash(); P.y = under; vy = Math.max(0, vy); roll = 0; }
       ride.position.set(P.x, P.y, P.z); ride.rotation.set(speed3 / 34 * 0.28, P.ry, roll);
       const side = wingTouches(); if (side) { speed3 *= -0.3; damageCraft(side); }
     };
     let vy = 0, flame = 0;
     const fly = (dt, ix, iz) => {
       if (ride.userData.heli) return flyHeli(dt, ix, iz);
-      const thrust = gas || keys.Space, brake = braking || keys.ShiftLeft || keys.ShiftRight, fl = floorAt(P.x, P.z, P.y), air = P.y > fl + 0.05, broken = ride.userData.side || 0;
+      const thrust = gas || keys.Space, brake = braking || keys.ShiftLeft || keys.ShiftRight, fl = surface(P.x, P.z, P.y), air = P.y > fl + 0.05, broken = ride.userData.side || 0;
       speed3 += (thrust ? (broken ? 14 : 22) : brake ? -26 : air ? (speed3 > 45 ? -3 : 0) : -8) * dt;
       if (air) speed3 -= Math.sin(jp) * 14 * dt; // on perd de la vitesse en montant, on en gagne en piquant
       speed3 = Math.max(0, Math.min(broken ? 55 : air && ride.userData.gear !== false ? 60 : 90, speed3));
@@ -1150,12 +1151,12 @@ export async function openSta3(net) {
       jp = Math.max(-1.2, Math.min(1.2, jp));
       P.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, P.x + Math.sin(P.ry) * Math.cos(jp) * speed3 * dt)); P.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, P.z + Math.cos(P.ry) * Math.cos(jp) * speed3 * dt));
       P.y = Math.min(1500, P.y + Math.sin(jp) * speed3 * dt);
-      const under = floorAt(P.x, P.z, P.y);
-      const rough = under < SEA || under - P.y > 3 || (air && P.y <= under && (speed3 > 48 || jp < -0.35 || Math.abs(roll) > 0.55 || ride.userData.gear === false));
+      const under = surface(P.x, P.z, P.y), water = floorAt(P.x, P.z, P.y) < SEA;
+      const rough = under - P.y > 3 || (air && P.y <= under && (speed3 > 48 || jp < -0.35 || Math.abs(roll) > 0.55 || (!water && ride.userData.gear === false))); // sur l'eau, on amerrit train sorti ou rentré
       if (P.y <= under || (!air && P.y - under < 1.5 && jp <= 0)) { P.y = under; if (air && !rough) { jp = 0; roll = 0; } } // au sol, on suit la pente
       ride.position.set(P.x, P.y, P.z); ride.rotation.set(-jp, P.ry, roll);
       if (rough || (speed3 > 20 && blocked({ x: P.x, y: P.y + 0.5, z: P.z }))) return crash();
-      if (air && P.y <= under && !map.onRunway(P.x, P.z) && !(Math.abs(P.x) <= 30 && Math.abs(P.z) <= 30)) damageCraft(1); // posé hors piste
+      if (air && P.y <= under && !water && !map.onRunway(P.x, P.z) && !(Math.abs(P.x) <= 30 && Math.abs(P.z) <= 30)) damageCraft(1); // posé hors piste
       if (thrust && (flame -= dt) <= 0) { flame = 0.03; fire(new THREE.Vector3(P.x - Math.sin(P.ry) * Math.cos(jp) * 4.6, P.y + 1.3 - Math.sin(jp) * 4.6, P.z - Math.cos(P.ry) * Math.cos(jp) * 4.6), 0.28, 0x66aaff, 0.07); } // postcombustion
       const side = wingTouches(); if (side) damageCraft(side);
     };
@@ -1512,7 +1513,7 @@ export async function openSta3(net) {
       }, fail)
     ];
     on(rageB, "pointerdown", () => set(R(`${WORLD}/rage`), !rage).catch(fail));
-    leave = () => { if (ride) { const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.position.y = 0; ride.rotation.x = ride.rotation.z = 0; ride = null; pubVeh(k); } offs.forEach(f => f()); offP(); offH(); for (const path of [mine, `sta3hits/${CODE}/${uid}`]) remove(R(path)).catch(() => {}); };
+    leave = () => { if (ride) { const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.position.y = floorAt(ride.position.x, ride.position.z) < SEA ? SEA : 0; ride.rotation.x = ride.rotation.z = 0; ride = null; pubVeh(k); } offs.forEach(f => f()); offP(); offH(); for (const path of [mine, `sta3hits/${CODE}/${uid}`]) remove(R(path)).catch(() => {}); };
     const keys = {}, P = { x: 0, z: 4, y: 0, vy: 0, ry: Math.PI };
     let climb = null, yaw = 0, pitch = 0.35, jx = 0, jy = 0, jid = null, cid = null, lx = 0, ly = 0;
     const ground = () => map.around(P.x, P.z).reduce((t, b) => b.h <= P.y + 0.3 && map.inside(b, P.x, P.z) ? Math.max(t, b.h) : t, floorAt(P.x, P.z, P.y));
@@ -1694,8 +1695,8 @@ export async function openSta3(net) {
       myChute.visible = chute; myChute.position.set(P.x, P.y + 2.4, P.z);
       if (wreck) { // l'avion abandonné tombe et explose
         const w = wreck, c = w.c; w.vy -= 14 * dt; c.position.x += w.vx * dt; c.position.z += w.vz * dt; c.position.y += w.vy * dt; c.rotation.x += 0.5 * dt; c.rotation.z += 1.2 * dt;
-        const hitGround = c.position.y <= floorAt(c.position.x, c.position.z, c.position.y + 1) || blocked(c.position), k = jets.indexOf(c);
-        if (hitGround) { const at = c.position.clone(); at.y = Math.max(floorAt(at.x, at.z), at.y); boom(at); share("c", at); mark(at); c.visible = false; c.userData.driver = null; respawns.push({ k, t: 8, mine: true }); wreck = null; pubVeh(k); }
+        const hitGround = c.position.y <= surface(c.position.x, c.position.z, c.position.y + 1) || blocked(c.position), k = jets.indexOf(c);
+        if (hitGround) { const at = c.position.clone(); at.y = Math.max(surface(at.x, at.z), at.y); boom(at); share("c", at); mark(at); c.visible = false; c.userData.driver = null; respawns.push({ k, t: 8, mine: true }); wreck = null; pubVeh(k); }
         else if (now - w.sent > 100) { w.sent = now; pubVeh(k); }
       }
       ejectB.style.display = ride && !ride.userData.heli && P.y - ground() >= 8 ? "block" : "none";

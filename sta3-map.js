@@ -22,6 +22,49 @@ export async function loadSolara(THREE, scene, get) {
   };
   const zone = (x, z) => { const i = Math.round((x + SX) / CX), j = Math.round((z + SZ) / CZ); return i < 0 || j < 0 || i >= NX || j >= NY ? 0 : cls[j * NX + i]; };
 
+  // ---------- terrassement : chaque route a son assise, plate en travers, avec une pente adoucie ----------
+  const rails = [];
+  {
+    const PENTE = 0.10, PORTEE = 130;
+    for (let passe = 0; passe < 3; passe++) { // chaque passe repart du relief déjà adouci
+    const acc = new Map();
+    for (const r of data.routes) {
+      if (r.type === "pont") continue;
+      const pts = [];
+      for (let k = 0; k < r.points.length - 1; k++) {
+        const [ax, az] = r.points[k], [bx, bz] = r.points[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 10));
+        for (let i = 0; i < n + (k === r.points.length - 2 ? 1 : 0); i++) pts.push([ax + (bx - ax) * i / n - SX, az + (bz - az) * i / n - SZ]);
+      }
+      const nat = pts.map(([x, z]) => H(x, z)), last = pts.length - 1;
+      const h = nat.map((v, k) => { const m = Math.min(12, k, last - k); let t = 0; for (let i = k - m; i <= k + m; i++) t += nat[i]; return t / (2 * m + 1); });
+      const limit = (from, to) => Math.max(to - PENTE * 10, Math.min(to + PENTE * 10, from));
+      const f = h.slice(), g = h.slice();
+      for (let k = 1; k <= last; k++) f[k] = limit(f[k], f[k - 1]);
+      for (let k = last - 1; k >= 0; k--) g[k] = limit(g[k], g[k + 1]);
+      const prof = f.map((v, k) => (v + g[k]) / 2), best = new Map();
+      pts.forEach(([x, z], k) => {
+        for (let j = Math.max(0, Math.ceil((z + SZ - PORTEE) / CZ)); j <= Math.min(NY - 1, (z + SZ + PORTEE) / CZ); j++)
+          for (let i = Math.max(0, Math.ceil((x + SX - PORTEE) / CX)); i <= Math.min(NX - 1, (x + SX + PORTEE) / CX); i++) {
+            const d = Math.hypot(i * CX - SX - x, j * CZ - SZ - z), n = j * NX + i, o = best.get(n);
+            if (d < PORTEE && (!o || d < o[0])) best.set(n, [d, prof[k]]);
+          }
+      });
+      for (const [n, [d, y]] of best) {
+        const a = acc.get(n) || [0, 0, 0], p = 1 / (d * d * d * d + 1e4), t = Math.max(0, Math.min(1, (PORTEE - d) / (PORTEE - 62)));
+        acc.set(n, [a[0] + y * p, a[1] + p, Math.max(a[2], t * t * (3 - 2 * t))]);
+      }
+      // glissières du côté du vide (relevé sur le relief d'origine)
+      for (let k = 1; passe === 0 && k <= last; k++) {
+        const [ax, az] = pts[k - 1], [bx, bz] = pts[k], l = Math.hypot(bx - ax, bz - az) || 1, ox = -(bz - az) / l, oz = (bx - ax) / l;
+        for (const c of [-1, 1]) if (nat[k] - H(bx + c * ox * 45, bz + c * oz * 45) > 7) {
+          const e = c * (r.largeur_m / 2 + 0.8); rails.push([ax + ox * e, az + oz * e, bx + ox * e, bz + oz * e]);
+        }
+      }
+    }
+    for (const [n, [s, p, t]] of acc) if (raw[n] > 0) raw[n] = Math.max(1, Math.round(raw[n] + (s / p * 10 - raw[n]) * t)); // le littoral ne bouge pas
+    }
+  }
+
   const lam = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
   const paint = draw => { const c = document.createElement("canvas"); c.width = c.height = 256; draw(c.getContext("2d")); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
 
@@ -56,31 +99,36 @@ export async function loadSolara(THREE, scene, get) {
     }
     return out;
   };
-  const drape = (poly, y, pos) => { // poly : polygone convexe en (x, z)
+  const drape = (poly, y, pos, uv, at) => { // poly : polygone convexe en (x, z)
     const g = poly.map(([x, z]) => [(x + SX) / CX, (z + SZ) / CZ]), us = g.map(p => p[0]), vs = g.map(p => p[1]);
     for (let j = Math.floor(Math.min(...vs)); j <= Math.floor(Math.max(...vs)); j++) for (let i = Math.floor(Math.min(...us)); i <= Math.floor(Math.max(...us)); i++) {
       const cell = clip(clip(clip(clip(g, 1, 0, -i), -1, 0, i + 1), 0, 1, -j), 0, -1, j + 1);
       for (const s of [-1, 1]) { // les deux triangles de la case
         const part = clip(cell, s, s, -s * (i + j + 1));
-        for (let n = 1; n < part.length - 1; n++) for (const [u, v] of [part[0], part[n], part[n + 1]]) { const x = u * CX - SX, z = v * CZ - SZ; pos.push(x, y(x, z), z); }
+        for (let n = 1; n < part.length - 1; n++) for (const [u, v] of [part[0], part[n], part[n + 1]]) { const x = u * CX - SX, z = v * CZ - SZ; pos.push(x, y(x, z), z); if (uv) uv.push(...at(x, z)); }
       }
     }
   };
-  const surface = (pos, mat) => {
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const surface = (pos, mat, uv) => {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); if (uv && uv.length) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
     mat.side = THREE.DoubleSide;
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
   };
   const ribbon = (pts, width, y, mat) => {
-    const pos = [];
-    let avant = null;
+    const pos = [], uv = [];
+    let avant = null, long = 0;
     for (let k = 0; k < pts.length; k++) {
       const [x, z] = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = -(b[1] - a[1]) / l * width / 2, oz = (b[0] - a[0]) / l * width / 2;
       const bords = [[x + ox, z + oz], [x - ox, z - oz]];
-      if (avant) { drape([avant[0], avant[1], bords[0]], y, pos); drape([avant[1], bords[1], bords[0]], y, pos); }
+      if (avant) {
+        const [px, pz] = pts[k - 1], dx = x - px, dz = z - pz, l = Math.hypot(dx, dz) || 1, d0 = long;
+        // u : en travers de la chaussée, v : le long (un motif tous les 12 m)
+        const at = (qx, qz) => [0.5 + ((qx - px) * dz - (qz - pz) * dx) / l / width, (d0 + ((qx - px) * dx + (qz - pz) * dz) / l) / 12];
+        drape([avant[0], avant[1], bords[0]], y, pos, uv, at); drape([avant[1], bords[1], bords[0]], y, pos, uv, at); long += l;
+      }
       avant = bords;
     }
-    return surface(pos, mat);
+    return surface(pos, mat, uv);
   };
   const dense = list => { // un point tous les 10 m
     const out = [];
@@ -90,7 +138,19 @@ export async function loadSolara(THREE, scene, get) {
     }
     const e = list[list.length - 1]; out.push([e[0] - SX, e[1] - SZ]); return out;
   };
-  const roads = [], routes = [], bridges = [], asphalt = flatMat(0x3b3d42, 4), track = flatMat(0x8d8472, 3), white = flatMat(0xf2f0e6, 6), deck = lam(0xb9bcc0);
+  // revêtement peint : grain, traces de roues et marquage
+  const chaussee = (fond, rives, k) => {
+    const c = document.createElement("canvas"); c.width = 512; c.height = 512; const g = c.getContext("2d");
+    g.fillStyle = fond; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 14000; i++) { g.fillStyle = Math.random() < 0.5 ? "rgba(0,0,0,0.18)" : "rgba(255,255,255,0.10)"; g.fillRect(Math.random() * 512, Math.random() * 512, 2, 3); }
+    g.fillStyle = "rgba(0,0,0,0.10)"; for (const u of [90, 180, 300, 390]) g.fillRect(u, 0, 34, 512);
+    g.fillStyle = "#e9e6da"; g.fillRect(252, 0, 8, 220);
+    if (rives) { g.fillRect(20, 0, 8, 512); g.fillRect(484, 0, 8, 512); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding;
+    const m = flatMat(0xffffff, k); m.map = t; return m;
+  };
+  const grande = chaussee("#46484d", true, 4), petite = chaussee("#66645f", false, 3);
+  const roads = [], routes = [], bridges = [], asphalt = flatMat(0x424449, 4), track = flatMat(0x62605b, 3), white = flatMat(0xf2f0e6, 6), deck = lam(0xb9bcc0);
   const roadGrid = new Map(), key = (x, z) => `${Math.floor(x / 64)},${Math.floor(z / 64)}`;
   const nearRoad = (x, z, pad) => {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, pz, w] of roadGrid.get(key(x + a * 64, z + b * 64)) || []) if (Math.hypot(px - x, pz - z) < w / 2 + pad) return true;
@@ -142,14 +202,22 @@ export async function loadSolara(THREE, scene, get) {
       pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -4.6, z); scene.add(m); } });
     } else {
       roads.push(pts); routes.push({ pts, w });
-      ribbon(pts, w, (x, z) => H(x, z) + (r.type === "principale" ? 0.16 : 0.13), r.type === "principale" ? asphalt : track);
-      if (r.type === "principale") ribbon(pts, 0.4, (x, z) => H(x, z) + 0.19, white);
+      ribbon(pts, w, (x, z) => H(x, z) + (r.type === "principale" ? 0.16 : 0.13), r.type === "principale" ? grande : petite);
     }
+  }
+  if (rails.length) { // une lisse et un poteau par tronçon de 10 m
+    const metal = lam(0xc4c8cc), lisse = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.35, 0.12), metal, rails.length), poteau = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.9, 0.15), metal, rails.length), o = new THREE.Object3D();
+    rails.forEach(([ax, az, bx, bz], k) => {
+      const ya = H(ax, az), yb = H(bx, bz), l = Math.hypot(bx - ax, yb - ya, bz - az);
+      o.position.set((ax + bx) / 2, (ya + yb) / 2 + 0.8, (az + bz) / 2); o.lookAt(bx, yb + 0.8, bz); o.rotateY(Math.PI / 2); o.scale.set(l, 1, 1); o.updateMatrix(); lisse.setMatrixAt(k, o.matrix);
+      o.position.set(bx, yb + 0.45, bz); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.updateMatrix(); poteau.setMatrixAt(k, o.matrix);
+    });
+    lisse.frustumCulled = poteau.frustumCulled = false; scene.add(lisse, poteau);
   }
   // chaque bout de route est raccordé : carrefour rond, et rue d'accès après les ponts des îles
   for (const { e: [x, z], w, bridge, r } of ends) {
     if (H(x, z) < -0.5) continue;
-    disc(x, z, w / 2, r.type === "principale" ? 0.16 : 0.13, r.type === "principale" ? asphalt : bridge ? street : track);
+    disc(x, z, w / 2, r.type === "principale" ? 0.17 : 0.14, r.type === "principale" ? asphalt : bridge ? street : track);
     const touches = ends.some(o => o.r !== r && Math.hypot(o.e[0] - x, o.e[1] - z) < 20);
     if (!bridge || touches) continue;
     let best = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; best = n; } }

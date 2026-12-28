@@ -201,7 +201,7 @@ export async function openSta3(net) {
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;margin:0;border:0;border-radius:0";
     box.prepend(renderer.domElement);
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc4e8);
-    const cam = new THREE.PerspectiveCamera(60, 1, 0.5, 9000);
+    const cam = new THREE.PerspectiveCamera(60, 1, 0.8, 9000);
     const hemi = new THREE.HemisphereLight(0xffffff, 0x555560, 0.85); scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(15, 30, 10); sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, far: 90 }); scene.add(sun, sun.target);
@@ -836,6 +836,7 @@ export async function openSta3(net) {
         for (const [id, q] of remotes) if (q.to && hit(q.root.position)) { dealt[id] = (dealt[id] || 0) + power(q.root.position); set(R(`sta3hits/${CODE}/${id}/${uid}`), { s: SESS, n: dealt[id], t: Date.now() }).catch(fail); }
         hurtCivils(civils);
         for (const o of trafic.pietons()) if (hit(o.p)) hurtPed(o.ped, power(o.p));
+        for (const o of trafic.vehicules()) if (hit(o.p)) hurtCar(o.auto, power(o.p));
       });
     };
     const me3 = {};
@@ -870,7 +871,7 @@ export async function openSta3(net) {
     for (let k = 0; k < count; k++) build(k);
     const grow = n => { for (let k = count; k < Math.min(25, n); k++) build(k); count = Math.max(count, Math.min(25, n)); };
     // voitures et piétons des villes : les piétons réutilisent les personnages, sans entrer dans la liste des civils frappables
-    trafic = await creerTrafic({ THREE, scene, map, get, floorAt, pieton: k => {
+    trafic = await creerTrafic({ THREE, scene, map, get, floorAt, effet: (...a) => fire(...a), exploser: at => boom(at), pieton: k => {
       const avant = npcs.length; spawn(k % 5, 0, 0, "normal", STYLES[k % STYLES.length]);
       return npcs.length > avant ? npcs.pop() : null;
     } });
@@ -902,6 +903,7 @@ export async function openSta3(net) {
     };
     const heure = () => (Date.now() + skew) / 1000;
     const hurtPed = (k, n) => { trafic.toucher(k, n, heure()); share("p", new THREE.Vector3(k, n, 0)); }; // envoyé aussi aux autres joueurs
+    const hurtCar = (k, n) => { trafic.abimer(k, n); share("v", new THREE.Vector3(k, n, 0)); };
     const strike = () => {
       const w = wi, [, , , range] = ARMS[w], gun = isGun(wi), sight = aiming && gun;
       const from = sight ? cam.position.clone() : new THREE.Vector3(P.x, P.y + 1.35, P.z);
@@ -909,7 +911,7 @@ export async function openSta3(net) {
       const targets = [];
       npcs.forEach((q, k) => { if (q.fall < 0.3) targets.push({ k, p: q.root.position }); });
       for (const [id, q] of remotes) if (q.to && !q.to.d) targets.push({ id, p: q.root.position });
-      targets.push(...trafic.pietons());
+      targets.push(...trafic.pietons(), ...trafic.vehicules());
       const flat = f.x * f.x + f.z * f.z || 1;
       const along = o => ((o.p.x - from.x) * f.x + (o.p.z - from.z) * f.z) / flat;
       const side = o => Math.abs((o.p.x - from.x) * f.z - (o.p.z - from.z) * f.x) / Math.sqrt(flat);
@@ -932,10 +934,10 @@ export async function openSta3(net) {
         // en visant, la zone dépend de l'endroit touché ; sans viser, elle est tirée au sort
         return damageFor(w, sight ? zoneAt(from.y + f.y * along(o) - o.p.y, side(o)) : randomZone());
       };
-      const hits = list.map(o => ({ id: o.id, k: o.k, ped: o.ped, n: amount(o) })); // calculé au moment du tir
+      const hits = list.map(o => ({ id: o.id, k: o.k, ped: o.ped, auto: o.auto, n: amount(o) })); // calculé au moment du tir
       const apply = () => {
         for (const o of hits) if (o.id) { dealt[o.id] = (dealt[o.id] || 0) + o.n; set(R(`sta3hits/${CODE}/${o.id}/${uid}`), { s: SESS, n: dealt[o.id], t: Date.now() }).catch(fail); }
-        hits.forEach(o => { if (o.ped !== undefined) hurtPed(o.ped, o.n); });
+        hits.forEach(o => { if (o.ped !== undefined) hurtPed(o.ped, o.n); if (o.auto !== undefined) hurtCar(o.auto, o.n); });
         hurtCivils(hits.filter(o => o.k !== undefined).map(o => [o.k, o.n]));
       };
       if (wi === 5) { share("m", muzzle, end); launch(muzzle, end, () => { boom(end); mark(end); apply(); blastCraft(end); }); } else apply();
@@ -1144,6 +1146,7 @@ export async function openSta3(net) {
             else if (type === "M") launchMissile(from, to, () => boom(to));
             else if (type === "c") { boom(from); for (let k = 0; k < 4; k++) fire(from.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 2, (Math.random() - 0.5) * 4)), 1.2, 0x333333, 3); }
             else if (type === "r") sfx("charge", from);
+            else if (type === "v") trafic?.abimer(a[0], a[1]);
             else if (type === "p") trafic?.toucher(a[0], a[1], (Date.now() + skew) / 1000);
             else { fire(from, 0.8, 0xffaa22, 0.4); if (type === "w") debris(from); }
           }

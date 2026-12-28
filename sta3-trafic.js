@@ -11,7 +11,7 @@ const ECART = 140;                            // mètres entre deux voitures d'u
 const hasard = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 const SEA = -4;
-export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
+export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exploser }) {
   const lam = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
   const boite = new THREE.BoxGeometry(1, 1, 1), boule = new THREE.SphereGeometry(0.17, 10, 8);
   const roue = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12); roue.rotateZ(Math.PI / 2);
@@ -21,11 +21,17 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
   const piece = (dans, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); dans.add(m); return m; };
 
   // ---------- voitures ----------
-  const charges = (await Promise.all(MODELES.map(n => get(`./autos/${n}.glb`).catch(() => get(`./${n}.glb`)).catch(e => { console.warn("[STA III] voiture non chargée :", n, e); return null; })))).filter(Boolean).map(g => {
-    g.scene.updateMatrixWorld(true);
-    g.scene.traverse(o => { if (o.isMesh && o.material.map) o.material.map.encoding = THREE.LinearEncoding; });
-    const b = new THREE.Box3().setFromObject(g.scene), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), k = 4.4 / (t.z || 1);
-    const pose = new THREE.Group(); g.scene.position.set(-c.x, -b.min.y, -c.z); pose.add(g.scene); pose.scale.setScalar(k);
+  // Voitures réalistes de vinish.dev (CC BY 4.0) à déposer dans autos/ ; sinon les voitures Kenney.
+  const charger = noms => Promise.all(noms.map(n => get(`./autos/${n}.glb`).catch(() => get(`./${n}.glb`)).catch(() => null))).then(l => l.filter(Boolean));
+  let fichiers = await charger(["berline", "coupe", "sport", "suv-luxe"]);
+  const reelles = fichiers.length > 0;
+  if (!reelles) fichiers = await charger(MODELES);
+  const charges = fichiers.map(g => {
+    const sc = (reelles && (g.scenes[2] || g.scenes[1])) || g.scene; // version allégée, pour rester fluide
+    sc.updateMatrixWorld(true);
+    sc.traverse(o => { if (!o.isMesh) return; for (const m of [].concat(o.material)) { if (m.map) m.map.encoding = THREE.LinearEncoding; else if (reelles && !m.userData.clair) { m.color.convertLinearToSRGB(); m.userData.clair = true; } } });
+    const b = new THREE.Box3().setFromObject(sc), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+    const pose = new THREE.Group(); sc.position.set(-c.x, -b.min.y, -c.z); pose.add(sc); pose.scale.setScalar(reelles ? 1 : 4.4 / (t.z || 1));
     return pose;
   });
   const dessinee = n => { // avant vers +z, conducteur visible derrière les vitres
@@ -64,7 +70,43 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
   };
   const retard = new Map(); // secondes perdues par chaque voiture arrêtée
 
+  const degats = new Map(); // par voiture : { hp, fin }
+  const epave = cle => degats.get(cle)?.hp <= 0;
+  const habiller = (m, cle, dt) => { // portes entrouvertes, puis arrachées, fumée, puis carcasse
+    const e = degats.get(cle), hp = e ? e.hp : 100, stade = hp <= 0 ? 3 : hp < 30 ? 2 : hp < 65 ? 1 : 0;
+    if (stade !== (m.userData.stade || 0)) {
+      m.userData.stade = stade;
+      m.traverse(o => {
+        const u = o.userData;
+        if (o.isMesh) {
+          u.neuf = u.neuf || o.material;
+          const sombre = x => { const c = x.clone(); c.color.multiplyScalar(stade === 3 ? 0.12 : stade === 2 ? 0.55 : 0.8); return c; };
+          o.material = !stade ? u.neuf : Array.isArray(u.neuf) ? u.neuf.map(sombre) : sombre(u.neuf);
+        }
+        if (/^(door|bonnet|boot|tailgate|sliding|rear_door)/i.test(o.name)) {
+          u.q = u.q || o.quaternion.clone(); o.quaternion.copy(u.q); o.visible = stade < 2 || /_(FR|RL)/.test(o.name);
+          if (stade && u.open) o.quaternion.setFromAxisAngle(new THREE.Vector3(...u.open.axis).normalize(), u.open.deg * Math.PI / 180 * (stade === 1 ? 0.2 : 0.6));
+        }
+      });
+    }
+    if (stade >= 2 && Math.random() < dt * 8) effet(new THREE.Vector3(m.position.x, m.position.y + 1.3, m.position.z), 0.5, stade === 3 && Math.random() < 0.4 ? 0xff6a00 : 0x333333, 1.1);
+  };
+  const tourner = (m, v, dt) => m.traverse(o => { if (/^wheel/i.test(o.name)) o.rotation.x += v * dt / 0.38; });
+  const abimer = (cle, n) => {
+    let e = degats.get(cle); if (!e) degats.set(cle, e = { hp: 100, fin: 0 });
+    if (e.hp <= 0) return;
+    e.hp -= n; if (e.hp > 0) return;
+    e.fin = performance.now() + 20000; // carcasse 20 s, puis réparée
+    const m = affichees.get(cle) || garees.find(g => g.cle === cle)?.m || (moi?.cle === cle ? moi.m : [...distantes.values()].find(d => d.cle === cle)?.m);
+    if (m) exploser(m.position.clone().setY(m.position.y + 1));
+  };
+  const vehicules = () => [...affichees, ...garees.map(g => [g.cle, g.m])].filter(([cle]) => !epave(cle)).map(([cle, m]) => ({ auto: cle, p: m.position }));
+
   function rouler(t, dt, P, aPied) {
+    for (const [cle, e] of degats) if (e.hp <= 0 && performance.now() > e.fin) degats.delete(cle);
+    for (const g of garees) habiller(g.m, g.cle, dt);
+    if (moi) habiller(moi.m, moi.cle, dt);
+    for (const d of distantes.values()) habiller(d.m, d.cle, dt);
     const occupees = new Set([...distantes.values()].map(d => d.cle));
     const proches = [];
     for (const r of routes) {
@@ -86,13 +128,16 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
     proches.forEach(c => {
       let m = affichees.get(c.cle);
       if (!m) { const n = c.cle % APPARENCES, i = reserve.findIndex(q => q.userData.n === n); m = i >= 0 ? reserve.splice(i, 1)[0] : fabrique(n); m.visible = true; affichees.set(c.cle, m); }
+      habiller(m, c.cle, dt);
+      if (epave(c.cle)) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); return; }
+      tourner(m, routes[Math.floor(c.cle / 1000)].v, dt);
       const y = floorAt(c.x, c.z, 1);
-      m.position.set(c.x, y + 0.1, c.z);
+      m.position.set(c.x, y + 0.17, c.z);
       m.rotation.y = Math.atan2(c.dx, c.dz);
       m.rotation.x = -Math.atan2(floorAt(c.x + c.dx * 2, c.z + c.dz * 2, 1) - floorAt(c.x - c.dx * 2, c.z - c.dz * 2, 1), 4);
       const devant = (P.x - c.x) * c.dx + (P.z - c.z) * c.dz, cote = (P.z - c.z) * c.dx - (P.x - c.x) * c.dz;
       if (Math.abs(P.y - y) > 2 || (!aPied && !moi)) return;
-      if (devant > 0 && devant < 10 && Math.abs(cote) < 1.8) retard.set(c.cle, (retard.get(c.cle) || 0) + dt); // elle s'arrête devant toi
+      if (devant > 0 && devant < 10 && Math.abs(cote) < 1.8) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); tourner(m, -routes[Math.floor(c.cle / 1000)].v, dt); } // elle s'arrête devant toi
       if (aPied && Math.abs(devant) < 2.5 && Math.abs(cote) < 1.3) { // on ne traverse pas la carrosserie
         const pousse = (1.3 - Math.abs(cote)) * (cote < 0 ? -1 : 1); P.x -= c.dz * pousse; P.z += c.dx * pousse;
       }
@@ -152,7 +197,7 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
   // ---------- conduite ----------
   const voisine = P => { // la voiture la plus proche que je peux prendre
     let best = null, d = 4;
-    const voir = (m, cle) => { const l = Math.hypot(m.position.x - P.x, m.position.z - P.z); if (l < d && Math.abs(m.position.y - P.y) < 2) { d = l; best = { m, cle }; } };
+    const voir = (m, cle) => { const l = Math.hypot(m.position.x - P.x, m.position.z - P.z); if (!epave(cle) && l < d && Math.abs(m.position.y - P.y) < 2) { d = l; best = { m, cle }; } };
     for (const [cle, m] of affichees) voir(m, cle);
     for (const g of garees) voir(g.m, g.cle);
     return best;
@@ -180,6 +225,7 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
   // volant : -1 (gauche) à 1 (droite) ; gaz et frein : vrai ou faux. Freiner à l'arrêt = marche arrière.
   function conduire(dt, P, volant, gaz, frein, main, bornes) {
     if (!moi) return 0;
+    if (epave(moi.cle)) { moi.v = 0; descendre(P); return 0; }
     let v = moi.v;
     if (main) v -= Math.sign(v) * Math.min(Math.abs(v), 28 * dt);
     else if (gaz) v += (v < 0 ? 30 : 13 * (1 - v / 42)) * dt;
@@ -192,13 +238,13 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
     const bout = Math.sign(v) * 2.1;
     const mur = [-0.85, 0.85].some(c => { const px = x + fx * bout + fz * c, pz = z + fz * bout - fx * c; return map.around(px, pz).some(b => b.h > P.y + 0.5 && map.inside(b, px, pz)); });
     const choc = [...affichees.values(), ...garees.map(g => g.m)].some(m => { const d = Math.hypot(m.position.x - x, m.position.z - z); return d < 2.8 && d < Math.hypot(m.position.x - P.x, m.position.z - P.z) && Math.abs(m.position.y - P.y) < 2; });
-    if (mur || choc || y < SEA + 0.3) v = -v * 0.2; // mur, autre voiture ou mer : on rebondit
+    if (mur || choc || y < SEA + 0.3) { if (Math.abs(v) > 12) abimer(moi.cle, Math.round(Math.abs(v))); v = -v * 0.2; } // mur, autre voiture ou mer : on rebondit
     else { P.x = x; P.z = z; P.y = y; P.ry = ry; }
     moi.v = v;
     const m = moi.m;
-    m.position.set(P.x, P.y + 0.1, P.z); m.rotation.y = P.ry;
+    m.position.set(P.x, P.y + 0.17, P.z); m.rotation.y = P.ry;
     m.rotation.x = -Math.atan2(floorAt(P.x + Math.sin(P.ry) * 2, P.z + Math.cos(P.ry) * 2, P.y + 0.5) - floorAt(P.x - Math.sin(P.ry) * 2, P.z - Math.cos(P.ry) * 2, P.y + 0.5), 4);
-    m.traverse?.(o => { if (/^wheel/.test(o.name)) o.rotation.x += v * dt / 0.5; });
+    tourner(m, v, dt);
     return v;
   }
   // les autres joueurs : cle = null quand ils descendent ou s'en vont
@@ -212,7 +258,7 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
 
   return {
     update(t, dt, P, aPied) { rouler(t, dt, P, aPied); marcher(t, dt, P); },
-    pietons, toucher, moteurs, proche: voisine, monter, descendre, conduire, distante,
+    pietons, toucher, vehicules, abimer, moteurs, proche: voisine, monter, descendre, conduire, distante,
     get voiture() { return moi; }
   };
 }

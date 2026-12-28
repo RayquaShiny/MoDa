@@ -90,7 +90,7 @@ export async function loadSolara(THREE, scene, get) {
     }
     const e = list[list.length - 1]; out.push([e[0] - SX, e[1] - SZ]); return out;
   };
-  const roads = [], routes = [], bridges = [], asphalt = flatMat(0x3b3d42, 2), track = flatMat(0x8d8472, 1), white = flatMat(0xf2f0e6, 4), deck = lam(0xb9bcc0);
+  const roads = [], routes = [], bridges = [], asphalt = flatMat(0x3b3d42, 4), track = flatMat(0x8d8472, 3), white = flatMat(0xf2f0e6, 6), deck = lam(0xb9bcc0);
   const roadGrid = new Map(), key = (x, z) => `${Math.floor(x / 64)},${Math.floor(z / 64)}`;
   const nearRoad = (x, z, pad) => {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, pz, w] of roadGrid.get(key(x + a * 64, z + b * 64)) || []) if (Math.hypot(px - x, pz - z) < w / 2 + pad) return true;
@@ -108,7 +108,7 @@ export async function loadSolara(THREE, scene, get) {
   const disc = (x, z, radius, y, mat) => {
     const pos = []; drape(Array.from({ length: 16 }, (_, n) => [x + Math.cos(n * Math.PI / 8) * radius, z + Math.sin(n * Math.PI / 8) * radius]), (a, b) => H(a, b) + y, pos); surface(pos, mat);
   };
-  const street = flatMat(0x55575c, 1);
+  const street = flatMat(0x55575c, 2);
   // rues : le tour de chaque îlot de la carte (quadrillage de 133 m, tourné comme la ville)
   const PITCH = 400 / 3, towns = new Map();
   for (const lot of data.batiments) { const k = lot.rotation_deg; if (!towns.has(k)) towns.set(k, []); towns.get(k).push([lot.centre[0] - SX, lot.centre[1] - SZ]); }
@@ -142,14 +142,14 @@ export async function loadSolara(THREE, scene, get) {
       pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -4.6, z); scene.add(m); } });
     } else {
       roads.push(pts); routes.push({ pts, w });
-      ribbon(pts, w, (x, z) => H(x, z) + 0.12, r.type === "principale" ? asphalt : track);
-      if (r.type === "principale") ribbon(pts, 0.4, (x, z) => H(x, z) + 0.16, white);
+      ribbon(pts, w, (x, z) => H(x, z) + (r.type === "principale" ? 0.16 : 0.13), r.type === "principale" ? asphalt : track);
+      if (r.type === "principale") ribbon(pts, 0.4, (x, z) => H(x, z) + 0.19, white);
     }
   }
   // chaque bout de route est raccordé : carrefour rond, et rue d'accès après les ponts des îles
   for (const { e: [x, z], w, bridge, r } of ends) {
     if (H(x, z) < -0.5) continue;
-    disc(x, z, w / 2, r.type === "principale" ? 0.12 : 0.11, r.type === "principale" ? asphalt : bridge ? street : track);
+    disc(x, z, w / 2, r.type === "principale" ? 0.16 : 0.13, r.type === "principale" ? asphalt : bridge ? street : track);
     const touches = ends.some(o => o.r !== r && Math.hypot(o.e[0] - x, o.e[1] - z) < 20);
     if (!bridge || touches) continue;
     let best = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; best = n; } }
@@ -205,7 +205,7 @@ export async function loadSolara(THREE, scene, get) {
       else if (marsh) { h = 3.2 + rnd(); color = 0x8a6b47; bw = Math.min(bw, 8); bd = Math.min(bd, 7); roof = "tile"; }
       else { h = 4 + rnd() * 4; color = pick(isle ? PASTEL : TOWN); bw = Math.min(bw, 13); bd = Math.min(bd, 12); roof = "tile"; }
       const r = Math.hypot(bw, bd) / 2;
-      if (!clear(x, z, Math.min(bw, bd) / 2 + 1) || around(x, z).some(o => Math.hypot(o.x - x, o.z - z) < (o.r + r) * 0.75)) continue;
+      if (!clear(x, z, Math.min(bw, bd) / 2 + 1) || [-1, 0, 1].some(p => [-1, 0, 1].some(q => { const du = p * (bw / 2 + 1.6), dv = q * (bd / 2 + 1.6); return nearRoad(x + du * c + dv * s, z - du * s + dv * c, 0.3); })) || around(x, z).some(o => Math.hypot(o.x - x, o.z - z) < (o.r + r) * 0.75)) continue;
       const base = Math.min(H(x, z), H(x - r, z), H(x + r, z), H(x, z - r), H(x, z + r)) - 0.5, top = H(x, z) + h;
       add({ x, z, hw: bw / 2, hd: bd / 2, rot, h: top, h0: top, base, color, roof });
     }

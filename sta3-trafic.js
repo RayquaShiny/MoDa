@@ -29,7 +29,13 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, eff
   const charges = fichiers.map(g => {
     const sc = (reelles && (g.scenes[2] || g.scenes[1])) || g.scene; // version allégée, pour rester fluide
     sc.updateMatrixWorld(true);
-    sc.traverse(o => { if (!o.isMesh) return; for (const m of [].concat(o.material)) { if (m.map) m.map.encoding = THREE.LinearEncoding; else if (reelles && !m.userData.clair) { m.color.convertLinearToSRGB(); m.userData.clair = true; } } });
+    // Sans reflets d'environnement, les matières « métal » du glTF s'affichent noires : on les remplace par les matières mates du jeu.
+    const mat = m => {
+      if (m.map) m.map.encoding = THREE.LinearEncoding;
+      const color = m.color.clone(); if (!m.map) color.convertLinearToSRGB();
+      return new THREE.MeshLambertMaterial({ color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: m.side, vertexColors: m.vertexColors, alphaTest: m.alphaTest, emissive: m.emissive, emissiveMap: m.emissiveMap });
+    };
+    sc.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(mat) : mat(o.material); });
     const b = new THREE.Box3().setFromObject(sc), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
     const pose = new THREE.Group(); sc.position.set(-c.x, -b.min.y, -c.z); pose.add(sc); pose.scale.setScalar(reelles ? 1 : 4.4 / (t.z || 1));
     return pose;

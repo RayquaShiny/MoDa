@@ -46,16 +46,41 @@ export async function loadSolara(THREE, scene, get) {
 
   // ---------- routes, ponts et piste : des rubans posés sur le relief ----------
   const flatMat = (color, k) => lam(color, { polygonOffset: true, polygonOffsetFactor: -k, polygonOffsetUnits: -k * 4 });
-  const ribbon = (pts, width, y, mat) => {
-    const pos = [], idx = [];
-    for (let k = 0; k < pts.length; k++) {
-      const [x, z] = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = -(b[1] - a[1]) / l * width / 2, oz = (b[0] - a[0]) / l * width / 2;
-      pos.push(x + ox, y(x + ox, z + oz), z + oz, x - ox, y(x - ox, z - oz), z - oz);
-      if (k) { const n = k * 2; idx.push(n - 2, n - 1, n, n - 1, n + 1, n); }
+  // Chaque morceau de route est découpé le long des triangles du relief : il épouse exactement le sol, sans jamais passer dessous.
+  const clip = (poly, a, b, c) => { // garde la partie du polygone où a·u + b·v + c >= 0
+    const out = [];
+    for (let k = 0; k < poly.length; k++) {
+      const p = poly[k], q = poly[(k + 1) % poly.length], dp = a * p[0] + b * p[1] + c, dq = a * q[0] + b * q[1] + c;
+      if (dp >= 0) out.push(p);
+      if ((dp >= 0) !== (dq >= 0)) { const t = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
     }
-    const g = new THREE.BufferGeometry(); g.setIndex(idx); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    return out;
+  };
+  const drape = (poly, y, pos) => { // poly : polygone convexe en (x, z)
+    const g = poly.map(([x, z]) => [(x + SX) / CX, (z + SZ) / CZ]), us = g.map(p => p[0]), vs = g.map(p => p[1]);
+    for (let j = Math.floor(Math.min(...vs)); j <= Math.floor(Math.max(...vs)); j++) for (let i = Math.floor(Math.min(...us)); i <= Math.floor(Math.max(...us)); i++) {
+      const cell = clip(clip(clip(clip(g, 1, 0, -i), -1, 0, i + 1), 0, 1, -j), 0, -1, j + 1);
+      for (const s of [-1, 1]) { // les deux triangles de la case
+        const part = clip(cell, s, s, -s * (i + j + 1));
+        for (let n = 1; n < part.length - 1; n++) for (const [u, v] of [part[0], part[n], part[n + 1]]) { const x = u * CX - SX, z = v * CZ - SZ; pos.push(x, y(x, z), z); }
+      }
+    }
+  };
+  const surface = (pos, mat) => {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
     mat.side = THREE.DoubleSide;
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
+  };
+  const ribbon = (pts, width, y, mat) => {
+    const pos = [];
+    let avant = null;
+    for (let k = 0; k < pts.length; k++) {
+      const [x, z] = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = -(b[1] - a[1]) / l * width / 2, oz = (b[0] - a[0]) / l * width / 2;
+      const bords = [[x + ox, z + oz], [x - ox, z - oz]];
+      if (avant) { drape([avant[0], avant[1], bords[0]], y, pos); drape([avant[1], bords[1], bords[0]], y, pos); }
+      avant = bords;
+    }
+    return surface(pos, mat);
   };
   const dense = list => { // un point tous les 10 m
     const out = [];
@@ -80,7 +105,9 @@ export async function loadSolara(THREE, scene, get) {
     }
     return out;
   };
-  const disc = (x, z, radius, y, mat) => { const g = new THREE.CircleGeometry(radius, 16); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, mat); m.position.set(x, H(x, z) + y, z); m.receiveShadow = true; scene.add(m); };
+  const disc = (x, z, radius, y, mat) => {
+    const pos = []; drape(Array.from({ length: 16 }, (_, n) => [x + Math.cos(n * Math.PI / 8) * radius, z + Math.sin(n * Math.PI / 8) * radius]), (a, b) => H(a, b) + y, pos); surface(pos, mat);
+  };
   const street = flatMat(0x55575c, 1);
   // rues : le tour de chaque îlot de la carte (quadrillage de 133 m, tourné comme la ville)
   const PITCH = 400 / 3, towns = new Map();
@@ -131,8 +158,8 @@ export async function loadSolara(THREE, scene, get) {
     register(link, 10); roads.push(link); ribbon(link, 10, (a, b) => H(a, b) + 0.13, street); disc(best[0], best[1], 5, 0.13, street);
   }
   const [ra, rb] = data.piste_aerodrome.points.map(([x, z]) => [x - SX, z - SZ]), rw = data.piste_aerodrome.largeur_m;
-  ribbon(dense(data.piste_aerodrome.points), rw, () => 0.14, asphalt);
-  { const n = 30; for (let k = 0; k < n; k++) { const p = t => [ra[0] + (rb[0] - ra[0]) * t, ra[1] + (rb[1] - ra[1]) * t]; ribbon([p((k + 0.2) / n), p((k + 0.7) / n)], 1.2, () => 0.18, white); } }
+  ribbon(dense(data.piste_aerodrome.points), rw, (x, z) => Math.max(0, H(x, z)) + 0.14, asphalt);
+  { const n = 30; for (let k = 0; k < n; k++) { const p = t => [ra[0] + (rb[0] - ra[0]) * t, ra[1] + (rb[1] - ra[1]) * t]; ribbon([p((k + 0.2) / n), p((k + 0.7) / n)], 1.2, (x, z) => Math.max(0, H(x, z)) + 0.18, white); } }
   const toSegment = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
   const onRunway = (x, z) => toSegment(x, z, ra[0], ra[1], rb[0], rb[1]) < rw / 2 + 4;
   // hauteur sur laquelle on marche (ou roule) : relief, pont, ou surface de l'eau quand on nage

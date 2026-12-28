@@ -835,6 +835,7 @@ export async function openSta3(net) {
         const civils = []; npcs.forEach((q, k) => { if (q.fall < 0.3 && hit(q.root.position)) civils.push([k, power(q.root.position)]); });
         for (const [id, q] of remotes) if (q.to && hit(q.root.position)) { dealt[id] = (dealt[id] || 0) + power(q.root.position); set(R(`sta3hits/${CODE}/${id}/${uid}`), { s: SESS, n: dealt[id], t: Date.now() }).catch(fail); }
         hurtCivils(civils);
+        for (const o of trafic.pietons()) if (hit(o.p)) hurtPed(o.ped, power(o.p));
       });
     };
     const me3 = {};
@@ -899,6 +900,8 @@ export async function openSta3(net) {
       if (isHost()) list.forEach(([k, n]) => hitCivil(npcs[k], uid, P, n));
       else set(R(`${WORLD}/hit/${uid}`), { l: list.map(c => c.join(":")).join(), p: 1, x: P.x, z: P.z, t: Date.now() }).catch(fail);
     };
+    const heure = () => (Date.now() + skew) / 1000;
+    const hurtPed = (k, n) => { trafic.toucher(k, n, heure()); share("p", new THREE.Vector3(k, n, 0)); }; // envoyé aussi aux autres joueurs
     const strike = () => {
       const w = wi, [, , , range] = ARMS[w], gun = isGun(wi), sight = aiming && gun;
       const from = sight ? cam.position.clone() : new THREE.Vector3(P.x, P.y + 1.35, P.z);
@@ -906,6 +909,7 @@ export async function openSta3(net) {
       const targets = [];
       npcs.forEach((q, k) => { if (q.fall < 0.3) targets.push({ k, p: q.root.position }); });
       for (const [id, q] of remotes) if (q.to && !q.to.d) targets.push({ id, p: q.root.position });
+      targets.push(...trafic.pietons());
       const flat = f.x * f.x + f.z * f.z || 1;
       const along = o => ((o.p.x - from.x) * f.x + (o.p.z - from.z) * f.z) / flat;
       const side = o => Math.abs((o.p.x - from.x) * f.z - (o.p.z - from.z) * f.x) / Math.sqrt(flat);
@@ -928,9 +932,10 @@ export async function openSta3(net) {
         // en visant, la zone dépend de l'endroit touché ; sans viser, elle est tirée au sort
         return damageFor(w, sight ? zoneAt(from.y + f.y * along(o) - o.p.y, side(o)) : randomZone());
       };
-      const hits = list.map(o => ({ id: o.id, k: o.k, n: amount(o) })); // calculé au moment du tir
+      const hits = list.map(o => ({ id: o.id, k: o.k, ped: o.ped, n: amount(o) })); // calculé au moment du tir
       const apply = () => {
         for (const o of hits) if (o.id) { dealt[o.id] = (dealt[o.id] || 0) + o.n; set(R(`sta3hits/${CODE}/${o.id}/${uid}`), { s: SESS, n: dealt[o.id], t: Date.now() }).catch(fail); }
+        hits.forEach(o => { if (o.ped !== undefined) hurtPed(o.ped, o.n); });
         hurtCivils(hits.filter(o => o.k !== undefined).map(o => [o.k, o.n]));
       };
       if (wi === 5) { share("m", muzzle, end); launch(muzzle, end, () => { boom(end); mark(end); apply(); blastCraft(end); }); } else apply();
@@ -1139,6 +1144,7 @@ export async function openSta3(net) {
             else if (type === "M") launchMissile(from, to, () => boom(to));
             else if (type === "c") { boom(from); for (let k = 0; k < 4; k++) fire(from.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 2, (Math.random() - 0.5) * 4)), 1.2, 0x333333, 3); }
             else if (type === "r") sfx("charge", from);
+            else if (type === "p") trafic?.toucher(a[0], a[1], (Date.now() + skew) / 1000);
             else { fire(from, 0.8, 0xffaa22, 0.4); if (type === "w") debris(from); }
           }
         }

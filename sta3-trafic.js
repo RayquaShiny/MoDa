@@ -21,7 +21,7 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
   const piece = (dans, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); dans.add(m); return m; };
 
   // ---------- voitures ----------
-  const charges = (await Promise.all(MODELES.map(n => get(`./autos/${n}.glb`).catch(() => null)))).filter(Boolean).map(g => {
+  const charges = (await Promise.all(MODELES.map(n => get(`./autos/${n}.glb`).catch(() => get(`./${n}.glb`)).catch(e => { console.warn("[STA III] voiture non chargée :", n, e); return null; })))).filter(Boolean).map(g => {
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => { if (o.isMesh && o.material.map) o.material.map.encoding = THREE.LinearEncoding; });
     const b = new THREE.Box3().setFromObject(g.scene), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), k = 4.4 / (t.z || 1);
@@ -104,6 +104,18 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
   marcheurs.forEach(q => { q.root.visible = false; if (q.a.Idle_Loop) q.a.Idle_Loop.setEffectiveWeight(0); if (q.a.Walk_Loop) q.a.Walk_Loop.setEffectiveWeight(1); });
   const maisons = map.boxes.filter(b => (b.roof === "tile" || b.roof === "flat"));
   let choisies = [], prochainChoix = 0;
+  const sante = new Map(); // piétons blessés, par maison : { hp, debut, fin, retard }
+  const etat = k => { let e = sante.get(k); if (!e) sante.set(k, e = { hp: 100, debut: 0, fin: 0, retard: 0 }); return e; };
+  const jouer = (q, n) => { const a = q.a[n]; if (a) { a.reset().setLoop(THREE.LoopOnce); a.setEffectiveWeight(8); a.play(); } };
+  const toucher = (k, degats, t) => {
+    if (!maisons[k]) return;
+    const e = etat(k); if (t < e.fin) return; // déjà à terre
+    e.hp -= degats;
+    const q = marcheurs[choisies.indexOf(maisons[k])];
+    if (e.hp <= 0) { e.debut = t; e.fin = t + 8; e.hp = 100; e.retard += 8; } // à terre 8 s, puis il repart
+    else if (q) jouer(q, "Hit_Chest");
+  };
+  const pietons = () => marcheurs.map((q, i) => q.root.visible && choisies[i] && !q.couche ? { ped: maisons.indexOf(choisies[i]), p: q.root.position } : null).filter(Boolean);
 
   function marcher(t, dt, P) {
     if (t > prochainChoix || t < prochainChoix - 5) { // nouveau choix des maisons les plus proches, toutes les 2 s
@@ -117,7 +129,9 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
     marcheurs.forEach((q, i) => {
       const b = choisies[i]; q.root.visible = !!b; if (!b) return;
       const a = b.hw + 1.2, c = b.hd + 1.2, tour = 4 * (a + c), h = hasard(b.x + b.z), sens = h < 0.5 ? 1 : -1;
-      let s = (h * tour + t * (1.1 + h * 0.5)) % tour; if (sens < 0) s = tour - s;
+      const e = sante.get(maisons.indexOf(b)), couche = !!e && t < e.fin;
+      const marche = couche ? e.debut - (e.retard - 8) : t - (e ? e.retard : 0); // temps de marche, figé quand il est à terre
+      let s = (h * tour + marche * (1.1 + h * 0.5)) % tour; if (sens < 0) s = tour - s;
       let u, v, du = 0, dv = 0;
       if (s < 2 * a) { u = s - a; v = -c; du = 1; }
       else if (s < 2 * a + 2 * c) { u = a; v = s - 2 * a - c; dv = 1; }
@@ -126,6 +140,11 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
       const [x, z] = map.world(b, u, v), [x2, z2] = map.world(b, u + du * sens, v + dv * sens);
       q.root.position.set(x, floorAt(x, z, 1), z);
       q.root.rotation.y = Math.atan2(x2 - x, z2 - z);
+      q.couche = couche;
+      q.chute = couche ? (q.chute || 0) + (1 - (q.chute || 0)) * Math.min(1, dt * 7) : 0;
+      q.tilt.rotation.x = -q.chute * Math.PI / 2; q.tilt.position.y = q.chute * 0.14;
+      if (q.a.Walk_Loop) q.a.Walk_Loop.setEffectiveWeight(couche ? 0 : 1);
+      if (q.a.Idle_Loop) q.a.Idle_Loop.setEffectiveWeight(couche ? 1 : 0);
       q.mx.update(dt);
     });
   }
@@ -193,7 +212,7 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton }) {
 
   return {
     update(t, dt, P, aPied) { rouler(t, dt, P, aPied); marcher(t, dt, P); },
-    moteurs, proche: voisine, monter, descendre, conduire, distante,
+    pietons, toucher, moteurs, proche: voisine, monter, descendre, conduire, distante,
     get voiture() { return moi; }
   };
 }

@@ -1515,7 +1515,13 @@ export async function openSta3(net) {
     on(rageB, "pointerdown", () => set(R(`${WORLD}/rage`), !rage).catch(fail));
     leave = () => { if (ride) { const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.position.y = floorAt(ride.position.x, ride.position.z) < SEA ? SEA : 0; ride.rotation.x = ride.rotation.z = 0; ride = null; pubVeh(k); } offs.forEach(f => f()); offP(); offH(); for (const path of [mine, `sta3hits/${CODE}/${uid}`]) remove(R(path)).catch(() => {}); };
     const keys = {}, P = { x: 0, z: 4, y: 0, vy: 0, ry: Math.PI };
-    let climb = null, yaw = 0, pitch = 0.35, jx = 0, jy = 0, jid = null, cid = null, lx = 0, ly = 0;
+    let climb = null, yaw = 0, pitch = 0.35, jx = 0, jy = 0, jid = null, cid = null, lx = 0, ly = 0, orbX = 0, orbY = 0, tape = 0; // orbX, orbY : caméra tournée en véhicule
+    const orbite = (a, recul, hauteur, nez) => { // tourne librement autour du véhicule
+      const r = Math.hypot(recul, hauteur), e = Math.max(-1.5, Math.min(1.5, Math.atan2(hauteur, recul) - nez + orbY)), x = P.x - Math.sin(a) * Math.cos(e) * r, z = P.z - Math.cos(a) * Math.cos(e) * r;
+      cam.position.set(x, Math.max(floorAt(x, z) + 0.8, P.y + 1.2 + Math.sin(e) * r), z); cam.lookAt(P.x, P.y + 1.2, P.z);
+    };
+    const borne = v => Math.max(-1.5, Math.min(1.5, v)); // juste avant la verticale, pour ne pas retourner l’image
+    const regarder = (x, y) => { if (ride || trafic.voiture) { orbX -= x; orbY = borne(orbY + y); } else { yaw -= x; pitch = borne(pitch + y); } };
     const ground = () => map.around(P.x, P.z).reduce((t, b) => b.h <= P.y + 0.3 && map.inside(b, P.x, P.z) ? Math.max(t, b.h) : t, floorAt(P.x, P.z, P.y));
     const jump = () => { if (!ride && !trafic.voiture && !climb && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
     on(window, "keydown", e => { if (e.ctrlKey || e.metaKey) return; e.stopPropagation(); e.preventDefault(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
@@ -1524,7 +1530,7 @@ export async function openSta3(net) {
     const armB = el("right:180px;bottom:52px;padding:10px 14px;border-radius:20px;background:#000a;color:#fff;font:700 14px sans-serif");
     const cross = el("left:50%;top:50%;width:22px;height:22px;margin:-11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 3px #000;pointer-events:none;display:none", "");
     const aimB = el("right:180px;bottom:100px;padding:10px 14px;border-radius:20px;background:#000a;color:#fff;font:700 14px sans-serif", "Viser");
-    const setAim = v => { aiming = v; aimB.style.background = v ? "#c8202a" : "#000a"; if (!v) pitch = Math.max(0.05, pitch); };
+    const setAim = v => { aiming = v; aimB.style.background = v ? "#c8202a" : "#000a"; };
     const jetB = el("left:50%;margin-left:-70px;bottom:180px;width:140px;text-align:center;padding:10px;border-radius:20px;background:#c8202a;color:#fff;font:700 14px sans-serif;display:none");
     on(jetB, "pointerdown", board); on(window, "keydown", e => { if (e.code === "KeyE" && !e.repeat) board(); }, true);
     on(jumpB, "pointerdown", () => { gas = true; }); on(window, "pointerup", () => { gas = false; }); on(window, "pointercancel", () => { gas = false; });
@@ -1536,7 +1542,7 @@ export async function openSta3(net) {
     let flying = false;
     const flightUi = () => { // en avion : seule arme, le missile
       if (!!ride === flying) return;
-      flying = !!ride; brakeB.textContent = ride?.userData.heli ? "DESC." : "FREIN";
+      flying = !!ride; orbX = orbY = 0; brakeB.textContent = ride?.userData.heli ? "DESC." : "FREIN";
       brakeB.style.display = hud.style.display = flying ? "block" : "none"; aimB.style.display = flying ? "none" : "";
       if (flying) { setAim(false); armB.textContent = "Missile"; punchB.textContent = "FEU"; camRy = P.ry; camP = jp; }
       else { braking = false; lock = null; roll = 0; cross.style.left = cross.style.top = "50%"; cross.style.borderColor = "#fff"; arm(wi); }
@@ -1550,8 +1556,8 @@ export async function openSta3(net) {
     on(joy, "pointermove", e => { if (e.pointerId === jid) stick(e); });
     const end = e => { if (e.pointerId === jid) { jid = null; jx = jy = 0; } if (e.pointerId === cid) cid = null; };
     on(window, "pointerup", end); on(window, "pointercancel", end);
-    on(renderer.domElement, "pointerdown", e => { cid = e.pointerId; lx = e.clientX; ly = e.clientY; });
-    on(window, "pointermove", e => { if (e.pointerId !== cid) return; yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(aiming ? -0.6 : 0.05, Math.min(1.2, pitch + (e.clientY - ly) * 0.004)); lx = e.clientX; ly = e.clientY; });
+    on(renderer.domElement, "pointerdown", e => { const t = performance.now(); if (t - tape < 300 && Math.hypot(e.clientX - lx, e.clientY - ly) < 30) orbX = orbY = 0; tape = t; cid = e.pointerId; lx = e.clientX; ly = e.clientY; }); // double toucher : recentrer
+    on(window, "pointermove", e => { if (e.pointerId !== cid) return; regarder((e.clientX - lx) * 0.006, (e.clientY - ly) * 0.004); lx = e.clientX; ly = e.clientY; });
     // taille réellement affichée, revérifiée à chaque image (rotation du téléphone, barre du navigateur…)
     let W = 0, H = 0;
     const resize = () => {
@@ -1588,7 +1594,7 @@ export async function openSta3(net) {
       bloque: () => !!(ride || ko > 0 || climb),
       teleporter: (x, z) => { quitterAuto(); P.x = x; P.z = z; P.y = Math.max(relief(x, z), SEA); P.vy = 0; chute = false; unclip(P, P.y); shield = 2; } });
     commandesPc({ box, el, on, canvas: renderer.domElement, keys, msg, tactile: [joy, jumpB, punchB, brakeB, aimB], gps,
-      tourner: (x, y) => { yaw -= x * 0.0025; pitch = Math.max(aiming ? -0.6 : 0.05, Math.min(1.2, pitch + y * 0.002)); },
+      tourner: (x, y) => regarder(x * 0.0025, y * 0.002),
       tirer: () => { firing = true; punch(); }, lacher: () => { firing = false; },
       viser: v => setAim(v && !ride && !trafic?.voiture), arme: sens => arm((wi + sens + ARMS.length) % ARMS.length),
       carte: { fermer: hide, basculer } });
@@ -1636,7 +1642,7 @@ export async function openSta3(net) {
       share("m", ride.position, ride.position.clone().add(new THREE.Vector3(0, 8, 0)));
       ride.userData.thrust = 0; ride = null; speed3 = jp = roll = vy = 0; P.y += 4; P.vy = 9; chute = true; climb = null;
     };
-    const ejectB = el("left:50%;margin-left:-70px;bottom:232px;width:140px;text-align:center;padding:10px;border-radius:20px;background:#e67e00;color:#fff;font:700 14px sans-serif;display:none", "Éjecter");
+    const ejectB = el("right:150px;bottom:200px;padding:10px 14px;border-radius:16px;background:#e67e00;color:#fff;font:700 14px sans-serif;display:none", "Éjecter");
     const gearB = el("right:10px;bottom:200px;padding:10px;border-radius:16px;background:#0008;color:#fff;font:700 13px sans-serif;display:none");
     const ammoHud = el("left:12px;top:calc(92px + env(safe-area-inset-top));color:#fff;font:700 15px sans-serif;text-shadow:0 1px 3px #000");
     const gear = () => { if (!ride || ride.userData.heli || P.y - ground() < 1) return; ride.userData.gear = ride.userData.gear === false; sfx("charge", ride.position); share("r", ride.position); };
@@ -1785,7 +1791,7 @@ export async function openSta3(net) {
       hold(me3, model, wi, P.ry, !ride && !trafic.voiture && !climb && ko <= 0, aiming ? -Math.sin(pitch) : 0);
       for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) { const t = 1 - Math.max(0, e.life) / e.total; e.mesh.position.lerpVectors(e.from, e.to, e.ease ? Math.pow(t, e.ease) : t); } if (e.trail !== undefined && (e.trail -= dt) <= 0) { e.trail = 0.025; fire(e.mesh.position, 0.22, 0xff9a22, 0.08); fire(e.mesh.position, 0.32, 0xbbbbbb, 0.55); } if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (!e.mesh.userData.shared) { if (e.mesh.geometry) e.mesh.geometry.dispose(); if (e.mesh.material?.dispose) e.mesh.material.dispose(); } fx.splice(k, 1); if (e.done) e.done(); } }
       let far = 0.6;
-      const at = k => [P.x + Math.sin(yaw) * Math.cos(pitch) * k, P.y + 1.3 + Math.sin(pitch) * k, P.z + Math.cos(yaw) * Math.cos(pitch) * k];
+      const haut = Math.max(0.05, pitch), at = k => [P.x + Math.sin(yaw) * Math.cos(haut) * k, P.y + 1.3 + Math.sin(haut) * k, P.z + Math.cos(yaw) * Math.cos(haut) * k];
       while (far < 6.5) { const [x, y, z] = at(far + 0.2); if (y < relief(x, z) + 0.2 || map.around(x, z).some(q => y < q.h + 0.15 && map.inside(q, x, z, 0.15))) break; far += 0.2; }
       cam.position.set(...at(far));
       const sight = aiming && isGun(wi) && ko <= 0;
@@ -1795,23 +1801,25 @@ export async function openSta3(net) {
         const d = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
         cam.position.set(P.x + Math.cos(yaw) * 0.6, P.y + 1.65, P.z - Math.sin(yaw) * 0.6).addScaledVector(d, -2.2);
         cam.lookAt(cam.position.clone().add(d));
-      } else cam.lookAt(P.x, P.y + 1.2, P.z);
+      } else if (pitch < 0.05) cam.lookAt(cam.position.x - Math.sin(yaw) * Math.cos(pitch), cam.position.y - Math.sin(pitch), cam.position.z - Math.cos(yaw) * Math.cos(pitch));
+      else cam.lookAt(P.x, P.y + 1.2, P.z);
       flightUi();
       if (ride) { // caméra qui suit avec un léger retard, s'incline dans les virages et s'ouvre avec la vitesse
         const k = Math.min(1, dt * 4);
         camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * k; camP += (jp - camP) * k;
         const back = (ride.userData.heli ? 21 : 13) + Math.abs(speed3) * 0.05, fx3 = Math.sin(camRy) * Math.cos(camP), fz3 = Math.cos(camRy) * Math.cos(camP), fy3 = Math.sin(camP);
         cam.position.set(P.x - fx3 * back, Math.max(floorAt(P.x - fx3 * back, P.z - fz3 * back) + 0.8, P.y + 4 - fy3 * back), P.z - fz3 * back); cam.lookAt(P.x + fx3 * 6, P.y + 1.5 + fy3 * 6 - Math.max(0, Math.min(P.y, 150)) * 0.05, P.z + fz3 * 6); // plus haut = on regarde un peu vers le sol cam.rotateZ(-roll * 0.35);
+        if (orbX || orbY) orbite(camRy + orbX, back, 4, camP);
         cam.fov = 60 + Math.abs(speed3) * 0.18; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
         lock = findLock();
         const aimAt = lock ? lock.clone().setY(lock.y + 1) : new THREE.Vector3(P.x + Math.sin(P.ry) * Math.cos(jp) * 60, P.y + 1 + Math.sin(jp) * 60, P.z + Math.cos(P.ry) * Math.cos(jp) * 60);
         aimAt.project(cam);
-        cross.style.display = "block"; cross.style.left = (aimAt.x + 1) * 50 + "%"; cross.style.top = (1 - aimAt.y) * 50 + "%"; cross.style.borderColor = lock ? "#ff2b2b" : "#fff";
+        cross.style.display = aimAt.z < 1 ? "block" : "none"; cross.style.left = (aimAt.x + 1) * 50 + "%"; cross.style.top = (1 - aimAt.y) * 50 + "%"; cross.style.borderColor = lock ? "#ff2b2b" : "#fff";
         hud.textContent = `${Math.round(Math.abs(speed3) * 6)} km/h · ${Math.round(P.y - SEA)} m${ride.userData.side ? (ride.userData.heli ? " · ROTOR ABÎMÉ" : " · AILE CASSÉE") : ""}`;
       }
       const auto = trafic.voiture;
       if (!!auto !== autoUi) {
-        autoUi = !!auto;
+        autoUi = !!auto; orbX = orbY = 0;
         jumpB.textContent = auto ? "GAZ" : "SAUT"; brakeB.textContent = "FREIN"; brakeB.style.display = hud.style.display = auto ? "block" : "none";
         punchB.style.display = armB.style.display = aimB.style.display = auto ? "none" : "";
         if (!auto) braking = gas = false;
@@ -1820,6 +1828,7 @@ export async function openSta3(net) {
         camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * Math.min(1, dt * 4);
         const back = 9 + Math.abs(auto.v) * 0.08, x = P.x - Math.sin(camRy) * back, z = P.z - Math.cos(camRy) * back;
         cam.position.set(x, Math.max(floorAt(x, z) + 0.8, P.y + 3.8), z); cam.lookAt(P.x, P.y + 1.3, P.z);
+        if (orbX || orbY) orbite(camRy + orbX, back, 3.8, 0);
         cam.fov = 60 + Math.abs(auto.v) * 0.3; cam.updateProjectionMatrix();
         cross.style.display = "none"; hud.textContent = `${Math.round(Math.abs(auto.v) * 3.6)} km/h`;
       }

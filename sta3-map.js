@@ -398,6 +398,7 @@ async function loadSolara(THREE, scene, get) {
     const pos = []; drape(Array.from({ length: 16 }, (_, n) => [x + Math.cos(n * Math.PI / 8) * radius, z + Math.sin(n * Math.PI / 8) * radius]), (a, b) => H(a, b) + y, pos); surface(pos, mat);
   };
   const street = flatMat(0x55575c, 2);
+  const SITES = [[9933, 5600], [6400, 6133]].map(([x, z]) => [x - SX, z - SZ]), echangeurs = [], tablier = [], HAUT = 7, LONG = 210;
   // rues : le tour de chaque îlot de la carte (quadrillage de 133 m, tourné comme la ville)
   const PITCH = 400 / 3, towns = new Map();
   for (const lot of data.batiments) { const k = lot.rotation_deg; if (!towns.has(k)) towns.set(k, []); towns.get(k).push([lot.centre[0] - SX, lot.centre[1] - SZ]); }
@@ -418,7 +419,6 @@ async function loadSolara(THREE, scene, get) {
     }
   }
   // ---------- échangeurs : une route passe au-dessus de l'autre, quatre bretelles au sol ----------
-  const SITES = [[9933, 5600], [6400, 6133]].map(([x, z]) => [x - SX, z - SZ]), echangeurs = [], tablier = [], HAUT = 7, LONG = 210;
   const levee = d => { const t = Math.max(0, Math.min(1, (LONG - d) / (LONG - 45))); return HAUT * t * t * (3 - 2 * t); };
   const ends = [];
   for (const r of data.routes) {

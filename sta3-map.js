@@ -344,18 +344,35 @@ async function loadSolara(THREE, scene, get) {
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
   };
   const ribbon = (pts, width, y, mat) => {
-    const pos = [], uv = [];
-    let avant = null, long = 0;
+    // Bordures en onglet : une section commune par sommet évite les trous,
+    // les pointes et les chevauchements produits par les virages serrés.
+    const pos = [], uv = [], half = width / 2, sections = [];
+    let long = 0;
     for (let k = 0; k < pts.length; k++) {
-      const [x, z] = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = -(b[1] - a[1]) / l * width / 2, oz = (b[0] - a[0]) / l * width / 2;
-      const bords = [[x + ox, z + oz], [x - ox, z - oz]];
-      if (avant) {
-        const [px, pz] = pts[k - 1], dx = x - px, dz = z - pz, l = Math.hypot(dx, dz) || 1, d0 = long;
-        // u : en travers de la chaussée, v : le long (un motif tous les 12 m)
-        const at = (qx, qz) => [0.5 + ((qx - px) * dz - (qz - pz) * dx) / l / width, (d0 + ((qx - px) * dx + (qz - pz) * dz) / l) / 12];
-        drape([avant[0], avant[1], bords[0]], y, pos, uv, at); drape([avant[1], bords[1], bords[0]], y, pos, uv, at); long += l;
+      const p = pts[k], prev = pts[Math.max(0, k - 1)], next = pts[Math.min(pts.length - 1, k + 1)];
+      const l0 = Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+      const l1 = Math.hypot(next[0] - p[0], next[1] - p[1]);
+      const n0 = l0 > 1e-5 ? [-(p[1] - prev[1]) / l0, (p[0] - prev[0]) / l0] : null;
+      const n1 = l1 > 1e-5 ? [-(next[1] - p[1]) / l1, (next[0] - p[0]) / l1] : n0;
+      let nx, nz, scale;
+      if (!n0) { nx = n1[0]; nz = n1[1]; scale = half; }
+      else if (!n1) { nx = n0[0]; nz = n0[1]; scale = half; }
+      else {
+        let mx = n0[0] + n1[0], mz = n0[1] + n1[1], ml = Math.hypot(mx, mz);
+        if (ml < 1e-5) { mx = n1[0]; mz = n1[1]; ml = 1; }
+        mx /= ml; mz /= ml;
+        const dot = Math.abs(mx * n1[0] + mz * n1[1]);
+        nx = mx; nz = mz; scale = Math.min(half / Math.max(0.35, dot), half * 2.5);
       }
-      avant = bords;
+      sections.push([[p[0] + nx * scale, p[1] + nz * scale], [p[0] - nx * scale, p[1] - nz * scale], long]);
+      if (k) long += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+    }
+    for (let k = 1; k < sections.length; k++) {
+      const a = sections[k - 1], b = sections[k], [px, pz] = pts[k - 1], [x, z] = pts[k];
+      const dx = x - px, dz = z - pz, l = Math.hypot(dx, dz) || 1, d0 = a[2];
+      // Coordonnées de texture continues sur toute la route.
+      const at = (qx, qz) => [0.5 + ((qx - px) * dz - (qz - pz) * dx) / l / width, (d0 + ((qx - px) * dx + (qz - pz) * dz) / l) / 12];
+      drape([a[0], a[1], b[1], b[0]], y, pos, uv, at);
     }
     return surface(pos, mat, uv);
   };
@@ -386,11 +403,17 @@ async function loadSolara(THREE, scene, get) {
     return false;
   };
   const register = (pts, w) => { for (const [x, z] of pts) { const k = key(x, z); if (!roadGrid.has(k)) roadGrid.set(k, []); roadGrid.get(k).push([x, z, w]); } };
-  const smooth = list => { // courbe qui passe par tous les points de la carte, sans angles cassés
+  const smooth = list => { // Catmull-Rom limité : lissage sans dépassement ni boucle entre deux points
     const out = [list[0]];
     for (let k = 0; k < list.length - 1; k++) {
       const a = list[Math.max(0, k - 1)], b = list[k], c = list[k + 1], d = list[Math.min(list.length - 1, k + 2)];
-      for (let i = 1; i <= 6; i++) { const t = i / 6; out.push([0, 1].map(n => 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t * t * t))); }
+      for (let i = 1; i <= 6; i++) {
+        const t = i / 6;
+        out.push([0, 1].map(n => {
+          const v = 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t * t * t);
+          return Math.max(Math.min(b[n], c[n]), Math.min(Math.max(b[n], c[n]), v));
+        }));
+      }
     }
     return out;
   };

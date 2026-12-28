@@ -32,9 +32,10 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, eff
     // Sans reflets d'environnement, les matières « métal » du glTF s'affichent noires : on les remplace par les matières mates du jeu.
     const mat = m => {
       if (m.map) m.map.encoding = THREE.LinearEncoding;
-      const color = m.color.clone(); if (!m.map) color.convertLinearToSRGB();
-      return new THREE.MeshLambertMaterial({ color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: m.side, vertexColors: m.vertexColors, alphaTest: m.alphaTest, emissive: m.emissive, emissiveMap: m.emissiveMap });
+      const color = m.color.clone().convertLinearToSRGB(); // la peinture : texture presque blanche × couleur « linéaire », à convertir dans les deux cas
+      return new THREE.MeshLambertMaterial({ name: m.name, color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: m.side, vertexColors: m.vertexColors, alphaTest: m.alphaTest, emissive: m.emissive.clone().convertLinearToSRGB(), emissiveMap: m.emissiveMap });
     };
+    sc.traverse(o => { if (o.isMesh && !o.geometry.attributes.normal) o.geometry.computeVertexNormals(); }); // sans normales, une matière mate reste noire
     sc.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(mat) : mat(o.material); });
     const b = new THREE.Box3().setFromObject(sc), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
     const pose = new THREE.Group(); sc.position.set(-c.x, -b.min.y, -c.z); pose.add(sc); pose.scale.setScalar(reelles ? 1 : 4.4 / (t.z || 1));
@@ -52,8 +53,17 @@ export async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, eff
     piece(g, boule, peau, 0.42, 1.45, 0);
     return g;
   };
-  const APPARENCES = charges.length || COULEURS.length;
-  const fabrique = n => { const m = charges.length ? charges[n].clone() : dessinee(n); m.rotation.order = "YXZ"; m.userData.n = n; scene.add(m); return m; };
+  // modèles réalistes : chaque modèle existe dans toutes les couleurs, la même pour tous les joueurs
+  const APPARENCES = reelles ? charges.length * COULEURS.length : charges.length || COULEURS.length;
+  const teintes = new Map();
+  const peindre = (voiture, c) => voiture.traverse(o => { // seule la peinture principale change (pas le toit argenté de la berline)
+    const m = o.material; if (!o.isMesh || !/^Paint_(?!Silver)/.test(m.name)) return;
+    const cle = m.uuid + c; let t = teintes.get(cle);
+    if (!t) { t = m.clone(); t.color.setHex(COULEURS[c]); teintes.set(cle, t); }
+    o.material = t;
+  });
+  const fabrique = n => { const m = charges.length ? charges[n % charges.length].clone() : dessinee(n);
+    if (reelles) peindre(m, Math.floor(n / charges.length)); m.rotation.order = "YXZ"; m.userData.n = n; scene.add(m); return m; };
   const affichees = new Map(), reserve = []; // chaque voiture garde la même carrosserie tant qu'elle est visible
   const prises = new Set();                  // voitures du trafic que j'ai empruntées
   const garees = [];                         // voitures que j'ai laissées

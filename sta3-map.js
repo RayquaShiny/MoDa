@@ -252,6 +252,9 @@ async function loadSolara(THREE, scene, get) {
 
   // ---------- terrassement : chaque route a son assise, plate en travers, avec une pente adoucie ----------
   const rails = [];
+  const origine = raw.slice(); // relief avant terrassement : sert à placer les glissières
+  const H0 = (x, z) => { const u = Math.max(0, Math.min(NX - 1.001, (x + SX) / CX)), v = Math.max(0, Math.min(NY - 1.001, (z + SZ) / CZ)), i = u | 0, j = v | 0, a = u - i, b = v - j, o = (p, q) => origine[q * NX + p] / 10;
+    return a + b <= 1 ? o(i, j) + (o(i + 1, j) - o(i, j)) * a + (o(i, j + 1) - o(i, j)) * b : o(i + 1, j + 1) + (o(i, j + 1) - o(i + 1, j + 1)) * (1 - a) + (o(i + 1, j) - o(i + 1, j + 1)) * (1 - b); };
   {
     const PENTE = 0.10, PORTEE = 130;
     for (let passe = 0; passe < 3; passe++) { // chaque passe repart du relief déjà adouci
@@ -281,13 +284,6 @@ async function loadSolara(THREE, scene, get) {
       for (const [n, [d, y]] of best) {
         const a = acc.get(n) || [0, 0, 0], p = 1 / (d * d * d * d + 1e4), t = Math.max(0, Math.min(1, (PORTEE - d) / (PORTEE - 62)));
         acc.set(n, [a[0] + y * p, a[1] + p, Math.max(a[2], t * t * (3 - 2 * t))]);
-      }
-      // glissières du côté du vide (relevé sur le relief d'origine)
-      for (let k = 1; passe === 0 && k <= last; k++) {
-        const [ax, az] = pts[k - 1], [bx, bz] = pts[k], l = Math.hypot(bx - ax, bz - az) || 1, ox = -(bz - az) / l, oz = (bx - ax) / l;
-        for (const c of [-1, 1]) if (nat[k] - H(bx + c * ox * 45, bz + c * oz * 45) > 7) {
-          const e = c * (r.largeur_m / 2 + 0.8); rails.push([ax + ox * e, az + oz * e, bx + ox * e, bz + oz * e]);
-        }
       }
     }
     for (const [n, [s, p, t]] of acc) if (raw[n] > 0) raw[n] = Math.max(1, Math.round(raw[n] + (s / p * 10 - raw[n]) * t)); // le littoral ne bouge pas
@@ -402,7 +398,9 @@ async function loadSolara(THREE, scene, get) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, pz, w] of roadGrid.get(key(x + a * 64, z + b * 64)) || []) if (Math.hypot(px - x, pz - z) < w / 2 + pad) return true;
     return false;
   };
-  const register = (pts, w) => { for (const [x, z] of pts) { const k = key(x, z); if (!roadGrid.has(k)) roadGrid.set(k, []); roadGrid.get(k).push([x, z, w]); } };
+  const troncons = new Map(); let voieId = 0;
+  const voisins = (x, z, f) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of troncons.get(key(x + a * 64, z + b * 64)) || []) { const dx = t[2] - t[0], dz = t[3] - t[1], u = Math.max(0, Math.min(1, ((x - t[0]) * dx + (z - t[1]) * dz) / (dx * dx + dz * dz || 1))); f(Math.hypot(x - t[0] - dx * u, z - t[1] - dz * u), t[4], t[5]); } };
+  const register = (pts, w) => { voieId++; for (let n = 1; n < pts.length; n++) { const [ax, az] = pts[n - 1], [bx, bz] = pts[n], k = key((ax + bx) / 2, (az + bz) / 2); if (!troncons.has(k)) troncons.set(k, []); troncons.get(k).push([ax, az, bx, bz, w, voieId]); } for (const [x, z] of pts) { const k = key(x, z); if (!roadGrid.has(k)) roadGrid.set(k, []); roadGrid.get(k).push([x, z, w]); } };
   const smooth = list => { // Catmull-Rom limité : lissage sans dépassement ni boucle entre deux points
     const out = [list[0]];
     for (let k = 0; k < list.length - 1; k++) {
@@ -447,6 +445,10 @@ async function loadSolara(THREE, scene, get) {
   for (const r of data.routes) {
     const raw = r.points.map(([x, z]) => [x - SX, z - SZ]);
     const pts = dense((r.type === "pont" ? raw : smooth(raw)).map(([x, z]) => [x + SX, z + SZ])), bridge = r.type === "pont", w = r.largeur_m;
+    if (!bridge) { // arrondit les cassures, sans déplacer les bouts ni les raccords
+      const fixe = pts.map(([x, z]) => data.routes.some(o => o !== r && [o.points[0], o.points[o.points.length - 1]].some(([a, b]) => Math.hypot(a - SX - x, b - SZ - z) < 25)));
+      for (let passe = 0; passe < 4; passe++) { const avant = pts.map(p => p.slice()); for (let k = 1; k < pts.length - 1; k++) if (!fixe[k]) pts[k] = [0, 1].map(n => (avant[k - 1][n] + 2 * avant[k][n] + avant[k + 1][n]) / 4); }
+    }
     register(pts, w);
     for (const e of [pts[0], pts[pts.length - 1]]) ends.push({ e, w, bridge, r });
     if (bridge) {
@@ -515,6 +517,42 @@ async function loadSolara(THREE, scene, get) {
     }
     return null;
   };
+  // chaque bout de route est raccordé : carrefour rond, et rue d'accès après les ponts des îles
+  const uni = flatMat(0xffffff, 5), poses = [];
+  { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"); g.fillStyle = "#4a4c51"; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 3500; i++) { g.fillStyle = Math.random() < 0.5 ? "rgba(0,0,0,0.18)" : "rgba(255,255,255,0.10)"; g.fillRect(Math.random() * 256, Math.random() * 256, 1, 2); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding; uni.map = t; }
+  for (const { e: [x, z], w, bridge, r } of ends) {
+    if (H(x, z) < -0.5) continue;
+    let large = w, autres = 0; const vues = new Set();
+    voisins(x, z, (d, l, id) => { if (d < w / 2 + 4) { vues.add(id); large = Math.max(large, l); } });
+    autres = vues.size - 1;
+    if (autres < 1) disc(x, z, w / 2, 0.14, r.type === "principale" ? asphalt : bridge ? street : track);
+    else if (!poses.some(([a, b]) => Math.hypot(a - x, b - z) < 10)) { // carrefour : un seul revêtement, sans marquage
+      poses.push([x, z]);
+      const pos = [], uv = [], rayon = large / 2 + 1;
+      drape(Array.from({ length: 24 }, (_, n) => [x + Math.cos(n * Math.PI / 12) * rayon, z + Math.sin(n * Math.PI / 12) * rayon]), (a, b) => H(a, b) + 0.19, pos, uv, (a, b) => [0.25 + (a - x) / 60, (b - z) / 12]);
+      surface(pos, uni, uv);
+    }
+    const touches = ends.some(o => o.r !== r && Math.hypot(o.e[0] - x, o.e[1] - z) < 20);
+    if (!bridge || touches) continue;
+    let best = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; best = n; } }
+    if (!best || d < 8) continue;
+    const link = dense([[x + SX, z + SZ], [best[0] + SX, best[1] + SZ]]);
+    register(link, 10); roads.push(link); ribbon(link, 10, (a, b) => H(a, b) + 0.13, street); disc(best[0], best[1], 5, 0.13, street);
+  }
+  // glissières : le long du tracé final, côté vide, jamais en travers d'une chaussée
+  for (const { pts, w } of routes) {
+    const normale = k => { const [ax, az] = pts[Math.max(0, k - 1)], [bx, bz] = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(bx - ax, bz - az) || 1; return [-(bz - az) / l, (bx - ax) / l]; };
+    for (let k = 1; k < pts.length; k++) for (const c of [-1, 1]) {
+      const [ax, az] = pts[k - 1], [bx, bz] = pts[k], [ux, uz] = normale(k - 1), [vx, vz] = normale(k);
+      if (H0(bx, bz) - H0(bx + c * vx * 45, bz + c * vz * 45) <= 7) continue;
+      const e = c * (w / 2 + 0.8), rail = [ax + ux * e, az + uz * e, bx + vx * e, bz + vz * e];
+      let libre = surPont(bx, bz) === null;
+      for (let n = 0; n <= 5 && libre; n++) voisins(rail[0] + (rail[2] - rail[0]) * n / 5, rail[1] + (rail[3] - rail[1]) * n / 5, (d, l) => { if (d < l / 2 + 0.5) libre = false; });
+      if (libre) rails.push(rail);
+    }
+  }
   if (rails.length) { // une lisse et un poteau par tronçon de 10 m
     const metal = lam(0xc4c8cc), lisse = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.35, 0.12), metal, rails.length), poteau = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.9, 0.15), metal, rails.length), o = new THREE.Object3D();
     rails.forEach(([ax, az, bx, bz], k) => {
@@ -523,17 +561,6 @@ async function loadSolara(THREE, scene, get) {
       o.position.set(bx, yb + 0.45, bz); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.updateMatrix(); poteau.setMatrixAt(k, o.matrix);
     });
     lisse.frustumCulled = poteau.frustumCulled = false; scene.add(lisse, poteau);
-  }
-  // chaque bout de route est raccordé : carrefour rond, et rue d'accès après les ponts des îles
-  for (const { e: [x, z], w, bridge, r } of ends) {
-    if (H(x, z) < -0.5) continue;
-    disc(x, z, w / 2, r.type === "principale" ? 0.17 : 0.14, r.type === "principale" ? asphalt : bridge ? street : track);
-    const touches = ends.some(o => o.r !== r && Math.hypot(o.e[0] - x, o.e[1] - z) < 20);
-    if (!bridge || touches) continue;
-    let best = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; best = n; } }
-    if (!best || d < 8) continue;
-    const link = dense([[x + SX, z + SZ], [best[0] + SX, best[1] + SZ]]);
-    register(link, 10); roads.push(link); ribbon(link, 10, (a, b) => H(a, b) + 0.13, street); disc(best[0], best[1], 5, 0.13, street);
   }
   const [ra, rb] = data.piste_aerodrome.points.map(([x, z]) => [x - SX, z - SZ]), rw = data.piste_aerodrome.largeur_m;
   ribbon(dense(data.piste_aerodrome.points), rw, (x, z) => Math.max(0, H(x, z)) + 0.14, asphalt);

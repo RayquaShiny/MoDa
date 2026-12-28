@@ -215,10 +215,10 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       habiller(m, c.cle, dt);
       if (epave(c.cle)) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); return; }
       tourner(m, routes[Math.floor(c.cle / 1000)].v, dt);
-      const y = floorAt(c.x, c.z, 1);
+      const y = map.sol(c.x, c.z, c.dx, c.dz);
       m.position.set(c.x, y + 0.17, c.z);
       m.rotation.y = Math.atan2(c.dx, c.dz);
-      m.rotation.x = -Math.atan2(floorAt(c.x + c.dx * 2, c.z + c.dz * 2, 1) - floorAt(c.x - c.dx * 2, c.z - c.dz * 2, 1), 4);
+      m.rotation.x = -Math.atan2(map.sol(c.x + c.dx * 2, c.z + c.dz * 2, c.dx, c.dz) - map.sol(c.x - c.dx * 2, c.z - c.dz * 2, c.dx, c.dz), 4);
       const devant = (P.x - c.x) * c.dx + (P.z - c.z) * c.dz, cote = (P.z - c.z) * c.dx - (P.x - c.x) * c.dz;
       if (Math.abs(P.y - y) > 2 || (!aPied && !moi)) return;
       if (devant > 0 && devant < 10 && Math.abs(cote) < 1.8) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); tourner(m, -routes[Math.floor(c.cle / 1000)].v, dt); } // elle s'arrête devant toi

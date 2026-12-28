@@ -31,7 +31,7 @@ function graphe(voies) {
     const best = new Map(), i = Math.floor(X[n] / C), j = Math.floor(Z[n] / C);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const m of cases.get(cle(i + a, j + b)) || []) {
       const d = Math.hypot(X[m] - X[n], Z[m] - Z[n]);
-      if (voie[m] !== voie[n] && d <= rayon && (!best.has(voie[m]) || d < best.get(voie[m])[1])) best.set(voie[m], [m, d]);
+      if (voie[m] !== voie[n] && d <= rayon && !(voies.echangeurs || []).some(c => c.haut.has(voies[voie[n]]) !== c.haut.has(voies[voie[m]]) && Math.hypot(X[n] - c.x, Z[n] - c.z) < 60) && (!best.has(voie[m]) || d < best.get(voie[m])[1])) best.set(voie[m], [m, d]);
     }
     for (const [m] of best.values()) lier(n, m);
   };
@@ -236,6 +236,20 @@ async function loadSolara(THREE, scene, get) {
   };
   const zone = (x, z) => { const i = Math.round((x + SX) / CX), j = Math.round((z + SZ) / CZ); return i < 0 || j < 0 || i >= NX || j >= NY ? 0 : cls[j * NX + i]; };
 
+  // ---------- la route du sommet : des lacets réguliers depuis le carrefour des Monts Brûlés ----------
+  {
+    let top = 0; for (let k = 1; k < NX * NY; k++) if (raw[k] > raw[top]) top = k;
+    const S = [4000, 4933], T = [(top % NX) * CX, Math.floor(top / NX) * CZ], D = Math.hypot(T[0] - S[0], T[1] - S[1]), u = [(T[0] - S[0]) / D, (T[1] - S[1]) / D];
+    const monte = H(T[0] - SX, T[1] - SZ) - H(S[0] - SX, S[1] - SZ), n = Math.max(4, Math.floor(D * 0.85 / 155)), pas = D * 0.9 / n, a = Math.min(420, Math.max(180, monte / 0.095 / n / 2));
+    const at = (l, c) => [S[0] + u[0] * l - u[1] * c, S[1] + u[1] * l + u[0] * c], points = [S];
+    for (let k = 0; k < n; k++) { // une branche en travers de la pente, puis une épingle arrondie
+      const c = k % 2 ? -1 : 1, l = (k + 0.5) * pas;
+      points.push(at(l - pas * 0.2, -c * a * 0.55), at(l, 0), at(l + pas * 0.2, c * a * 0.55), at(l + pas * 0.3, c * a * 0.92), at(l + pas * 0.5, c * a));
+    }
+    points.push(at(D * 0.93, 0), T);
+    data.routes.push({ type: "secondaire", largeur_m: 9, points, regulier: true });
+  }
+
   // ---------- terrassement : chaque route a son assise, plate en travers, avec une pente adoucie ----------
   const rails = [];
   {
@@ -250,7 +264,8 @@ async function loadSolara(THREE, scene, get) {
         for (let i = 0; i < n + (k === r.points.length - 2 ? 1 : 0); i++) pts.push([ax + (bx - ax) * i / n - SX, az + (bz - az) * i / n - SZ]);
       }
       const nat = pts.map(([x, z]) => H(x, z)), last = pts.length - 1;
-      const h = nat.map((v, k) => { const m = Math.min(12, k, last - k); let t = 0; for (let i = k - m; i <= k + m; i++) t += nat[i]; return t / (2 * m + 1); });
+      let long = 0; const cumul = pts.map((p, k) => (long += k ? Math.hypot(p[0] - pts[k - 1][0], p[1] - pts[k - 1][1]) : 0));
+      const h = nat.map((v, k) => { if (r.regulier) return nat[0] + (nat[last] - nat[0]) * cumul[k] / long; const m = Math.min(12, k, last - k); let t = 0; for (let i = k - m; i <= k + m; i++) t += nat[i]; return t / (2 * m + 1); });
       const limit = (from, to) => Math.max(to - PENTE * 10, Math.min(to + PENTE * 10, from));
       const f = h.slice(), g = h.slice();
       for (let k = 1; k <= last; k++) f[k] = limit(f[k], f[k - 1]);
@@ -397,11 +412,14 @@ async function loadSolara(THREE, scene, get) {
     for (const e of edges) {
       const [dir, i, j] = e.split(","), a = at(+i, +j), b = dir === "h" ? at(+i + 1, +j) : at(+i, +j + 1);
       const pts = []; for (let n = 0; n <= 14; n++) pts.push([a[0] + (b[0] - a[0]) * n / 14, a[1] + (b[1] - a[1]) * n / 14]);
-      if (pts.some(([x, z]) => H(x, z) < -0.5 || Math.hypot(x, z) < 90)) continue;
+      if (pts.some(([x, z]) => H(x, z) < -0.5 || Math.hypot(x, z) < 90) || pts.some(([x, z]) => SITES.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 200))) continue;
       register(pts, 9); roads.push(pts); ribbon(pts, 9, (x, z) => H(x, z) + 0.09, street);
       for (const [x, z] of [a, b]) { disc(x, z, 4.5, 0.09, street); nodes.push([x, z]); }
     }
   }
+  // ---------- échangeurs : une route passe au-dessus de l'autre, quatre bretelles au sol ----------
+  const SITES = [[9933, 5600], [6400, 6133]].map(([x, z]) => [x - SX, z - SZ]), echangeurs = [], tablier = [], HAUT = 7, LONG = 210;
+  const levee = d => { const t = Math.max(0, Math.min(1, (LONG - d) / (LONG - 45))); return HAUT * t * t * (3 - 2 * t); };
   const ends = [];
   for (const r of data.routes) {
     const raw = r.points.map(([x, z]) => [x - SX, z - SZ]);
@@ -417,9 +435,63 @@ async function loadSolara(THREE, scene, get) {
       pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -4.6, z); scene.add(m); } });
     } else {
       roads.push(pts); routes.push({ pts, w });
-      ribbon(pts, w, (x, z) => H(x, z) + (r.type === "principale" ? 0.16 : 0.13), r.type === "principale" ? grande : petite);
+      if (r.type !== "principale") ribbon(pts, w, (x, z) => H(x, z) + 0.13, petite);
     }
   }
+  const principales = routes.filter(r => r.w >= 12);
+  for (const [cx, cz] of SITES) {
+    const bras = []; // chaque direction qui part du carrefour, avec la route qui la porte
+    for (const r of principales) {
+      let i = 0, best = Infinity; r.pts.forEach(([x, z], k) => { const d = Math.hypot(x - cx, z - cz); if (d < best) { best = d; i = k; } });
+      if (best > 15) continue;
+      for (const sens of [-1, 1]) {
+        let k = i; while (r.pts[k + sens] && Math.hypot(r.pts[k][0] - cx, r.pts[k][1] - cz) < LONG) k += sens;
+        const [x, z] = r.pts[k], d = Math.hypot(x - cx, z - cz); if (d > 150) bras.push({ r, x, z, ux: (x - cx) / d, uz: (z - cz) / d, i, sens });
+      }
+    }
+    if (bras.length < 3) continue;
+    let paire, mini = 2; bras.forEach((a, i) => bras.slice(i + 1).forEach(b => { const c = a.ux * b.ux + a.uz * b.uz; if (c < mini) { mini = c; paire = [a, b]; } }));
+    const site = { x: cx, z: cz, haut: new Set(paire.map(b => b.r.pts)) }; echangeurs.push(site);
+    for (const a of paire) for (const b of bras) {
+      if (paire.includes(b)) continue;
+      const P0 = [a.x, a.z], P2 = [cx + b.ux * 140, cz + b.uz * 140], P1 = [cx + (a.x - cx) * 0.4 + b.ux * 60, cz + (a.z - cz) * 0.4 + b.uz * 60];
+      const pts = Array.from({ length: 25 }, (_, n) => { const t = n / 24; return [0, 1].map(m => (1 - t) * (1 - t) * P0[m] + 2 * t * (1 - t) * P1[m] + t * t * P2[m]); });
+      register(pts, 8); roads.push(pts); ribbon(pts, 8, (x, z) => H(x, z) + 0.18, petite);
+    }
+  }
+  const hauteur = (x, z) => echangeurs.reduce((h, c) => Math.max(h, levee(Math.hypot(x - c.x, z - c.z))), 0);
+  for (const { pts, w } of principales) { // le revêtement monte sur les ponts
+    const sites = echangeurs.filter(c => c.haut.has(pts));
+    const lift = (x, z) => sites.length ? hauteur(x, z) : 0;
+    ribbon(pts, w, (x, z) => H(x, z) + 0.16 + lift(x, z), grande);
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, az] = pts[k - 1], [bx, bz] = pts[k], ha = lift(ax, az), hb = lift(bx, bz);
+      if (ha > 0.05 || hb > 0.05) tablier.push({ ax, az, bx, bz, w, ha, hb });
+    }
+  }
+  if (tablier.length) { // dalle, parapets et piles
+    const beton = lam(0x9a9ea3), cube = new THREE.BoxGeometry(1, 1, 1), o = new THREE.Object3D();
+    const dalles = new THREE.InstancedMesh(cube, beton, tablier.length * 3);
+    tablier.forEach((t, k) => {
+      const ya = H(t.ax, t.az) + t.ha, yb = H(t.bx, t.bz) + t.hb, dx = t.bx - t.ax, dz = t.bz - t.az, l = Math.hypot(dx, dz) || 1;
+      [[0, -0.4, t.w, 0.7], [1, 0.55, 0.35, 1], [-1, 0.55, 0.35, 1]].forEach(([c, dy, large, haut], n) => {
+        const ox = -dz / l * c * t.w / 2, oz = dx / l * c * t.w / 2;
+        o.position.set((t.ax + t.bx) / 2 + ox, (ya + yb) / 2 + dy, (t.az + t.bz) / 2 + oz); o.lookAt(t.bx + ox, yb + dy, t.bz + oz); o.scale.set(large, haut, Math.hypot(l, yb - ya) + 0.1); o.updateMatrix(); dalles.setMatrixAt(k * 3 + n, o.matrix);
+      });
+      if (k % 3 === 0 && t.ha > 1.5 && echangeurs.every(c => Math.hypot(t.ax - c.x, t.az - c.z) > 16)) { const p = new THREE.Mesh(cube, beton); p.scale.set(2, t.ha, 2); p.position.set(t.ax, H(t.ax, t.az) + t.ha / 2 - 0.4, t.az); scene.add(p); }
+    });
+    dalles.frustumCulled = false; scene.add(dalles);
+  }
+  // hauteur du pont sous (x, z) ; dx, dz (facultatif) : on ne prend que les ponts dans ce sens
+  const surPont = (x, z, dx, dz) => {
+    for (const t of tablier) {
+      const ex = t.bx - t.ax, ez = t.bz - t.az, l = Math.hypot(ex, ez) || 1, k = ((x - t.ax) * ex + (z - t.az) * ez) / (l * l);
+      if (k < -0.05 || k > 1.05 || Math.abs((x - t.ax) * ez - (z - t.az) * ex) / l > t.w / 2) continue;
+      if (dx !== undefined && Math.abs(dx * ex + dz * ez) / l < 0.7) continue;
+      return H(x, z) + 0.16 + t.ha + (t.hb - t.ha) * Math.max(0, Math.min(1, k));
+    }
+    return null;
+  };
   if (rails.length) { // une lisse et un poteau par tronçon de 10 m
     const metal = lam(0xc4c8cc), lisse = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.35, 0.12), metal, rails.length), poteau = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.9, 0.15), metal, rails.length), o = new THREE.Object3D();
     rails.forEach(([ax, az, bx, bz], k) => {
@@ -448,6 +520,7 @@ async function loadSolara(THREE, scene, get) {
   // hauteur sur laquelle on marche (ou roule) : relief, pont, ou surface de l'eau quand on nage
   const floor = (x, z, y = Infinity) => {
     let f = Math.max(H(x, z), SWIM);
+    if (y !== Infinity) { const p = surPont(x, z); if (p !== null && y > p - 2.5) return Math.max(f, p); } // sur le pont, pas dessous
     if (y > -1.2) for (const b of bridges) if (toSegment(x, z, b.ax, b.az, b.bx, b.bz) < b.w / 2) return Math.max(f, 0.12);
     return f;
   };
@@ -665,7 +738,8 @@ async function loadSolara(THREE, scene, get) {
     for (const [k, g] of veg) { const { i, j, near, far } = g.userData, close = Math.hypot((i + 0.5) * TILE - at.x, (j + 0.5) * TILE - at.z) < 260 && at.y < 150; near.visible = close; far.visible = !close; if (Math.abs(i - ci) > R + 1 || Math.abs(j - cj) > R + 1) { scene.remove(g); veg.delete(k); } }
   };
 
-  return { voies: [...roads, ...ponts], routes, H, floor, onRunway, zone, boxes, around, add, near: (x, z) => Object.entries(places).reduce((b, [n, [a, c]]) => Math.hypot(a - x, c - z) < b[1] ? [n, Math.hypot(a - x, c - z)] : b, ["", 1500])[0], local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
+  const voies = [...roads, ...ponts]; voies.echangeurs = echangeurs;
+  return { voies, routes, sol: (x, z, dx, dz) => surPont(x, z, dx, dz) ?? floor(x, z, 1), H, floor, onRunway, zone, boxes, around, add, near: (x, z) => Object.entries(places).reduce((b, [n, [a, c]]) => Math.hypot(a - x, c - z) < b[1] ? [n, Math.hypot(a - x, c - z)] : b, ["", 1500])[0], local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
 }
 
 // ==================== grande carte et téléportation ====================

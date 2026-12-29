@@ -98,7 +98,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
 
   // ---------- voitures ----------
   // Voitures réalistes de vinish.dev (CC BY 4.0) à déposer dans autos/ ; sinon les voitures Kenney.
-  const charger = noms => Promise.all(noms.map(n => get(`./autos/${n}.glb`).catch(() => get(`./${n}.glb`)).catch(() => null))).then(l => l.filter(Boolean));
+  const charger = noms => Promise.all(noms.map(n => get(`./autos/${n}.glb`).catch(() => get(`./${n}.glb`)).then(g => (g.nom = n, g)).catch(() => null))).then(l => l.filter(Boolean));
   let fichiers = await charger(["berline", "coupe", "sport", "suv-luxe"]);
   const reelles = fichiers.length > 0;
   if (!reelles) fichiers = await charger(MODELES);
@@ -115,6 +115,9 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     sc.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(mat) : mat(o.material); });
     const b = new THREE.Box3().setFromObject(sc), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
     const pose = new THREE.Group(); sc.position.set(-c.x, -b.min.y, -c.z); pose.add(sc); pose.scale.setScalar(reelles ? 1 : 4.4 / (t.z || 1));
+    // vitesse de pointe (m/s) et accélération selon le modèle
+    const [top, acc] = { sport: [61, 20], coupe: [52, 17], berline: [45, 13], "suv-luxe": [39, 11], police: [52, 16], "hatchback-sports": [46, 15], sedan: [42, 13], taxi: [40, 12], suv: [37, 11], van: [31, 8] }[g.nom] || [42, 13];
+    Object.assign(pose.userData, { top, acc });
     return pose;
   });
   const dessinee = n => { // avant vers +z, conducteur visible derrière les vitres
@@ -164,6 +167,48 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
 
   const degats = new Map(); // par voiture : { hp, fin }
   const epave = cle => degats.get(cle)?.hp <= 0;
+  let toileFelee = null;
+  const felures = () => { // éclats en étoile, dessinés une fois
+    if (toileFelee) return toileFelee;
+    const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+    g.fillStyle = "rgba(120,160,185,.45)"; g.fillRect(0, 0, 256, 256); g.strokeStyle = "rgba(255,255,255,.9)";
+    for (const [x, y] of [[70, 80], [190, 170]]) {
+      for (let k = 0; k < 11; k++) { const a = k * 0.571 + x, l = 60 + (k * 37) % 70; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l * 0.5 + 8, y + Math.sin(a) * l * 0.5); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+      for (const r of [14, 30]) { g.beginPath(); for (let k = 0; k <= 11; k++) { const a = k * 0.571 + x, q = r * (0.8 + (k % 3) * 0.2); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.stroke(); }
+    }
+    toileFelee = new THREE.CanvasTexture(c); toileFelee.wrapS = toileFelee.wrapT = THREE.RepeatWrapping;
+    return toileFelee;
+  };
+  const debris = [], eclat = new THREE.BoxGeometry(1, 1, 1);
+  const matEclats = [new THREE.MeshBasicMaterial({ color: 0xbfe6ff }), lam(0x222326), new THREE.MeshBasicMaterial({ color: 0xffb12b })]; // verre, plastique, étincelles
+  const lancer = (objet, x, y, z, duree, petit) => {
+    objet.position.set(x, y, z); scene.add(objet);
+    debris.push({ objet, petit, duree, sol: floorAt(x, z, y), v: new THREE.Vector3((Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7), tour: (Math.random() - 0.5) * 12 });
+    while (debris.length > 90) scene.remove(debris.shift().objet);
+  };
+  const gicler = (m, cote, force) => {
+    const x = m.position.x + Math.sin(m.rotation.y) * 2.2 * cote, z = m.position.z + Math.cos(m.rotation.y) * 2.2 * cote;
+    for (let k = 0; k < Math.min(26, 6 + force); k++) {
+      const type = k % 3, e = new THREE.Mesh(eclat, matEclats[type]);
+      e.scale.set(type === 2 ? 0.04 : 0.1, 0.03, type === 1 ? 0.22 : type === 2 ? 0.2 : 0.08);
+      lancer(e, x, m.position.y + 0.8, z, type === 2 ? 0.45 : 2.5 + Math.random(), true);
+    }
+  };
+  const arracher = o => { // la pièce tombe vraiment au lieu de disparaître
+    o.updateWorldMatrix(true, true);
+    const piece = o.clone(), p = new THREE.Vector3(); o.matrixWorld.decompose(p, piece.quaternion, piece.scale);
+    lancer(piece, p.x, p.y, p.z, 8, false);
+  };
+  const voler = dt => {
+    for (let i = debris.length - 1; i >= 0; i--) {
+      const d = debris[i], o = d.objet;
+      if ((d.duree -= dt) <= 0) { scene.remove(o); debris.splice(i, 1); continue; }
+      d.v.y -= 18 * dt; o.position.addScaledVector(d.v, dt);
+      const bas = d.sol + (d.petit ? 0.03 : 0.25);
+      if (o.position.y < bas) { o.position.y = bas; d.v.y *= -0.3; d.v.x *= 0.6; d.v.z *= 0.6; d.tour *= 0.5; if (Math.abs(d.v.y) < 0.6) d.v.y = d.tour = 0; }
+      o.rotateX(d.tour * dt); o.rotateZ(d.tour * 0.6 * dt);
+    }
+  };
   // tôle froissée : la zone touchée est redécoupée finement, écrasée, rayée ; pare-chocs qui pend, phares cassés
   const ferraille = lam(0x222326), verreCasse = lam(0x0b0d10);
   const froisser = (voiture, cote, force, graine) => {
@@ -171,7 +216,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     voiture.position.set(0, 0, 0); voiture.rotation.set(0, 0, 0); voiture.updateMatrixWorld(true); // on travaille dans le repère de la voiture
     const boiteV = new THREE.Box3(); voiture.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.casse) boiteV.expandByObject(o); });
     const bout = cote > 0 ? boiteV.max.z : boiteV.min.z, large = boiteV.max.x - boiteV.min.x, haut = boiteV.max.y;
-    const creux = Math.min(0.8, 0.3 + force / 60), zone = 0.6 + creux;
+    const creux = Math.min(0.7, 0.18 + force / 80), zone = 0.6 + creux;
     // plis larges et réguliers (bruit doux, entre -0.5 et 0.5)
     const bruit = p => 0.3 * Math.sin(p.x * 5.3 + p.y * 3.1 + graine) * Math.cos(p.z * 4.7 + p.x * 2.3 + graine * 2) + 0.2 * Math.sin(p.x * 9.1 - p.y * 7.7 + p.z * 6.3 + graine);
     const meshes = [];
@@ -215,7 +260,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
         });
         if (touche) { tri.set(points[0].p, points[1].p, points[2].p).getNormal(nor).applyMatrix3(versLocal).normalize(); }
         points.forEach(({ p, f, r }, k) => {
-          const l = p.clone().applyMatrix4(R), ombre = f > 0.2 && bruit({ x: p.z * 2, y: p.x * 2, z: p.y * 2 }) > 0.02 ? 0.3 : 1 - f * 0.25; // peinture rayée et noircie
+          const l = p.clone().applyMatrix4(R), raye = f > 0.15 && Math.abs(Math.sin(p.y * 23 + p.x * 4 + p.z * 7 + graine)) < 0.16, ombre = (1 - f * 0.22) * (raye ? 0.45 : 1); // peinture éraflée
           donnees.position.push(l.x, l.y, l.z);
           donnees.normal.push(...(touche ? [nor.x, nor.y, nor.z] : t[k].normal));
           if (t[k].uv) donnees.uv.push(...t[k].uv);
@@ -233,10 +278,26 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       } else src.dispose();
       o.geometry = geo;
     }
+    voiture.traverse(o => {
+      const m = o.material, u = o.userData; if (!o.isMesh || Array.isArray(m) || u.casse) return;
+      const vitre = /^glass/i.test(m.name), feu = /^(lens|lamp|led|projector)/i.test(m.name);
+      if (!vitre && !feu) return;
+      const b = new THREE.Box3().setFromObject(o);
+      if (cote > 0 ? b.max.z < bout - 2 : b.min.z > bout + 2) return;
+      if (!u.tole) { u.tole = o.geometry; o.geometry = o.geometry.clone(); u.peinture = u.neuf || o.material; u.neuf = u.peinture.clone(); o.material = u.neuf; }
+      if (feu) { u.neuf.color.multiplyScalar(0.18); u.neuf.emissive?.setHex(0); o.material = u.neuf; return; }
+      if (force < 7 && !u.fele) return;
+      u.fele = true;
+      const pos = o.geometry.attributes.position, uv = new Float32Array(pos.count * 2), p = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); uv.set([(p.x + p.z * 0.35) * 0.9, (p.y + p.z * 0.5) * 0.9], i * 2); }
+      o.geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      Object.assign(u.neuf, { map: felures(), transparent: true, opacity: 0.85, depthWrite: false, needsUpdate: true });
+      u.neuf.color.setHex(0xffffff); o.material = u.neuf;
+    });
     const ajouter = (w, h, d, mat, x, y, z, rz = 0, ry = 0) => { const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); p.position.set(x, y, z); p.rotation.set(0, ry, rz); p.userData.casse = true; voiture.add(p); return p; };
     const z = bout - cote * creux * 0.5, nom = "parechoc" + cote, ancien = voiture.children.find(c => c.name === nom);
     if (ancien) voiture.remove(ancien); // deuxième choc : le pare-chocs est arraché
-    else if (force >= 8) ajouter(large * 0.92, 0.2, 0.14, ferraille, 0.1, 0.27, z + cote * 0.22, -0.24, cote * 0.16).name = nom; // il pend d'un côté
+    else if (force >= 8) ajouter(large * 0.7, 0.1, 0.09, ferraille, 0.12, 0.3, z + cote * 0.04, -0.2, cote * 0.1).name = nom; // il pend d'un côté
     for (const s of [-1, 1]) for (let k = 0; k < 4; k++) ajouter(0.11 + k * 0.02, 0.05, 0.04, k % 2 ? verreCasse : ferraille, s * large * 0.33 + (k - 1.5) * 0.07, 0.62 + ((k * 7 + graine) % 3) * 0.05, z + cote * 0.1, k * 1.3 + s);
     if (cote > 0 && force >= 15) voiture.userData.capot = true;
     voiture.userData.stade = -1; // réapplique l'assombrissement et les portes
@@ -245,12 +306,13 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   const habiller = (m, cle, dt) => { // tôle froissée, portes entrouvertes puis arrachées, fumée, feu, puis carcasse
     const e = degats.get(cle);
     if (m.userData.dg !== e) { // voiture réparée ou réutilisée : tôle neuve
-      m.traverse(o => { const u = o.userData; if (u.tole) { o.geometry.dispose(); o.geometry = u.tole; o.material = u.peinture; u.neuf = null; delete u.tole; } });
+      m.traverse(o => { const u = o.userData; if (u.tole) { o.geometry.dispose(); o.geometry = u.tole; o.material = u.peinture; u.neuf = null; delete u.tole; delete u.fele; } });
       for (const c of m.children.filter(c => c.userData.casse)) m.remove(c);
       m.userData.capot = false; m.userData.stade = -1;
       m.userData.dg = e; m.userData.bosses = 0;
     }
-    while (e && m.userData.bosses < e.bosses.length) { const [cote, force] = e.bosses[m.userData.bosses]; froisser(m, cote, force, ++m.userData.bosses + cle); }
+    const neuves = e ? e.bosses.length - m.userData.bosses : 0; // un seul jet de débris, au moment du choc
+    while (e && m.userData.bosses < e.bosses.length) { const [cote, force] = e.bosses[m.userData.bosses]; froisser(m, cote, force, ++m.userData.bosses + cle); if (neuves === 1 && m.visible) gicler(m, cote, force); }
     if (e && e.hp > 0 && e.hp <= 15) abimer(cle, dt * 1.5); // en feu : elle finit par exploser
     const hp = e ? e.hp : 100, stade = hp <= 0 ? 3 : hp < 30 ? 2 : hp < 65 ? 1 : 0;
     if (stade !== (m.userData.stade || 0)) {
@@ -259,18 +321,19 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
         const u = o.userData;
         if (o.isMesh) {
           u.neuf = u.neuf || o.material;
-          const sombre = x => { const c = x.clone(); c.color.multiplyScalar(stade === 3 ? 0.12 : stade === 2 ? 0.55 : 0.8); return c; };
+          const sombre = x => { const c = x.clone(); c.color.multiplyScalar(stade === 3 ? 0.12 : stade === 2 ? 0.7 : 0.9); return c; };
           o.material = !stade ? u.neuf : Array.isArray(u.neuf) ? u.neuf.map(sombre) : sombre(u.neuf);
         }
         if (u.casse) return;
         if (/^(door|bonnet|boot|tailgate|sliding|rear_door)/i.test(o.name)) {
-          u.q = u.q || o.quaternion.clone(); o.quaternion.copy(u.q); o.visible = stade < 2 || /_(FR|RL)/.test(o.name);
+          u.q = u.q || o.quaternion.clone(); o.quaternion.copy(u.q); const avant = o.visible; o.visible = stade < 2 || /_(FR|RL)/.test(o.name);
           if (stade && u.open) o.quaternion.setFromAxisAngle(new THREE.Vector3(...u.open.axis).normalize(), u.open.deg * Math.PI / 180 * (stade === 1 ? 0.2 : 0.6));
           if (/^bonnet/i.test(o.name) && m.userData.capot) { // capot sauté et tordu
             o.visible = true;
             if (u.open) o.quaternion.setFromAxisAngle(new THREE.Vector3(...u.open.axis).normalize(), u.open.deg * Math.PI / 180 * 0.55);
             o.rotateZ(0.12);
           }
+          if (avant && !o.visible && stade === 2) arracher(o);
         }
       });
     }
@@ -292,6 +355,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   const vehicules = () => [...affichees, ...garees.map(g => [g.cle, g.m])].filter(([cle]) => !epave(cle)).map(([cle, m]) => ({ auto: cle, p: m.position }));
 
   function rouler(t, dt, P, aPied) {
+    voler(dt);
     for (const [cle, e] of degats) if (e.hp <= 0 && performance.now() > e.fin) degats.delete(cle);
     for (const g of garees) habiller(g.m, g.cle, dt);
     if (moi) habiller(moi.m, moi.cle, dt);
@@ -413,7 +477,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     if (sortie) [P.x, P.z] = sortie;
   };
   // volant : -1 (gauche) à 1 (droite) ; gaz et frein : vrai ou faux. Freiner à l'arrêt = marche arrière.
-  function conduire(dt, P, volant, gaz, frein, main, bornes) {
+  function conduire(dt, P, volant, gaz, frein, main, bornes, bascule = 0) {
     if (!moi) return 0;
     if (epave(moi.cle)) { moi.v = 0; descendre(P); return 0; }
     let v = moi.v;
@@ -430,12 +494,17 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     if (enVol) { /* en l'air : ni moteur ni frein */ }
     else if (moi.derive) v -= Math.sign(v) * 7 * dt;
     else if (main) v -= Math.sign(v) * Math.min(Math.abs(v), 28 * dt);
-    else if (gaz) v += (v < 0 ? 30 : 13 * f * (1 - v / 42)) * dt;
+    else if (gaz) v += (v < 0 ? 30 : (moi.m.userData.acc || 13) * f * Math.max(0, 1 - v / ((moi.m.userData.top || 42) * f + 2))) * dt;
     else if (frein) v -= (v > 0.5 ? 26 * adherence : 7) * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), (2 + Math.abs(v) * 0.08) * dt);
-    v = Math.max(-9, Math.min(40 * f, v));
-    const ry = P.ry - (enVol ? 0 : volant) * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1) * (moi.derive ? 1.5 : 1);
-    const fx = Math.sin(ry), fz = Math.cos(ry);
+    v = Math.max(-9, Math.min((moi.m.userData.top || 42) * f, v));
+    // en l'air : on pivote librement, mais la voiture continue sur sa lancée (moi.cap)
+    if (enVol) {
+      moi.cap ??= P.ry; moi.vrille = (moi.vrille || 0) + Math.abs(volant) * 5 * dt;
+      if (Math.abs(bascule) > 0.25) { moi.tg = (moi.tg ?? moi.m.rotation.x) - bascule * 7.5 * dt; moi.vrille += Math.abs(bascule) * 7.5 * dt; }
+    }
+    const ry = P.ry - (enVol ? 0 : volant) * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1) * (moi.derive ? 1.5 : 1) - (enVol ? volant * 5 * dt : 0);
+    const fx = Math.sin(moi.cap ?? ry), fz = Math.cos(moi.cap ?? ry);
     const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), sol = floorAt(x, z, P.y + 0.5);
     const noyade = !moi.enAir && sol < SEA + 0.3 && P.y - sol < 3; // la plage arrête la voiture, mais on peut tomber à l'eau de haut
     const bout = Math.sign(v) * 2.1;
@@ -462,11 +531,20 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
         if (choc > 9) v *= 0.8;
       } else { moi.enAir = false; moi.vy = vy + (monte - vy) * Math.min(1, dt * 14); }
     }
+    if (moi.cap != null && moi.vol === 0) { // retour au sol : de travers on perd de la vitesse, sur le toit ça tape fort
+      const ecartCap = P.ry - moi.cap;
+      if (Math.abs(Math.sin(ecartCap)) > 0.75 && Math.abs(v) > 10) moi.impact = Math.max(moi.impact, 14);
+      v = Math.max(-9, v * Math.cos(ecartCap));
+      if (moi.tg != null && Math.abs(Math.atan2(Math.sin(moi.tg), Math.cos(moi.tg)) + Math.atan(pente)) > 1) { moi.impact = Math.max(moi.impact, 16); v *= 0.3; }
+      if (moi.tg != null) moi.m.rotation.x = -Math.atan(pente);
+      moi.cap = moi.tg = null;
+    }
     moi.v = v;
     const m = moi.m;
-    m.position.set(P.x, P.y + 0.17, P.z); m.rotation.y = P.ry + (moi.glisse = (moi.glisse || 0) + ((moi.derive ? -volant * 0.5 : 0) - (moi.glisse || 0)) * Math.min(1, dt * 7));
+    m.position.set(P.x, P.y + 0.17 + (moi.tg != null ? 0.7 * (1 - Math.cos(moi.tg)) : 0), P.z); m.rotation.y = P.ry + (moi.glisse = (moi.glisse || 0) + ((moi.derive ? -volant * 0.5 : 0) - (moi.glisse || 0)) * Math.min(1, dt * 7));
     const nez = enVol ? Math.max(-0.45, Math.min(0.6, -Math.atan2(moi.vy, Math.max(14, Math.abs(v))) * Math.sign(v))) : -Math.atan(pente);
-    m.rotation.x += (nez - m.rotation.x) * Math.min(1, dt * (enVol ? 4 : 12));
+    if (moi.tg != null) m.rotation.x = moi.tg;
+    else m.rotation.x += (nez - m.rotation.x) * Math.min(1, dt * (enVol ? 4 : 12));
     tourner(m, v, dt);
     return v;
   }
@@ -476,7 +554,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     garees.push({ cle, m, v: 0 }); P.x = x; P.y = y; P.z = z; monter(P);
   };
   // les autres joueurs : cle = null quand ils descendent ou s'en vont
-  const distante = (id, cle, pos, ry) => {
+  const distante = (id, cle, pos, ry, tg) => {
     let d = distantes.get(id);
     if (d && d.cle !== cle) { scene.remove(d.m); distantes.delete(id); d = null; }
     if (cle === null) return;
@@ -485,6 +563,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const nez = avance > 0.05 ? Math.max(-0.45, Math.min(0.6, -Math.atan2(dy, avance))) : 0;
     d.m.rotation.x += (nez - d.m.rotation.x) * 0.15;
     d.m.position.set(pos.x, pos.y + 0.1, pos.z); d.m.rotation.y = ry;
+    if (tg) { d.m.rotation.x = tg; d.m.position.y += 0.7 * (1 - Math.cos(tg)); }
   };
 
   return {
@@ -799,7 +878,7 @@ const REPRISE = "moda-sta3-reprise-solara"; // sauvegarde pour revenir en partie
 export async function openSta3(net) {
   if (running) return; running = true;
   const box = document.createElement("div");
-  box.style.cssText = "position:fixed;inset:0;z-index:9999;background:#9fc4e8;touch-action:none;user-select:none;-webkit-user-select:none";
+  box.style.cssText = "position:fixed;inset:0;z-index:9999;background:#9fc4e8;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none";
   const btn = (t, css) => `<button style="position:absolute;width:64px;height:64px;border-radius:50%;border:2px solid #fff6;font-size:14px;font-weight:700;background:#0008;color:#fff;${css}">${t}</button>`;
   box.innerHTML = '<div style="position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;color:#fff;font:700 18px sans-serif;text-shadow:0 1px 3px #000"><span class="pd">STA III</span><div id="s3msg" style="font-size:13px">Chargement…</div></div>' +
     btn("×", "right:12px;top:calc(10px + env(safe-area-inset-top))") + btn("SAUT", "right:20px;bottom:40px") + btn("COUP", "right:100px;bottom:40px") +
@@ -1841,7 +1920,7 @@ export async function openSta3(net) {
         let q = remotes.get(id);
         if (!q) { q = newRemote(String(d.n || "owner")); remotes.set(id, q); q.root.position.set(d.x, d.y || 0, d.z); }
         if (q.to && q.to.t !== d.t) q.at = performance.now();
-        const shots = Math.floor(d.vc / 10), held = d.vc % 10 === 8 ? 7 : d.vc % 10;
+        const shots = Math.floor((d.vc % 1e7) / 10), held = d.vc % 10 === 8 ? 7 : d.vc % 10;
         if (q.punch !== null && shots !== q.punch) { q.swing = 0.45; q.k = 1; if (held === 5) q.reload = performance.now() + 2400; }
         q.punch = shots; q.to = d;
       }
@@ -1863,7 +1942,7 @@ export async function openSta3(net) {
       const n2 = v => Math.round(v * 100) / 100; // vc = compteur de coups
       const state = [P.x, P.y, P.z, P.ry, speed, punches, wi, ride ? 1 : 0, ko > 0, chute, trafic.voiture?.cle ?? -1].map(v => Number(v).toFixed(2)).join();
       if (state === lastState && now - lastBeat < 2000) return; lastState = state; lastBeat = now;
-      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(trafic.voiture ? trafic.voiture.m.rotation.y : P.ry), s: n2(speed), vc: punches * 10 + (ride ? (ride.userData.heli ? 9 : 7) : wi === 7 ? 8 : wi), d: ko > 0 ? 1 : 0, ...(trafic.voiture ? { p: 2 + trafic.voiture.cle } : chute && { p: 1 }), t: Date.now() }).catch(fail);
+      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(trafic.voiture ? trafic.voiture.m.rotation.y : P.ry), s: n2(speed), vc: punches * 10 + (ride ? (ride.userData.heli ? 9 : 7) : wi === 7 ? 8 : wi) + (trafic.voiture?.tg != null ? (Math.round(trafic.voiture.tg * 180 / Math.PI) % 360 + 360) % 360 * 1e7 : 0), d: ko > 0 ? 1 : 0, ...(trafic.voiture ? { p: 2 + trafic.voiture.cle } : chute && { p: 1 }), t: Date.now() }).catch(fail);
     };
     const updateRemotes = (dt, now) => {
       for (const [id, q] of remotes) {
@@ -1875,12 +1954,12 @@ export async function openSta3(net) {
         q.swing = Math.max(0, q.swing - dt); q.fall += ((d.d ? 1 : 0) - q.fall) * Math.min(1, dt * 5);
         q.tilt.rotation.x = -q.fall * Math.PI / 2; q.tilt.position.y = q.fall * 0.14;
         const move = d.y > 0.05 && d.s > 0 && Math.abs(d.y - p.y) > 0.05 ? "Jump_Loop" : d.s > 4 ? "Sprint_Loop" : d.s > 0.2 ? "Walk_Loop" : "Idle_Loop";
-        const punchName = Math.floor(d.vc / 10) % 2 ? "Punch_Jab" : "Punch_Cross";
+        const punchName = Math.floor((d.vc % 1e7) / 10) % 2 ? "Punch_Jab" : "Punch_Cross";
         if (q.swing > 0.4 && q.a[punchName]) { q.a[punchName].reset().setLoop(THREE.LoopOnce); q.a[punchName].play(); }
         for (const n in q.a) q.a[n].setEffectiveWeight(n.startsWith("Punch") ? (q.swing > 0 && n === punchName ? 8 : 0) : n === move ? 1 : 0);
         q.mx.update(dt); const flying = d.vc % 10 === 7, inHeli = d.vc % 10 === 9;
         q.tilt.visible = !flying && !inHeli && !(d.p >= 2);
-        trafic.distante(id, d.p >= 2 ? d.p - 2 : null, p, q.root.rotation.y);
+        trafic.distante(id, d.p >= 2 ? d.p - 2 : null, p, q.root.rotation.y, Math.floor(d.vc / 1e7) * Math.PI / 180);
         if (d.p === 1 && !q.chute) q.root.add(q.chute = canopy()); if (q.chute) q.chute.visible = d.p === 1;
         hold(q, q.tilt, flying || inHeli ? 0 : d.vc % 10 === 8 ? 7 : d.vc % 10, q.root.rotation.y, !d.d);
       }
@@ -1957,22 +2036,27 @@ export async function openSta3(net) {
     const jump = () => { if (!ride && !trafic.voiture && !climb && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
     on(window, "keydown", e => { if (e.ctrlKey || e.metaKey) return; e.stopPropagation(); e.preventDefault(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
     on(window, "keyup", e => { keys[e.code] = false; }, true);
-    on(jumpB, "pointerdown", jump); on(punchB, "pointerdown", () => { firing = true; punch(); }); on(window, "pointerup", () => { firing = false; }); on(window, "pointercancel", () => { firing = false; });
+    const maintien = (bouton, etat) => { // vrai tant que le doigt posé sur CE bouton n'est pas levé
+      const doigts = new Set(), fin = e => { if (doigts.delete(e.pointerId) && !doigts.size) etat(false); };
+      on(bouton, "pointerdown", e => { e.preventDefault(); doigts.add(e.pointerId); etat(true); });
+      on(window, "pointerup", fin); on(window, "pointercancel", fin); on(window, "blur", () => { doigts.clear(); etat(false); });
+    };
+    on(jumpB, "pointerdown", jump); on(punchB, "pointerdown", punch); maintien(punchB, v => { firing = v; });
     const armB = el("right:180px;bottom:52px;padding:10px 14px;border-radius:20px;background:#000a;color:#fff;font:700 14px sans-serif");
     const cross = el("left:50%;top:50%;width:22px;height:22px;margin:-11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 3px #000;pointer-events:none;display:none", "");
     const aimB = el("right:180px;bottom:100px;padding:10px 14px;border-radius:20px;background:#000a;color:#fff;font:700 14px sans-serif", "Viser");
     const setAim = v => { aiming = v; aimB.style.background = v ? "#c8202a" : "#000a"; };
     const jetB = el("left:50%;margin-left:-70px;bottom:180px;width:140px;text-align:center;padding:10px;border-radius:20px;background:#c8202a;color:#fff;font:700 14px sans-serif;display:none");
     on(jetB, "pointerdown", board); on(window, "keydown", e => { if (e.code === "KeyE" && !e.repeat) board(); }, true);
-    on(jumpB, "pointerdown", () => { gas = true; }); on(window, "pointerup", () => { gas = false; }); on(window, "pointercancel", () => { gas = false; });
+    maintien(jumpB, v => { gas = v; });
     on(aimB, "pointerdown", () => setAim(!aiming && !ride));
     on(window, "keydown", e => { if (e.code === "KeyV" && !e.repeat) setAim(!aiming && !ride); }, true);
     const brakeB = el("right:100px;bottom:120px;width:64px;height:64px;line-height:64px;text-align:center;border-radius:50%;background:#0007;color:#fff;font:700 13px sans-serif;display:none", "FREIN");
     const hud = el("left:12px;top:calc(70px + env(safe-area-inset-top));color:#fff;font:700 15px sans-serif;text-shadow:0 1px 3px #000;display:none");
     // ---------- cascades : sauts et dérapages ----------
     const score = el("left:0;right:0;top:calc(108px + env(safe-area-inset-top));text-align:center;pointer-events:none;color:#ffd21f;font:900 22px sans-serif;text-shadow:0 1px 4px #000;display:none");
-    let fig = { pts: 0, n: 0, air: 0, haut: 0, derive: false, pause: 0 }, annonce = 0;
-    const zero = () => { fig = { pts: 0, n: 0, air: 0, haut: 0, derive: false, pause: 0 }; };
+    let fig = { pts: 0, n: 0, air: 0, haut: 0, vrille: 0, derive: false, pause: 0 }, annonce = 0;
+    const zero = () => { fig = { pts: 0, n: 0, air: 0, haut: 0, vrille: 0, derive: false, pause: 0 }; };
     const dire = (texte, duree) => { score.textContent = texte; score.style.display = "block"; annonce = duree; };
     const cascades = (dt, auto) => {
       if (annonce > 0 && (annonce -= dt) <= 0) score.style.display = "none";
@@ -1981,9 +2065,10 @@ export async function openSta3(net) {
         if (fig.pts) dire("Raté !", 1.5);
         return zero();
       }
-      if (auto.enAir) { fig.air += dt; fig.haut = Math.max(fig.haut, auto.vol || 0); }
+      if (auto.enAir) { fig.air += dt; fig.haut = Math.max(fig.haut, auto.vol || 0); fig.vrille = auto.vrille || 0; }
       else {
-        if (fig.air > 0.5) { fig.pts += fig.air * 100 + fig.haut * 50; fig.n++; fig.pause = 1.5; }
+        if (fig.air > 0.5) { const tours = Math.floor((fig.vrille + 0.6) / (Math.PI * 2)); fig.pts += fig.air * 100 + fig.haut * 50 + tours * 400; fig.n += 1 + tours; fig.pause = 1.5; }
+        fig.vrille = 0; auto.vrille = 0;
         fig.air = fig.haut = 0;
       }
       if (auto.derive) { if (!fig.derive) fig.n++; fig.pts += Math.abs(auto.v) * dt * 5; fig.pause = 1.5; }
@@ -1996,7 +2081,7 @@ export async function openSta3(net) {
       }
       dire(`${Math.round(fig.pts)}${fois > 1 ? ` × ${fois}` : ""}`, 0.3);
     };
-    on(brakeB, "pointerdown", () => { braking = true; }); on(window, "pointerup", () => { braking = false; }); on(window, "pointercancel", () => { braking = false; });
+    maintien(brakeB, v => { braking = v; });
     let flying = false;
     const flightUi = () => { // en avion : seule arme, le missile
       if (!!ride === flying) return;
@@ -2215,7 +2300,7 @@ export async function openSta3(net) {
       else if (trafic.voiture) {
         const auto = trafic.voiture;
         auto.m.userData.driver = uid;
-        auto.m.userData.speed = trafic.conduire(dt, P, Math.max(-1, Math.min(1, ix)), gas || iz < -0.25, braking || iz > 0.35, !!keys.Space, BOUNDS);
+        auto.m.userData.speed = trafic.conduire(dt, P, Math.max(-1, Math.min(1, ix)), gas || iz < -0.25, braking || iz > 0.35, !!keys.Space, BOUNDS, iz);
         const choc = trafic.voiture?.impact || 0; // atterrissage trop brutal
         const coup = trafic.voiture?.coup; // collision : les deux voitures encaissent selon la vitesse
         if (coup) {
@@ -2309,7 +2394,7 @@ export async function openSta3(net) {
       }
       if (!auto) camY = null;
       if (auto) { // caméra derrière la voiture
-        camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * Math.min(1, dt * 4);
+        camRy += Math.atan2(Math.sin((auto.cap ?? P.ry) - camRy), Math.cos((auto.cap ?? P.ry) - camRy)) * Math.min(1, dt * 4);
         const back = 9 + Math.abs(auto.v) * 0.08, x = P.x - Math.sin(camRy) * back, z = P.z - Math.cos(camRy) * back;
         if (camY === null || Math.abs(camY - P.y) > 8) camY = P.y;
         camY += (P.y - camY) * Math.min(1, dt * 4);

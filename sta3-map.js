@@ -844,7 +844,18 @@ async function loadSolara(THREE, scene, get) {
 function creerDetail(map) {
   const toile = document.createElement("canvas"), g = toile.getContext("2d");
   toile.style.cssText = "position:absolute;pointer-events:none";
-  let voies = null, sommet = null, attente = 0;
+  let voies = null, sommet = null, fond = null, attente = 0;
+  const sol = new Image(); let dernier = null; // l'image du terrain, sans texte : la même à tous les zooms
+  sol.onload = () => { fond = null; if (dernier) dessiner(...dernier); };
+  sol.src = DONNEES["sta3-solara-sol.jpg"];
+  const peindreFond = () => {
+    const c = document.createElement("canvas"), nx = 1600, ny = 1133; c.width = nx; c.height = ny;
+    const cg = c.getContext("2d");
+    cg.drawImage(sol, 0, 0, nx, ny);
+    cg.fillStyle = "#585b62"; // la piste
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (map.onRunway((i + 0.5) * W / nx - SX, (j + 0.5) * D / ny - SZ)) cg.fillRect(i, j, 1, 1);
+    return c;
+  };
   const preparer = () => {
     const larges = new Map(map.routes.map(r => [r.pts, r.w]));
     voies = [...new Set([...map.voies, ...map.routes.map(r => r.pts)])].map(pts => {
@@ -854,34 +865,39 @@ function creerDetail(map) {
     for (const { pts } of map.routes) for (const [x, z] of pts) { const h = map.H(x, z); if (!sommet || h > sommet.h) sommet = { x, z, h }; }
   };
   const dessiner = (ox, oy, w, zoom, L, H) => {
-    attente = 0;
+    attente = 0; dernier = [ox, oy, w, zoom, L, H];
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     toile.width = L * dpr; toile.height = H * dpr;
     Object.assign(toile.style, { left: -ox + "px", top: -oy + "px", width: L + "px", height: H + "px" });
-    if (zoom < 1.8) return; // vue d'ensemble : l'image suffit
+    if (!sol.complete || !sol.naturalWidth) return;
     if (!voies) preparer();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const [u0, v0] = map.toMap(0, 0), k = w * (map.toMap(1000, 0)[0] - u0) / 1000; // pixels par mètre
     const cx = ox + u0 * w, cy = oy + v0 * w * 1133 / 1600, X = x => cx + x * k, Y = z => cy + z * k;
     const x0 = -cx / k, x1 = (L - cx) / k, z0 = -cy / k, z1 = (H - cy) / k;
     const vu = (a, b, c, d) => b >= x0 && a <= x1 && d >= z0 && c <= z1;
-    // niveau 1 : côtes nettes et relief ombré, avec des cases de plus en plus fines
-    const pas = zoom < 6 ? 7 : 5, doux = Math.min(1, (zoom - 1.8) / 3), e = Math.max(8, pas / k);
-    for (let py = 0; py < H; py += pas) for (let px = 0; px < L; px += pas) {
-      const x = (px + pas / 2 - cx) / k, z = (py + pas / 2 - cy) / k, h = map.H(x, z);
-      if (h < SEA) g.fillStyle = `rgba(36,105,150,${0.85 * doux})`;
-      else {
-        const pente = (h - map.H(x - e, z - e)) / e;
-        g.fillStyle = pente > 0 ? `rgba(255,250,225,${Math.min(0.35, pente) * doux})` : `rgba(10,20,10,${Math.min(0.45, -pente) * doux})`;
+    // niveau 1 : un fond sans texte ni routes, qui recouvre toute l'image (sinon noms et routes apparaissent en double)
+    fond = fond || peindreFond();
+    g.fillStyle = "#0a2745"; g.fillRect(0, 0, L, H);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(fond, X(-SX), Y(-SZ), W * k, D * k);
+    // arbres, quand on est assez près (toujours aux mêmes endroits)
+    if (zoom >= 6) {
+      const pas = 2 ** Math.ceil(Math.log2(Math.max(20, 13 / k)));
+      for (let i = Math.floor(x0 / pas); i <= x1 / pas; i++) for (let j = Math.floor(z0 / pas); j <= z1 / pas; j++) {
+        const h = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1;
+        const x = (i + h) * pas, z = (j + (h * 7.31) % 1) * pas, type = map.zone(x, z);
+        if (!type || map.H(x, z) < -0.5 || map.onRunway(x, z)) continue;
+        g.beginPath(); g.arc(X(x), Y(z), Math.min(9, Math.max(1.5, pas * k * (0.18 + h * 0.14))), 0, Math.PI * 2);
+        g.fillStyle = type === 3 ? "#2f5a48" : type === 2 ? "#274f2c" : "#3c7436"; g.fill();
       }
-      g.fillRect(px, py, pas, pas);
     }
     // niveau 2 : les routes et les rues, à leur vraie largeur
     g.lineJoin = g.lineCap = "round";
     const visibles = voies.filter(v => vu(v.x0, v.x1, v.z0, v.z1));
     const trait = (v, largeur, couleur) => { g.beginPath(); v.pts.forEach(([x, z]) => g.lineTo(X(x), Y(z))); g.lineWidth = largeur; g.strokeStyle = couleur; g.stroke(); };
-    for (const v of visibles) trait(v, Math.max(2.5, v.w * k + 2), "#4a4d52");
-    for (const v of visibles) trait(v, Math.max(1.2, v.w * k), "#f4f1e6");
+    if (zoom >= 2) for (const v of visibles) trait(v, Math.max(2.5, v.w * k + 2), "#4a4d52");
+    for (const v of visibles) trait(v, Math.max(Math.min(1.2, zoom * 0.6), v.w * k), v.w > 9 ? "#ffd66b" : "#f4f1e6");
     if (k > 0.7) { g.setLineDash([4 * k, 4 * k]); for (const v of visibles) trait(v, Math.max(1, 0.3 * k), "#e0a800"); g.setLineDash([]); }
     // niveau 3 : les bâtiments, puis leurs contours et leurs toits
     if (zoom >= 4) for (const b of map.boxes) {
@@ -894,9 +910,9 @@ function creerDetail(map) {
     // noms et repères
     g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 4;
     const nom = (t, x, z, taille, couleur) => { g.font = `bold ${taille}px sans-serif`; g.strokeStyle = "#000c"; g.strokeText(t, X(x), Y(z)); g.fillStyle = couleur; g.fillText(t, X(x), Y(z)); };
-    for (const [n, [x, z]] of Object.entries(map.places)) nom(n, x, z, 13, "#fff");
-    if (sommet) nom("🏁 ORGANISATEUR DES COURSES", sommet.x, sommet.z, 12, "#35c8ff");
-    if (zoom >= 4) { nom("✈ Aérodrome", 0, 0, 12, "#ffd21f"); nom("🐊 Crocodiles", MARAIS[0], MARAIS[1], 12, "#9be37a"); }
+    for (const [n, [x, z]] of Object.entries(map.places)) nom(n, x, z, zoom < 2 ? 9 : 13, "#fff");
+    if (sommet && zoom >= 2) nom("🏁 ORGANISATEUR DES COURSES", sommet.x, sommet.z, 12, "#35c8ff");
+    if (zoom >= 4) { nom("🐊 Crocodiles", MARAIS[0], MARAIS[1], 12, "#9be37a"); }
     if (zoom >= 8 && sommet) nom(`Sommet · ${Math.round(sommet.h - SEA)} m`, sommet.x, sommet.z + 22 / k, 11, "#fff");
   };
   return { toile, maj: (...a) => { cancelAnimationFrame(attente); attente = requestAnimationFrame(() => dessiner(...a)); } };

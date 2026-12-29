@@ -419,13 +419,19 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     let v = moi.v;
     moi.impact = 0; moi.coup = null;
     const pv = degats.get(moi.cle)?.hp ?? 100, f = pv >= 65 ? 1 : pv >= 30 ? 0.75 : 0.45; // moteur abîmé
-    if (moi.enAir) { /* en l'air : ni moteur ni frein */ }
+    // pente sous la voiture (avant moins arrière) : la gravité freine en montée et accélère en descente
+    const sx = Math.sin(P.ry) * 2, sz = Math.cos(P.ry) * 2;
+    let pente = (floorAt(P.x + sx, P.z + sz, P.y + 0.5) - floorAt(P.x - sx, P.z - sz, P.y + 0.5)) / 4;
+    pente = Math.abs(pente) > 0.65 ? 0 : pente; // un bord de pont ou un fossé n'est pas une pente
+    const enVol = moi.enAir && moi.vol > 0.25; // un petit sursaut ne coupe pas le volant
+    if (!enVol) v -= 16 * pente * dt;
+    if (enVol) { /* en l'air : ni moteur ni frein */ }
     else if (main) v -= Math.sign(v) * Math.min(Math.abs(v), 28 * dt);
     else if (gaz) v += (v < 0 ? 30 : 13 * f * (1 - v / 42)) * dt;
     else if (frein) v -= (v > 0.5 ? 26 * adherence : 7) * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), (2 + Math.abs(v) * 0.08) * dt);
     v = Math.max(-9, Math.min(40 * f, v));
-    const ry = P.ry - (moi.enAir ? 0 : volant) * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1);
+    const ry = P.ry - (enVol ? 0 : volant) * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1);
     const fx = Math.sin(ry), fz = Math.cos(ry);
     const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), sol = floorAt(x, z, P.y + 0.5);
     const noyade = !moi.enAir && sol < SEA + 0.3 && P.y - sol < 3; // la plage arrête la voiture, mais on peut tomber à l'eau de haut
@@ -437,21 +443,27 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       if (force > 6 && !noyade) moi.coup = { force, cote: Math.sign(v), autre: choc?.[0] };
       v = -v * 0.2; } // mur, autre voiture ou mer : on rebondit
     else { P.x = x; P.z = z; P.ry = ry; }
-    // gravité : la voiture suit le sol tant qu'il ne se dérobe pas sous elle
-    const dessous = floorAt(P.x, P.z, P.y + 0.5), ecart = P.y - dessous;
-    if (!moi.enAir && ecart < 0.15 + Math.abs(v) * dt * 0.6) { moi.vy = Math.max(-20, Math.min(0, -ecart / dt)); P.y = dessous; }
-    else {
-      moi.enAir = true; moi.vy = (moi.vy || 0) - 18 * dt; P.y += moi.vy * dt;
-      if (P.y <= dessous) {
-        const eau = dessous < SEA;
-        moi.impact = -moi.vy * (eau ? 0.6 : 1); moi.enAir = false; moi.vy = 0; P.y = dessous;
-        v *= eau ? 0 : 0.7;
-      }
+    // gravité : la voiture garde son élan, donc elle décolle aux bosses et au sommet des côtes, puis rebondit
+    const dessous = floorAt(P.x, P.z, P.y + 0.5), monte = Math.max(-16, Math.min(16, v * pente));
+    const vy = moi.vy || 0, g = moi.enAir ? (vy > 0 ? 14 : 24) : 9; // monte avec élan, retombe lourdement
+    const libre = P.y + (vy - g * dt / 2) * dt;
+    if (libre > dessous + (moi.enAir ? 0 : 0.015)) {
+      moi.vy = (!moi.enAir && vy > 1 ? vy * 1.3 : vy) - g * dt; // petit coup de pouce au décollage
+      moi.enAir = true; P.y = libre; moi.vol = P.y - dessous;
+    } else {
+      const choc = monte - vy; // vitesse à laquelle on tape le sol
+      P.y = dessous; moi.vol = 0;
+      if (moi.enAir && dessous < SEA) { moi.impact = choc * 0.6; v = 0; moi.enAir = false; moi.vy = 0; }
+      else if (moi.enAir && choc > 4) { // rebond sur les suspensions
+        moi.impact = choc; moi.vy = monte + choc * 0.28; P.y += 0.02;
+        if (choc > 9) v *= 0.8;
+      } else { moi.enAir = false; moi.vy = vy + (monte - vy) * Math.min(1, dt * 14); }
     }
     moi.v = v;
     const m = moi.m;
     m.position.set(P.x, P.y + 0.17, P.z); m.rotation.y = P.ry;
-    m.rotation.x = moi.enAir ? Math.sign(v) * Math.max(-0.3, Math.min(0.9, Math.atan2(-moi.vy, Math.max(12, Math.abs(v))))) : -Math.atan2(floorAt(P.x + Math.sin(P.ry) * 2, P.z + Math.cos(P.ry) * 2, P.y + 0.5) - floorAt(P.x - Math.sin(P.ry) * 2, P.z - Math.cos(P.ry) * 2, P.y + 0.5), 4);
+    const nez = enVol ? Math.max(-0.45, Math.min(0.6, -Math.atan2(moi.vy, Math.max(14, Math.abs(v))) * Math.sign(v))) : -Math.atan(pente);
+    m.rotation.x += (nez - m.rotation.x) * Math.min(1, dt * (enVol ? 4 : 12));
     tourner(m, v, dt);
     return v;
   }
@@ -466,6 +478,9 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     if (d && d.cle !== cle) { scene.remove(d.m); distantes.delete(id); d = null; }
     if (cle === null) return;
     if (!d) { distantes.set(id, d = { cle, m: fabrique(cle % APPARENCES) }); const m = affichees.get(cle); if (m) { m.visible = false; reserve.push(m); affichees.delete(cle); } }
+    const avance = Math.hypot(pos.x - d.m.position.x, pos.z - d.m.position.z), dy = pos.y + 0.1 - d.m.position.y;
+    const nez = avance > 0.05 ? Math.max(-0.45, Math.min(0.6, -Math.atan2(dy, avance))) : 0;
+    d.m.rotation.x += (nez - d.m.rotation.x) * 0.15;
     d.m.position.set(pos.x, pos.y + 0.1, pos.z); d.m.rotation.y = ry;
   };
 
@@ -1406,7 +1421,7 @@ export async function openSta3(net) {
     const near = () => jets.find(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)) && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
     const surface = (x, z, y) => Math.max(floorAt(x, z, y), SEA); // les appareils se posent sur l'eau et y flottent
     const canExit = () => P.y >= SEA && P.y <= Math.max(ground(), SEA) + 0.1 && Math.abs(speed3) <= 6;
-    let trafic = null, autoUi = false;
+    let trafic = null, autoUi = false, camY = null;
     const quitterAuto = () => { if (trafic?.voiture) trafic.descendre(P); };
     const board = () => {
       if (trafic?.voiture) { if (Math.abs(trafic.voiture.v) < 5 && !trafic.voiture.enAir) quitterAuto(); return; }
@@ -2171,7 +2186,7 @@ export async function openSta3(net) {
           hurtCar(auto.cle, n, coup.cote); if (coup.autre !== undefined) hurtCar(coup.autre, n, -coup.cote);
           if (coup.force > 22) damage(Math.round((coup.force - 22) * 2));
         }
-        if (choc > 8) { hurtCar(auto.cle, Math.round((choc - 8) * 5), 1); if (choc > 10) damage(Math.round((choc - 10) * 5)); }
+        if (choc > 12) { hurtCar(auto.cle, Math.round((choc - 12) * 4), 1); if (choc > 15) damage(Math.round((choc - 15) * 4)); }
       }
       else if (climb) {
         climb.t = Math.min(1, climb.t + dt / climb.duration);
@@ -2254,10 +2269,13 @@ export async function openSta3(net) {
         punchB.style.display = armB.style.display = aimB.style.display = auto ? "none" : "";
         if (!auto) braking = gas = false;
       }
+      if (!auto) camY = null;
       if (auto) { // caméra derrière la voiture
         camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * Math.min(1, dt * 4);
         const back = 9 + Math.abs(auto.v) * 0.08, x = P.x - Math.sin(camRy) * back, z = P.z - Math.cos(camRy) * back;
-        cam.position.set(x, Math.max(floorAt(x, z) + 0.8, P.y + 3.8), z); cam.lookAt(P.x, P.y + 1.3, P.z);
+        if (camY === null || Math.abs(camY - P.y) > 8) camY = P.y;
+        camY += (P.y - camY) * Math.min(1, dt * 4);
+        cam.position.set(x, Math.max(floorAt(x, z) + 0.8, camY + 3.8), z); cam.lookAt(P.x, (camY + P.y) / 2 + 1.3, P.z);
         if (orbX || orbY) orbite(camRy + orbX, back, 3.8, 0);
         cam.fov = 60 + Math.abs(auto.v) * 0.3; cam.updateProjectionMatrix();
         cross.style.display = "none"; hud.textContent = `${Math.round(Math.abs(auto.v) * 3.6)} km/h · état ${Math.max(0, Math.ceil(trafic.sante(auto.cle)))} %`;

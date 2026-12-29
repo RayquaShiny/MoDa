@@ -611,7 +611,7 @@ async function tryUpdate(){
   location.reload();
 }
 setInterval(tryUpdate,3000);
-function launchSta3(){const u=auth.currentUser,o=u&&ownerOf(u);if(o)openSta3({R,get,set,update,remove,onValue,onDisconnect,uid:u.uid,name:me?.name||o})}
+function launchSta3(){const u=auth.currentUser,o=u&&ownerOf(u);if(o)openSta3({R,get,set,update,remove,onValue,onDisconnect,uid:u.uid,name:me?.name||o,owner:!!(o||me?.owner)})}
 async function resumeAfterUpdate(){   // appelée une fois connecté : si on a rechargé pour une mise à jour, on retourne dans la partie / le lobby
   let r=null;try{r=JSON.parse(localStorage.getItem(RESUME_KEY)||"null");localStorage.removeItem(RESUME_KEY)}catch{}
   let s3=null;try{s3=JSON.parse(localStorage.getItem("moda-sta3-reprise")||"null")}catch{}

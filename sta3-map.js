@@ -294,6 +294,21 @@ async function loadSolara(THREE, scene, get) {
     }
   }
 
+  // ---------- digues : là où une route (hors pont) traverse l'eau, le terrain est remonté sous elle ----------
+  for (const r of data.routes) {
+    if (r.type === "pont") continue;
+    for (let k = 1; k < r.points.length; k++) {
+      const [ax, az] = r.points[k - 1], [bx, bz] = r.points[k], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 10));
+      for (let q = 0; q <= n; q++) {
+        const x = ax + (bx - ax) * q / n - SX, z = az + (bz - az) * q / n - SZ;
+        if (H0(x, z) > SEA + 0.5) continue;
+        for (let j = Math.max(0, Math.ceil((z + SZ - 80) / CZ)); j <= Math.min(NY - 1, (z + SZ + 80) / CZ); j++)
+          for (let i = Math.max(0, Math.ceil((x + SX - 80) / CX)); i <= Math.min(NX - 1, (x + SX + 80) / CX); i++)
+            if (Math.hypot(i * CX - SX - x, j * CZ - SZ - z) < 80) raw[j * NX + i] = Math.max(raw[j * NX + i], 3);
+      }
+    }
+  }
+
   const lam = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
   const paint = draw => { const c = document.createElement("canvas"); c.width = c.height = 256; draw(c.getContext("2d")); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
 
@@ -527,11 +542,12 @@ async function loadSolara(THREE, scene, get) {
     for (let i = 0; i < 3500; i++) { g.fillStyle = Math.random() < 0.5 ? "rgba(0,0,0,0.18)" : "rgba(255,255,255,0.10)"; g.fillRect(Math.random() * 256, Math.random() * 256, 1, 2); }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding; uni.map = t; }
   for (const { e: [x, z], w, bridge, r } of ends) {
-    if (H(x, z) < -0.5) continue;
+    const enMer = H(x, z) < -0.5; if (enMer && !bridge) continue;
     let large = w, autres = 0; const vues = new Set();
     voisins(x, z, (d, l, id) => { if (d < w / 2 + 4) { vues.add(id); large = Math.max(large, l); } });
     autres = vues.size - 1;
-    if (autres < 1) disc(x, z, w / 2, 0.14, r.type === "principale" ? asphalt : bridge ? street : track);
+    if (enMer) { /* pas de carrefour posé sur l'eau */ }
+    else if (autres < 1) disc(x, z, w / 2, 0.14, r.type === "principale" ? asphalt : bridge ? street : track);
     else if (!poses.some(([a, b]) => Math.hypot(a - x, b - z) < 10)) { // carrefour : un seul revêtement, sans marquage
       poses.push([x, z]);
       const pos = [], uv = [], rayon = large / 2 + 1;
@@ -543,7 +559,13 @@ async function loadSolara(THREE, scene, get) {
     let best = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; best = n; } }
     if (!best || d < 8) continue;
     const link = dense([[x + SX, z + SZ], [best[0] + SX, best[1] + SZ]]);
-    register(link, 10); roads.push(link); ribbon(link, 10, (a, b) => H(a, b) + 0.13, street); disc(best[0], best[1], 5, 0.13, street);
+    register(link, 10);
+    if (link.some(([a, b]) => H(a, b) < -0.5)) { // l'accès passe sur l'eau : on le construit comme un pont
+      bridges.push({ ax: x, az: z, bx: best[0], bz: best[1], w: 12 }); ponts.push(link); ribbon(link, 12, (a, b) => Math.max(0.12, H(a, b) + 0.2), deck);
+      const pile = new THREE.BoxGeometry(1.6, 9, 1.6);
+      link.forEach(([a, b], k) => { if (k % 5 === 0 && H(a, b) < SEA) { const m = new THREE.Mesh(pile, deck); m.position.set(a, -4.6, b); scene.add(m); } });
+    } else { roads.push(link); ribbon(link, 10, (a, b) => H(a, b) + 0.13, street); }
+    disc(best[0], best[1], 5, 0.13, street);
   }
   // glissières : le long du tracé final, côté vide, jamais en travers d'une chaussée
   for (const { pts, w } of routes) {
@@ -817,6 +839,69 @@ async function loadSolara(THREE, scene, get) {
   return { voies, routes, sol: (x, z, dx, dz) => surPont(x, z, dx, dz) ?? floor(x, z, 1), H, floor, onRunway, zone, boxes, around, add, near: (x, z) => Object.entries(places).reduce((b, [n, [a, c]]) => Math.hypot(a - x, c - z) < b[1] ? [n, Math.hypot(a - x, c - z)] : b, ["", 1500])[0], local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
 }
 
+// ==================== détails de la grande carte selon le zoom ====================
+// L'image de fond devient floue de près : on redessine par-dessus, à la résolution de l'écran, ce qui est visible.
+function creerDetail(map) {
+  const toile = document.createElement("canvas"), g = toile.getContext("2d");
+  toile.style.cssText = "position:absolute;pointer-events:none";
+  let voies = null, sommet = null, attente = 0;
+  const preparer = () => {
+    const larges = new Map(map.routes.map(r => [r.pts, r.w]));
+    voies = [...new Set([...map.voies, ...map.routes.map(r => r.pts)])].map(pts => {
+      const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+      return { pts, w: larges.get(pts) || 9, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+    });
+    for (const { pts } of map.routes) for (const [x, z] of pts) { const h = map.H(x, z); if (!sommet || h > sommet.h) sommet = { x, z, h }; }
+  };
+  const dessiner = (ox, oy, w, zoom, L, H) => {
+    attente = 0;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    toile.width = L * dpr; toile.height = H * dpr;
+    Object.assign(toile.style, { left: -ox + "px", top: -oy + "px", width: L + "px", height: H + "px" });
+    if (zoom < 1.8) return; // vue d'ensemble : l'image suffit
+    if (!voies) preparer();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const [u0, v0] = map.toMap(0, 0), k = w * (map.toMap(1000, 0)[0] - u0) / 1000; // pixels par mètre
+    const cx = ox + u0 * w, cy = oy + v0 * w * 1133 / 1600, X = x => cx + x * k, Y = z => cy + z * k;
+    const x0 = -cx / k, x1 = (L - cx) / k, z0 = -cy / k, z1 = (H - cy) / k;
+    const vu = (a, b, c, d) => b >= x0 && a <= x1 && d >= z0 && c <= z1;
+    // niveau 1 : côtes nettes et relief ombré, avec des cases de plus en plus fines
+    const pas = zoom < 6 ? 7 : 5, doux = Math.min(1, (zoom - 1.8) / 3), e = Math.max(8, pas / k);
+    for (let py = 0; py < H; py += pas) for (let px = 0; px < L; px += pas) {
+      const x = (px + pas / 2 - cx) / k, z = (py + pas / 2 - cy) / k, h = map.H(x, z);
+      if (h < SEA) g.fillStyle = `rgba(36,105,150,${0.85 * doux})`;
+      else {
+        const pente = (h - map.H(x - e, z - e)) / e;
+        g.fillStyle = pente > 0 ? `rgba(255,250,225,${Math.min(0.35, pente) * doux})` : `rgba(10,20,10,${Math.min(0.45, -pente) * doux})`;
+      }
+      g.fillRect(px, py, pas, pas);
+    }
+    // niveau 2 : les routes et les rues, à leur vraie largeur
+    g.lineJoin = g.lineCap = "round";
+    const visibles = voies.filter(v => vu(v.x0, v.x1, v.z0, v.z1));
+    const trait = (v, largeur, couleur) => { g.beginPath(); v.pts.forEach(([x, z]) => g.lineTo(X(x), Y(z))); g.lineWidth = largeur; g.strokeStyle = couleur; g.stroke(); };
+    for (const v of visibles) trait(v, Math.max(2.5, v.w * k + 2), "#4a4d52");
+    for (const v of visibles) trait(v, Math.max(1.2, v.w * k), "#f4f1e6");
+    if (k > 0.7) { g.setLineDash([4 * k, 4 * k]); for (const v of visibles) trait(v, Math.max(1, 0.3 * k), "#e0a800"); g.setLineDash([]); }
+    // niveau 3 : les bâtiments, puis leurs contours et leurs toits
+    if (zoom >= 4) for (const b of map.boxes) {
+      if (!vu(b.x - b.r, b.x + b.r, b.z - b.r, b.z + b.r)) continue;
+      const coins = f => { g.beginPath(); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([i, j]) => { const [x, z] = map.world(b, i * b.hw * f, j * b.hd * f); g.lineTo(X(x), Y(z)); }); g.closePath(); };
+      coins(1); g.fillStyle = b.h - map.H(b.x, b.z) > 30 ? "#8fa9bd" : "#cdbba3"; g.fill();
+      if (zoom >= 8) { g.lineWidth = 1; g.strokeStyle = "#5c5043"; g.stroke(); }
+      if (zoom >= 14 && b.hw > 3) { coins(0.6); g.fillStyle = "#0002"; g.fill(); }
+    }
+    // noms et repères
+    g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 4;
+    const nom = (t, x, z, taille, couleur) => { g.font = `bold ${taille}px sans-serif`; g.strokeStyle = "#000c"; g.strokeText(t, X(x), Y(z)); g.fillStyle = couleur; g.fillText(t, X(x), Y(z)); };
+    for (const [n, [x, z]] of Object.entries(map.places)) nom(n, x, z, 13, "#fff");
+    if (sommet) nom("🏁 ORGANISATEUR DES COURSES", sommet.x, sommet.z, 12, "#35c8ff");
+    if (zoom >= 4) { nom("✈ Aérodrome", 0, 0, 12, "#ffd21f"); nom("🐊 Crocodiles", MARAIS[0], MARAIS[1], 12, "#9be37a"); }
+    if (zoom >= 8 && sommet) nom(`Sommet · ${Math.round(sommet.h - SEA)} m`, sommet.x, sommet.z + 22 / k, 11, "#fff");
+  };
+  return { toile, maj: (...a) => { cancelAnimationFrame(attente); attente = requestAnimationFrame(() => dessiner(...a)); } };
+}
+
 // ==================== grande carte et téléportation ====================
 function creerCarte({ map, el, on, joy, P, cam, panel, offs, autres, bloque, teleporter }) {
     // ---------- la carte : zoom, et téléportation après confirmation ----------
@@ -825,6 +910,7 @@ function creerCarte({ map, el, on, joy, P, cam, panel, offs, autres, bloque, tel
     frame.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0";
     picture.src = map.carte; picture.draggable = false; picture.style.cssText = "width:100%;height:100%;display:block;margin:0;max-width:none;pointer-events:none";
     frame.appendChild(picture); sheet.appendChild(frame);
+    const detail = creerDetail(map); frame.appendChild(detail.toile);
     const gps = creerGps({ map, el, on, joy, P, cam, autres, ouvrirCarte: () => ouvrirCarte() });
     frame.appendChild(gps.svg); offs.push(gps.fermer);
     const button = (text, css, parent = sheet) => { const b = document.createElement("button"); b.textContent = text; b.style.cssText = "min-width:48px;padding:12px 16px;border:0;border-radius:10px;background:#000c;color:#fff;font:700 15px sans-serif;" + css; parent.appendChild(b); return b; };
@@ -842,8 +928,9 @@ function creerCarte({ map, el, on, joy, P, cam, panel, offs, autres, bloque, tel
       ox = w <= W2 ? (W2 - w) / 2 : Math.min(0, Math.max(W2 - w, ox));
       oy = h <= H2 ? (H2 - h) / 2 : Math.min(0, Math.max(H2 - h, oy));
       frame.style.width = w + "px"; frame.style.height = h + "px"; frame.style.transform = `translate(${ox}px,${oy}px)`;
+      detail.maj(ox, oy, w, zoom, W2, H2);
     };
-    const zoomAt = (k, x = sheet.clientWidth / 2, y = sheet.clientHeight / 2) => { const z = Math.max(1, Math.min(10, zoom * k)); ox = x - (x - ox) * z / zoom; oy = y - (y - oy) * z / zoom; zoom = z; apply(); };
+    const zoomAt = (k, x = sheet.clientWidth / 2, y = sheet.clientHeight / 2) => { const z = Math.max(1, Math.min(30, zoom * k)); ox = x - (x - ox) * z / zoom; oy = y - (y - oy) * z / zoom; zoom = z; apply(); };
     const pin = (x, z, color) => { const [u, v] = map.toMap(x, z), d = document.createElement("div"); d.style.cssText = `position:absolute;left:${u * 100}%;top:${v * 100}%;width:12px;height:12px;margin:-8px;border-radius:50%;border:2px solid #fff;background:${color};box-shadow:0 0 6px #000;pointer-events:none`; frame.appendChild(d); marks.push(d); return d; };
     let target3 = null;
     const cancel = () => { chosen = null; ask.style.display = "none"; if (target3) target3.remove(); target3 = null; };

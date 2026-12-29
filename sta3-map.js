@@ -224,6 +224,72 @@ const SEA = -4;                         // niveau de la mer
 const SWIM = -5.2;                             // hauteur des pieds quand on nage
 const BOUNDS = { x0: -SX + 10, x1: W - SX - 10, z0: -SZ + 10, z1: D - SZ - 10 };
 
+// Carrefours : les routes sont coupées à l'entrée et un seul revêtement, aux angles arrondis, les raccorde.
+export function carrefours(voies, exclu = () => false) {
+  const hyp = Math.hypot, grille = new Map(), pts = [];
+  voies.forEach((v, r) => {
+    v.s = [0]; v.pts.forEach((p, k) => { if (k) v.s[k] = v.s[k - 1] + hyp(p[0] - v.pts[k - 1][0], p[1] - v.pts[k - 1][1]); }); v.coupes = [];
+    for (let k = 1; k < v.pts.length; k++) { const a = v.pts[k - 1], b = v.pts[k], cle = `${Math.floor((a[0] + b[0]) / 128)},${Math.floor((a[1] + b[1]) / 128)}`; if (!grille.has(cle)) grille.set(cle, []); grille.get(cle).push({ r, k, a, b }); }
+  });
+  const projeter = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); return [a[0] + dx * t, a[1] + dz * t]; };
+  const autour = (p, f) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) (grille.get(`${Math.floor(p[0] / 64) + i},${Math.floor(p[1] / 64) + j}`) || []).forEach(f); };
+  voies.forEach((v, r) => {
+    for (const p of [v.pts[0], v.pts[v.pts.length - 1]]) autour(p, o => { if (o.r === r) return; const q = projeter(p, o.a, o.b); if (hyp(q[0] - p[0], q[1] - p[1]) < voies[o.r].w / 2 + 4) pts.push(q); });
+    for (let k = 1; k < v.pts.length; k++) { const a = v.pts[k - 1], b = v.pts[k]; autour(a, o => {
+      if (o.r <= r) return; const x = b[0] - a[0], z = b[1] - a[1], u = o.b[0] - o.a[0], w = o.b[1] - o.a[1], d = x * w - z * u; if (Math.abs(d) < 1e-6) return;
+      const t = ((o.a[0] - a[0]) * w - (o.a[1] - a[1]) * u) / d, q = ((o.a[0] - a[0]) * z - (o.a[1] - a[1]) * x) / d;
+      if (t >= 0 && t <= 1 && q >= 0 && q <= 1) pts.push([a[0] + x * t, a[1] + z * t]); }); }
+  });
+  const noeuds = [];
+  for (const p of pts) if (!exclu(p) && !noeuds.some(n => hyp(n[0] - p[0], n[1] - p[1]) < 18)) noeuds.push(p);
+  const point = (v, s) => { let k = 1; while (k < v.pts.length - 1 && v.s[k] < s) k++; const a = v.pts[k - 1], b = v.pts[k], l = v.s[k] - v.s[k - 1] || 1, t = (s - v.s[k - 1]) / l; return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], u: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }; };
+  const liste = [];
+  for (const c of noeuds) {
+    let bras = [];
+    voies.forEach(v => {
+      let best = 14, s = 0;
+      for (let k = 1; k < v.pts.length; k++) { const q = projeter(c, v.pts[k - 1], v.pts[k]), d = hyp(q[0] - c[0], q[1] - c[1]); if (d < best) { best = d; s = v.s[k - 1] + hyp(q[0] - v.pts[k - 1][0], q[1] - v.pts[k - 1][1]); } }
+      if (best === 14) return;
+      const L = v.s[v.s.length - 1];
+      for (const sens of [-1, 1]) if ((sens < 0 ? s : L - s) > 12) { const q = point(v, s + sens * 12), u = [q.p[0] - c[0], q.p[1] - c[1]], l = hyp(...u); bras.push({ v, s, sens, h: v.w / 2, u: [u[0] / l, u[1] / l], a: Math.atan2(u[1], u[0]) }); }
+    });
+    bras.sort((a, b) => b.h - a.h); bras = bras.filter((b, i) => !bras.slice(0, i).some(o => o.u[0] * b.u[0] + o.u[1] * b.u[1] > 0.96)).sort((a, b) => a.a - b.a);
+    if (bras.length < 2) continue;
+    bras.forEach(b => b.t = b.h);
+    bras.forEach((a, i) => { const b = bras[(i + 1) % bras.length], k = a.u[0] * b.u[1] - a.u[1] * b.u[0], th = (b.a - a.a + 2 * Math.PI) % (2 * Math.PI);
+      if (th > 2.9 || Math.abs(k) < 0.05) return;
+      const dx = b.u[1] * b.h + a.u[1] * a.h, dz = -b.u[0] * b.h - a.u[0] * a.h, R = 6 / Math.tan(th / 2);
+      a.t = Math.min(45, Math.max(a.t, (dx * b.u[1] - dz * b.u[0]) / k + R)); b.t = Math.min(45, Math.max(b.t, (dx * a.u[1] - dz * a.u[0]) / k + R)); });
+    const large = Math.max(...bras.map(b => b.h));
+    for (const b of bras) {
+      const L = b.v.s[b.v.s.length - 1], reste = b.sens < 0 ? b.s : L - b.s;
+      b.marque = bras.length > 2 && (b.v.genre === "rue" || b.h < large);
+      const section = d => { const q = point(b.v, b.s + b.sens * d), u = [q.u[0] * b.sens, q.u[1] * b.sens], n = [-u[1], u[0]]; return { p: q.p, u, n, g: [q.p[0] + n[0] * b.h, q.p[1] + n[1] * b.h], d: [q.p[0] - n[0] * b.h, q.p[1] - n[1] * b.h] }; };
+      const t = Math.min(b.t, reste), fin = Math.min(t + (b.marque ? 5.5 : 0.5), reste);
+      b.bouche = section(t); b.fin = section(fin); b.v.coupes.push([b.s + (b.sens < 0 ? -fin : 0), b.s + (b.sens < 0 ? 0 : fin)]);
+    }
+    const bord = [], coins = [];
+    bras.forEach((a, i) => {
+      const b = bras[(i + 1) % bras.length], A = a.bouche.g, B = b.bouche.d, u = a.bouche.u, w = b.bouche.u, k = u[0] * w[1] - u[1] * w[0];
+      let X = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      if (Math.abs(k) > 0.15) { const t = ((B[0] - A[0]) * w[1] - (B[1] - A[1]) * w[0]) / k; if (Math.abs(t) < 60) X = [A[0] + u[0] * t, A[1] + u[1] * t]; }
+      const arc = Array.from({ length: 13 }, (_, n) => { const t = n / 12; return [0, 1].map(m => (1 - t) * (1 - t) * A[m] + 2 * t * (1 - t) * X[m] + t * t * B[m]); });
+      const coin = [a.fin.g, ...arc, b.fin.d];
+      coins.push({ pts: coin, rue: a.v.genre === "rue" && b.v.genre === "rue" });
+      bord.push(a.fin.d, a.fin.p, ...coin);
+    });
+    liste.push({ c, bras, bord, coins });
+  }
+  for (const v of voies) { // ce qui reste de chaque route, entre les carrefours
+    v.morceaux = []; let de = 0; const L = v.s[v.s.length - 1];
+    for (const [a, b] of [...v.coupes.sort((x, y) => x[0] - y[0]), [L, L]]) {
+      if (a - de > 0.1) v.morceaux.push([point(v, de).p, ...v.pts.filter((_, k) => v.s[k] > de + 0.05 && v.s[k] < a - 0.05), point(v, a).p]);
+      de = Math.max(de, b);
+    }
+  }
+  return liste;
+}
+
 async function loadSolara(THREE, scene, get) {
   const url = f => DONNEES[f.replace("./", "")] || new URL(f, import.meta.url).href;
   const need = async f => { const r = await fetch(url(f)); if (!r.ok) throw new Error(f); return r; };
@@ -442,7 +508,7 @@ async function loadSolara(THREE, scene, get) {
   // rues : le tour de chaque îlot de la carte (quadrillage de 133 m, tourné comme la ville)
   const PITCH = 400 / 3, towns = new Map();
   for (const lot of data.batiments) { const k = lot.rotation_deg; if (!towns.has(k)) towns.set(k, []); towns.get(k).push([lot.centre[0] - SX, lot.centre[1] - SZ]); }
-  const nodes = [];
+  const nodes = [], aRaccorder = [];
   for (const [deg, lots] of towns) {
     const rot = -deg * Math.PI / 180, c = Math.cos(rot), sn = Math.sin(rot);
     const uv = lots.map(([x, z]) => [x * c - z * sn, x * sn + z * c]);
@@ -454,8 +520,8 @@ async function loadSolara(THREE, scene, get) {
       const [dir, i, j] = e.split(","), a = at(+i, +j), b = dir === "h" ? at(+i + 1, +j) : at(+i, +j + 1);
       const pts = []; for (let n = 0; n <= 14; n++) pts.push([a[0] + (b[0] - a[0]) * n / 14, a[1] + (b[1] - a[1]) * n / 14]);
       if (pts.some(([x, z]) => H(x, z) < -0.5 || Math.hypot(x, z) < 90) || pts.some(([x, z]) => SITES.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 200))) continue;
-      register(pts, 9); roads.push(pts); ribbon(pts, 9, (x, z) => H(x, z) + 0.09, street);
-      for (const [x, z] of [a, b]) { disc(x, z, 4.5, 0.09, street); nodes.push([x, z]); }
+      register(pts, 9); roads.push(pts); aRaccorder.push({ pts, w: 9, genre: "rue", mat: street, y: 0.13 });
+      nodes.push(a, b);
     }
   }
   // ---------- échangeurs : une route passe au-dessus de l'autre, quatre bretelles au sol ----------
@@ -479,7 +545,7 @@ async function loadSolara(THREE, scene, get) {
       pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -4.6, z); scene.add(m); } });
     } else {
       roads.push(pts); routes.push({ pts, w });
-      if (r.type !== "principale") ribbon(pts, w, (x, z) => H(x, z) + 0.13, petite);
+      if (r.type !== "principale") aRaccorder.push({ pts, w, mat: petite, y: 0.13 });
     }
   }
   const principales = routes.filter(r => r.w >= 12);
@@ -507,7 +573,7 @@ async function loadSolara(THREE, scene, get) {
   for (const { pts, w } of principales) { // le revêtement monte sur les ponts
     const sites = echangeurs.filter(c => c.haut.has(pts));
     const lift = (x, z) => sites.length ? hauteur(x, z) : 0;
-    ribbon(pts, w, (x, z) => H(x, z) + 0.16 + lift(x, z), grande);
+    if (sites.length) ribbon(pts, w, (x, z) => H(x, z) + 0.16 + lift(x, z), grande); else aRaccorder.push({ pts, w, mat: grande, y: 0.16 });
     for (let k = 1; k < pts.length; k++) {
       const [ax, az] = pts[k - 1], [bx, bz] = pts[k], ha = lift(ax, az), hb = lift(bx, bz);
       if (ha > 0.05 || hb > 0.05) tablier.push({ ax, az, bx, bz, w, ha, hb });
@@ -548,12 +614,6 @@ async function loadSolara(THREE, scene, get) {
     autres = vues.size - 1;
     if (enMer) { /* pas de carrefour posé sur l'eau */ }
     else if (autres < 1) disc(x, z, w / 2, 0.14, r.type === "principale" ? asphalt : bridge ? street : track);
-    else if (!poses.some(([a, b]) => Math.hypot(a - x, b - z) < 10)) { // carrefour : un seul revêtement, sans marquage
-      poses.push([x, z]);
-      const pos = [], uv = [], rayon = large / 2 + 1;
-      drape(Array.from({ length: 24 }, (_, n) => [x + Math.cos(n * Math.PI / 12) * rayon, z + Math.sin(n * Math.PI / 12) * rayon]), (a, b) => H(a, b) + 0.19, pos, uv, (a, b) => [0.25 + (a - x) / 60, (b - z) / 12]);
-      surface(pos, uni, uv);
-    }
     const touches = ends.some(o => o.r !== r && Math.hypot(o.e[0] - x, o.e[1] - z) < 20);
     if (!bridge || touches) continue;
     let best = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; best = n; } }
@@ -564,8 +624,31 @@ async function loadSolara(THREE, scene, get) {
       bridges.push({ ax: x, az: z, bx: best[0], bz: best[1], w: 12 }); ponts.push(link); ribbon(link, 12, (a, b) => Math.max(0.12, H(a, b) + 0.2), deck);
       const pile = new THREE.BoxGeometry(1.6, 9, 1.6);
       link.forEach(([a, b], k) => { if (k % 5 === 0 && H(a, b) < SEA) { const m = new THREE.Mesh(pile, deck); m.position.set(a, -4.6, b); scene.add(m); } });
-    } else { roads.push(link); ribbon(link, 10, (a, b) => H(a, b) + 0.13, street); }
+    } else { roads.push(link); aRaccorder.push({ pts: link, w: 10, genre: "rue", mat: street, y: 0.13 }); }
     disc(best[0], best[1], 5, 0.13, street);
+  }
+  { // revêtements, carrefours, marquages et trottoirs : une seule géométrie par matériau
+    const lots = new Map(), trottoir = flatMat(0xaaa79f, 3), bordure = flatMat(0xd6d3ca, 5);
+    const poser = (mat, y, poly) => { const cle = `${mat.uuid}`; if (!lots.has(cle)) lots.set(cle, { mat, pos: [], uv: [] }); const l = lots.get(cle); drape(poly, (x, z) => H(x, z) + y, l.pos, mat === uni ? l.uv : null, (x, z) => [x / 12, z / 12]); };
+    const bande = (mat, y, ligne, de, a, cote) => { // bande à côté d'une ligne, de « de » à « a » mètres
+      const n = ligne.map((p, k) => { const q = ligne[Math.max(0, k - 1)], r = ligne[Math.min(ligne.length - 1, k + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [-(r[1] - q[1]) / l * cote, (r[0] - q[0]) / l * cote]; });
+      const at = (k, d) => [ligne[k][0] + n[k][0] * d, ligne[k][1] + n[k][1] * d];
+      for (let k = 1; k < ligne.length; k++) poser(mat, y, [at(k - 1, de), at(k, de), at(k, a), at(k - 1, a)]);
+    };
+    const bords = (ligne, cote) => { bande(bordure, 0.17, ligne, 0, 0.25, cote); bande(trottoir, 0.15, ligne, 0.25, 2.25, cote); };
+    const noeuds = carrefours(aRaccorder, ([x, z]) => H(x, z) < -0.5 || SITES.some(([a, b]) => Math.hypot(a - x, b - z) < LONG + 30));
+    for (const v of aRaccorder) for (const m of v.morceaux) { ribbon(m, v.w, (x, z) => H(x, z) + v.y, v.mat); if (v.genre === "rue") for (const c of [-1, 1]) bords(m.map((p, k) => { const q = m[Math.max(0, k - 1)], r = m[Math.min(m.length - 1, k + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * c * v.w / 2, p[1] + (r[0] - q[0]) / l * c * v.w / 2]; }), c); }
+    for (const { c, bras, bord, coins } of noeuds) {
+      const fond = bras.every(b => b.v.mat === street) ? street : uni;
+      bord.forEach((p, k) => poser(fond, 0.17, [c, p, bord[(k + 1) % bord.length]]));
+      for (const k of coins) if (k.rue) bords(k.pts, -1);
+      for (const b of bras) if (b.marque) {
+        const { p, u, n } = b.bouche, rect = (d0, d1, e0, e1) => poser(white, 0.19, [[d0, e0], [d1, e0], [d1, e1], [d0, e1]].map(([d, e]) => [p[0] + u[0] * d + n[0] * e, p[1] + u[1] * d + n[1] * e]));
+        if (b.v.genre === "rue") for (let e = -b.h + 0.5; e + 0.5 <= b.h - 0.4; e += 1) rect(0.6, 3.6, e, e + 0.5);
+        rect(4.6, 5, -b.h + 0.3, -0.1);
+      }
+    }
+    for (const { mat, pos, uv } of lots.values()) surface(pos, mat, uv);
   }
   // glissières : le long du tracé final, côté vide, jamais en travers d'une chaussée
   for (const { pts, w } of routes) {

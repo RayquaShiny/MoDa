@@ -19,7 +19,7 @@ const AIDE = [
   ["Souris", "Clic : tirer ou frapper · Clic droit : viser · Molette : changer d'arme"],
   ["Armes", "1 à 8 : choisir · R : recharger · F : tirer sans la souris · V : viser"],
   ["Véhicules", "E : monter ou descendre"],
-  ["Voiture", "Z : accélérer · S : freiner et reculer · Q D : tourner · Espace : frein à main"],
+  ["Voiture", "Z : accélérer · S : freiner et reculer · Q D : tourner · Espace : frein à main · En l’air : appuie sur Z (piquer), S (cabrer) ou Q D (vrille)"],
   ["Avion", "Espace : gaz · Maj : frein · Q D : pencher · S : cabrer · Z : piquer · G : train · J : éjecter"],
   ["Hélico", "Espace : monter · Maj : descendre · ZQSD : se diriger"],
   ["Courses", "Va voir l’organisateur au sommet de la montagne (K pour lui parler)"],
@@ -466,7 +466,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   };
   const descendre = P => {
     if (!moi) return;
-    moi.m.userData.driver = null; moi.m.rotation.x = 0;
+    moi.m.userData.driver = null; moi.m.rotation.x = moi.m.rotation.z = 0;
     moi.m.position.y = floorAt(moi.m.position.x, moi.m.position.z, P.y + 0.5) + 0.17; // pas de voiture qui flotte
     garees.push(moi);
     if (garees.length > 4) { const g = garees.shift(); scene.remove(g.m); prises.delete(g.cle); }
@@ -476,34 +476,58 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const sortie = libre(1) || libre(-1);
     if (sortie) [P.x, P.z] = sortie;
   };
+  const borner = (v, a, b) => Math.max(a, Math.min(b, v));
+  const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // ressort amorti (caisse sur ses suspensions) : renvoie [position, vitesse]
+  const ressort = (x, vx, but, raideur, amorti, dt) => { vx += ((but - x) * raideur - vx * amorti) * dt; return [x + vx * dt, vx]; };
   // volant : -1 (gauche) à 1 (droite) ; gaz et frein : vrai ou faux. Freiner à l'arrêt = marche arrière.
+  // bascule : en l'air, positif = lever le nez, négatif = piquer.
   function conduire(dt, P, volant, gaz, frein, main, bornes, bascule = 0) {
     if (!moi) return 0;
     if (epave(moi.cle)) { moi.v = 0; descendre(P); return 0; }
     let v = moi.v;
+    const avantV = v;
     moi.impact = 0; moi.coup = null;
     const pv = degats.get(moi.cle)?.hp ?? 100, f = pv >= 65 ? 1 : pv >= 30 ? 0.75 : 0.45; // moteur abîmé
-    // pente sous la voiture (avant moins arrière) : la gravité freine en montée et accélère en descente
-    const sx = Math.sin(P.ry) * 2, sz = Math.cos(P.ry) * 2;
-    let pente = (floorAt(P.x + sx, P.z + sz, P.y + 0.5) - floorAt(P.x - sx, P.z - sz, P.y + 0.5)) / 4;
-    pente = Math.abs(pente) > 0.65 ? 0 : pente; // un bord de pont ou un fossé n'est pas une pente
+    // le sol sous les quatre roues : pente en long (gravité) et dévers (la voiture penche)
+    const relief = () => {
+      const s = Math.sin(P.ry), c = Math.cos(P.ry), h = (av, ga) => floorAt(P.x + s * av + c * ga, P.z + c * av - s * ga, P.y + 0.5);
+      let long = (h(1.6, 0) - h(-1.6, 0)) / 3.2, travers = (h(0, 0.85) - h(0, -0.85)) / 1.7;
+      if (Math.abs(long) > 0.65) long = 0;      // un bord de pont ou un fossé n'est pas une pente
+      if (Math.abs(travers) > 0.65) travers = 0;
+      return [long, travers];
+    };
+    let [pente, devers] = relief();
     const enVol = moi.enAir && moi.vol > 0.25; // un petit sursaut ne coupe pas le volant
     if (!enVol) v -= 16 * pente * dt;
     // dérapage : vite, en tournant, avec le frein (ou Espace sur ordinateur)
     moi.derive = !enVol && Math.abs(v) > 14 && Math.abs(volant) > 0.5 && (main || frein);
-    if (enVol) { /* en l'air : ni moteur ni frein */ }
+    if (enVol) v -= v * 0.02 * dt; // en l'air : ni moteur ni frein, juste l'air
     else if (moi.derive) v -= Math.sign(v) * 7 * dt;
     else if (main) v -= Math.sign(v) * Math.min(Math.abs(v), 28 * dt);
     else if (gaz) v += (v < 0 ? 30 : (moi.m.userData.acc || 13) * f * Math.max(0, 1 - v / ((moi.m.userData.top || 42) * f + 2))) * dt;
     else if (frein) v -= (v > 0.5 ? 26 * adherence : 7) * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), (2 + Math.abs(v) * 0.08) * dt);
     v = Math.max(-9, Math.min((moi.m.userData.top || 42) * f, v));
-    // en l'air : on pivote librement, mais la voiture continue sur sa lancée (moi.cap)
+
+    // ---------- en l'air : la voiture a de l'inertie en rotation, mais file sur sa lancée (moi.cap) ----------
     if (enVol) {
-      moi.cap ??= P.ry; moi.vrille = (moi.vrille || 0) + Math.abs(volant) * 5 * dt;
-      if (Math.abs(bascule) > 0.25) { moi.tg = (moi.tg ?? moi.m.rotation.x) - bascule * 7.5 * dt; moi.vrille += Math.abs(bascule) * 7.5 * dt; }
+      moi.cap ??= P.ry;
+      // une touche déjà tenue au décollage (accélérer, tourner) ne fait rien tant qu'on ne l'a pas relâchée
+      if (Math.abs(volant) < 0.25 || Math.sign(volant) !== moi.tenuV) moi.tenuV = 0;
+      if (Math.abs(bascule) < 0.25 || Math.sign(bascule) !== moi.tenuB) moi.tenuB = 0;
+      const tourne = moi.tenuV ? 0 : volant, penche = moi.tenuB || Math.abs(bascule) < 0.25 ? 0 : bascule;
+      moi.wy = borner((moi.wy || 0) * Math.exp(-dt * 1.2) - tourne * 8 * dt, -4.5, 4.5);
+      moi.wx = borner(moi.wx * Math.exp(-dt * 0.6) - penche * 12 * dt, -7, 7);
+      moi.wz *= Math.exp(-dt * 0.8);
+      // sans commande, la voiture revient doucement vers sa trajectoire (le moteur pèse à l'avant)
+      const nez = borner(-Math.atan2(moi.vy, Math.max(14, Math.abs(v))) * Math.sign(v), -0.4, 0.5);
+      if (!penche && Math.abs(angle(nez - moi.ax)) < 0.9) moi.wx += angle(nez - moi.ax) * 2.5 * dt;
+      if (Math.abs(angle(moi.az)) < 0.9) moi.wz -= angle(moi.az) * 2 * dt;
+      moi.vrille = (moi.vrille || 0) + Math.abs(moi.wy) * dt + (penche ? Math.abs(moi.wx) * dt : 0);
     }
-    const ry = P.ry - (enVol ? 0 : volant) * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1) * (moi.derive ? 1.5 : 1) - (enVol ? volant * 5 * dt : 0);
+    const virage = enVol ? moi.wy * dt : -volant * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1) * (moi.derive ? 1.5 : 1);
+    const ry = P.ry + virage;
     const fx = Math.sin(moi.cap ?? ry), fz = Math.cos(moi.cap ?? ry);
     const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), sol = floorAt(x, z, P.y + 0.5);
     const noyade = !moi.enAir && sol < SEA + 0.3 && P.y - sol < 3; // la plage arrête la voiture, mais on peut tomber à l'eau de haut
@@ -515,36 +539,74 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       if (force > 6 && !noyade) moi.coup = { force, cote: Math.sign(v), autre: choc?.[0] };
       v = -v * 0.2; } // mur, autre voiture ou mer : on rebondit
     else { P.x = x; P.z = z; P.ry = ry; }
-    // gravité : la voiture garde son élan, donc elle décolle aux bosses et au sommet des côtes, puis rebondit
+
+    // ---------- gravité : lourde, avec élan aux bosses, puis les suspensions encaissent ----------
+    [pente, devers] = relief();
+    const solX = -Math.atan(pente), solZ = Math.atan(devers);
+    if (moi.sx === undefined) { moi.sx = solX; moi.sz = solZ; }
     const dessous = floorAt(P.x, P.z, P.y + 0.5), monte = Math.max(-16, Math.min(16, v * pente));
-    const vy = moi.vy || 0, g = moi.enAir ? (vy > 0 ? 14 : 24) : 9; // monte avec élan, retombe lourdement
+    const vy = moi.vy || 0, g = moi.enAir ? (vy > 0 ? 17 : 24) : 12; // monte avec élan, retombe lourdement
     const libre = P.y + (vy - g * dt / 2) * dt;
-    if (libre > dessous + (moi.enAir ? 0 : 0.015)) {
-      moi.vy = (!moi.enAir && vy > 1 ? vy * 1.3 : vy) - g * dt; // petit coup de pouce au décollage
+    // on décolle au sommet d'une côte (élan vertical en trop) ou quand le sol se dérobe
+    if (moi.enAir ? libre > dessous : libre > dessous + 0.35 || (vy - monte > 2.2 && libre > dessous + 0.004)) {
+      if (!moi.enAir) { // décollage : la voiture garde le mouvement de rotation qu'elle avait
+        moi.ax = moi.sx + moi.bx; moi.az = moi.sz + moi.bz;
+        moi.wx = borner(moi.vsx || 0, -1.2, 1.2) + 0.15; moi.wz = borner(moi.vsz || 0, -1.2, 1.2); moi.wy = borner(virage / dt, -1, 1) * 0.5;
+        moi.tenuV = Math.abs(volant) > 0.25 ? Math.sign(volant) : 0; moi.tenuB = Math.abs(bascule) > 0.25 ? Math.sign(bascule) : 0;
+      }
+      moi.vy = Math.max(-55, (!moi.enAir && vy > 1 ? vy * 1.15 : vy) - g * dt);
       moi.enAir = true; P.y = libre; moi.vol = P.y - dessous;
+      moi.ax += moi.wx * dt; moi.az += moi.wz * dt;
     } else {
       const choc = monte - vy; // vitesse à laquelle on tape le sol
+      const atterrit = moi.enAir;
       P.y = dessous; moi.vol = 0;
-      if (moi.enAir && dessous < SEA) { moi.impact = choc * 0.6; v = 0; moi.enAir = false; moi.vy = 0; }
-      else if (moi.enAir && choc > 4) { // rebond sur les suspensions
-        moi.impact = choc; moi.vy = monte + choc * 0.28; P.y += 0.02;
-        if (choc > 9) v *= 0.8;
-      } else { moi.enAir = false; moi.vy = vy + (monte - vy) * Math.min(1, dt * 14); }
+      if (atterrit) {
+        const ex = angle(moi.ax - solX), ez = angle(moi.az - solZ), ecart = Math.max(Math.abs(ex), Math.abs(ez));
+        moi.bx = borner(ex, -0.35, 0.35); moi.bz = borner(ez, -0.3, 0.3); moi.bxv = borner(moi.wx, -3, 3); moi.bzv = borner(moi.wz, -3, 3);
+        moi.sx = solX; moi.sz = solZ;
+        moi.susV = -Math.min(choc, 16) * 0.16; // les suspensions s'écrasent
+        if (choc > 4 || ecart > 0.5) {
+          moi.impact = choc * 0.75; // les voitures encaissent bien les chutes
+          for (let k = 0; k < Math.min(10, choc / 2); k++) effet(new THREE.Vector3(P.x + (Math.random() - 0.5) * 2.4, P.y + 0.25, P.z + (Math.random() - 0.5) * 3.4), 0.25 + Math.random() * 0.3, k % 3 || choc < 11 ? 0xb9ab90 : 0xffb12b, 0.35 + Math.random() * 0.3);
+        }
+        if (ecart > 1) { moi.impact = Math.max(moi.impact, 16); v *= 0.3; moi.bx = moi.bz = moi.bxv = moi.bzv = 0; } // sur le nez ou sur le toit
+        else if (ecart > 0.5) v *= 0.8;
+      }
+      if (dessous < SEA && atterrit) { v = 0; moi.enAir = false; moi.vy = 0; }
+      else if (atterrit && choc > 7) { // grosse chute : petit rebond
+        moi.vy = monte + Math.min(5, choc * 0.18); P.y += 0.02; v *= choc > 14 ? 0.8 : 0.95;
+        moi.ax = solX + moi.bx; moi.az = solZ + moi.bz; moi.wx = moi.bxv * 0.4; moi.wz = moi.bzv * 0.4;
+      } else { moi.enAir = false; moi.vy = atterrit ? monte : vy + (monte - vy) * Math.min(1, dt * 14); }
     }
-    if (moi.cap != null && moi.vol === 0) { // retour au sol : de travers on perd de la vitesse, sur le toit ça tape fort
-      const ecartCap = P.ry - moi.cap;
-      if (Math.abs(Math.sin(ecartCap)) > 0.75 && Math.abs(v) > 10) moi.impact = Math.max(moi.impact, 14);
-      v = Math.max(-9, v * Math.cos(ecartCap));
-      if (moi.tg != null && Math.abs(Math.atan2(Math.sin(moi.tg), Math.cos(moi.tg)) + Math.atan(pente)) > 1) { moi.impact = Math.max(moi.impact, 16); v *= 0.3; }
-      if (moi.tg != null) moi.m.rotation.x = -Math.atan(pente);
-      moi.cap = moi.tg = null;
+    // retour au sol de travers : la voiture glisse, puis les pneus raccrochent
+    if (moi.cap != null && !moi.enAir) {
+      if (Math.cos(P.ry - moi.cap) < 0) { v = -v; moi.cap += Math.PI; }
+      const travers = angle(P.ry - moi.cap);
+      moi.cap += travers * Math.min(1, dt * 5 * adherence);
+      v -= v * Math.min(1, Math.abs(travers)) * 1.4 * dt;
+      if (Math.abs(travers) < 0.02) moi.cap = null;
     }
     moi.v = v;
-    const m = moi.m;
-    m.position.set(P.x, P.y + 0.17 + (moi.tg != null ? 0.7 * (1 - Math.cos(moi.tg)) : 0), P.z); m.rotation.y = P.ry + (moi.glisse = (moi.glisse || 0) + ((moi.derive ? -volant * 0.5 : 0) - (moi.glisse || 0)) * Math.min(1, dt * 7));
-    const nez = enVol ? Math.max(-0.45, Math.min(0.6, -Math.atan2(moi.vy, Math.max(14, Math.abs(v))) * Math.sign(v))) : -Math.atan(pente);
-    if (moi.tg != null) m.rotation.x = moi.tg;
-    else m.rotation.x += (nez - m.rotation.x) * Math.min(1, dt * (enVol ? 4 : 12));
+
+    // ---------- la caisse : suit le sol, s'écrase, se cabre à l'accélération, plonge au freinage, penche en virage ----------
+    const m = moi.m, vole = moi.enAir && moi.vol > 0.25;
+    [moi.sus, moi.susV] = ressort(moi.sus || 0, moi.susV || 0, 0, 140, 10, dt);
+    moi.sus = borner(moi.sus, -0.16, 0.22);
+    if (moi.bx === undefined) moi.bx = moi.bxv = moi.bz = moi.bzv = 0;
+    if (!moi.enAir) {
+      const k = Math.min(1, dt * 16), sx = moi.sx + (solX - moi.sx) * k, sz = moi.sz + (solZ - moi.sz) * k;
+      moi.vsx = (moi.vsx || 0) + ((sx - moi.sx) / dt - (moi.vsx || 0)) * Math.min(1, dt * 10);
+      moi.vsz = (moi.vsz || 0) + ((sz - moi.sz) / dt - (moi.vsz || 0)) * Math.min(1, dt * 10);
+      moi.sx = sx; moi.sz = sz;
+      const accel = borner((v - avantV) / dt, -28, 28), lateral = v * virage / dt;
+      [moi.bx, moi.bxv] = ressort(moi.bx, moi.bxv, borner(-accel * 0.0028, -0.06, 0.07), 90, 9, dt);
+      [moi.bz, moi.bzv] = ressort(moi.bz, moi.bzv, borner(lateral * 0.0035, -0.09, 0.09), 80, 8, dt);
+    }
+    const rx = moi.enAir ? moi.ax : moi.sx + moi.bx, rz = moi.enAir ? moi.az : moi.sz + moi.bz;
+    moi.tg = vole ? moi.ax : null; // envoyé aux autres joueurs
+    m.position.set(P.x, P.y + 0.17 + moi.sus + (vole ? 0.7 * (1 - Math.cos(rx) * Math.cos(rz)) : 0), P.z);
+    m.rotation.set(rx, P.ry + (moi.glisse = (moi.glisse || 0) + ((moi.derive ? -volant * 0.5 : 0) - (moi.glisse || 0)) * Math.min(1, dt * 7)), rz);
     tourner(m, v, dt);
     return v;
   }
@@ -2302,6 +2364,7 @@ export async function openSta3(net) {
         auto.m.userData.driver = uid;
         auto.m.userData.speed = trafic.conduire(dt, P, Math.max(-1, Math.min(1, ix)), gas || iz < -0.25, braking || iz > 0.35, !!keys.Space, BOUNDS, iz);
         const choc = trafic.voiture?.impact || 0; // atterrissage trop brutal
+        if (choc > 3) shake = Math.max(shake, Math.min(0.8, choc / 22)); // l'écran encaisse aussi
         const coup = trafic.voiture?.coup; // collision : les deux voitures encaissent selon la vitesse
         if (coup) {
           const n = Math.round((coup.force - 5) * 1.3);

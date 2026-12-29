@@ -18,7 +18,7 @@ const AIDE = [
   ["À pied", "ZQSD : avancer · Maj : courir · Espace : sauter"],
   ["Souris", "Clic : tirer ou frapper · Clic droit : viser · Molette : changer d'arme"],
   ["Armes", "1 à 8 : choisir · R : recharger · F : tirer sans la souris · V : viser"],
-  ["Véhicules", "E : monter ou descendre"],
+  ["Véhicules", "E : monter ou descendre · en voiture qui roule : sauter en marche"],
   ["Voiture", "Z : accélérer · S : freiner et reculer · Q D : tourner · Espace : frein à main · En l’air : appuie sur Z (piquer), S (cabrer) ou Q D (vrille)"],
   ["Avion", "Espace : gaz · Maj : frein · Q D : pencher · S : cabrer · Z : piquer · G : train · J : éjecter"],
   ["Hélico", "Espace : monter · Maj : descendre · ZQSD : se diriger"],
@@ -349,15 +349,18 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     if (cote && n >= 3 && e.bosses.length < 6) e.bosses.push([cote, n]);
     e.hp -= n; if (e.hp > 0) return;
     e.fin = performance.now() + 20000; // carcasse 20 s, puis réparée
-    const m = affichees.get(cle) || garees.find(g => g.cle === cle)?.m || (moi?.cle === cle ? moi.m : [...distantes.values()].find(d => d.cle === cle)?.m);
+    const m = affichees.get(cle) || garees.find(g => g.cle === cle)?.m || lancees.find(l => l.s.cle === cle)?.s.m || (moi?.cle === cle ? moi.m : [...distantes.values()].find(d => d.cle === cle)?.m);
     if (m) exploser(m.position.clone().setY(m.position.y + 1));
   };
-  const vehicules = () => [...affichees, ...garees.map(g => [g.cle, g.m])].filter(([cle]) => !epave(cle)).map(([cle, m]) => ({ auto: cle, p: m.position }));
+  const lancees = []; // voitures qui roulent sans conducteur : { s: état de conduite, P: position, age, calme }
+  const libres = () => [...garees, ...lancees.map(l => l.s)].map(g => [g.cle, g.m]);
+  const vehicules = () => [...affichees, ...libres()].filter(([cle]) => !epave(cle)).map(([cle, m]) => ({ auto: cle, p: m.position }));
 
   function rouler(t, dt, P, aPied) {
     voler(dt);
     for (const [cle, e] of degats) if (e.hp <= 0 && performance.now() > e.fin) degats.delete(cle);
     for (const g of garees) habiller(g.m, g.cle, dt);
+    for (const l of lancees) habiller(l.s.m, l.s.cle, dt);
     if (moi) habiller(moi.m, moi.cle, dt);
     for (const d of distantes.values()) habiller(d.m, d.cle, dt);
     const occupees = new Set([...distantes.values()].map(d => d.cle));
@@ -453,28 +456,66 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const voir = (m, cle) => { const l = Math.hypot(m.position.x - P.x, m.position.z - P.z); if (!epave(cle) && l < d && Math.abs(m.position.y - P.y) < 2) { d = l; best = { m, cle }; } };
     for (const [cle, m] of affichees) voir(m, cle);
     for (const g of garees) voir(g.m, g.cle);
+    for (const l of lancees) if (Math.abs(l.s.v) < 5 && !l.s.enAir) voir(l.s.m, l.s.cle); // on peut la rattraper quand elle ralentit
     return best;
   };
   const monter = P => {
     const c = voisine(P); if (!c) return false;
+    const n = lancees.findIndex(l => l.s.m === c.m);
+    if (n >= 0) { // on reprend le volant d'une voiture encore en mouvement : elle garde sa vitesse
+      const [l] = lancees.splice(n, 1); moi = l.s;
+      P.x = l.P.x; P.y = l.P.y; P.z = l.P.z; P.ry = l.P.ry; P.vy = 0;
+      return true;
+    }
     const i = garees.findIndex(g => g.m === c.m);
+    const toit = garees[i]?.toit;
     if (i >= 0) garees.splice(i, 1); else { affichees.delete(c.cle); prises.add(c.cle); }
-    moi = { cle: c.cle, m: c.m, v: 0 };
+    moi = { cle: c.cle, m: c.m, v: 0, toit };
     c.m.userData.car = true; moteurs.add(c.m);
-    P.x = c.m.position.x; P.y = c.m.position.y; P.z = c.m.position.z; P.ry = c.m.rotation.y; P.vy = 0;
+    P.x = c.m.position.x; P.y = c.m.position.y - (toit ? 1.57 : 0); P.z = c.m.position.z; P.ry = c.m.rotation.y; P.vy = 0;
     return true;
   };
+  const garer = (s, y) => { // la voiture reste là, à l'arrêt
+    s.v = 0; s.m.userData.driver = null; s.m.userData.speed = 0; s.m.rotation.x = 0; s.m.rotation.z = s.toit ? Math.PI : 0;
+    s.m.position.y = floorAt(s.m.position.x, s.m.position.z, y + 0.5) + 0.17 + (s.toit ? 1.4 : 0); // pas de voiture qui flotte
+    garees.push(s);
+    if (garees.length > 4) { const g = garees.shift(); scene.remove(g.m); prises.delete(g.cle); }
+  };
+  // côté de sortie : conducteur (à gauche), ou à droite si un mur gêne, 0 si les deux sont bouchés
+  const porte = (P, ecart) => [1, -1].find(c => { const x = P.x + Math.cos(P.ry) * ecart * c, z = P.z - Math.sin(P.ry) * ecart * c; return !map.around(x, z).some(b => b.h > P.y + 0.5 && map.inside(b, x, z, 0.4)); }) || 0;
   const descendre = P => {
     if (!moi) return;
-    moi.m.userData.driver = null; moi.m.rotation.x = moi.m.rotation.z = 0;
-    moi.m.position.y = floorAt(moi.m.position.x, moi.m.position.z, P.y + 0.5) + 0.17; // pas de voiture qui flotte
-    garees.push(moi);
-    if (garees.length > 4) { const g = garees.shift(); scene.remove(g.m); prises.delete(g.cle); }
-    moi = null;
-    // on sort côté conducteur (à gauche), ou à droite si un mur gêne
-    const libre = s => { const x = P.x + Math.cos(P.ry) * 2 * s, z = P.z - Math.sin(P.ry) * 2 * s; return !map.around(x, z).some(b => b.h > P.y + 0.5 && map.inside(b, x, z, 0.4)) && [x, z]; };
-    const sortie = libre(1) || libre(-1);
-    if (sortie) [P.x, P.z] = sortie;
+    const s = moi; moi = null;
+    garer(s, P.y);
+    const c = porte(P, 2), ry = P.ry;
+    P.x += Math.cos(ry) * 2 * c; P.z -= Math.sin(ry) * 2 * c;
+  };
+  // saut en marche : la voiture continue seule ; renvoie l'élan que garde le joueur
+  const sauter = P => {
+    if (!moi) return null;
+    const s = moi; moi = null;
+    const cap = s.cap ?? P.ry, c = porte(P, 1.7), ry = P.ry;
+    lancees.push({ s, P: { x: P.x, y: P.y, z: P.z, ry, vy: 0 }, age: 0, calme: 0 });
+    if (lancees.length > 3) { const l = lancees.shift(); garer(l.s, l.P.y); }
+    s.m.userData.driver = "seule"; // le moteur s'entend encore
+    P.x += Math.cos(ry) * 1.7 * c; P.z -= Math.sin(ry) * 1.7 * c;
+    return { vx: Math.sin(cap) * s.v + Math.cos(ry) * 3 * c, vz: Math.cos(cap) * s.v - Math.sin(ry) * 3 * c, vy: s.vy || 0, vitesse: Math.abs(s.v) };
+  };
+  // fait avancer les voitures abandonnées avec la même physique que la conduite ; renvoie leurs chocs
+  const seules = (dt, bornes) => {
+    const chocs = [];
+    for (let i = lancees.length - 1; i >= 0; i--) {
+      const l = lancees[i], s = l.s; l.age += dt;
+      if (epave(s.cle)) { lancees.splice(i, 1); garer(s, l.P.y); continue; }
+      const garde = moi; moi = s;
+      const v = conduire(dt, l.P, 0, false, false, l.age > 20, bornes); // après 20 s, frein à main
+      moi = garde;
+      s.m.userData.speed = v;
+      if (s.coup || s.impact > 12) chocs.push({ cle: s.cle, coup: s.coup, choc: s.impact });
+      l.calme = !s.enAir && Math.abs(v) < 0.4 ? l.calme + dt : 0;
+      if (l.calme > 0.5 || (l.age > 30 && !s.enAir)) { lancees.splice(i, 1); garer(s, l.P.y); }
+    }
+    return chocs;
   };
   const borner = (v, a, b) => Math.max(a, Math.min(b, v));
   const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -501,8 +542,9 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const enVol = moi.enAir && moi.vol > 0.25; // un petit sursaut ne coupe pas le volant
     if (!enVol) v -= 16 * pente * dt;
     // dérapage : vite, en tournant, avec le frein (ou Espace sur ordinateur)
-    moi.derive = !enVol && Math.abs(v) > 14 && Math.abs(volant) > 0.5 && (main || frein);
+    moi.derive = !enVol && !moi.toit && Math.abs(v) > 14 && Math.abs(volant) > 0.5 && (main || frein);
     if (enVol) v -= v * 0.02 * dt; // en l'air : ni moteur ni frein, juste l'air
+    else if (moi.toit && !moi.enAir) v -= Math.sign(v) * Math.min(Math.abs(v), 14 * dt); // sur le toit : ça racle
     else if (moi.derive) v -= Math.sign(v) * 7 * dt;
     else if (main) v -= Math.sign(v) * Math.min(Math.abs(v), 28 * dt);
     else if (gaz) v += (v < 0 ? 30 : (moi.m.userData.acc || 13) * f * Math.max(0, 1 - v / ((moi.m.userData.top || 42) * f + 2))) * dt;
@@ -517,8 +559,8 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       if (Math.abs(volant) < 0.25 || Math.sign(volant) !== moi.tenuV) moi.tenuV = 0;
       if (Math.abs(bascule) < 0.25 || Math.sign(bascule) !== moi.tenuB) moi.tenuB = 0;
       const tourne = moi.tenuV ? 0 : volant, penche = moi.tenuB || Math.abs(bascule) < 0.25 ? 0 : bascule;
-      moi.wy = borner((moi.wy || 0) * Math.exp(-dt * 1.2) - tourne * 8 * dt, -4.5, 4.5);
-      moi.wx = borner(moi.wx * Math.exp(-dt * 0.6) - penche * 12 * dt, -7, 7);
+      moi.wy = borner((moi.wy || 0) * Math.exp(-dt * 1.2) - tourne * 5 * dt, -1.4, 1.4); // en l'air : pas plus vite qu'au sol
+      moi.wx = borner(moi.wx * Math.exp(-dt * 0.6) - penche * 7 * dt, -3.5, 3.5);
       moi.wz *= Math.exp(-dt * 0.8);
       // sans commande, la voiture revient doucement vers sa trajectoire (le moteur pèse à l'avant)
       const nez = borner(-Math.atan2(moi.vy, Math.max(14, Math.abs(v))) * Math.sign(v), -0.4, 0.5);
@@ -526,18 +568,18 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       if (Math.abs(angle(moi.az)) < 0.9) moi.wz -= angle(moi.az) * 2 * dt;
       moi.vrille = (moi.vrille || 0) + Math.abs(moi.wy) * dt + (penche ? Math.abs(moi.wx) * dt : 0);
     }
-    const virage = enVol ? moi.wy * dt : -volant * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1) * (moi.derive ? 1.5 : 1);
+    const virage = enVol ? moi.wy * dt : moi.toit ? 0 : -volant * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1) * (moi.derive ? 1.5 : 1);
     const ry = P.ry + virage;
     const fx = Math.sin(moi.cap ?? ry), fz = Math.cos(moi.cap ?? ry);
     const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), sol = floorAt(x, z, P.y + 0.5);
     const noyade = !moi.enAir && sol < SEA + 0.3 && P.y - sol < 3; // la plage arrête la voiture, mais on peut tomber à l'eau de haut
     const bout = Math.sign(v) * 2.1;
     const mur = [-0.85, 0.85].some(c => { const px = x + fx * bout + fz * c, pz = z + fz * bout - fx * c; return map.around(px, pz).some(b => b.h > P.y + 0.5 && map.inside(b, px, pz)); });
-    const choc = [...affichees, ...garees.map(g => [g.cle, g.m])].find(([, m]) => { const d = Math.hypot(m.position.x - x, m.position.z - z); return d < 2.8 && d < Math.hypot(m.position.x - P.x, m.position.z - P.z) && Math.abs(m.position.y - P.y) < 2; });
+    const choc = [...affichees, ...libres()].find(([, m]) => { const d = Math.hypot(m.position.x - x, m.position.z - z); return d < 2.8 && d < Math.hypot(m.position.x - P.x, m.position.z - P.z) && Math.abs(m.position.y - P.y) < 2; });
     if (mur || choc || noyade) {
       const force = Math.abs(v);
       if (force > 6 && !noyade) moi.coup = { force, cote: Math.sign(v), autre: choc?.[0] };
-      v = -v * 0.2; } // mur, autre voiture ou mer : on rebondit
+      v = -v * 0.2; if (enVol) P.ry = ry; } // mur, autre voiture ou mer : on rebondit (en l'air, on continue de tourner)
     else { P.x = x; P.z = z; P.ry = ry; }
 
     // ---------- gravité : lourde, avec élan aux bosses, puis les suspensions encaissent ----------
@@ -550,8 +592,8 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     // on décolle au sommet d'une côte (élan vertical en trop) ou quand le sol se dérobe
     if (moi.enAir ? libre > dessous : libre > dessous + 0.35 || (vy - monte > 2.2 && libre > dessous + 0.004)) {
       if (!moi.enAir) { // décollage : la voiture garde le mouvement de rotation qu'elle avait
-        moi.ax = moi.sx + moi.bx; moi.az = moi.sz + moi.bz;
-        moi.wx = borner(moi.vsx || 0, -1.2, 1.2) + 0.15; moi.wz = borner(moi.vsz || 0, -1.2, 1.2); moi.wy = borner(virage / dt, -1, 1) * 0.5;
+        moi.ax = moi.sx + moi.bx; moi.az = moi.sz + moi.bz + (moi.toit ? Math.PI : 0);
+        moi.wx = borner(moi.vsx || 0, -1.2, 1.2) + 0.15; moi.wz = borner(moi.vsz || 0, -1.2, 1.2); moi.wy = borner(virage / dt, -1.4, 1.4);
         moi.tenuV = Math.abs(volant) > 0.25 ? Math.sign(volant) : 0; moi.tenuB = Math.abs(bascule) > 0.25 ? Math.sign(bascule) : 0;
       }
       moi.vy = Math.max(-55, (!moi.enAir && vy > 1 ? vy * 1.15 : vy) - g * dt);
@@ -562,7 +604,11 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       const atterrit = moi.enAir;
       P.y = dessous; moi.vol = 0;
       if (atterrit) {
-        const ex = angle(moi.ax - solX), ez = angle(moi.az - solZ), ecart = Math.max(Math.abs(ex), Math.abs(ez));
+        // retombé après un salto, nez vers l'arrière : on garde la direction du nez (même posture, écrite à l'endroit du nouveau cap)
+        if (Math.cos(moi.ax) < 0) { P.ry += Math.PI; moi.ax = Math.PI - moi.ax; moi.az += Math.PI; moi.wx = -moi.wx; }
+        moi.toit = Math.cos(moi.az) < 0;
+        const cibleZ = solZ + (moi.toit ? Math.PI : 0);
+        const ex = angle(moi.ax - solX), ez = angle(moi.az - cibleZ), ecart = Math.max(Math.abs(ex), Math.abs(ez));
         moi.bx = borner(ex, -0.35, 0.35); moi.bz = borner(ez, -0.3, 0.3); moi.bxv = borner(moi.wx, -3, 3); moi.bzv = borner(moi.wz, -3, 3);
         moi.sx = solX; moi.sz = solZ;
         moi.susV = -Math.min(choc, 16) * 0.16; // les suspensions s'écrasent
@@ -572,21 +618,22 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
         }
         if (ecart > 1) { moi.impact = Math.max(moi.impact, 16); v *= 0.3; moi.bx = moi.bz = moi.bxv = moi.bzv = 0; } // sur le nez ou sur le toit
         else if (ecart > 0.5) v *= 0.8;
+        if (moi.toit) { moi.impact = Math.max(moi.impact, 16); v *= 0.5; }
       }
       if (dessous < SEA && atterrit) { v = 0; moi.enAir = false; moi.vy = 0; }
       else if (atterrit && choc > 7) { // grosse chute : petit rebond
         moi.vy = monte + Math.min(5, choc * 0.18); P.y += 0.02; v *= choc > 14 ? 0.8 : 0.95;
-        moi.ax = solX + moi.bx; moi.az = solZ + moi.bz; moi.wx = moi.bxv * 0.4; moi.wz = moi.bzv * 0.4;
+        moi.ax = solX + moi.bx; moi.az = solZ + moi.bz + (moi.toit ? Math.PI : 0); moi.wx = moi.bxv * 0.4; moi.wz = moi.bzv * 0.4;
       } else { moi.enAir = false; moi.vy = atterrit ? monte : vy + (monte - vy) * Math.min(1, dt * 14); }
     }
-    // retour au sol de travers : la voiture glisse, puis les pneus raccrochent
+    // retour au sol : la voiture garde l'angle où elle est tournée et repart dans cette direction
     if (moi.cap != null && !moi.enAir) {
-      if (Math.cos(P.ry - moi.cap) < 0) { v = -v; moi.cap += Math.PI; }
-      const travers = angle(P.ry - moi.cap);
-      moi.cap += travers * Math.min(1, dt * 5 * adherence);
-      v -= v * Math.min(1, Math.abs(travers)) * 1.4 * dt;
-      if (Math.abs(travers) < 0.02) moi.cap = null;
+      v *= 0.6 + 0.4 * Math.max(0, Math.cos(P.ry - moi.cap)); // posée de travers : on perd un peu de vitesse
+      moi.cap = null;
     }
+    // coincé sur le toit : à l'arrêt, maintenir gauche ou droite pour se remettre sur les roues
+    moi.redresse = moi.toit && !moi.enAir && Math.abs(v) < 1 && Math.abs(volant) > 0.5 ? (moi.redresse || 0) + dt : 0;
+    if (moi.redresse > 1.5) { moi.toit = false; moi.redresse = 0; moi.susV = -2; }
     moi.v = v;
 
     // ---------- la caisse : suit le sol, s'écrase, se cabre à l'accélération, plonge au freinage, penche en virage ----------
@@ -603,9 +650,9 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       [moi.bx, moi.bxv] = ressort(moi.bx, moi.bxv, borner(-accel * 0.0028, -0.06, 0.07), 90, 9, dt);
       [moi.bz, moi.bzv] = ressort(moi.bz, moi.bzv, borner(lateral * 0.0035, -0.09, 0.09), 80, 8, dt);
     }
-    const rx = moi.enAir ? moi.ax : moi.sx + moi.bx, rz = moi.enAir ? moi.az : moi.sz + moi.bz;
+    const rx = moi.enAir ? moi.ax : moi.sx + moi.bx, rz = moi.enAir ? moi.az : moi.sz + moi.bz + (moi.toit ? Math.PI : 0);
     moi.tg = vole ? moi.ax : null; // envoyé aux autres joueurs
-    m.position.set(P.x, P.y + 0.17 + moi.sus + (vole ? 0.7 * (1 - Math.cos(rx) * Math.cos(rz)) : 0), P.z);
+    m.position.set(P.x, P.y + 0.17 + moi.sus + (vole || moi.toit ? 0.7 * (1 - Math.cos(rx) * Math.cos(rz)) : 0), P.z);
     m.rotation.set(rx, P.ry + (moi.glisse = (moi.glisse || 0) + ((moi.derive ? -volant * 0.5 : 0) - (moi.glisse || 0)) * Math.min(1, dt * 7)), rz);
     tourner(m, v, dt);
     return v;
@@ -623,14 +670,14 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     if (!d) { distantes.set(id, d = { cle, m: fabrique(cle % APPARENCES) }); const m = affichees.get(cle); if (m) { m.visible = false; reserve.push(m); affichees.delete(cle); } }
     const avance = Math.hypot(pos.x - d.m.position.x, pos.z - d.m.position.z), dy = pos.y + 0.1 - d.m.position.y;
     const nez = avance > 0.05 ? Math.max(-0.45, Math.min(0.6, -Math.atan2(dy, avance))) : 0;
-    d.m.rotation.x += (nez - d.m.rotation.x) * 0.15;
+    d.m.rotation.x += Math.atan2(Math.sin(nez - d.m.rotation.x), Math.cos(nez - d.m.rotation.x)) * 0.15; // pas de tour complet à l'envers après un salto
     d.m.position.set(pos.x, pos.y + 0.1, pos.z); d.m.rotation.y = ry;
     if (tg) { d.m.rotation.x = tg; d.m.position.y += 0.7 * (1 - Math.cos(tg)); }
   };
 
   return {
     update(t, dt, P, aPied) { rouler(t, dt, P, aPied); marcher(t, dt, P); },
-    pietons, toucher, vehicules, abimer, sante: cle => degats.get(cle)?.hp ?? 100, moteurs, proche: voisine, monter, descendre, donner, conduire, distante,
+    pietons, toucher, vehicules, abimer, sante: cle => degats.get(cle)?.hp ?? 100, moteurs, proche: voisine, monter, descendre, sauter, seules, donner, conduire, distante,
     get voiture() { return moi; }
   };
 }
@@ -1572,10 +1619,11 @@ export async function openSta3(net) {
     const near = () => jets.find(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)) && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
     const surface = (x, z, y) => Math.max(floorAt(x, z, y), SEA); // les appareils se posent sur l'eau et y flottent
     const canExit = () => P.y >= SEA && P.y <= Math.max(ground(), SEA) + 0.1 && Math.abs(speed3) <= 6;
-    let trafic = null, autoUi = false, camY = null;
-    const quitterAuto = () => { if (trafic?.voiture) trafic.descendre(P); };
+    let trafic = null, autoUi = false, camY = null, roule = null; // roule : roulade après un saut en marche
+    const quitterAuto = () => { roule = null; if (trafic?.voiture) trafic.descendre(P); };
     const board = () => {
-      if (trafic?.voiture) { if (Math.abs(trafic.voiture.v) < 5 && !trafic.voiture.enAir) quitterAuto(); return; }
+      if (trafic?.voiture) { if (Math.abs(trafic.voiture.v) < 5 && !trafic.voiture.enAir) quitterAuto(); else if (ko <= 0) sauterEnMarche(); return; }
+      if (roule) return;
       if (!ride && !near() && ko <= 0 && !climb) { if (trafic?.monter(P)) { camRy = P.ry; punchT = 0; struck = true; firing = false; setAim(false); chute = false; } return; }
       if (ride) { if (!canExit()) return; const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.userData.to = null; ride = null; pubVeh(k); P.x += Math.cos(P.ry) * 3; P.z -= Math.sin(P.ry) * 3; speed3 = vy = 0; return; }
       const j = near(); if (!j || ko > 0 || climb) return; j.userData.driver = uid; j.userData.to = null; ride = j; speed3 = jp = vy = 0; P.x = j.position.x; P.z = j.position.z; P.y = j.position.y; P.ry = j.rotation.y;
@@ -1800,7 +1848,7 @@ export async function openSta3(net) {
     let punchT = 0, punchN = "Punch_Jab", struck = true;
     const punch = () => {
       if (ride) return missile();
-      if (climb || punchT > 0 || ko > 0 || trafic.voiture) return;
+      if (climb || roule || punchT > 0 || ko > 0 || trafic.voiture) return;
       if (!useAmmo()) return;
       if (wi) { punches++; punchT = ARMS[wi][4]; struck = true; me3.k = 1; strike(); return; }
       punches++; punchN = punches % 2 ? "Punch_Jab" : "Punch_Cross"; struck = false;
@@ -2095,7 +2143,7 @@ export async function openSta3(net) {
     const borne = v => Math.max(-1.5, Math.min(1.5, v)); // juste avant la verticale, pour ne pas retourner l’image
     const regarder = (x, y) => { if (ride || trafic.voiture) { orbX -= x; orbY = borne(orbY + y); } else { yaw -= x; pitch = borne(pitch + y); } };
     const ground = () => map.around(P.x, P.z).reduce((t, b) => b.h <= P.y + 0.3 && map.inside(b, P.x, P.z) ? Math.max(t, b.h) : t, floorAt(P.x, P.z, P.y));
-    const jump = () => { if (!ride && !trafic.voiture && !climb && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
+    const jump = () => { if (!ride && !trafic.voiture && !climb && !roule && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
     on(window, "keydown", e => { if (e.ctrlKey || e.metaKey) return; e.stopPropagation(); e.preventDefault(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
     on(window, "keyup", e => { keys[e.code] = false; }, true);
     const maintien = (bouton, etat) => { // vrai tant que le doigt posé sur CE bouton n'est pas levé
@@ -2208,6 +2256,80 @@ export async function openSta3(net) {
 
     const RAD = 0.42;
     let last = performance.now();
+    // ---------- saut d'une voiture en marche ----------
+    const sauterEnMarche = () => {
+      const fov = cam.fov - 60, recul = cam.position.clone().sub(new THREE.Vector3(P.x, P.y, P.z));
+      const e = trafic.sauter(P); if (!e) return;
+      const h = Math.hypot(e.vx, e.vz), k = h ? Math.min(h * 0.75, 22) / h : 0;
+      if (h > 0.5) P.ry = Math.atan2(e.vx, e.vz);
+      yaw = camRy + orbX + Math.PI; pitch = 0.35; orbX = orbY = 0; // la caméra reste derrière
+      P.y += 0.6; P.vy = Math.max(e.vy, 0) + 2.5;
+      roule = { t: 0, vx: e.vx * k, vz: e.vz * k, vitesse: e.vitesse, angle: 0, touche: false, releve: null, poussiere: 0, fov, recul };
+      braking = gas = firing = false; punchT = 0; struck = true; setAim(false); chute = false;
+    };
+    const roulade = dt => {
+      const r = roule; r.t += dt;
+      const autos = trafic.vehicules();
+      const n = Math.max(1, Math.ceil(Math.hypot(r.vx, r.vz) * dt / 0.2)); // petits pas : on ne traverse rien
+      const heurte = (nx, nz) => { const contre = r.vx * nx + r.vz * nz; if (contre < 0) { r.vx = (r.vx - contre * nx) * 0.6; r.vz = (r.vz - contre * nz) * 0.6; } };
+      for (let i = 0; i < n; i++) {
+        P.x += r.vx * dt / n; P.z += r.vz * dt / n;
+        for (const b of map.around(P.x, P.z)) {
+          if (b.h - P.y <= 0.3 || !map.inside(b, P.x, P.z, RAD)) continue;
+          const [u, v] = map.local(b, P.x, P.z), cu = Math.max(-b.hw, Math.min(b.hw, u)), cv = Math.max(-b.hd, Math.min(b.hd, v)), eu = u - cu, ev = v - cv, d = Math.hypot(eu, ev);
+          if (d >= RAD || !d) continue;
+          const [bx, bz] = map.world(b, cu, cv), [ux, uz] = map.world(b, cu + eu / d, cv + ev / d);
+          [P.x, P.z] = map.world(b, cu + eu / d * RAD, cv + ev / d * RAD);
+          heurte(ux - bx, uz - bz);
+        }
+        for (const a of autos) {
+          const ex = P.x - a.p.x, ez = P.z - a.p.z, d = Math.hypot(ex, ez);
+          if (!d || d >= 1.5 || Math.abs(P.y - a.p.y) > 1.6) continue;
+          P.x = a.p.x + ex / d * 1.5; P.z = a.p.z + ez / d * 1.5; heurte(ex / d, ez / d);
+        }
+      }
+      P.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, P.x)); P.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, P.z));
+      P.vy -= 18 * dt; P.y += P.vy * dt;
+      const gy = ground(), auSol = P.y <= gy || (r.touche && P.vy <= 0 && P.y - gy < 0.6), eau = gy < SEA;
+      if (auSol) {
+        if (!r.touche) { // premier contact : la vitesse et la hauteur font mal
+          r.touche = true;
+          if (!eau) damage(Math.round(Math.max(0, r.vitesse - 18) * 1.5 + Math.max(0, -P.vy - 11) * 9));
+          sfx("pas", new THREE.Vector3(P.x, gy, P.z));
+        }
+        P.y = gy; P.vy = 0;
+      }
+      const v = Math.hypot(r.vx, r.vz), reste = Math.max(0, v - (eau && P.y < SEA ? 30 : auSol ? 13 : 1) * dt), k = v ? reste / v : 0;
+      r.vx *= k; r.vz *= k;
+      if (auSol && !eau && reste > 4 && (r.poussiere -= dt) <= 0) { r.poussiere = 0.07; fire(new THREE.Vector3(P.x + (Math.random() - 0.5) * 0.8, P.y + 0.15, P.z + (Math.random() - 0.5) * 0.8), 0.2 + Math.random() * 0.2, 0xb9ab90, 0.35); }
+      if (!r.releve) {
+        r.angle += Math.max(6, Math.min(11, reste / 0.8)) * dt;
+        if ((auSol && reste < 2.5 && r.t > 0.6) || r.t > 6) r.releve = { t: 0, de: r.angle, a: Math.ceil((r.angle + 0.8) / (Math.PI * 2)) * Math.PI * 2 };
+      } else {
+        const q = r.releve; q.t += dt;
+        const u = Math.min(1, q.t / 0.5);
+        r.angle = q.de + (q.a - q.de) * u * (2 - u);
+        if (u >= 1) roule = null;
+      }
+    };
+    // le corps se met en boule (os pliés par-dessus l'animation) et tourne autour de son centre
+    const plis = [["Spine", 0.55], ["Chest", 0.45], ["Neck", 0.35], ["Head", 0.3], ["UpperArm_L", -0.9], ["UpperArm_R", -0.9], ["LowerArm_L", -1.4], ["LowerArm_R", -1.4], ["UpperLeg_L", -1.9], ["UpperLeg_R", -1.9], ["LowerLeg_L", 2.1], ["LowerLeg_R", 2.1]];
+    let os = null; const avantPli = [];
+    const deplier = () => { while (avantPli.length) { const [o, q] = avantPli.pop(); o.quaternion.copy(q); } };
+    const bouler = () => {
+      const r = roule, k = r.releve ? Math.max(0, 1 - r.releve.t / 0.5) : Math.min(1, r.t / 0.18), c = 0.9, h = c - 0.4 * k, a = r.angle;
+      player.position.set(P.x - Math.sin(P.ry) * c * Math.sin(a), P.y + h - c * Math.cos(a), P.z - Math.cos(P.ry) * c * Math.sin(a));
+      player.rotation.set(a, P.ry, 0, "YXZ");
+      player.updateMatrixWorld(true);
+      os ||= plis.map(([nom, pli]) => [findBone([nom]), pli]).filter(e => e[0]); // parents d'abord
+      const axe = new THREE.Vector3(1, 0, 0).applyQuaternion(player.quaternion);
+      for (const [o, pli] of os) {
+        avantPli.push([o, o.quaternion.clone()]);
+        const monde = new THREE.Quaternion().setFromAxisAngle(axe, pli * k).multiply(o.getWorldQuaternion(new THREE.Quaternion()));
+        o.quaternion.copy(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(monde));
+        o.updateMatrixWorld(true);
+      }
+    };
     const ball = (to, color, size, x, y, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), new THREE.MeshBasicMaterial({ color })); m.position.set(x, y, z); to.add(m); return m; };
     // ---------- cratères et immeubles abîmés (partagés, réparés après 10 min) ----------
     let damages = {}, dmgN = Math.floor(Math.random() * 20), craters = [], nextCheck = 0, dmgSig = "", damaged = [];
@@ -2353,7 +2475,9 @@ export async function openSta3(net) {
       life.style.width = hp + "%"; life.style.background = hp > 25 ? "#5cb85c" : "#d9342b"; flash.style.opacity = hurt * 2.5;
       wasted.style.display = ko > 0 && ko < 3.2 ? "block" : "none"; renderer.domElement.style.filter = ko > 0 ? "grayscale(1)" : "";
       restoreClimbPose(actor);
+      deplier();
       if (ride && ko > 0) crash();
+      if (ko > 0 || ride) roule = null;
       if (ko > 0) quitterAuto();
       tickCraft(dt);
       shield = Math.max(0, shield - dt);
@@ -2373,6 +2497,7 @@ export async function openSta3(net) {
         }
         if (choc > 12) { hurtCar(auto.cle, Math.round((choc - 12) * 4), 1); if (choc > 15) damage(Math.round((choc - 15) * 4)); }
       }
+      else if (roule) roulade(dt);
       else if (climb) {
         climb.t = Math.min(1, climb.t + dt / climb.duration);
         const p = climbTrack(climb, climb.t); P.x = p.x; P.z = p.z; P.y = p.y;
@@ -2396,6 +2521,10 @@ export async function openSta3(net) {
         P.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, P.x)); P.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, P.z)); // on peut marcher sur toute la carte, et nager
         if (!climb) { P.vy -= 18 * dt; if (chute) P.vy = Math.max(P.vy, -5); P.y += P.vy * dt; const gy = ground(); if (P.y <= gy || (grounded && P.vy <= 0 && P.y - gy < 0.6)) { if (P.vy < -11 && ko <= 0 && gy > SEA - 1) damage(Math.round((-P.vy - 11) * 9)); P.y = gy; P.vy = 0; chute = false; } }
       }
+      for (const c of trafic.seules(dt, BOUNDS)) { // les voitures abandonnées s'abîment aussi
+        if (c.coup) { const n = Math.round((c.coup.force - 5) * 1.3); hurtCar(c.cle, n, c.coup.cote); if (c.coup.autre !== undefined) hurtCar(c.coup.autre, n, -c.coup.cote); }
+        if (c.choc > 12) hurtCar(c.cle, Math.round((c.choc - 12) * 4), 1);
+      }
       const air = !climb && P.y > ground() + 0.05;
       if (climb) { punchT = 0; struck = true; } // l’escalade interrompt le coup
       if (punchT > 0) { punchT -= dt; if (!struck && punchT < 0.3) { struck = true; strike(); } }
@@ -2403,11 +2532,11 @@ export async function openSta3(net) {
         const ex = P.x - q.root.position.x, ez = P.z - q.root.position.z, d = Math.hypot(ex, ez);
         if (!climb && !trafic.voiture && q.down <= 0 && d && d < 0.65 && Math.abs(P.y - q.root.position.y) < 1.6) { P.x += ex / d * (0.65 - d); P.z += ez / d * (0.65 - d); }
       }
-      updateNpcs(dt, now); trafic.update((Date.now() + skew) / 1000, dt, P, !ride && !trafic.voiture && !climb && ko <= 0); updateRemotes(dt, now); send(now, moving && !climb ? speed : 0);
+      updateNpcs(dt, now); trafic.update((Date.now() + skew) / 1000, dt, P, !ride && !trafic.voiture && !climb && !roule && ko <= 0); updateRemotes(dt, now); send(now, roule ? 6.5 : moving && !climb ? speed : 0);
       if (ride && now - vehSent > 100) { vehSent = now; ride.userData.thrust = gas || keys.Space ? 1 : 0; pubVeh(jets.indexOf(ride)); }
       if (fxDirty && now - fxSent > 80) { fxSent = now; fxDirty = false; set(R(`${WORLD}/fx/${uid}`), { s: SESS, l: JSON.stringify(out) }).catch(fail); }
       if (!climb && !ride && !trafic.voiture) unclip(P, P.y);
-      const want = climb ? "Idle_Loop" : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
+      const want = climb || roule ? "Idle_Loop" : air ? "Jump_Loop" : moving ? (run ? "Sprint_Loop" : "Walk_Loop") : "Idle_Loop";
       for (const n in acts) { // le coup pèse bien plus lourd que la marche sur le haut du corps
         const goal = n.startsWith("Hit") ? (hurt > 0.05 ? 8 : 0) : n.startsWith("Punch") ? (punchT > 0.08 && n === punchN ? 8 : 0) : (n === want ? 1 : 0);
         weights[n] += (goal - weights[n]) * Math.min(1, dt * (/^(Punch|Hit)/.test(n) ? 18 : 10)); acts[n].setEffectiveWeight(weights[n]); }
@@ -2415,16 +2544,17 @@ export async function openSta3(net) {
       fall += ((ko > 0 ? 1 : 0) - fall) * Math.min(1, dt * 5);
       player.position.set(P.x, P.y + fall * 0.14, P.z); player.rotation.set(-fall * Math.PI / 2, P.ry, 0, "YXZ");
       if (climb) poseModelClimb(actor, climb, RAD);
+      if (roule) bouler();
       if (firing && (ride || wi === 3 || wi === 4 || wi === 7)) punch();
-      if (aiming && !climb && ko <= 0 && isGun(wi)) { P.ry = yaw + Math.PI; player.rotation.y = P.ry; }
+      if (aiming && !climb && !roule && ko <= 0 && isGun(wi)) { P.ry = yaw + Math.PI; player.rotation.y = P.ry; }
       model.visible = !ride && !trafic.voiture;
-      hold(me3, model, wi, P.ry, !ride && !trafic.voiture && !climb && ko <= 0, aiming ? -Math.sin(pitch) : 0);
+      hold(me3, model, wi, P.ry, !ride && !trafic.voiture && !climb && !roule && ko <= 0, aiming ? -Math.sin(pitch) : 0);
       for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) { const t = 1 - Math.max(0, e.life) / e.total; e.mesh.position.lerpVectors(e.from, e.to, e.ease ? Math.pow(t, e.ease) : t); } if (e.trail !== undefined && (e.trail -= dt) <= 0) { e.trail = 0.025; fire(e.mesh.position, 0.22, 0xff9a22, 0.08); fire(e.mesh.position, 0.32, 0xbbbbbb, 0.55); } if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (!e.mesh.userData.shared) { if (e.mesh.geometry) e.mesh.geometry.dispose(); if (e.mesh.material?.dispose) e.mesh.material.dispose(); } fx.splice(k, 1); if (e.done) e.done(); } }
       let far = 0.6;
       const haut = Math.max(0.05, pitch), at = k => [P.x + Math.sin(yaw) * Math.cos(haut) * k, P.y + 1.3 + Math.sin(haut) * k, P.z + Math.cos(yaw) * Math.cos(haut) * k];
       while (far < 6.5) { const [x, y, z] = at(far + 0.2); if (y < relief(x, z) + 0.2 || map.around(x, z).some(q => y < q.h + 0.15 && map.inside(q, x, z, 0.15))) break; far += 0.2; }
       cam.position.set(...at(far));
-      const sight = aiming && isGun(wi) && ko <= 0;
+      const sight = aiming && !roule && isGun(wi) && ko <= 0;
       cross.style.display = sight ? "block" : "none";
       const fov = sight ? 45 : 60; if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
       if (sight) { // caméra à l'épaule
@@ -2433,6 +2563,12 @@ export async function openSta3(net) {
         cam.lookAt(cam.position.clone().add(d));
       } else if (pitch < 0.05) cam.lookAt(cam.position.x - Math.sin(yaw) * Math.cos(pitch), cam.position.y - Math.sin(pitch), cam.position.z - Math.cos(yaw) * Math.cos(pitch));
       else cam.lookAt(P.x, P.y + 1.2, P.z);
+      if (roule && roule.t < 0.6) { // la caméra glisse de la voiture vers le joueur, sans à-coup
+        const u = roule.t / 0.6, doux = u * u * (3 - 2 * u);
+        cam.position.lerpVectors(new THREE.Vector3(P.x, P.y, P.z).add(roule.recul), cam.position.clone(), doux);
+        cam.lookAt(P.x, P.y + 1.2, P.z);
+        cam.fov = 60 + roule.fov * (1 - doux); cam.updateProjectionMatrix();
+      }
       flightUi();
       if (ride) { // caméra qui suit avec un léger retard, s'incline dans les virages et s'ouvre avec la vitesse
         const k = Math.min(1, dt * 4);
@@ -2458,17 +2594,17 @@ export async function openSta3(net) {
       if (!auto) camY = null;
       if (auto) { // caméra derrière la voiture
         camRy += Math.atan2(Math.sin((auto.cap ?? P.ry) - camRy), Math.cos((auto.cap ?? P.ry) - camRy)) * Math.min(1, dt * 4);
-        const back = 9 + Math.abs(auto.v) * 0.08, x = P.x - Math.sin(camRy) * back, z = P.z - Math.cos(camRy) * back;
+        const back = 9 + Math.abs(auto.v) * 0.08, haut = 3.8, x = P.x - Math.sin(camRy) * back, z = P.z - Math.cos(camRy) * back;
         if (camY === null || Math.abs(camY - P.y) > 8) camY = P.y;
         camY += (P.y - camY) * Math.min(1, dt * 4);
-        cam.position.set(x, Math.max(floorAt(x, z) + 0.8, camY + 3.8), z); cam.lookAt(P.x, (camY + P.y) / 2 + 1.3, P.z);
-        if (orbX || orbY) orbite(camRy + orbX, back, 3.8, 0);
+        cam.position.set(x, Math.max(floorAt(x, z) + 0.8, camY + haut), z); cam.lookAt(P.x, (camY + P.y) / 2 + 1.3, P.z);
+        if (orbX || orbY) orbite(camRy + orbX, back, haut, 0);
         cam.fov = 60 + Math.abs(auto.v) * 0.3; cam.updateProjectionMatrix();
         cross.style.display = "none"; hud.textContent = `${Math.round(Math.abs(auto.v) * 3.6)} km/h · état ${Math.max(0, Math.ceil(trafic.sante(auto.cle)))} %`;
       }
-      const conduite = !ride && (auto ? Math.abs(auto.v) < 5 : !near() && !climb && ko <= 0 && !!trafic.proche(P));
-      jetB.style.display = (ride ? canExit() : auto ? conduite : !!near() || conduite) ? "block" : "none";
-      jetB.textContent = ride || auto ? "Descendre (E)" : near() ? "Piloter (E)" : "Conduire (E)";
+      const conduite = !ride && !roule && (auto ? ko <= 0 : !near() && !climb && ko <= 0 && !!trafic.proche(P));
+      jetB.style.display = (ride ? canExit() : auto ? conduite : !roule && (!!near() || conduite)) ? "block" : "none";
+      jetB.textContent = auto && (Math.abs(auto.v) >= 5 || auto.enAir) ? "Sauter (E)" : ride || auto ? "Descendre (E)" : near() ? "Piloter (E)" : "Conduire (E)";
       if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake * 0.9; cam.position.y += (Math.random() - 0.5) * shake * 0.9; shake = Math.max(0, shake - dt * 1.8); }
       cam.updateMatrixWorld();
       ear = cam.position; engineSound([...jets, ...trafic.moteurs]); extras(dt, now);

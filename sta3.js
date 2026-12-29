@@ -425,13 +425,16 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     pente = Math.abs(pente) > 0.65 ? 0 : pente; // un bord de pont ou un fossé n'est pas une pente
     const enVol = moi.enAir && moi.vol > 0.25; // un petit sursaut ne coupe pas le volant
     if (!enVol) v -= 16 * pente * dt;
+    // dérapage : vite, en tournant, avec le frein (ou Espace sur ordinateur)
+    moi.derive = !enVol && Math.abs(v) > 14 && Math.abs(volant) > 0.5 && (main || frein);
     if (enVol) { /* en l'air : ni moteur ni frein */ }
+    else if (moi.derive) v -= Math.sign(v) * 7 * dt;
     else if (main) v -= Math.sign(v) * Math.min(Math.abs(v), 28 * dt);
     else if (gaz) v += (v < 0 ? 30 : 13 * f * (1 - v / 42)) * dt;
     else if (frein) v -= (v > 0.5 ? 26 * adherence : 7) * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), (2 + Math.abs(v) * 0.08) * dt);
     v = Math.max(-9, Math.min(40 * f, v));
-    const ry = P.ry - (enVol ? 0 : volant) * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1);
+    const ry = P.ry - (enVol ? 0 : volant) * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1) * (moi.derive ? 1.5 : 1);
     const fx = Math.sin(ry), fz = Math.cos(ry);
     const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), sol = floorAt(x, z, P.y + 0.5);
     const noyade = !moi.enAir && sol < SEA + 0.3 && P.y - sol < 3; // la plage arrête la voiture, mais on peut tomber à l'eau de haut
@@ -461,7 +464,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     }
     moi.v = v;
     const m = moi.m;
-    m.position.set(P.x, P.y + 0.17, P.z); m.rotation.y = P.ry;
+    m.position.set(P.x, P.y + 0.17, P.z); m.rotation.y = P.ry + (moi.glisse = (moi.glisse || 0) + ((moi.derive ? -volant * 0.5 : 0) - (moi.glisse || 0)) * Math.min(1, dt * 7));
     const nez = enVol ? Math.max(-0.45, Math.min(0.6, -Math.atan2(moi.vy, Math.max(14, Math.abs(v))) * Math.sign(v))) : -Math.atan(pente);
     m.rotation.x += (nez - m.rotation.x) * Math.min(1, dt * (enVol ? 4 : 12));
     tourner(m, v, dt);
@@ -535,6 +538,8 @@ function creerPlus(o) {
     if (panneau.style.display !== "none") { panneau.style.display = "none"; return; }
     if (document.pointerLockElement) document.exitPointerLock();
     panneau.textContent = ""; panneau.style.display = "block";
+    const meilleurs = Object.values(records.cascade || {}).sort((a, b) => b.t - a.t).slice(0, 3), c = document.createElement("div");
+    c.textContent = "Cascades : " + (meilleurs.map((r, k) => `${k + 1}. ${r.n} ${r.t}`).join(" · ") || "aucun record"); panneau.appendChild(c);
     COURSES.forEach(([nom], i) => {
       const top = Object.values(records[i] || {}).sort((a, b) => a.t - b.t).slice(0, 3);
       bouton(panneau, nom, () => { if (rejoindre(i)) set(R(`${WORLD}/race`), { i, n: name || "?", u: uid, at: Math.round(heure() * 1000) }).catch(rien); });
@@ -774,6 +779,11 @@ function creerPlus(o) {
         ligne.set(de, vers).closestPointToPoint(centre, true, proche);
         if (proche.distanceTo(centre) < 1.6 && --c.pv <= 0) { c.mort = 60; c.root.rotation.z = Math.PI; }
       }
+    },
+    cascade(total) { // meilleure série de chaque joueur, visible par tous (t = les points)
+      if (total <= (records.cascade?.[uid]?.t || 0)) return false;
+      set(R(`${WORLD}/records/cascade/${uid}`), { n: name || "?", t: total }).catch(rien);
+      return true;
     },
     maj(dt, now) { organisateur(dt); courir(now); marais(dt); return meteo(dt); }
   };
@@ -1853,7 +1863,7 @@ export async function openSta3(net) {
       const n2 = v => Math.round(v * 100) / 100; // vc = compteur de coups
       const state = [P.x, P.y, P.z, P.ry, speed, punches, wi, ride ? 1 : 0, ko > 0, chute, trafic.voiture?.cle ?? -1].map(v => Number(v).toFixed(2)).join();
       if (state === lastState && now - lastBeat < 2000) return; lastState = state; lastBeat = now;
-      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(P.ry), s: n2(speed), vc: punches * 10 + (ride ? (ride.userData.heli ? 9 : 7) : wi === 7 ? 8 : wi), d: ko > 0 ? 1 : 0, ...(trafic.voiture ? { p: 2 + trafic.voiture.cle } : chute && { p: 1 }), t: Date.now() }).catch(fail);
+      set(R(mine), { n: name, x: n2(P.x), y: n2(P.y), z: n2(P.z), ry: n2(trafic.voiture ? trafic.voiture.m.rotation.y : P.ry), s: n2(speed), vc: punches * 10 + (ride ? (ride.userData.heli ? 9 : 7) : wi === 7 ? 8 : wi), d: ko > 0 ? 1 : 0, ...(trafic.voiture ? { p: 2 + trafic.voiture.cle } : chute && { p: 1 }), t: Date.now() }).catch(fail);
     };
     const updateRemotes = (dt, now) => {
       for (const [id, q] of remotes) {
@@ -1959,6 +1969,33 @@ export async function openSta3(net) {
     on(window, "keydown", e => { if (e.code === "KeyV" && !e.repeat) setAim(!aiming && !ride); }, true);
     const brakeB = el("right:100px;bottom:120px;width:64px;height:64px;line-height:64px;text-align:center;border-radius:50%;background:#0007;color:#fff;font:700 13px sans-serif;display:none", "FREIN");
     const hud = el("left:12px;top:calc(70px + env(safe-area-inset-top));color:#fff;font:700 15px sans-serif;text-shadow:0 1px 3px #000;display:none");
+    // ---------- cascades : sauts et dérapages ----------
+    const score = el("left:0;right:0;top:calc(108px + env(safe-area-inset-top));text-align:center;pointer-events:none;color:#ffd21f;font:900 22px sans-serif;text-shadow:0 1px 4px #000;display:none");
+    let fig = { pts: 0, n: 0, air: 0, haut: 0, derive: false, pause: 0 }, annonce = 0;
+    const zero = () => { fig = { pts: 0, n: 0, air: 0, haut: 0, derive: false, pause: 0 }; };
+    const dire = (texte, duree) => { score.textContent = texte; score.style.display = "block"; annonce = duree; };
+    const cascades = (dt, auto) => {
+      if (annonce > 0 && (annonce -= dt) <= 0) score.style.display = "none";
+      if (!auto) return zero();
+      if (auto.coup || auto.impact > 12) { // choc : la série est perdue
+        if (fig.pts) dire("Raté !", 1.5);
+        return zero();
+      }
+      if (auto.enAir) { fig.air += dt; fig.haut = Math.max(fig.haut, auto.vol || 0); }
+      else {
+        if (fig.air > 0.5) { fig.pts += fig.air * 100 + fig.haut * 50; fig.n++; fig.pause = 1.5; }
+        fig.air = fig.haut = 0;
+      }
+      if (auto.derive) { if (!fig.derive) fig.n++; fig.pts += Math.abs(auto.v) * dt * 5; fig.pause = 1.5; }
+      fig.derive = auto.derive;
+      if (!fig.pts) return;
+      const fois = Math.min(5, fig.n), total = Math.round(fig.pts * fois);
+      if (!auto.enAir && !auto.derive && (fig.pause -= dt) <= 0) {
+        if (total >= 50) dire(plus.cascade(total) ? `Record ! ${total} points` : `+ ${total} points`, 2.5);
+        return zero();
+      }
+      dire(`${Math.round(fig.pts)}${fois > 1 ? ` × ${fois}` : ""}`, 0.3);
+    };
     on(brakeB, "pointerdown", () => { braking = true; }); on(window, "pointerup", () => { braking = false; }); on(window, "pointercancel", () => { braking = false; });
     let flying = false;
     const flightUi = () => { // en avion : seule arme, le missile
@@ -2263,6 +2300,7 @@ export async function openSta3(net) {
         hud.textContent = `${Math.round(Math.abs(speed3) * 6)} km/h · ${Math.round(P.y - SEA)} m${ride.userData.side ? (ride.userData.heli ? " · ROTOR ABÎMÉ" : " · AILE CASSÉE") : ""}`;
       }
       const auto = trafic.voiture;
+      cascades(dt, auto);
       if (!!auto !== autoUi) {
         autoUi = !!auto; orbX = orbY = 0;
         jumpB.textContent = auto ? "GAZ" : "SAUT"; brakeB.textContent = "FREIN"; brakeB.style.display = hud.style.display = auto ? "block" : "none";

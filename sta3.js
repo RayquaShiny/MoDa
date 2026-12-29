@@ -657,8 +657,13 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     tourner(m, v, dt);
     return v;
   }
-  const donner = (P, x, z, ry) => { // voiture au hasard, posée sous le joueur
-    const cle = 9000000 + Math.floor(Math.random() * 900000), m = fabrique(cle % APPARENCES), y = floorAt(x, z, 1e5);
+  const donner = (P, x, z, ry, meilleure) => { // voiture au hasard (ou la plus rapide), posée sous le joueur
+    let cle = 9000000 + Math.floor(Math.random() * 900000);
+    if (meilleure && charges.length) { // le numéro fixe le modèle : les autres joueurs voient la même voiture
+      const top = charges.reduce((b, c, i) => c.userData.top > charges[b].userData.top ? i : b, 0);
+      cle += top - cle % charges.length;
+    }
+    const m = fabrique(cle % APPARENCES), y = floorAt(x, z, 1e5);
     m.position.set(x, y + 0.17, z); m.rotation.set(0, ry, 0);
     garees.push({ cle, m, v: 0 }); P.x = x; P.y = y; P.z = z; monter(P);
   };
@@ -1994,7 +1999,7 @@ export async function openSta3(net) {
     const wasted = el("left:0;right:0;top:38%;text-align:center;pointer-events:none;font:900 64px Impact,sans-serif;letter-spacing:4px;color:#c8202a;text-shadow:0 0 6px #000;display:none", "WASTED");
     // panneau admin et AK-47 OG : réservés aux owners
     const adminB = el("right:12px;top:calc(84px + env(safe-area-inset-top));padding:8px 12px;border-radius:8px;background:#000a;color:#fff;font:700 13px sans-serif", "ADMIN");
-    const panel = el("right:12px;top:calc(124px + env(safe-area-inset-top));padding:10px;border-radius:10px;background:#000d;display:none"), rageB = document.createElement("button");
+    const panel = el("right:12px;top:calc(124px + env(safe-area-inset-top));padding:10px;border-radius:10px;background:#000d;display:none;max-height:calc(100% - 140px);overflow-y:auto;z-index:6"), rageB = document.createElement("button");
     rageB.style.cssText = "padding:10px;border:0;border-radius:8px;background:#c8202a;color:#fff;font:700 14px sans-serif"; panel.appendChild(rageB);
     const label = () => { rageB.textContent = rage ? "Calmer les civils" : "Tous les civils nous attaquent"; };
     let timeMode = "auto", skew = 0;
@@ -2156,7 +2161,7 @@ export async function openSta3(net) {
     const cross = el("left:50%;top:50%;width:22px;height:22px;margin:-11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 3px #000;pointer-events:none;display:none", "");
     const aimB = el("right:180px;bottom:100px;padding:10px 14px;border-radius:20px;background:#000a;color:#fff;font:700 14px sans-serif", "Viser");
     const setAim = v => { aiming = v; aimB.style.background = v ? "#c8202a" : "#000a"; };
-    const jetB = el("left:50%;margin-left:-70px;bottom:180px;width:140px;text-align:center;padding:10px;border-radius:20px;background:#c8202a;color:#fff;font:700 14px sans-serif;display:none");
+    const jetB = el("right:150px;bottom:200px;width:140px;text-align:center;padding:10px;border-radius:20px;background:#c8202a;color:#fff;font:700 14px sans-serif;display:none");
     on(jetB, "pointerdown", board); on(window, "keydown", e => { if (e.code === "KeyE" && !e.repeat) board(); }, true);
     maintien(jumpB, v => { gas = v; });
     on(aimB, "pointerdown", () => setAim(!aiming && !ride));
@@ -2440,7 +2445,7 @@ export async function openSta3(net) {
       sun.position.set(P.x + 15, P.y + 30, P.z + 10); sun.target.position.set(P.x, P.y, P.z); // les ombres suivent le joueur
       if (now > nextCheck) { nextCheck = now + 10000; showDamage(); }
     };
-    const depart = (air, [x, z], [sx, sz]) => {
+    const depart = (air, [x, z], [sx, sz], heli = Math.random() < 0.5, meilleure = false) => {
       if (ko > 0) return "Impossible pour le moment";
       const libres = jets.filter(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)));
       if (air && !libres.length) return "Aucun appareil libre";
@@ -2450,8 +2455,8 @@ export async function openSta3(net) {
       }
       quitterAuto(); climb = null; chute = false; speed3 = jp = roll = vy = 0; P.vy = 0; orbX = orbY = 0; punchT = 0; struck = true; firing = false; setAim(false);
       const ry = Math.atan2(sx - x, sz - z); camRy = ry; yaw = ry + Math.PI;
-      if (!air) { trafic.donner(P, x, z, ry); return; }
-      const heli = Math.random() < 0.5, voulus = libres.filter(j => !!j.userData.heli === heli), choix = voulus.length ? voulus : libres;
+      if (!air) { trafic.donner(P, x, z, ry, meilleure); return; }
+      const voulus = libres.filter(j => !!j.userData.heli === heli), choix = voulus.length ? voulus : libres;
       const j = choix[Math.floor(Math.random() * choix.length)], k = jets.indexOf(j), y = surface(x, z, 1e5);
       setWing(j, 0); Object.assign(j.userData, { driver: uid, to: null, thrust: 0, hp: 100, ammo: 8, gear: true });
       j.position.set(x, y, z); j.rotation.set(0, ry, 0); ride = j; P.x = x; P.y = y; P.z = z; P.ry = ry; pubVeh(k);
@@ -2459,6 +2464,22 @@ export async function openSta3(net) {
     plus = creerPlus({ depart, pnj: newRemote, panel, THREE, scene, map, el, on, off, P, cam, floorAt, SEA, get, damage, net, WORLD, hemi, sun,
       heure: () => (Date.now() + skew) / 1000,
       etat: () => ({ vehicule: ride ? "air" : trafic.voiture ? "auto" : null, ko }) });
+    // ---------- menu admin : faire apparaître un véhicule là où je suis ----------
+    const apparaitre = type => {
+      const air = type !== "auto", heli = type === "heli";
+      // il n'y a que 2 avions et 1 hélico, partagés : on fait venir un appareil libre
+      if (air && !jets.some(j => j.visible && j !== wreck?.c && !!j.userData.heli === heli && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)))) return dire(heli ? "Hélico indisponible" : "Aucun avion libre", 2);
+      if (!air && floorAt(P.x, P.z, 1e5) < SEA + 0.3) return dire("Pas de voiture dans l’eau", 2);
+      const erreur = depart(air, [P.x, P.z], [P.x + Math.sin(P.ry), P.z + Math.cos(P.ry)], heli, true);
+      if (erreur) return dire(erreur, 2);
+      flying = false; // remet les boutons de vol à jour si on change d'appareil
+      panel.style.display = "none";
+    };
+    const garage = document.createElement("div"); garage.style.cssText = "max-width:230px;margin-top:10px;color:#fff;font:700 13px sans-serif"; garage.append("Faire apparaître", document.createElement("br")); panel.insertBefore(garage, rageB.nextSibling);
+    for (const [type, texte] of [["auto", "Voiture"], ["avion", "Avion"], ["heli", "Hélico"]]) {
+      const b = document.createElement("button"); b.textContent = texte; b.style.cssText = "padding:9px 10px;margin:6px 4px 0 0;border:1px solid #fff6;border-radius:6px;background:#333;color:#fff;font-weight:700";
+      on(b, "pointerdown", e => { e.stopPropagation(); apparaitre(type); }); garage.appendChild(b);
+    }
     const loop = now => {
       if (stop) return; requestAnimationFrame(loop);
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -2587,8 +2608,8 @@ export async function openSta3(net) {
       cascades(dt, auto);
       if (!!auto !== autoUi) {
         autoUi = !!auto; orbX = orbY = 0;
-        jumpB.textContent = auto ? "GAZ" : "SAUT"; brakeB.textContent = "FREIN"; brakeB.style.display = hud.style.display = auto ? "block" : "none";
-        punchB.style.display = armB.style.display = aimB.style.display = auto ? "none" : "";
+        jumpB.textContent = auto ? "GAZ" : "SAUT"; brakeB.textContent = ride?.userData.heli ? "DESC." : "FREIN"; brakeB.style.display = hud.style.display = auto || ride ? "block" : "none";
+        punchB.style.display = armB.style.display = auto ? "none" : ""; aimB.style.display = auto || ride ? "none" : "";
         if (!auto) braking = gas = false;
       }
       if (!auto) camY = null;

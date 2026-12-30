@@ -241,25 +241,35 @@ export function carrefours(voies, exclu = () => false) {
       if (t >= 0 && t <= 1 && q >= 0 && q <= 1) pts.push([a[0] + x * t, a[1] + z * t]); }); }
   });
   const noeuds = [];
-  for (const p of pts) if (!exclu(p) && !noeuds.some(n => hyp(n[0] - p[0], n[1] - p[1]) < 18)) noeuds.push(p);
+  const amas = []; // les points de croisement voisins ne forment qu'un seul carrefour
+  for (const p of pts) {
+    if (exclu(p)) continue;
+    let a = { m: [p] };
+    for (let i = amas.length - 1; i >= 0; i--) if (amas[i].m.some(q => hyp(q[0] - p[0], q[1] - p[1]) < 30)) a.m.push(...amas.splice(i, 1)[0].m);
+    amas.push(a);
+  }
+  for (const { m } of amas) {
+    const xs = m.map(p => p[0]), zs = m.map(p => p[1]), c = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+    c.ext = Math.min(30, Math.max(...m.map(p => hyp(p[0] - c[0], p[1] - c[1])))); noeuds.push(c);
+  }
   const point = (v, s) => { let k = 1; while (k < v.pts.length - 1 && v.s[k] < s) k++; const a = v.pts[k - 1], b = v.pts[k], l = v.s[k] - v.s[k - 1] || 1, t = (s - v.s[k - 1]) / l; return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], u: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }; };
   const liste = [];
   for (const c of noeuds) {
     let bras = [];
     voies.forEach(v => {
-      let best = 14, s = 0;
+      const seuil = 14 + c.ext; let best = seuil, s = 0;
       for (let k = 1; k < v.pts.length; k++) { const q = projeter(c, v.pts[k - 1], v.pts[k]), d = hyp(q[0] - c[0], q[1] - c[1]); if (d < best) { best = d; s = v.s[k - 1] + hyp(q[0] - v.pts[k - 1][0], q[1] - v.pts[k - 1][1]); } }
-      if (best === 14) return;
+      if (best === seuil) return;
       const L = v.s[v.s.length - 1];
-      for (const sens of [-1, 1]) if ((sens < 0 ? s : L - s) > 12) { const q = point(v, s + sens * 12), u = [q.p[0] - c[0], q.p[1] - c[1]], l = hyp(...u); bras.push({ v, s, sens, h: v.w / 2, u: [u[0] / l, u[1] / l], a: Math.atan2(u[1], u[0]) }); }
+      for (const sens of [-1, 1]) if ((sens < 0 ? s : L - s) > 12 + c.ext) { const q = point(v, s + sens * (12 + c.ext)), u = [q.p[0] - c[0], q.p[1] - c[1]], l = hyp(...u); bras.push({ v, s, sens, h: v.w / 2, u: [u[0] / l, u[1] / l], a: Math.atan2(u[1], u[0]) }); }
     });
     bras.sort((a, b) => b.h - a.h); bras = bras.filter((b, i) => !bras.slice(0, i).some(o => o.u[0] * b.u[0] + o.u[1] * b.u[1] > 0.96)).sort((a, b) => a.a - b.a);
     if (bras.length < 2) continue;
-    bras.forEach(b => b.t = b.h);
+    bras.forEach(b => b.t = b.h + c.ext);
     bras.forEach((a, i) => { const b = bras[(i + 1) % bras.length], k = a.u[0] * b.u[1] - a.u[1] * b.u[0], th = (b.a - a.a + 2 * Math.PI) % (2 * Math.PI);
       if (th > 2.9 || Math.abs(k) < 0.05) return;
       const dx = b.u[1] * b.h + a.u[1] * a.h, dz = -b.u[0] * b.h - a.u[0] * a.h, R = 6 / Math.tan(th / 2);
-      a.t = Math.min(45, Math.max(a.t, (dx * b.u[1] - dz * b.u[0]) / k + R)); b.t = Math.min(45, Math.max(b.t, (dx * a.u[1] - dz * a.u[0]) / k + R)); });
+      a.t = Math.min(45 + c.ext, Math.max(a.t, (dx * b.u[1] - dz * b.u[0]) / k + R)); b.t = Math.min(45 + c.ext, Math.max(b.t, (dx * a.u[1] - dz * a.u[0]) / k + R)); });
     const large = Math.max(...bras.map(b => b.h));
     for (const b of bras) {
       const L = b.v.s[b.v.s.length - 1], reste = b.sens < 0 ? b.s : L - b.s;
@@ -638,11 +648,13 @@ async function loadSolara(THREE, scene, get) {
     const bords = (ligne, cote) => { bande(bordure, 0.17, ligne, 0, 0.25, cote); bande(trottoir, 0.15, ligne, 0.25, 2.25, cote); };
     const noeuds = carrefours(aRaccorder, ([x, z]) => H(x, z) < -0.5 || SITES.some(([a, b]) => Math.hypot(a - x, b - z) < LONG + 30));
     for (const v of aRaccorder) for (const m of v.morceaux) { ribbon(m, v.w, (x, z) => H(x, z) + v.y, v.mat); if (v.genre === "rue") for (const c of [-1, 1]) bords(m.map((p, k) => { const q = m[Math.max(0, k - 1)], r = m[Math.min(m.length - 1, k + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * c * v.w / 2, p[1] + (r[0] - q[0]) / l * c * v.w / 2]; }), c); }
+    const passages = [];
     for (const { c, bras, bord, coins } of noeuds) {
       const fond = bras.every(b => b.v.mat === street) ? street : uni;
       bord.forEach((p, k) => poser(fond, 0.17, [c, p, bord[(k + 1) % bord.length]]));
       for (const k of coins) if (k.rue) bords(k.pts, -1);
       for (const b of bras) if (b.marque) {
+        const q = b.bouche.p; if (passages.some(a => Math.hypot(a[0] - q[0], a[1] - q[1]) < 12)) continue; passages.push(q); // jamais deux passages l'un sur l'autre
         const { p, u, n } = b.bouche, rect = (d0, d1, e0, e1) => poser(white, 0.19, [[d0, e0], [d1, e0], [d1, e1], [d0, e1]].map(([d, e]) => [p[0] + u[0] * d + n[0] * e, p[1] + u[1] * d + n[1] * e]));
         if (b.v.genre === "rue") for (let e = -b.h + 0.5; e + 0.5 <= b.h - 0.4; e += 1) rect(0.6, 3.6, e, e + 0.5);
         rect(4.6, 5, -b.h + 0.3, -0.1);
@@ -835,9 +847,7 @@ async function loadSolara(THREE, scene, get) {
     const extra = [
       deco(houses, pave, b => [b.x, floorY(b) + 0.03, b.z, b.hw * 2 + 3.2, 0.1, b.hd * 2 + 3.2]),                       // parvis
       deco(houses, plinth, b => [b.x, (b.base + floorY(b) + 0.7) / 2, b.z, b.hw * 2 + 0.3, floorY(b) + 0.7 - b.base, b.hd * 2 + 0.3]), // soubassement
-      deco(houses, shop, b => [b.x, floorY(b) + 1.75, b.z, b.hw * 2 + 0.36, 3.4, b.hd * 2 + 0.36]),
-      deco(houses, awning, b => { const [x, z] = at(b, 0, b.hd + 0.6); return [x, floorY(b) + 3.6, z, Math.min(b.hw * 1.5, 7), 0.16, 1.3]; }),
-      deco(houses.filter(b => b.roof === "flat"), plinth.clone(), b => [b.x, b.h0 - 0.15, b.z, b.hw * 2 + 0.7, 0.35, b.hd * 2 + 0.7]),       // corniche
+            deco(houses.filter(b => b.roof === "flat"), plinth.clone(), b => [b.x, b.h0 - 0.15, b.z, b.hw * 2 + 0.7, 0.35, b.hd * 2 + 0.7]),       // corniche
       deco(houses.filter(b => b.roof === "flat"), metal, b => { const [x, z] = at(b, b.hw * 0.4, -b.hd * 0.3); return [x, b.h0 + 1, z, 2.4, 1.2, 2]; }),
       deco(houses.filter(b => b.roof === "tile"), brick, b => { const [x, z] = at(b, b.hw * 0.5, -b.hd * 0.4); return [x, b.h0 + 1.6, z, 0.8, 1.8, 0.8]; })
     ];
@@ -1016,7 +1026,7 @@ async function loadSolara(THREE, scene, get) {
 // L'image de fond devient floue de près : on redessine par-dessus, à la résolution de l'écran, ce qui est visible.
 function creerDetail(map) {
   const toile = document.createElement("canvas"), g = toile.getContext("2d");
-  toile.style.cssText = "position:absolute;pointer-events:none";
+  toile.style.cssText = "position:absolute;pointer-events:none;display:block;margin:0;padding:0;border:0;max-width:none!important;max-height:none!important";
   let voies = null, sommet = null, fond = null, attente = 0;
   const sol = new Image(); let dernier = null; // l'image du terrain, sans texte : la même à tous les zooms
   sol.onload = () => { fond = null; if (dernier) dessiner(...dernier); };
@@ -1041,7 +1051,8 @@ function creerDetail(map) {
     attente = 0; dernier = [ox, oy, w, zoom, L, H];
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     toile.width = L * dpr; toile.height = H * dpr;
-    Object.assign(toile.style, { left: -ox + "px", top: -oy + "px", width: L + "px", height: H + "px" });
+    Object.assign(toile.style, { left: -ox + "px", top: -oy + "px" });
+    toile.style.setProperty("width", L + "px", "important"); toile.style.setProperty("height", H + "px", "important"); // sinon le style du site l'écrase en largeur sur PC
     if (!sol.complete || !sol.naturalWidth) return;
     if (!voies) preparer();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1106,8 +1117,6 @@ function creerCarte({ map, el, on, joy, P, cam, panel, offs, autres, bloque, tel
     const shut = button("Fermer", "position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top));background:#c8202a"),
       plus = button("+", "position:absolute;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));font-size:22px"),
       minus = button("−", "position:absolute;right:12px;bottom:calc(24px + env(safe-area-inset-bottom));font-size:22px");
-    const credit = document.createElement("div"); credit.textContent = "Bâtiments : « Low-poly City Buildings » par smooth998 (CC BY 4.0, adaptés) · sketchfab.com/smooth998";
-    credit.style.cssText = "position:absolute;left:8px;bottom:calc(6px + env(safe-area-inset-bottom));max-width:70%;font:11px sans-serif;color:#fffc;text-shadow:0 1px 2px #000;pointer-events:none"; sheet.appendChild(credit);
     const ask = document.createElement("div"), question = document.createElement("div");
     ask.style.cssText = "position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:14px;border-radius:14px;background:#000e;color:#fff;font:700 15px sans-serif;text-align:center;display:none;width:max-content;max-width:92vw;box-sizing:border-box";
     question.style.marginBottom = "10px"; ask.appendChild(question); sheet.appendChild(ask);

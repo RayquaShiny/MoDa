@@ -17,7 +17,7 @@ import {createDinoClient} from "./dino.js";
 import {createVoice} from "./voice.js";
 import {liveFt, createPlatine} from "./platine.js";
 let plat=null;
-import {createAdvent,REWARDS,isVipAccount,fillVipName,VIP_EMOJI} from "./advent.js";
+import {createAdvent,REWARDS,isVipAccount,fillVipName,VIP_EMOJI,isLoveName,LOVE_EMOJI} from "./advent.js";
 
 // 1) Colle ici la config de ton projet Firebase (Paramètres du projet > Tes applications > Web)
 const cfg={apiKey:"AIzaSyCU2qkeRozdFeIybYQQjy9PssnqxBbYdIo",authDomain:"moda-ac6b2.firebaseapp.com",databaseURL:"https://moda-ac6b2-default-rtdb.europe-west1.firebasedatabase.app",projectId:"moda-ac6b2",storageBucket:"moda-ac6b2.firebasestorage.app",messagingSenderId:"79010938897",appId:"1:79010938897:web:4cf8ffe4ca61e04ada31b0"};
@@ -36,7 +36,6 @@ const h=(t,txt,fn)=>{const e=document.createElement(t);if(txt!=null)e.textConten
 const roleClass=(el,owner,tester)=>{el.classList.toggle("role-owner",!!owner);el.classList.toggle("role-tester",!owner&&!!tester);return el};
 // rôle ❤️ « Coup de cœur » (compte lele) : badge, pseudo rose et pluie de cœurs à l'arrivée dans un salon
 const isLove=n=>String(n||"").trim().toLowerCase()==="lele";
-const loveName=(el,n)=>{const l=isLove(n);el.classList.toggle("role-love",l);if(l&&!el.textContent.includes("❤️"))el.prepend("❤️ ");return el};
 const loveSeen=new Set();
 function loveRain(){for(let i=0;i<40;i++){const c=document.createElement("span");c.textContent="❤️";c.style.cssText=`position:fixed;top:-40px;left:${Math.random()*100}vw;font-size:${14+Math.random()*22}px;z-index:99999;pointer-events:none`;document.body.append(c);
   c.animate([{transform:"translateY(0) rotate(0)"},{transform:`translateY(110vh) rotate(${Math.random()*360-180}deg)`}],{duration:2200+Math.random()*1800,delay:Math.random()*900,easing:"ease-in",fill:"forwards"}).onfinish=()=>c.remove()}}
@@ -255,7 +254,7 @@ async function run(u){
     if(deviceId)presUn.push(onValue(R("deviceBans/"+deviceId),snap=>{if(auth.currentUser?.uid===u.uid&&snap.exists())showIPDenied()}));
     if(visitorIP){if(visitorIPHash)set(R("clientIps/"+u.uid+"/"+visitorIPHash),{ip:visitorIP,updatedAt:serverTimestamp()}).catch(()=>{});if(visitorIPHash)presUn.push(onValue(R("ipBanHashes/"+visitorIPHash),s=>{if(auth.currentUser?.uid===u.uid&&s.exists())showIPDenied()}));}
     $("adm").hidden=!isOwner;$("sw").setAttribute("aria-checked",String(adm&&isOwner));
-    $("who").textContent=name+(isOwner?" ★":me.tester?" 🔨":"");roleClass($("who"),isOwner,me.tester);loveName($("who"),name);$("out").hidden=false;$("net").hidden=true;resetAuthForm();showHome();
+    $("who").textContent=name+(isOwner?" ★":me.tester?" 🔨":"");roleClass($("who"),isOwner,me.tester);$("out").hidden=false;$("net").hidden=true;resetAuthForm();showHome();
     let was=false,nt;
     presUn.push(onValue(R(".info/connected"),x=>{
       if(auth.currentUser?.uid!==u.uid)return;
@@ -305,8 +304,8 @@ function watchSocial(){
       const j=h("button","Rejoindre",async()=>{await remove(R(`invites/${me.uid}/${f}`));joinLobby(d.code)});j.className="mini";r.append(j);b.append(r)})}));
   let un=[];presUn.push(()=>un.forEach(f=>f()));
   // Décoration d'un ami : badge et couleur choisis dans l'onglet Badges (users/<uid>/advent {sel,col}), validés comme le fait advent.js
-  const advDeco=(a,name)=>{a=a||{};const it=REWARDS.filter(r=>a["d"+r.d]).flatMap(r=>r.items),vip=isVipAccount(name,a);
-    return{b:it.some(i=>i.k==="badge"&&i.e===a.sel)||(vip&&a.sel===VIP_EMOJI)?a.sel:"",c:it.some(i=>i.k==="color"&&i.c===a.col)?a.col:"",v:vip&&a.roleDeco==="vip"}};
+  const advDeco=(a,name)=>{a=a||{};const it=REWARDS.filter(r=>a["d"+r.d]).flatMap(r=>r.items),love=isLoveName(name),vip=isVipAccount(name,a);
+    return{b:it.some(i=>i.k==="badge"&&i.e===a.sel)||(vip&&a.sel===VIP_EMOJI)||(love&&a.sel===LOVE_EMOJI)?a.sel:"",c:it.some(i=>i.k==="color"&&i.c===a.col)?a.col:"",v:(vip||love)&&a.roleDeco==="vip"}};
   presUn.push(onValue(R(`friends/${me.uid}`),s=>{
     un.forEach(f=>f());un=[];const box=$("friends");box.replaceChildren();
     for(const f of Object.keys(s.val()||{})){
@@ -447,7 +446,7 @@ function renderLobby(){
   const b=$("players"),host=lobby.host===me.uid,pl=lobby.players||{};b.replaceChildren();
   Object.entries(pl).forEach(([u,p])=>{const r=h("div",null);r.className="pl";const sw=h("span");sw.className="sw";sw.style.background=p.color;
     const nm=h("span",(p.ow?"🛡️ ":p.te?"🔨 ":"")+p.name+(u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:""));roleClass(nm,!!p.ow,!!p.te);
-    if(p.vp&&!p.ow){fillVipName(nm,p.name,String(p.ve||"").slice(0,8),"");nm.append((u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:""));roleClass(nm,false,false)}loveName(nm,p.name);if(isLove(p.name)&&!loveSeen.has(code+u)){loveSeen.add(code+u);loveRain()}r.append(sw,nm,h("span",p.ready?"✔ prêt":"…"));b.append(r)});
+    if(p.vp&&!p.ow){fillVipName(nm,p.name,String(p.ve||"").slice(0,8),"");nm.append((u===lobby.host?" (hôte)":"")+(p.wins?` 🏆${p.wins}`:""));roleClass(nm,false,false)}if(isLove(p.name)&&!loveSeen.has(code+u)){loveSeen.add(code+u);loveRain()}r.append(sw,nm,h("span",p.ready?"✔ prêt":"…"));b.append(r)});
   $("ready").hidden=host;$("ready").textContent=pl[me.uid]?.ready?"Pas prêt":"Prêt";
   $("ltitle").textContent=(rawHide(lobby.game)&&!isStaff())?"❓ ???":{snake:"🐍 Snake",surv:"🧟 Survie coop",br:"🪂 Battle Royale",tk:"💥 Tanks",lab:"🗝️ Évasion coop",sim:"⛏️ Mine Simulator",sumo:"🤼 Sumo Arena",barre:"🌀 La barre malicieuse",fruit:"🍎 Fruit Forager",sta:"STA I",sta2:"STA II",amog:"🚀 Amog Us",blockdash:"🧱 Block Dash",fish:"🐟 Feed & Grow: Fish",highway:"🛣️ Highway Builder",dino:"🦖 Dino game",candy:"Sell Candy"}[lobby.game]||"Lobby";
   $("opts").style.display=lobby.game==="snake"?"":"none";
@@ -2555,7 +2554,7 @@ function watchTester(){
  stopTester();if(!me||me.owner)return;
  unTe=onValue(R(`testers/${me.uid}`),s=>{
   const t=s.exists();if(!me||me.owner||me.tester===t)return;
-  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");roleClass($("who"),false,false);loveName($("who"),me.name);adv.refreshBadge();adv.refreshRoleDeco();
+  me.tester=t;$("who").textContent=me.name+(t?" 🔨":"");roleClass($("who"),false,false);adv.refreshBadge();adv.refreshRoleDeco();
   paintMaintenance();annRender();if(code&&lobby&&cur==="lobby")renderLobby();
   if(code&&lobby&&isMaintained(lobby.game)){toast(maintMsg(lobby.game));leaveLobby()}
   toast(t?"🔨 Tu es maintenant testeur":"Tu n'es plus testeur");

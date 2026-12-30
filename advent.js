@@ -12,11 +12,14 @@ const PET = { lutin: 12, renne: 13, pere: 14, pingouin: 15, bonhomme: 16 };   //
 // Rôle VIP : réservé au compte « kalapa370 », débloqué en récupérant la case du 20 décembre (en plus de la récompense de base)
 export const VIP_NAME = "kalapa370", VIP_DAY = 20, VIP_EMOJI = "💸";
 export const isVipAccount = (name, a) => String(name || "").toLowerCase() === VIP_NAME && !!(a && a["d" + VIP_DAY]);
+// Rôle ❤️ « Coup de cœur » : mêmes réglages que le VIP, en rose
+export const LOVE_NAME = "lele", LOVE_EMOJI = "❤️";
+export const isLoveName = name => String(name || "").trim().toLowerCase() === LOVE_NAME;
 // Pseudo VIP : nom en jaune brillant + emoji. Le 💸 garde ses couleurs ; tout autre emoji prend la couleur du pseudo.
 export function fillVipName(el, name, badge, prefix) {
   el.textContent = ""; if (prefix) el.append(prefix);
-  const n = document.createElement("span"); n.className = "role-vip"; n.textContent = name; el.append(n);
-  if (badge) { el.append(" "); const e = document.createElement("span"); e.className = "vip-emo" + (badge === VIP_EMOJI ? "" : " vip-tint"); e.textContent = badge; el.append(e); }
+  const n = document.createElement("span"); const love = isLoveName(name); n.className = love ? "role-love" : "role-vip"; n.textContent = name; el.append(n);
+  if (badge) { el.append(" "); const e = document.createElement("span"); e.className = "vip-emo" + (badge === VIP_EMOJI || badge === LOVE_EMOJI ? "" : love ? " love-tint" : " vip-tint"); e.textContent = badge; el.append(e); }
 }
 export const FX = { flake: { c: "❄", n: "Flocons classiques" }, star: { c: "✨", n: "Étincelles" }, gift: { c: "🎁", n: "Pluie de cadeaux" } };
 
@@ -90,7 +93,8 @@ export function createAdvent(env) {
   // ----- rôle VIP (compte kalapa370, case 20) -----
   const vipName = () => { const m = getMe(); return !!m && String(m.name || "").toLowerCase() === VIP_NAME; };
   const isVip = () => vipName() && has(VIP_DAY);
-  const vipDecoOn = () => isVip() && cl.roleDeco === "vip";
+  const isLove = () => isLoveName((getMe() || {}).name);
+  const vipDecoOn = () => (isVip() || isLove()) && cl.roleDeco === "vip";
   const itemsOf = r => r.d === VIP_DAY && vipName() ? r.items.concat([{ k: "vip" }]) : r.items;   // récompense de base + VIP, seulement pour kalapa370
   let vipLast = false;
   function syncVip() { const m = getMe(); if (!m) return; const v = isVip(); m.vip = v; if (v !== vipLast) { vipLast = v; try { env.onVip && env.onVip(v); } catch { } } }
@@ -153,7 +157,7 @@ export function createAdvent(env) {
   function snowOn() { try { return localStorage.getItem("moda.snow") !== "0"; } catch { return true; } }
   // ----- cadeaux cosmétiques : tout est déduit des cases récupérées, la sélection est dans users/<uid>/advent { sel, col, fx } -----
   const cosm = k => REWARDS.filter(r => has(r.d)).flatMap(r => r.items.filter(i => i.k === k));
-  const badgesUnlocked = () => cosm("badge").map(i => i.e).concat(isVip() ? [VIP_EMOJI] : []);
+  const badgesUnlocked = () => cosm("badge").map(i => i.e).concat(isVip() ? [VIP_EMOJI] : [], isLove() ? [LOVE_EMOJI] : []);
   const colorsUnlocked = () => cosm("color").map(i => i.c);
   const fxUnlocked = () => ["flake", ...cosm("snowfx").map(i => i.s)];
   const curBadge = () => tBadge || (badgesUnlocked().includes(cl.sel) ? cl.sel : "");
@@ -307,13 +311,13 @@ export function createAdvent(env) {
     const g = h("div"); g.className = "bdgrid"; tiles.forEach(x => g.append(x)); root.append(g);
   }
   async function chooseRoleDeco(value) {
-    const m = getMe(); if (!m || (value === "owner" && !m.owner) || (value === "tester" && !m.tester) || (value === "vip" && !isVip())) return;
+    const m = getMe(); if (!m || (value === "owner" && !m.owner) || (value === "tester" && !m.tester) || (value === "vip" && !isVip() && !isLove())) return;
     try { await update(path("advent"), { roleDeco: value || null }); }
     catch { toast("Impossible de changer cette décoration"); }
   }
   function renderRoleDeco() {
     const root = $("setRoleDeco"), heading = $("setRoleDecoH"), m = getMe(); if (!root) return;
-    const vip = isVip(), allowed = !!(m && (m.owner || m.tester || vip));
+    const vip = isVip(), love = isLove(), allowed = !!(m && (m.owner || m.tester || vip || love));
     root.textContent = ""; root.hidden = !allowed; if (heading) heading.hidden = !allowed; if (!allowed) return;
     const tiles = [tile("🚫", "Aucun", !cl.roleDeco ? "sel" : "", () => chooseRoleDeco(""), "Aucune décoration de rôle")];
     if (m.owner || m.tester) {
@@ -321,7 +325,17 @@ export function createAdvent(env) {
       tiles.push(tile(m.owner ? "🌈" : "🔨", title, cl.roleDeco === role ? "sel" : "", () => chooseRoleDeco(role), title));
     }
     if (vip) tiles.push(tile("💸", "VIP", cl.roleDeco === "vip" ? "sel" : "", () => chooseRoleDeco("vip"), "Décoration VIP"));
-    section(root, "✨ Décorations de rôle", "Ces décorations remplacent la couleur de pseudo de Noël lorsqu'elles sont équipées.", tiles);
+    if (!love || m.owner || m.tester) section(root, "✨ Décorations de rôle", "Ces décorations remplacent la couleur de pseudo de Noël lorsqu'elles sont équipées.", tiles);
+    if (love) {
+      tiles.push(tile("💗", "Coup de cœur", cl.roleDeco === "vip" ? "sel" : "", () => chooseRoleDeco("vip"), "Pseudo rose brillant"));
+      const b = curBadge(), pick = v => () => { tBadge = ""; update(path("advent"), { sel: v }).catch(() => toast("Impossible de changer cet emoji")); };
+      section(root, "❤️ Coup de cœur", "Le pseudo rose brillant remplace la couleur de Noël.", [tiles[0], tiles[tiles.length - 1]]);
+      section(root, "❤️ Emoji", "Affiché à côté de ton pseudo.", [
+        tile("🚫", "Aucun", b ? "" : "sel", pick(null), "Aucun emoji"),
+        tile(LOVE_EMOJI, b === LOVE_EMOJI ? "Équipé" : "Équiper", b === LOVE_EMOJI ? "sel" : "", pick(LOVE_EMOJI), "Emoji cœur")
+      ]);
+      return;
+    }
     if (vip) {   // emoji VIP : même emplacement que les badges de Noël (un seul emoji à côté du pseudo)
       const b = curBadge();
       section(root, "💸 Emoji VIP", "Le 💸 garde ses couleurs. Avec la décoration VIP, tout autre emoji (🎄…) prend la couleur jaune du pseudo.", [

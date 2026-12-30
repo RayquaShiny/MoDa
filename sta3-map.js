@@ -467,7 +467,8 @@ async function loadSolara(THREE, scene, get) {
     const g = new THREE.BufferGeometry(); g.setIndex(idx); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
   }
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), lam(0x1d5f86, { transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+  const vagues = matiere("#dfe6ea", [[2500, ["rgba(255,255,255,.55)", "rgba(110,135,160,.3)"], 22, 4, 0.5]]); vagues.repeat.set(2000, 2000);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), lam(0x22698f, { map: vagues, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2 - SX, SEA, D / 2 - SZ); scene.add(sea);
 
   // ---------- routes, ponts et piste : des rubans posés sur le relief ----------
@@ -550,7 +551,7 @@ async function loadSolara(THREE, scene, get) {
     m.customProgramCacheKey = () => "bitume";
     return m;
   };
-  const chaussee = (fond, rives, k) => {
+  const chaussee = (fond, rives, k, pointilles) => {
     const c = document.createElement("canvas"); c.width = c.height = 1024; const g = c.getContext("2d"), h = Math.random;
     g.fillStyle = fond; g.fillRect(0, 0, 1024, 1024);
     for (let i = 0; i < 60000; i++) { const v = 35 + h() * 110 | 0; g.fillStyle = `rgba(${v},${v},${v + 4},0.55)`; const t = 1 + h() * 3; g.fillRect(h() * 1024, h() * 1024, t, t); }
@@ -558,14 +559,16 @@ async function loadSolara(THREE, scene, get) {
     g.fillStyle = "rgba(20,20,24,0.25)"; g.fillRect(560, 300, 250, 190);
     g.strokeStyle = "rgba(10,10,12,0.6)"; g.lineWidth = 2;
     for (let i = 0; i < 9; i++) { let x = h() * 1024, y = h() * 900; g.beginPath(); g.moveTo(x, y); for (let n = 0; n < 8; n++) g.lineTo(x += h() * 40 - 20, y += h() * 24); g.stroke(); }
-    g.fillStyle = "rgba(233,230,218,0.9)"; g.fillRect(505, 0, 14, 440);
+    g.fillStyle = "rgba(233,230,218,0.9)";
+    if (rives) { g.fillRect(492, 0, 10, 1024); g.fillRect(522, 0, 10, 1024); } else g.fillRect(505, 0, 14, 440); // grande route : double ligne continue
+    if (pointilles) for (let y = 0; y < 1024; y += 256) { g.fillRect(40, y, 12, 150); g.fillRect(972, y, 12, 150); }
     if (rives) { g.fillRect(40, 0, 14, 1024); g.fillRect(970, 0, 14, 1024); }
     for (let i = 0; i < 5000; i++) { g.fillStyle = "rgba(60,60,64,0.6)"; g.fillRect(h() < 0.5 && rives ? (h() < 0.5 ? 40 : 970) + h() * 14 : 505 + h() * 14, h() * 1024, 3, 3); }
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding;
     const m = flatMat(0xffffff, k); m.map = t; return mouiller(m);
   };
-  const grande = chaussee("#46484d", true, 4), petite = chaussee("#66645f", false, 3);
-  const roads = [], routes = [], ponts = [], bridges = [], asphalt = mouiller(flatMat(0x424449, 4)), track = mouiller(flatMat(0x62605b, 3)), white = flatMat(0xf2f0e6, 6), deck = lam(0xb9bcc0);
+  const grande = chaussee("#46484d", true, 4), petite = chaussee("#66645f", false, 3, true), rueMarquee = chaussee("#55575c", false, 2);
+  const roads = [], routes = [], ponts = [], bridges = [], asphalt = mouiller(flatMat(0x424449, 4)), track = mouiller(flatMat(0x62605b, 3)), white = flatMat(0xf2f0e6, 6), deck = naturel(lam(0xb9bcc0), true);
   const roadGrid = new Map(), key = (x, z) => `${Math.floor(x / 64)},${Math.floor(z / 64)}`;
   const nearRoad = (x, z, pad) => {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, pz, w] of roadGrid.get(key(x + a * 64, z + b * 64)) || []) if (Math.hypot(px - x, pz - z) < w / 2 + pad) return true;
@@ -692,7 +695,7 @@ async function loadSolara(THREE, scene, get) {
     }
   }
   if (tablier.length) { // dalle, parapets et piles
-    const beton = lam(0x9a9ea3), cube = new THREE.BoxGeometry(1, 1, 1), o = new THREE.Object3D();
+    const beton = naturel(lam(0x9a9ea3), true), cube = new THREE.BoxGeometry(1, 1, 1), o = new THREE.Object3D();
     const dalles = new THREE.InstancedMesh(cube, beton, tablier.length * 3);
     tablier.forEach((t, k) => {
       const ya = t.ya, yb = t.yb, dx = t.bx - t.ax, dz = t.bz - t.az, l = Math.hypot(dx, dz) || 1;
@@ -763,7 +766,7 @@ async function loadSolara(THREE, scene, get) {
     };
     const bords = (ligne, cote) => { bande(bordure, 0.17, ligne, 0, 0.25, cote); bande(trottoir, 0.15, ligne, 0.25, 2.25, cote); };
     const noeuds = carrefours(aRaccorder, ([x, z]) => H(x, z) < -0.5 || SITES.some(([a, b]) => Math.hypot(a - x, b - z) < LONG + 100));
-    for (const v of aRaccorder) for (const m of v.morceaux) { ribbon(m, v.w, (x, z) => H(x, z) + v.y, v.mat); if (v.genre === "rue") for (const c of [-1, 1]) bords(m.map((p, k) => { const q = m[Math.max(0, k - 1)], r = m[Math.min(m.length - 1, k + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * c * v.w / 2, p[1] + (r[0] - q[0]) / l * c * v.w / 2]; }), c); }
+    for (const v of aRaccorder) for (const m of v.morceaux) { ribbon(m, v.w, (x, z) => H(x, z) + v.y, v.mat === street ? rueMarquee : v.mat); if (v.genre === "rue") for (const c of [-1, 1]) bords(m.map((p, k) => { const q = m[Math.max(0, k - 1)], r = m[Math.min(m.length - 1, k + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * c * v.w / 2, p[1] + (r[0] - q[0]) / l * c * v.w / 2]; }), c); }
     const passages = [];
     for (const { c, bras, bord, coins } of noeuds) {
       const fond = bras.every(b => b.v.mat === street) ? street : uni;

@@ -747,11 +747,53 @@ async function loadSolara(THREE, scene, get) {
       vec3 sz = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
       vUv = abs(normal.y) > 0.5 ? vec2(0.01) : uv * vec2(abs(normal.x) > 0.5 ? sz.z : sz.x, sz.y) / 12.0;`);
   };
+  // ---------- façades réalistes : 4 travées × 4 étages de 3 m par image ----------
+  const image512 = (w, h, fn) => { const c = document.createElement("canvas"); c.width = w; c.height = h; fn(c.getContext("2d")); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding; return t; };
+  const bruit = (g, w, h, n) => { for (let i = 0; i < n; i++) { g.fillStyle = Math.random() < 0.5 ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.07)"; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } };
+  const vitre = (g, x, y, w, h) => { const d = g.createLinearGradient(x, y, x + w, y + h); d.addColorStop(0, "#8fa9bd"); d.addColorStop(0.45, "#33465a"); d.addColorStop(1, "#17222e"); g.fillStyle = d; g.fillRect(x, y, w, h); if (Math.random() < 0.35) { g.fillStyle = "rgba(225,215,195,.7)"; g.fillRect(x, y, w, h * (0.2 + Math.random() * 0.4)); } };
+  const facade = (style, map) => {
+    const m = lam(0xffffff, { map, emissiveMap: litMap, emissive: 0x000000 });
+    m.onBeforeCompile = walls.onBeforeCompile; m.customProgramCacheKey = () => "facade"; return m;
+  };
+  const dessin = style => image512(512, 512, g => {
+    g.fillStyle = ["#7f98ab", "#9a5541", "#d8cfbd", "#a9a8a3"][style]; g.fillRect(0, 0, 512, 512);
+    if (style === 1) for (let y = 0; y < 512; y += 8) { g.fillStyle = "#b9a696"; g.fillRect(0, y, 512, 1); for (let x = (y / 8 % 2) * 10; x < 512; x += 20) g.fillRect(x, y, 1, 8); }
+    bruit(g, 512, 512, 9000);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const x = i * 128, y = j * 128;
+      if (style === 0) { vitre(g, x + 3, y + 3, 122, 100); g.fillStyle = "#3b4a57"; g.fillRect(x, y + 106, 128, 22); g.fillStyle = "#c5ced4"; g.fillRect(x, y, 3, 128); g.fillRect(x + 63, y, 2, 106); continue; }
+      const [vx, vy, vw, vh] = style === 3 ? [6, 30, 116, 68] : [32, 22, 64, 84];
+      g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x + vx - 5, y + vy - 7, vw + 10, vh + 12);
+      g.fillStyle = "#e8e4da"; g.fillRect(x + vx - 3, y + vy - 3, vw + 6, vh + 6);
+      vitre(g, x + vx, y + vy, vw, vh);
+      g.fillStyle = "#d9d5cc"; g.fillRect(x + vx + vw / 2 - 1, y + vy, 3, vh); g.fillRect(x + vx - 8, y + vy + vh + 3, vw + 16, 6);
+      if (style === 2 && j % 2) { g.fillStyle = "#2b2b2e"; g.fillRect(x + 14, y + 78, 100, 5); for (let k = 14; k <= 112; k += 9) g.fillRect(x + k, y + 80, 2, 40); g.fillRect(x + 10, y + 118, 108, 8); }
+      g.fillStyle = "rgba(60,45,30,.12)"; g.fillRect(x + vx + Math.random() * vw, y + vy + vh + 9, 4, 20);
+    }
+  });
+  const shopMap = image512(1024, 256, g => {
+    g.fillStyle = "#3a3a3d"; g.fillRect(0, 0, 1024, 256);
+    [["LIQUOR", "#b3202a"], ["24/7 MARKET", "#1f6f4a"], ["PAWN & GUN", "#c58a12"], ["BURGER", "#6a2c91"]].forEach(([nom, coul], k) => {
+      const x = k * 256;
+      g.fillStyle = coul; g.fillRect(x + 8, 10, 240, 58); g.fillStyle = "#fff"; g.font = "bold 34px Arial"; g.textAlign = "center"; g.fillText(nom, x + 128, 52, 225);
+      vitre(g, x + 12, 82, 150, 150); vitre(g, x + 176, 82, 66, 168);
+      g.fillStyle = "#c9c9c9"; g.fillRect(x + 86, 82, 4, 150); g.fillRect(x + 226, 160, 5, 26);
+    });
+    bruit(g, 1024, 256, 5000);
+  });
+  const facades = [0, 1, 2, 3].map(s => facade(s, dessin(s)));
+  const shop = lam(0xffffff, { map: shopMap, emissiveMap: shopMap, emissive: 0x000000 });
+  shop.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>
+      float large = abs(normal.x) > 0.5 ? length(instanceMatrix[2].xyz) : length(instanceMatrix[0].xyz);
+      vUv = abs(normal.y) > 0.5 ? vec2(0.01) : uv * vec2(large / 20.0, 1.0);`); };
+  shop.customProgramCacheKey = () => "vitrine";
+  const styleDe = b => b.h0 - b.base > 28 ? 0 : b.roof === "tile" ? (Math.abs(Math.round(b.x)) % 2 ? 1 : 2) : 1 + Math.abs(Math.round(b.x + b.z)) % 3;
+
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const cone = new THREE.BufferGeometry(); { // toit à deux pans, avec pignons
     const A = [-0.5, -0.5, -0.5], B = [0.5, -0.5, -0.5], C = [0.5, -0.5, 0.5], E = [-0.5, -0.5, 0.5], F = [-0.5, 0.5, 0], G = [0.5, 0.5, 0];
     cone.setAttribute("position", new THREE.Float32BufferAttribute([E, C, G, E, G, F, B, A, F, B, F, G, A, E, F, C, B, G].flat(), 3)); cone.computeVertexNormals(); }
-  const dummy = new THREE.Object3D(), tint = new THREE.Color();
+  const dummy = new THREE.Object3D(), tint = new THREE.Color(), blanc = new THREE.Color(0xffffff);
   const place = (m, i, x, y, z, sx, sy, sz, ry = 0) => { dummy.position.set(x, y, z); dummy.scale.set(sx, sy, sz); dummy.rotation.set(0, ry, 0); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
   const instances = (geo, mat, count, into) => { const m = new THREE.InstancedMesh(geo, mat, count); m.frustumCulled = false; into.add(m); return m; };
   const tile = lam(0x9c4a32, { side: THREE.DoubleSide }), slab = lam(0x55585e), chunks = [];
@@ -762,9 +804,18 @@ async function loadSolara(THREE, scene, get) {
     const k = hits >= 3 ? 0.2 : 1, height = (b.h0 - b.base) * k;
     b.hits = hits; b.h = b.base + height;
     place(b.mesh, b.i, b.x, b.base + height / 2, b.z, b.hw * 2, height, b.hd * 2, b.rot || 0); b.mesh.instanceMatrix.needsUpdate = true;
-    b.mesh.setColorAt(b.i, tint.setHex(b.color).multiplyScalar(hits === 0 ? 1 : hits === 1 ? 0.5 : 0.25)); b.mesh.instanceColor.needsUpdate = true;
+    b.mesh.setColorAt(b.i, tint.setHex(b.color).lerp(blanc, 0.65).multiplyScalar(hits === 0 ? 1 : hits === 1 ? 0.5 : 0.25)); b.mesh.instanceColor.needsUpdate = true;
+    if (b.model) { // bâtiment 3D : il remplace le volume et son toit
+      const y = H(b.x, b.z) + 0.1, [parts, n] = b.model;
+      for (const p of parts) {
+        place(p, n, b.x, y, b.z, b.hw * 2, Math.max(0.5, b.h - y), b.hd * 2, b.rot || 0); p.instanceMatrix.needsUpdate = true;
+        p.setColorAt(n, tint.setScalar(hits === 0 ? 1 : hits === 1 ? 0.5 : 0.25)); p.instanceColor.needsUpdate = true;
+      }
+      place(b.mesh, b.i, b.x, -50, b.z, 0, 0, 0); b.mesh.instanceMatrix.needsUpdate = true;
+    }
     if (!b.top) return;
     const [m, i] = b.top;
+    if (b.model) { place(m, i, b.x, -50, b.z, 0, 0, 0); m.instanceMatrix.needsUpdate = true; return; }
     if (hits >= 3 && b.fine) b.fine.slice(2).forEach(f => { if (!f) return; const mat = new THREE.Matrix4(), pos = new THREE.Vector3(); for (let n = 0; n < f.count; n++) { f.getMatrixAt(n, mat); pos.setFromMatrixPosition(mat); if (Math.hypot(pos.x - b.x, pos.z - b.z) < b.r + 1) f.setMatrixAt(n, mat.makeScale(0, 0, 0)); } f.instanceMatrix.needsUpdate = true; });
     if (hits >= 3) place(m, i, b.x, -50, b.z, 0, 0, 0);
     else if (b.roof === "tile") place(m, i, b.x, b.h + 1.1, b.z, b.hw * 2 + 0.6, 2.2, b.hd * 2 + 0.6, b.rot || 0);
@@ -772,27 +823,66 @@ async function loadSolara(THREE, scene, get) {
     m.instanceMatrix.needsUpdate = true;
   };
   for (const list of byChunk.values()) {
-    const group = new THREE.Group(), mesh = instances(cube, walls, list.length, group);
+    const group = new THREE.Group(), parStyle = facades.map((m, s) => { const l = list.filter(b => styleDe(b) === s); return l.length && [l, instances(cube, m, l.length, group)]; }).filter(Boolean);
     const tiles = list.filter(b => b.roof === "tile"), slabs = list.filter(b => b.roof === "flat");
     const tm = tiles.length && instances(cone, tile, tiles.length, group), sm = slabs.length && instances(cube, slab, slabs.length, group);
     tiles.forEach((b, i) => b.top = [tm, i]); slabs.forEach((b, i) => b.top = [sm, i]);
-    list.forEach((b, i) => { b.mesh = mesh; b.i = i; draw(b, 0); });
+    for (const [l, m] of parStyle) l.forEach((b, i) => { b.mesh = m; b.i = i; draw(b, 0); });
     // détails : visibles seulement de près
     const fine = new THREE.Group(), houses = list.filter(b => b.roof !== "none");
-    const deco = (items, mat, fn) => { if (!items.length) return; const m = instances(cube, mat, items.length, fine); items.forEach((b, i) => { const [x, y, z, sx, sy, sz] = fn(b); place(m, i, x, y, z, sx, sy, sz, b.rot); }); return m; };
+    const deco = (items, mat, fn) => { if (!items.length) return; const m = instances(cube, mat, items.length, fine); items.forEach((b, i) => { (b.deco || (b.deco = [])).push([m, i, mat]); const [x, y, z, sx, sy, sz] = fn(b); place(m, i, x, y, z, sx, sy, sz, b.rot); }); return m; };
     const at = (b, u, v) => world(b, u, v), floorY = b => H(b.x, b.z);
     const extra = [
       deco(houses, pave, b => [b.x, floorY(b) + 0.03, b.z, b.hw * 2 + 3.2, 0.1, b.hd * 2 + 3.2]),                       // parvis
       deco(houses, plinth, b => [b.x, (b.base + floorY(b) + 0.7) / 2, b.z, b.hw * 2 + 0.3, floorY(b) + 0.7 - b.base, b.hd * 2 + 0.3]), // soubassement
-      deco(houses, door, b => { const [x, z] = at(b, 0, b.hd + 0.06); return [x, floorY(b) + 1.15, z, 1.4, 2.3, 0.16]; }),
-      deco(houses, awning, b => { const [x, z] = at(b, 0, b.hd + 0.6); return [x, floorY(b) + 2.65, z, Math.min(b.hw * 1.5, 7), 0.16, 1.3]; }),
-      deco(houses.filter(b => b.roof === "flat"), plinth, b => [b.x, b.h0 - 0.15, b.z, b.hw * 2 + 0.7, 0.35, b.hd * 2 + 0.7]),       // corniche
+      deco(houses, shop, b => [b.x, floorY(b) + 1.75, b.z, b.hw * 2 + 0.36, 3.4, b.hd * 2 + 0.36]),
+      deco(houses, awning, b => { const [x, z] = at(b, 0, b.hd + 0.6); return [x, floorY(b) + 3.6, z, Math.min(b.hw * 1.5, 7), 0.16, 1.3]; }),
+      deco(houses.filter(b => b.roof === "flat"), plinth.clone(), b => [b.x, b.h0 - 0.15, b.z, b.hw * 2 + 0.7, 0.35, b.hd * 2 + 0.7]),       // corniche
       deco(houses.filter(b => b.roof === "flat"), metal, b => { const [x, z] = at(b, b.hw * 0.4, -b.hd * 0.3); return [x, b.h0 + 1, z, 2.4, 1.2, 2]; }),
       deco(houses.filter(b => b.roof === "tile"), brick, b => { const [x, z] = at(b, b.hw * 0.5, -b.hd * 0.4); return [x, b.h0 + 1.6, z, 0.8, 1.8, 0.8]; })
     ];
     list.forEach(b => b.fine = extra);
-    group.add(fine); scene.add(group); chunks.push({ group, fine, x: list[0].x, z: list[0].z, range: 3200 });
+    group.add(fine); scene.add(group); chunks.push({ group, fine, list, x: list[0].x, z: list[0].z, range: 3200 });
   }
+
+  // ---------- bâtiments 3D : ville.glb, « Low-poly City Buildings » de smooth998 (CC BY 4.0) ; sans lui, façades dessinées ----------
+  const ville3d = [];
+  if (get) get("./ville.glb").then(gltf => {
+    gltf.scene.updateMatrixWorld(true);
+    const types = [];
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const t = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+      if (t.y < 0.3 * Math.max(t.x, t.z)) return; // ni sol ni pièce plate du pack
+      const parts = flatten({ scene: new THREE.Mesh(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material) }), box = new THREE.Box3(); // hauteur 1
+      for (const [g] of parts) { g.computeBoundingBox(); box.union(g.boundingBox); }
+      const s = box.getSize(new THREE.Vector3());
+      for (const [g, m] of parts) { g.scale(1 / s.x, 1, 1 / s.z); m.emissiveMap = m.map; m.needsUpdate = true; ville3d.push(m); } // ramené à 1 × 1 × 1
+      types.push({ parts, ratio: 2 / (s.x + s.z), items: [] });
+    });
+    if (types.length < 3) return;
+    for (const c of chunks) {
+      const ville = c.list.filter(b => b.roof !== "none" && b.color !== 0x8a6b47);
+      for (const t of types) t.items = [];
+      for (const b of ville) { // parmi les 4 proportions les plus proches, pour varier
+        const r = (b.h0 - H(b.x, b.z)) / (b.hw + b.hd);
+        const proches = [...types].sort((p, q) => Math.abs(p.ratio - r) - Math.abs(q.ratio - r));
+        proches[Math.abs(Math.round(b.x * 7 + b.z * 13)) % Math.min(4, types.length)].items.push(b);
+      }
+      for (const t of types) {
+        if (!t.items.length) continue;
+        const meshes = t.parts.map(([g, m]) => instances(g, m, t.items.length, c.group));
+        t.items.forEach((b, i) => b.model = [meshes, i]);
+      }
+      for (const b of ville) {
+        for (const [m, i, mat] of b.deco || []) { // on garde parvis, soubassement, vitrine et auvent
+          if (mat === plinth || mat === shop || mat === awning) continue;
+          place(m, i, b.x, -50, b.z, 0, 0, 0); m.instanceMatrix.needsUpdate = true;
+        }
+        draw(b, b.hits);
+      }
+    }
+  }).catch(e => console.warn("ville.glb", e));
 
   // ---------- végétation : créée seulement autour de la caméra ----------
   // Deux niveaux : de près les modèles du pack de forêt, de loin des formes simples (pour rester fluide).
@@ -907,7 +997,7 @@ async function loadSolara(THREE, scene, get) {
 
   let nextVeg = 0;
   const update = (at, now, dark) => {
-    glow.visible = dark; walls.emissive.setHex(dark ? 0xffffff : 0);
+    glow.visible = dark; for (const m of facades) m.emissive.setHex(dark ? 0xffffff : 0); shop.emissive.setHex(dark ? 0x999999 : 0); for (const m of ville3d) m.emissive.setHex(dark ? 0x444444 : 0);
     if (now < nextVeg) return; nextVeg = now + 120;
     for (const c of chunks) { const d = Math.hypot(c.x - at.x, c.z - at.z); c.group.visible = d < c.range; c.fine.visible = d < 800; }
     const ci = Math.floor(at.x / TILE), cj = Math.floor(at.z / TILE), R = 3; let made = 0;
@@ -1016,6 +1106,8 @@ function creerCarte({ map, el, on, joy, P, cam, panel, offs, autres, bloque, tel
     const shut = button("Fermer", "position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top));background:#c8202a"),
       plus = button("+", "position:absolute;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));font-size:22px"),
       minus = button("−", "position:absolute;right:12px;bottom:calc(24px + env(safe-area-inset-bottom));font-size:22px");
+    const credit = document.createElement("div"); credit.textContent = "Bâtiments : « Low-poly City Buildings » par smooth998 (CC BY 4.0, adaptés) · sketchfab.com/smooth998";
+    credit.style.cssText = "position:absolute;left:8px;bottom:calc(6px + env(safe-area-inset-bottom));max-width:70%;font:11px sans-serif;color:#fffc;text-shadow:0 1px 2px #000;pointer-events:none"; sheet.appendChild(credit);
     const ask = document.createElement("div"), question = document.createElement("div");
     ask.style.cssText = "position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:14px;border-radius:14px;background:#000e;color:#fff;font:700 15px sans-serif;text-align:center;display:none;width:max-content;max-width:92vw;box-sizing:border-box";
     question.style.marginBottom = "10px"; ask.appendChild(question); sheet.appendChild(ask);

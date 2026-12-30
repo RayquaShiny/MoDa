@@ -1685,7 +1685,7 @@ export async function openSta3(net) {
       if (roule) return;
       if (!ride && !near() && ko <= 0 && !climb) { if (trafic?.monter(P)) { camRy = P.ry; punchT = 0; struck = true; firing = false; setAim(false); chute = false; } return; }
       if (ride) { if (!canExit()) return; const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.userData.to = null; ride = null; pubVeh(k); P.x += Math.cos(P.ry) * 3; P.z -= Math.sin(P.ry) * 3; speed3 = vy = 0; return; }
-      const j = near(); if (!j || ko > 0 || climb) return; j.userData.driver = uid; j.userData.to = null; ride = j; speed3 = jp = vy = 0; P.x = j.position.x; P.z = j.position.z; P.y = j.position.y; P.ry = j.rotation.y;
+      const j = near(); if (!j || ko > 0 || climb) return; j.userData.driver = uid; j.userData.to = null; ride = j; delete j.userData.plv; speed3 = jp = vy = 0; P.x = j.position.x; P.z = j.position.z; P.y = j.position.y; P.ry = j.rotation.y;
     };
     // pilotage façon GTA : manche à gauche/droite = roulis (l'avion tourne en s'inclinant), bas = cabrer, haut = piquer
     let roll = 0, braking = false, lock = null, wing = 1, camRy = 0, camP = 0;
@@ -1824,9 +1824,26 @@ export async function openSta3(net) {
       P.y = SEA; vy = jp = 0; roll += (ix * speed3 / top * 0.35 - roll) * Math.min(1, dt * 4);
       ride.position.set(P.x, SEA + Math.sin(performance.now() / 420) * 0.07, P.z); ride.rotation.set(-Math.max(0, speed3) / top * 0.1, P.ry, roll);
     };
-    let vy = 0, flame = 0;
+    let vy = 0, flame = 0, avantY = 0, avantT = 0;
+    // l'eau amortit : à moins de 180 km/h, avion et hélico s'enfoncent puis remontent sans dégâts
+    const plouf = (dt, chute) => {
+      const u = ride.userData;
+      u.plv += ((SEA - P.y) * 7 - u.plv * 3.5) * dt; P.y = Math.max(map.H(P.x, P.z), SEA - 3, P.y + u.plv * dt);
+      speed3 *= Math.exp(-dt * 1.6); roll *= Math.exp(-dt * 4); jp *= Math.exp(-dt * 4); vy = 0;
+      const x = P.x + Math.sin(P.ry) * speed3 * dt, z = P.z + Math.cos(P.ry) * speed3 * dt;
+      if (map.H(x, z) < SEA - 0.5) { P.x = x; P.z = z; } else speed3 = 0;
+      ride.position.set(P.x, P.y, P.z); ride.rotation.set(-jp, P.ry, roll);
+      if (Math.abs(SEA - P.y) < 0.12 && Math.abs(u.plv) < 0.6) { P.y = SEA; delete u.plv; }
+    };
     const fly = (dt, ix, iz) => {
       if (ride.userData.bateau) return sail(dt, ix, iz);
+      const now = performance.now(), v = now - avantT < 200 ? (P.y - avantY) / dt : 0; avantY = P.y; avantT = now;
+      if (ride.userData.plv !== undefined) return plouf(dt);
+      if (v < -0.8 && Math.abs(speed3) < 30 && P.y - SEA < Math.max(1.2, -v * 0.12) && P.y > SEA - 1 && map.H(P.x, P.z) < SEA - 1) {
+        ride.userData.plv = Math.max(-12, v);
+        for (let n = 0; n < 10; n++) fire(new THREE.Vector3(P.x + (Math.random() - 0.5) * 6, SEA + Math.random(), P.z + (Math.random() - 0.5) * 6), 0.5 + Math.random(), 0xe8f6ff, 0.6 + Math.random() * 0.5);
+        return plouf(dt);
+      }
       if (ride.userData.heli) return flyHeli(dt, ix, iz);
       const thrust = gas || keys.Space, brake = braking || keys.ShiftLeft || keys.ShiftRight, fl = surface(P.x, P.z, P.y), air = P.y > fl + 0.05, broken = ride.userData.side || 0;
       speed3 += (thrust ? (broken ? 14 : 22) : brake ? -26 : air ? (speed3 > 45 ? -3 : 0) : -8) * dt;

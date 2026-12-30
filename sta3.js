@@ -83,7 +83,7 @@ const { creerTrafic } = (() => {
 // S'ils sont absents, des voitures dessinées en code les remplacent.
 const MODELES = ["sedan", "taxi", "suv", "van", "police", "hatchback-sports"];
 const COULEURS = [0xd9342b, 0x2e6fd9, 0xf2f2f2, 0x22252b, 0xf2b705, 0x2f9e62, 0x8e5bd0, 0xe8782f];
-const VOITURES = 24, PIETONS = 14;            // nombre maximum affiché autour du joueur (baisser si ça rame)
+const VOITURES = 30, PIETONS = 14;            // nombre maximum affiché autour du joueur (baisser si ça rame)
 const ECART = 140;                            // mètres entre deux voitures d'une même file
 const hasard = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -151,11 +151,11 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   let moi = null;                            // ma voiture : { cle, m, v }
 
   // routes : longueur cumulée de chaque point et boîte englobante
-  const routes = map.routes.map(({ pts, w }, id) => {
+  const routes = [...map.routes, ...map.ilots.map(pts => ({ pts, w: 9, ville: true }))].map(({ pts, w, ville }, id) => {
     const s = [0]; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     pts.forEach(([x, z], k) => { if (k) s.push(s[k - 1] + Math.hypot(x - pts[k - 1][0], z - pts[k - 1][1])); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
     const L = s[s.length - 1], n = Math.max(1, Math.floor(L / ECART));
-    return { pts, s, L, n, w, id, x0, x1, z0, z1, v: w > 10 ? 14 : 9 };
+    return { pts, s, L, n: ville ? 2 : n, w, id, ville, x0, x1, z0, z1, v: w > 10 ? 14 : 9 };
   });
   const surRoute = (r, d) => { // point et direction à la distance d
     let a = 0, b = r.s.length - 1;
@@ -378,7 +378,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   const vehicules = () => [...affichees, ...libres()].filter(([cle]) => !epave(cle)).map(([cle, m]) => ({ auto: cle, p: m.position, ry: m.rotation.y }));
 
   function rouler(t, dt, P, aPied) {
-    voler(dt);
+    voler(dt); map.feux(t);
     for (const [cle, e] of degats) if (e.hp <= 0 && performance.now() > e.fin) degats.delete(cle);
     for (const g of garees) habiller(g.m, g.cle, dt);
     for (const l of lancees) habiller(l.s.m, l.s.cle, dt);
@@ -388,14 +388,19 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const proches = [];
     for (const r of routes) {
       if (P.x < r.x0 - 350 || P.x > r.x1 + 350 || P.z < r.z0 - 350 || P.z > r.z1 + 350) continue;
-      for (const sens of [1, -1]) for (let k = 0; k < r.n; k++) {
+      for (const sens of r.ville ? [1] : [1, -1]) for (let k = 0; k < r.n; k++) {
         const cle = r.id * 1000 + k * 2 + (sens > 0 ? 0 : 1);
         if (prises.has(cle) || occupees.has(cle)) continue;
-        const brut = (k * r.L / r.n + r.v * (t - (retard.get(cle) || 0))) % r.L, d = sens > 0 ? brut : r.L - brut;
+        let d, vit = r.v;
+        if (r.ville) { // un côté d'îlot par feu vert : 12 s de route, puis arrêt à la ligne jusqu'au vert
+          const u = t - (retard.get(cle) || 0), m = Math.floor(u / 15), a = Math.min(1, (u - m * 15) / 12), cote = r.L / 4;
+          d = ((((m + 2 * k) % 4) + 1) * cote - 10 + cote * a * a * (3 - 2 * a)) % r.L;
+          vit = cote * 6 * a * (1 - a) / 12;
+        } else { const brut = (k * r.L / r.n + r.v * (t - (retard.get(cle) || 0))) % r.L; d = sens > 0 ? brut : r.L - brut; }
         let [x, z, dx, dz] = surRoute(r, d); dx *= sens; dz *= sens;
-        x -= dz * r.w / 4; z += dx * r.w / 4; // on roule à droite
+        if (!r.ville) { x -= dz * r.w / 4; z += dx * r.w / 4; } // on roule à droite (les boucles de ville sont déjà dans leur voie)
         const loin = Math.hypot(x - P.x, z - P.z);
-        if (loin < 300) proches.push({ cle, x, z, dx, dz, loin });
+        if (loin < 300) proches.push({ cle, x, z, dx, dz, loin, vit });
       }
     }
     proches.sort((a, b) => a.loin - b.loin);
@@ -407,14 +412,14 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       if (!m) { const n = c.cle % APPARENCES, i = reserve.findIndex(q => q.userData.n === n); m = i >= 0 ? reserve.splice(i, 1)[0] : fabrique(n); m.visible = true; affichees.set(c.cle, m); }
       habiller(m, c.cle, dt);
       if (epave(c.cle)) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); return; }
-      tourner(m, routes[Math.floor(c.cle / 1000)].v, dt);
+      tourner(m, c.vit, dt);
       const y = map.sol(c.x, c.z, c.dx, c.dz);
       m.position.set(c.x, y + 0.17, c.z);
       m.rotation.y = Math.atan2(c.dx, c.dz);
       m.rotation.x = -Math.atan2(map.sol(c.x + c.dx * 2, c.z + c.dz * 2, c.dx, c.dz) - map.sol(c.x - c.dx * 2, c.z - c.dz * 2, c.dx, c.dz), 4);
       const devant = (P.x - c.x) * c.dx + (P.z - c.z) * c.dz, cote = (P.z - c.z) * c.dx - (P.x - c.x) * c.dz;
       if (Math.abs(P.y - y) > 2 || (!aPied && !moi)) return;
-      if (devant > 0 && devant < 10 && Math.abs(cote) < 1.8) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); tourner(m, -routes[Math.floor(c.cle / 1000)].v, dt); } // elle s'arrête devant toi
+      if (devant > 0 && devant < 10 && Math.abs(cote) < 1.8) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); tourner(m, -c.vit, dt); } // elle s'arrête devant toi
       if (aPied && Math.abs(devant) < 2.5 && Math.abs(cote) < 1.3) { // on ne traverse pas la carrosserie
         const pousse = (1.3 - Math.abs(cote)) * (cote < 0 ? -1 : 1); P.x -= c.dz * pousse; P.z += c.dx * pousse;
       }

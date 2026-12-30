@@ -599,12 +599,12 @@ async function loadSolara(THREE, scene, get) {
   // rues : le tour de chaque îlot de la carte (quadrillage de 133 m, tourné comme la ville)
   const PITCH = 400 / 3, towns = new Map();
   for (const lot of data.batiments) { const k = lot.rotation_deg; if (!towns.has(k)) towns.set(k, []); towns.get(k).push([lot.centre[0] - SX, lot.centre[1] - SZ]); }
-  const nodes = [], aRaccorder = [];
+  const nodes = [], aRaccorder = [], ilots = [], poteaux = [];
   for (const [deg, lots] of towns) {
     const rot = -deg * Math.PI / 180, c = Math.cos(rot), sn = Math.sin(rot);
     const uv = lots.map(([x, z]) => [x * c - z * sn, x * sn + z * c]);
     const phase = n => { let a = 0, b = 0; for (const q of uv) { const t = q[n] / PITCH * Math.PI * 2; a += Math.sin(t); b += Math.cos(t); } return Math.atan2(a, b) / (Math.PI * 2) * PITCH; };
-    const u0 = phase(0), v0 = phase(1), edges = new Set();
+    const u0 = phase(0), v0 = phase(1), edges = new Set(), gardees = new Set();
     for (const [u, v] of uv) { const i = Math.round((u - u0) / PITCH), j = Math.round((v - v0) / PITCH); for (const e of [`h,${i},${j}`, `h,${i},${j + 1}`, `v,${i},${j}`, `v,${i + 1},${j}`]) edges.add(e); }
     const at = (i, j) => { const u = u0 + (i - 0.5) * PITCH, v = v0 + (j - 0.5) * PITCH; return [u * c + v * sn, -u * sn + v * c]; };
     for (const e of edges) {
@@ -612,7 +612,20 @@ async function loadSolara(THREE, scene, get) {
       const pts = []; for (let n = 0; n <= 14; n++) pts.push([a[0] + (b[0] - a[0]) * n / 14, a[1] + (b[1] - a[1]) * n / 14]);
       if (pts.some(([x, z]) => H(x, z) < -0.5 || Math.hypot(x, z) < 90) || pts.some(([x, z]) => SITES.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 290))) continue;
       register(pts, 9); roads.push(pts); aRaccorder.push({ pts, w: 9, genre: "rue", mat: street, y: 0.13 });
-      nodes.push(a, b);
+      nodes.push(a, b); gardees.add(e);
+    }
+    // boucles de circulation : le tour de chaque îlot complet, dans la voie de droite
+    for (const cle of new Set(uv.map(([u, v]) => `${Math.round((u - u0) / PITCH)},${Math.round((v - v0) / PITCH)}`))) {
+      const [i, j] = cle.split(",").map(Number);
+      if (![`h,${i},${j}`, `h,${i},${j + 1}`, `v,${i},${j}`, `v,${i + 1},${j}`].every(e => gardees.has(e))) continue;
+      const coins = [[0, 0, 1, 1], [1, 0, -1, 1], [1, 1, -1, -1], [0, 1, 1, -1]].map(([a, b, du, dv]) => { const [x, z] = at(i + a, j + b); return [x + (du * c + dv * sn) * 2.25, z + (-du * sn + dv * c) * 2.25]; });
+      const vers = (p, q, d) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + (q[0] - p[0]) / l * d, p[1] + (q[1] - p[1]) / l * d]; };
+      const arc = coins.map((p, k) => { const a = vers(p, coins[(k + 3) % 4], 5), b = vers(p, coins[(k + 1) % 4], 5); return [a, [(a[0] + b[0] + 2 * p[0]) / 4, (a[1] + b[1] + 2 * p[1]) / 4], b]; });
+      ilots.push([arc[0][1], arc[0][2], ...arc[1], ...arc[2], ...arc[3], arc[0][0], arc[0][1]]);
+      coins.forEach((p, k) => { // un feu avant chaque carrefour, sur le trottoir de droite
+        const q = coins[(k + 1) % 4], l = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l;
+        poteaux.push({ x: q[0] - dx * 9 - dz * 3.2, z: q[1] - dz * 9 + dx * 3.2, axe: k % 2 });
+      });
     }
   }
   // ---------- échangeurs : une route passe au-dessus de l'autre, quatre bretelles au sol ----------
@@ -1138,7 +1151,15 @@ async function loadSolara(THREE, scene, get) {
   };
 
   const voies = [...roads, ...ponts]; voies.echangeurs = echangeurs;
-  return { voies, routes, sol: (x, z, dx, dz) => surPont(x, z, dx, dz) ?? floor(x, z, 1), H, floor, onRunway, zone, boxes, around, add, near: (x, z) => Object.entries(places).reduce((b, [n, [a, c]]) => Math.hypot(a - x, c - z) < b[1] ? [n, Math.hypot(a - x, c - z)] : b, ["", 1500])[0], local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
+  // feux tricolores : cycle de 30 s, calé sur l'heure commune à tous les joueurs
+  const lampes = [0, 1].map(() => new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
+  { const o = new THREE.Object3D(), mat = lam(0x2b2e31);
+    const poser = (liste, geo, m, y) => { if (!liste.length) return; const im = new THREE.InstancedMesh(geo, m, liste.length); liste.forEach((p, n) => { o.position.set(p.x, H(p.x, p.z) + y, p.z); o.updateMatrix(); im.setMatrixAt(n, o.matrix); }); im.frustumCulled = false; scene.add(im); };
+    poser(poteaux, new THREE.CylinderGeometry(0.08, 0.1, 3.6, 6), mat, 1.8);
+    for (const axe of [0, 1]) poser(poteaux.filter(p => p.axe === axe), new THREE.SphereGeometry(0.28, 8, 6), lampes[axe], 3.8);
+  }
+  const feux = t => lampes.forEach((m, axe) => { const p = (((t - axe * 15) % 30) + 30) % 30; m.color.setHex(p < 12 ? 0x22e055 : p < 15 ? 0xffb01f : 0xff2a1a); });
+  return { ilots, feux, voies, routes, sol: (x, z, dx, dz) => surPont(x, z, dx, dz) ?? floor(x, z, 1), H, floor, onRunway, zone, boxes, around, add, near: (x, z) => Object.entries(places).reduce((b, [n, [a, c]]) => Math.hypot(a - x, c - z) < b[1] ? [n, Math.hypot(a - x, c - z)] : b, ["", 1500])[0], local, world, inside, draw, update, places, carte: url("./sta3-solara-carte.jpg"), toMap: (x, z) => [(x + SX) / W, (z + SZ) / D], fromMap: (u, v) => [u * W - SX, v * D - SZ] };
 }
 
 // ==================== détails de la grande carte selon le zoom ====================

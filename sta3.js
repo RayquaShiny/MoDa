@@ -186,12 +186,15 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     debris.push({ objet, petit, duree, sol: floorAt(x, z, y), v: new THREE.Vector3((Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7), tour: (Math.random() - 0.5) * 12 });
     while (debris.length > 90) scene.remove(debris.shift().objet);
   };
+  // cote : 20 = toit ; 10 + angle = côté touché (0 = avant, π/2 = flanc gauche) ; 1 ou -1 = avant ou arrière
+  const angleChoc = cote => cote === 1 ? 0 : cote === -1 ? Math.PI : cote - 10;
   const gicler = (m, cote, force) => {
-    const x = m.position.x + Math.sin(m.rotation.y) * 2.2 * cote, z = m.position.z + Math.cos(m.rotation.y) * 2.2 * cote;
+    const a = angleChoc(cote), loin = cote === 20 ? 0 : Math.abs(Math.sin(a)) > 0.7 ? 1 : 2.2;
+    const x = m.position.x + Math.sin(m.rotation.y + a) * loin, z = m.position.z + Math.cos(m.rotation.y + a) * loin;
     for (let k = 0; k < Math.min(26, 6 + force); k++) {
       const type = k % 3, e = new THREE.Mesh(eclat, matEclats[type]);
       e.scale.set(type === 2 ? 0.04 : 0.1, 0.03, type === 1 ? 0.22 : type === 2 ? 0.2 : 0.08);
-      lancer(e, x, m.position.y + 0.8, z, type === 2 ? 0.45 : 2.5 + Math.random(), true);
+      lancer(e, x, m.position.y + (cote === 20 ? 1.6 : 0.8), z, type === 2 ? 0.45 : 2.5 + Math.random(), true);
     }
   };
   const arracher = o => { // la pièce tombe vraiment au lieu de disparaître
@@ -215,8 +218,18 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const pose = voiture.position.clone(), rot = voiture.rotation.clone();
     voiture.position.set(0, 0, 0); voiture.rotation.set(0, 0, 0); voiture.updateMatrixWorld(true); // on travaille dans le repère de la voiture
     const boiteV = new THREE.Box3(); voiture.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.casse) boiteV.expandByObject(o); });
-    const bout = cote > 0 ? boiteV.max.z : boiteV.min.z, large = boiteV.max.x - boiteV.min.x, haut = boiteV.max.y;
-    const creux = Math.min(0.7, 0.18 + force / 80), zone = 0.6 + creux;
+    const large = boiteV.max.x - boiteV.min.x, haut = boiteV.max.y, milieuV = boiteV.getCenter(new THREE.Vector3());
+    // point d'impact sur la carrosserie (I) et direction d'où vient le choc (d)
+    const toit = cote === 20, a = toit ? 0 : angleChoc(cote), d = toit ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+    const portee = toit ? 0 : Math.min(large / 2 / Math.max(1e-6, Math.abs(d.x)), (boiteV.max.z - boiteV.min.z) / 2 / Math.max(1e-6, Math.abs(d.z)));
+    const I = toit ? new THREE.Vector3(milieuV.x, haut, milieuV.z - 0.3) : new THREE.Vector3(milieuV.x + d.x * portee, haut * 0.4, milieuV.z + d.z * portee);
+    const creux = Math.min(0.7, 0.18 + force / 80) * (toit ? 0.4 : Math.abs(d.x) > 0.7 ? 0.55 : 1), zone = 0.6 + creux; // toit et flancs s'enfoncent moins : l'habitacle résiste
+    const plein = toit ? 1 : 0.35, fondu = 0.8; // largeur de la zone écrasée, puis du raccord
+    const ecart = new THREE.Vector3();
+    const autour = p => { // [profondeur sous le point d'impact, distance sur le côté]
+      ecart.copy(p).sub(I); if (!toit) ecart.y = 0;
+      const s = ecart.dot(d); return [Math.abs(s), ecart.addScaledVector(d, -s).length()];
+    };
     // plis larges et réguliers (bruit doux, entre -0.5 et 0.5)
     const bruit = p => 0.3 * Math.sin(p.x * 5.3 + p.y * 3.1 + graine) * Math.cos(p.z * 4.7 + p.x * 2.3 + graine * 2) + 0.2 * Math.sin(p.x * 9.1 - p.y * 7.7 + p.z * 6.3 + graine);
     const meshes = [];
@@ -227,7 +240,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     });
     for (const o of meshes) {
       const M = o.matrixWorld, R = M.clone().invert(), src = o.geometry, b = new THREE.Box3().setFromObject(o);
-      if (cote > 0 ? b.max.z < bout - zone : b.min.z > bout + zone) continue;
+      if (b.distanceToPoint(I) > zone + plein + fondu) continue;
       const att = ["position", "normal", "uv", "color"].filter(n => src.attributes[n]);
       const lire = (a, i) => { const t = (a.data || a).array.constructor, k = a.normalized ? 1 / (t === Int16Array ? 32767 : t === Uint16Array ? 65535 : t === Int8Array ? 127 : 255) : 1; return [a.getX, a.getY, a.getZ].slice(0, a.itemSize).map(f => f.call(a, i) * k); };
       const sommet = i => { const s = {}; for (const n of att) s[n] = lire(src.attributes[n], i); if (!s.color) s.color = [1, 1, 1]; s.p = new THREE.Vector3(...s.position).applyMatrix4(M); return s; };
@@ -235,7 +248,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       const sortie = [], groupes = src.groups.length ? src.groups : [{ start: 0, count: (src.index || src.attributes.position).count, materialIndex: 0 }], nouveaux = [];
       const couper = (t, niveau) => { // coupe le plus long côté tant qu'il est trop grand près du choc
         let best = -1, long = 0.2;
-        for (let k = 0; k < 3; k++) { const a = t[k].p, c = t[(k + 1) % 3].p, l = a.distanceTo(c); if (l > long && Math.abs((a.z + c.z) / 2 - bout) < zone + l / 2) { long = l; best = k; } }
+        for (let k = 0; k < 3; k++) { const a = t[k].p, c = t[(k + 1) % 3].p, l = a.distanceTo(c); if (l <= long) continue; const [s, t2] = autour(a.clone().add(c).multiplyScalar(0.5)); if (s < zone + l / 2 && t2 < plein + fondu + l / 2) { long = l; best = k; } }
         if (best < 0 || niveau > 9) { sortie.push(t); return; }
         const a = t[best], c = t[(best + 1) % 3], d = t[(best + 2) % 3], m = milieu(a, c);
         couper([a, m, d], niveau + 1); couper([m, c, d], niveau + 1);
@@ -250,11 +263,11 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       for (const t of sortie) {
         let touche = false;
         const points = t.map(s => {
-          const p = s.p.clone(), f = Math.max(0, 1 - Math.abs(p.z - bout) / zone), r = bruit(p);
+          const p = s.p.clone(), [prof, lat] = autour(p), f = Math.max(0, 1 - prof / zone) * Math.max(0, Math.min(1, 1 - (lat - plein) / fondu)), r = bruit(p) * (toit ? 0.4 : 1);
           if (f > 0) {
             touche = true;
-            p.z -= cote * f * creux * (1 + r * 0.9) * (1 + 0.35 * Math.sin(p.x * 2.2 + graine)); p.x += r * f * creux * 0.25;
-            p.y += (r * 0.3 + (p.y > haut * 0.4 ? Math.sin(f * 8) * 0.3 : 0)) * f * creux; // le capot se plie
+            p.addScaledVector(d, -f * creux * (1 + r * 0.9) * (1 + 0.35 * Math.sin((p.x + p.z) * 2.2 + graine))); p.x += r * f * creux * 0.25;
+            if (!toit) p.y += (r * 0.3 + (p.y > haut * 0.4 ? Math.sin(f * 8) * 0.3 : 0)) * f * creux; // la tôle se plie
           }
           return { p, f, r };
         });
@@ -283,7 +296,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       const vitre = /^glass/i.test(m.name), feu = /^(lens|lamp|led|projector)/i.test(m.name);
       if (!vitre && !feu) return;
       const b = new THREE.Box3().setFromObject(o);
-      if (cote > 0 ? b.max.z < bout - 2 : b.min.z > bout + 2) return;
+      if (b.distanceToPoint(I) > 1.2) return;
       if (!u.tole) { u.tole = o.geometry; o.geometry = o.geometry.clone(); u.peinture = u.neuf || o.material; u.neuf = u.peinture.clone(); o.material = u.neuf; }
       if (feu) { u.neuf.color.multiplyScalar(0.18); u.neuf.emissive?.setHex(0); o.material = u.neuf; return; }
       if (force < 7 && !u.fele) return;
@@ -295,11 +308,19 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       u.neuf.color.setHex(0xffffff); o.material = u.neuf;
     });
     const ajouter = (w, h, d, mat, x, y, z, rz = 0, ry = 0) => { const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); p.position.set(x, y, z); p.rotation.set(0, ry, rz); p.userData.casse = true; voiture.add(p); return p; };
-    const z = bout - cote * creux * 0.5, nom = "parechoc" + cote, ancien = voiture.children.find(c => c.name === nom);
-    if (ancien) voiture.remove(ancien); // deuxième choc : le pare-chocs est arraché
-    else if (force >= 8) ajouter(large * 0.7, 0.1, 0.09, ferraille, 0.12, 0.3, z + cote * 0.04, -0.2, cote * 0.1).name = nom; // il pend d'un côté
-    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) ajouter(0.11 + k * 0.02, 0.05, 0.04, k % 2 ? verreCasse : ferraille, s * large * 0.33 + (k - 1.5) * 0.07, 0.62 + ((k * 7 + graine) % 3) * 0.05, z + cote * 0.1, k * 1.3 + s);
-    if (cote > 0 && force >= 15) voiture.userData.capot = true;
+    const bord = I.clone().addScaledVector(d, -creux * 0.85);
+    if (!toit) {
+      if (Math.abs(d.z) > 0.85) { // choc bien à l'avant ou à l'arrière : le pare-chocs est touché
+        const sens = Math.sign(d.z), nom = "parechoc" + sens, ancien = voiture.children.find(c => c.name === nom);
+        if (ancien) voiture.remove(ancien); // deuxième choc : le pare-chocs est arraché
+        else if (force >= 8) ajouter(large * 0.7, 0.1, 0.09, ferraille, 0.12, 0.3, bord.z + sens * 0.04, -0.2, sens * 0.1).name = nom; // il pend d'un côté
+      }
+      for (let k = 0; k < 8; k++) { // éraflures et trous à l'endroit du choc
+        const t = (k - 3.5) * 0.11;
+        ajouter(0.11 + (k % 4) * 0.02, 0.05, 0.04, k % 2 ? verreCasse : ferraille, bord.x + d.z * t + d.x * 0.08, 0.6 + ((k * 7 + graine) % 3) * 0.07, bord.z - d.x * t + d.z * 0.08, k * 1.3, a);
+      }
+      if (d.z > 0.7 && force >= 15) voiture.userData.capot = true;
+    }
     voiture.userData.stade = -1; // réapplique l'assombrissement et les portes
     voiture.position.copy(pose); voiture.rotation.copy(rot); voiture.updateMatrixWorld(true);
   };
@@ -346,7 +367,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   const abimer = (cle, n, cote) => {
     let e = degats.get(cle); if (!e) degats.set(cle, e = { hp: 100, fin: 0, bosses: [] });
     if (e.hp <= 0) return;
-    if (cote && n >= 3 && e.bosses.length < 6) e.bosses.push([cote, n]);
+    if (cote && n >= 3 && e.bosses.length < 10) e.bosses.push([cote, n]);
     e.hp -= n; if (e.hp > 0) return;
     e.fin = performance.now() + 20000; // carcasse 20 s, puis réparée
     const m = affichees.get(cle) || garees.find(g => g.cle === cle)?.m || lancees.find(l => l.s.cle === cle)?.s.m || (moi?.cle === cle ? moi.m : [...distantes.values()].find(d => d.cle === cle)?.m);
@@ -354,7 +375,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   };
   const lancees = []; // voitures qui roulent sans conducteur : { s: état de conduite, P: position, age, calme }
   const libres = () => [...garees, ...lancees.map(l => l.s)].map(g => [g.cle, g.m]);
-  const vehicules = () => [...affichees, ...libres()].filter(([cle]) => !epave(cle)).map(([cle, m]) => ({ auto: cle, p: m.position }));
+  const vehicules = () => [...affichees, ...libres()].filter(([cle]) => !epave(cle)).map(([cle, m]) => ({ auto: cle, p: m.position, ry: m.rotation.y }));
 
   function rouler(t, dt, P, aPied) {
     voler(dt);
@@ -511,7 +532,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       const v = conduire(dt, l.P, 0, false, false, l.age > 20, bornes); // après 20 s, frein à main
       moi = garde;
       s.m.userData.speed = v;
-      if (s.coup || s.impact > 12) chocs.push({ cle: s.cle, coup: s.coup, choc: s.impact });
+      if (s.coup || s.impact > 12) chocs.push({ cle: s.cle, coup: s.coup, choc: s.impact, zone: s.zone });
       l.calme = !s.enAir && Math.abs(v) < 0.4 ? l.calme + dt : 0;
       if (l.calme > 0.5 || (l.age > 30 && !s.enAir)) { lancees.splice(i, 1); garer(s, l.P.y); }
     }
@@ -540,7 +561,13 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     };
     let [pente, devers] = relief();
     const enVol = moi.enAir && moi.vol > 0.25; // un petit sursaut ne coupe pas le volant
-    if (!enVol) v -= 16 * pente * dt;
+    if (!enVol) { // le poids de la voiture : freine en montée, pousse en descente
+      let pesanteur = -32 * pente / Math.hypot(1, pente);
+      // le moteur garde toujours un peu de marge : on grimpe lentement, mais on ne reste pas bloqué
+      if (gaz && pesanteur < 0) pesanteur = Math.max(pesanteur, -0.7 * (moi.m.userData.acc || 13) * f);
+      if (frein && !gaz && v <= 0.5 && pesanteur > 0) pesanteur = Math.min(pesanteur, 5); // marche arrière en côte
+      v += pesanteur * dt;
+    }
     // dérapage : vite, en tournant, avec le frein (ou Espace sur ordinateur)
     moi.derive = !enVol && !moi.toit && Math.abs(v) > 14 && Math.abs(volant) > 0.5 && (main || frein);
     if (enVol) v -= v * 0.02 * dt; // en l'air : ni moteur ni frein, juste l'air
@@ -549,8 +576,10 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     else if (main) v -= Math.sign(v) * Math.min(Math.abs(v), 28 * dt);
     else if (gaz) v += (v < 0 ? 30 : (moi.m.userData.acc || 13) * f * Math.max(0, 1 - v / ((moi.m.userData.top || 42) * f + 2))) * dt;
     else if (frein) v -= (v > 0.5 ? 26 * adherence : 7) * dt;
-    else v -= Math.sign(v) * Math.min(Math.abs(v), (2 + Math.abs(v) * 0.08) * dt);
-    v = Math.max(-9, Math.min((moi.m.userData.top || 42) * f, v));
+    else v -= Math.sign(v) * Math.min(Math.abs(v), (0.6 + Math.abs(v) * 0.1) * dt); // roue libre : la pente l'emporte
+    const maxi = (moi.m.userData.top || 42) * f;
+    if (v > maxi && pente > -0.03 && !enVol) v -= 8 * dt; // l'élan de la descente s'use sur le plat
+    v = Math.max(-9, Math.min(maxi * 1.2, v)); // en descente, on dépasse un peu la vitesse maximale
 
     // ---------- en l'air : la voiture a de l'inertie en rotation, mais file sur sa lancée (moi.cap) ----------
     if (enVol) {
@@ -574,11 +603,15 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), sol = floorAt(x, z, P.y + 0.5);
     const noyade = !moi.enAir && sol < SEA + 0.3 && P.y - sol < 3; // la plage arrête la voiture, mais on peut tomber à l'eau de haut
     const bout = Math.sign(v) * 2.1;
-    const mur = [-0.85, 0.85].some(c => { const px = x + fx * bout + fz * c, pz = z + fz * bout - fx * c; return map.around(px, pz).some(b => b.h > P.y + 0.5 && map.inside(b, px, pz)); });
+    const touches = [-0.85, 0.85].filter(c => { const px = x + fx * bout + fz * c, pz = z + fz * bout - fx * c; return map.around(px, pz).some(b => b.h > P.y + 0.5 && map.inside(b, px, pz)); }), mur = touches.length > 0;
     const choc = [...affichees, ...libres()].find(([, m]) => { const d = Math.hypot(m.position.x - x, m.position.z - z); return d < 2.8 && d < Math.hypot(m.position.x - P.x, m.position.z - P.z) && Math.abs(m.position.y - P.y) < 2; });
     if (mur || choc || noyade) {
       const force = Math.abs(v);
-      if (force > 6 && !noyade) moi.coup = { force, cote: Math.sign(v), autre: choc?.[0] };
+      if (force > 6 && !noyade) {
+        const c = touches.length === 1 ? touches[0] : 0, m2 = choc?.[1];
+        const wx = m2 ? m2.position.x - x : fx * bout + fz * c, wz = m2 ? m2.position.z - z : fz * bout - fx * c;
+        moi.coup = { force, cote: 10 + angle(Math.atan2(wx, wz) - ry - (moi.glisse || 0)), autre: choc?.[0], coteAutre: m2 && 10 + angle(Math.atan2(-wx, -wz) - m2.rotation.y) };
+      }
       v = -v * 0.2; if (enVol) P.ry = ry; } // mur, autre voiture ou mer : on rebondit (en l'air, on continue de tourner)
     else { P.x = x; P.z = z; P.ry = ry; }
 
@@ -609,6 +642,8 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
         moi.toit = Math.cos(moi.az) < 0;
         const cibleZ = solZ + (moi.toit ? Math.PI : 0);
         const ex = angle(moi.ax - solX), ez = angle(moi.az - cibleZ), ecart = Math.max(Math.abs(ex), Math.abs(ez));
+        // partie qui touche le sol : toit, nez, coffre ou flanc (à plat : dessous, rien à froisser)
+        moi.zone = moi.toit ? 20 : ex > 0.5 ? 10 : ex < -0.5 ? 10 + Math.PI : ez > 0.5 ? 10 - Math.PI / 2 : ez < -0.5 ? 10 + Math.PI / 2 : 0;
         moi.bx = borner(ex, -0.35, 0.35); moi.bz = borner(ez, -0.3, 0.3); moi.bxv = borner(moi.wx, -3, 3); moi.bzv = borner(moi.wz, -3, 3);
         moi.sx = solX; moi.sz = solZ;
         moi.susV = -Math.min(choc, 16) * 0.16; // les suspensions s'écrasent
@@ -1624,7 +1659,7 @@ export async function openSta3(net) {
     const near = () => jets.find(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)) && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
     const surface = (x, z, y) => Math.max(floorAt(x, z, y), SEA); // les appareils se posent sur l'eau et y flottent
     const canExit = () => P.y >= SEA && P.y <= Math.max(ground(), SEA) + 0.1 && Math.abs(speed3) <= 6;
-    let trafic = null, autoUi = false, camY = null, roule = null; // roule : roulade après un saut en marche
+    let trafic = null, autoUi = false, camY = null, camLift = 0, roule = null; // roule : roulade après un saut en marche
     const quitterAuto = () => { roule = null; if (trafic?.voiture) trafic.descendre(P); };
     const board = () => {
       if (trafic?.voiture) { if (Math.abs(trafic.voiture.v) < 5 && !trafic.voiture.enAir) quitterAuto(); else if (ko <= 0) sauterEnMarche(); return; }
@@ -1810,7 +1845,7 @@ export async function openSta3(net) {
         for (const [id, q] of remotes) if (q.to && hit(q.root.position)) { dealt[id] = (dealt[id] || 0) + power(q.root.position); set(R(`sta3hits/${CODE}/${id}/${uid}`), { s: SESS, n: dealt[id], t: Date.now() }).catch(fail); }
         hurtCivils(civils);
         for (const o of trafic.pietons()) if (hit(o.p)) hurtPed(o.ped, power(o.p));
-        for (const o of trafic.vehicules()) if (hit(o.p)) hurtCar(o.auto, power(o.p));
+        for (const o of trafic.vehicules()) if (hit(o.p)) hurtCar(o.auto, power(o.p), vise(o, to));
       });
     };
     const me3 = {};
@@ -1878,6 +1913,8 @@ export async function openSta3(net) {
     const heure = () => (Date.now() + skew) / 1000;
     const hurtPed = (k, n) => { trafic.toucher(k, n, heure()); share("p", new THREE.Vector3(k, n, 0)); }; // envoyé aussi aux autres joueurs
     const hurtCar = (k, n, cote = 0) => { trafic.abimer(k, n, cote); share("v", new THREE.Vector3(k, n, cote)); };
+    // côté d'une voiture tourné vers un tir ou une explosion
+    const vise = (o, d) => 10 + Math.atan2(Math.sin(Math.atan2(d.x - o.p.x, d.z - o.p.z) - o.ry), Math.cos(Math.atan2(d.x - o.p.x, d.z - o.p.z) - o.ry));
     const strike = () => {
       const w = wi, [, , , range] = ARMS[w], gun = isGun(wi), sight = aiming && gun;
       const from = sight ? cam.position.clone() : new THREE.Vector3(P.x, P.y + 1.35, P.z);
@@ -1908,10 +1945,10 @@ export async function openSta3(net) {
         // en visant, la zone dépend de l'endroit touché ; sans viser, elle est tirée au sort
         return damageFor(w, sight ? zoneAt(from.y + f.y * along(o) - o.p.y, side(o)) : randomZone());
       };
-      const hits = list.map(o => ({ id: o.id, k: o.k, ped: o.ped, auto: o.auto, n: amount(o) })); // calculé au moment du tir
+      const hits = list.map(o => ({ id: o.id, k: o.k, ped: o.ped, auto: o.auto, n: amount(o), cote: o.auto !== undefined ? vise(o, w === 5 ? end : from) : 0 })); // calculé au moment du tir
       const apply = () => {
         for (const o of hits) if (o.id) { dealt[o.id] = (dealt[o.id] || 0) + o.n; set(R(`sta3hits/${CODE}/${o.id}/${uid}`), { s: SESS, n: dealt[o.id], t: Date.now() }).catch(fail); }
-        hits.forEach(o => { if (o.ped !== undefined) hurtPed(o.ped, o.n); if (o.auto !== undefined) hurtCar(o.auto, o.n); });
+        hits.forEach(o => { if (o.ped !== undefined) hurtPed(o.ped, o.n); if (o.auto !== undefined) hurtCar(o.auto, o.n, o.cote); });
         hurtCivils(hits.filter(o => o.k !== undefined).map(o => [o.k, o.n]));
       };
       if (wi === 5) { share("m", muzzle, end); launch(muzzle, end, () => { boom(end); mark(end); apply(); blastCraft(end); }); } else apply();
@@ -2143,7 +2180,7 @@ export async function openSta3(net) {
     let climb = null, yaw = 0, pitch = 0.35, jx = 0, jy = 0, jid = null, cid = null, lx = 0, ly = 0, orbX = 0, orbY = 0, tape = 0; // orbX, orbY : caméra tournée en véhicule
     const orbite = (a, recul, hauteur, nez) => { // tourne librement autour du véhicule
       const r = Math.hypot(recul, hauteur), e = Math.max(-1.5, Math.min(1.5, Math.atan2(hauteur, recul) - nez + orbY)), x = P.x - Math.sin(a) * Math.cos(e) * r, z = P.z - Math.cos(a) * Math.cos(e) * r;
-      cam.position.set(x, Math.max(floorAt(x, z) + 0.8, P.y + 1.2 + Math.sin(e) * r), z); cam.lookAt(P.x, P.y + 1.2, P.z);
+      cam.position.set(x, Math.max(floorAt(x, z, P.y + 1.2 + Math.sin(e) * r) + 0.8, P.y + 1.2 + Math.sin(e) * r), z); cam.lookAt(P.x, P.y + 1.2, P.z);
     };
     const borne = v => Math.max(-1.5, Math.min(1.5, v)); // juste avant la verticale, pour ne pas retourner l’image
     const regarder = (x, y) => { if (ride || trafic.voiture) { orbX -= x; orbY = borne(orbY + y); } else { yaw -= x; pitch = borne(pitch + y); } };
@@ -2513,10 +2550,10 @@ export async function openSta3(net) {
         const coup = trafic.voiture?.coup; // collision : les deux voitures encaissent selon la vitesse
         if (coup) {
           const n = Math.round((coup.force - 5) * 1.3);
-          hurtCar(auto.cle, n, coup.cote); if (coup.autre !== undefined) hurtCar(coup.autre, n, -coup.cote);
+          hurtCar(auto.cle, n, coup.cote); if (coup.autre !== undefined) hurtCar(coup.autre, n, coup.coteAutre);
           if (coup.force > 22) damage(Math.round((coup.force - 22) * 2));
         }
-        if (choc > 12) { hurtCar(auto.cle, Math.round((choc - 12) * 4), 1); if (choc > 15) damage(Math.round((choc - 15) * 4)); }
+        if (choc > 12) { hurtCar(auto.cle, Math.round((choc - 12) * 4), auto.zone); if (choc > 15) damage(Math.round((choc - 15) * 4)); }
       }
       else if (roule) roulade(dt);
       else if (climb) {
@@ -2543,8 +2580,8 @@ export async function openSta3(net) {
         if (!climb) { P.vy -= 18 * dt; if (chute) P.vy = Math.max(P.vy, -5); P.y += P.vy * dt; const gy = ground(); if (P.y <= gy || (grounded && P.vy <= 0 && P.y - gy < 0.6)) { if (P.vy < -11 && ko <= 0 && gy > SEA - 1) damage(Math.round((-P.vy - 11) * 9)); P.y = gy; P.vy = 0; chute = false; } }
       }
       for (const c of trafic.seules(dt, BOUNDS)) { // les voitures abandonnées s'abîment aussi
-        if (c.coup) { const n = Math.round((c.coup.force - 5) * 1.3); hurtCar(c.cle, n, c.coup.cote); if (c.coup.autre !== undefined) hurtCar(c.coup.autre, n, -c.coup.cote); }
-        if (c.choc > 12) hurtCar(c.cle, Math.round((c.choc - 12) * 4), 1);
+        if (c.coup) { const n = Math.round((c.coup.force - 5) * 1.3); hurtCar(c.cle, n, c.coup.cote); if (c.coup.autre !== undefined) hurtCar(c.coup.autre, n, c.coup.coteAutre); }
+        if (c.choc > 12) hurtCar(c.cle, Math.round((c.choc - 12) * 4), c.zone);
       }
       const air = !climb && P.y > ground() + 0.05;
       if (climb) { punchT = 0; struck = true; } // l’escalade interrompt le coup
@@ -2616,9 +2653,12 @@ export async function openSta3(net) {
       if (auto) { // caméra derrière la voiture
         camRy += Math.atan2(Math.sin((auto.cap ?? P.ry) - camRy), Math.cos((auto.cap ?? P.ry) - camRy)) * Math.min(1, dt * 4);
         const back = 9 + Math.abs(auto.v) * 0.08, haut = 3.8, x = P.x - Math.sin(camRy) * back, z = P.z - Math.cos(camRy) * back;
-        if (camY === null || Math.abs(camY - P.y) > 8) camY = P.y;
+        if (camY === null) { camY = P.y; camLift = 0; }
         camY += (P.y - camY) * Math.min(1, dt * 4);
-        cam.position.set(x, Math.max(floorAt(x, z) + 0.8, camY + haut), z); cam.lookAt(P.x, (camY + P.y) / 2 + 1.3, P.z);
+        camY = Math.max(P.y - 2.5, Math.min(P.y + 2.5, camY)); // en chute, la caméra suit sans jamais sauter
+        // si le sol est plus haut que la caméra (bord de falaise), elle monte puis redescend en douceur
+        camLift = Math.max(floorAt(x, z, camY + haut) + 0.8 - (camY + haut), camLift * Math.exp(-dt * 5), 0);
+        cam.position.set(x, camY + haut + camLift, z); cam.lookAt(P.x, (camY + P.y) / 2 + 1.3, P.z);
         if (orbX || orbY) orbite(camRy + orbX, back, haut, 0);
         cam.fov = 60 + Math.abs(auto.v) * 0.3; cam.updateProjectionMatrix();
         cross.style.display = "none"; hud.textContent = `${Math.round(Math.abs(auto.v) * 3.6)} km/h · état ${Math.max(0, Math.ceil(trafic.sante(auto.cle)))} %`;

@@ -1053,7 +1053,15 @@ function creerCarte({ map, el, on, joy, P, cam, panel, offs, autres, bloque, tel
       teleporter(...chosen); hide();
     });
     const touches = new Map(); let moved = 0;
-    on(sheet, "wheel", e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+    on(sheet, "wheel", e => { // zoom proportionnel : doux au pavé tactile comme à la molette, centré sur le pointeur
+      e.preventDefault();
+      const r = sheet.getBoundingClientRect(), d = Math.max(-100, Math.min(100, e.deltaY * (e.deltaMode ? 33 : 1)));
+      zoomAt(Math.exp(-d * 0.0025), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    on(window, "resize", () => { // fenêtre redimensionnée : la carte ouverte se réajuste
+      if (sheet.style.display === "none") return;
+      bw = Math.min(sheet.clientWidth, sheet.clientHeight * 1600 / 1133); bh = bw * 1133 / 1600; apply();
+    });
     on(sheet, "pointerdown", e => { if (e.target !== sheet && e.target !== frame) return; e.preventDefault(); if (!touches.size) moved = 0; touches.set(e.pointerId, [e.clientX, e.clientY]); });
     on(window, "pointermove", e => {
       const old = touches.get(e.pointerId); if (!old) return;

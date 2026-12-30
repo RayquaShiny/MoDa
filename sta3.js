@@ -1237,6 +1237,44 @@ export async function openSta3(net) {
     const sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(15, 30, 10); sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, far: 90 }); scene.add(sun, sun.target);
 
+    // ---------- ciel réaliste (dégradé, soleil, nuages, étoiles) et reflets ----------
+    const ciel = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      uniforms: { horizon: { value: new THREE.Color() }, soleil: { value: new THREE.Vector3(0, 1, 0) }, jour: { value: 1 }, temps: { value: 0 } },
+      vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: `varying vec3 vD; uniform vec3 horizon, soleil; uniform float jour, temps;
+        float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
+        void main() {
+          vec3 d = normalize(vD); float y = max(d.y, 0.0), s = max(dot(d, soleil), 0.0);
+          vec3 c = mix(horizon, horizon * vec3(0.38, 0.58, 0.95), pow(y, 0.5));
+          c += vec3(1.0, 0.75, 0.45) * (pow(s, 8.0) * 0.22 + pow(s, 180.0) * 0.5) * jour;
+          c = mix(c, vec3(1.0, 0.97, 0.88), smoothstep(0.9993, 0.9997, s) * jour);
+          vec2 p = d.xz / (y + 0.12) * 1.6 + temps * 0.008; float f = 0.0, a = 0.5;
+          for (int i = 0; i < 5; i++) { f += a * n(p); p = p * 2.03 + 7.1; a *= 0.5; }
+          float nuage = smoothstep(0.48, 0.75, f) * smoothstep(0.0, 0.18, y);
+          c = mix(c, mix(horizon, vec3(1.0), 0.75 * jour + 0.05), nuage * 0.85);
+          c += step(0.997, h(floor(d.xz / (y + 0.2) * 260.0))) * (1.0 - jour) * (1.0 - nuage) * y;
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), ciel);
+    dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
+    const pmrem = new THREE.PMREMGenerator(renderer), sceneReflet = new THREE.Scene();
+    sceneReflet.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), ciel));
+    let reflet = null, jourReflet = -1;
+    dome.onBeforeRender = (r, sc, camera) => {
+      const u = ciel.uniforms, jour = Math.max(0, Math.min(1, (hemi.intensity - 0.25) / 0.6));
+      dome.position.copy(camera.position); dome.updateMatrixWorld();
+      dome.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, dome.matrixWorld);
+      if (scene.background && scene.background.isColor) u.horizon.value.copy(scene.background);
+      u.soleil.value.set(0.6, 0.12 + 0.5 * jour, 0.45).normalize(); u.jour.value = jour; u.temps.value = performance.now() / 1000;
+      if (Math.abs(jour - jourReflet) > 0.2) { // reflets recalculés quand la lumière change
+        jourReflet = jour;
+        setTimeout(() => { const ancien = reflet; reflet = pmrem.fromScene(sceneReflet, 0.02); scene.environment = reflet.texture; if (ancien) ancien.dispose(); }, 0);
+      }
+    };
+
     // ---------- la carte Côte Solara ----------
     const map = await loadSolara(THREE, scene, get);
     if (stop) return;

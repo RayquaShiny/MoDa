@@ -336,9 +336,9 @@ async function loadSolara(THREE, scene, get) {
   const H0 = (x, z) => { const u = Math.max(0, Math.min(NX - 1.001, (x + SX) / CX)), v = Math.max(0, Math.min(NY - 1.001, (z + SZ) / CZ)), i = u | 0, j = v | 0, a = u - i, b = v - j, o = (p, q) => origine[q * NX + p] / 10;
     return a + b <= 1 ? o(i, j) + (o(i + 1, j) - o(i, j)) * a + (o(i, j + 1) - o(i, j)) * b : o(i + 1, j + 1) + (o(i, j + 1) - o(i + 1, j + 1)) * (1 - a) + (o(i + 1, j) - o(i + 1, j + 1)) * (1 - b); };
   {
-    const PENTE = 0.10, PORTEE = 130;
-    for (let passe = 0; passe < 3; passe++) { // chaque passe repart du relief déjà adouci
-    const acc = new Map();
+    // Profils calculés ensemble : deux routes qui se croisent ou se longent ont la même altitude.
+    const PENTE = 0.10, PORTEE = 170, PLAT = 55, tous = [], grille = new Map(), voies = [];
+    const cle = (i, j) => i * 100000 + j;
     for (const r of data.routes) {
       if (r.type === "pont") continue;
       const pts = [];
@@ -346,28 +346,41 @@ async function loadSolara(THREE, scene, get) {
         const [ax, az] = r.points[k], [bx, bz] = r.points[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 10));
         for (let i = 0; i < n + (k === r.points.length - 2 ? 1 : 0); i++) pts.push([ax + (bx - ax) * i / n - SX, az + (bz - az) * i / n - SZ]);
       }
-      const nat = pts.map(([x, z]) => H(x, z)), last = pts.length - 1;
+      const last = pts.length - 1;
       let long = 0; const cumul = pts.map((p, k) => (long += k ? Math.hypot(p[0] - pts[k - 1][0], p[1] - pts[k - 1][1]) : 0));
-      const h = nat.map((v, k) => { if (r.regulier) return nat[0] + (nat[last] - nat[0]) * cumul[k] / long; const m = Math.min(12, k, last - k); let t = 0; for (let i = k - m; i <= k + m; i++) t += nat[i]; return t / (2 * m + 1); });
-      const limit = (from, to) => Math.max(to - PENTE * 10, Math.min(to + PENTE * 10, from));
-      const f = h.slice(), g = h.slice();
-      for (let k = 1; k <= last; k++) f[k] = limit(f[k], f[k - 1]);
-      for (let k = last - 1; k >= 0; k--) g[k] = limit(g[k], g[k + 1]);
-      const prof = f.map((v, k) => (v + g[k]) / 2), best = new Map();
-      pts.forEach(([x, z], k) => {
-        for (let j = Math.max(0, Math.ceil((z + SZ - PORTEE) / CZ)); j <= Math.min(NY - 1, (z + SZ + PORTEE) / CZ); j++)
-          for (let i = Math.max(0, Math.ceil((x + SX - PORTEE) / CX)); i <= Math.min(NX - 1, (x + SX + PORTEE) / CX); i++) {
-            const d = Math.hypot(i * CX - SX - x, j * CZ - SZ - z), n = j * NX + i, o = best.get(n);
-            if (d < PORTEE && (!o || d < o[0])) best.set(n, [d, prof[k]]);
-          }
+      const nat = pts.map(([x, z]) => H(x, z));
+      const v = pts.map(([x, z], k) => {
+        const s = { x, z, pas: k ? cumul[k] - cumul[k - 1] : 0, h: r.regulier ? nat[0] + (nat[last] - nat[0]) * cumul[k] / long : nat[k] };
+        const c = cle(Math.floor(x / 30), Math.floor(z / 30)); if (!grille.has(c)) grille.set(c, []); grille.get(c).push(s);
+        tous.push(s); return s;
       });
-      for (const [n, [d, y]] of best) {
-        const a = acc.get(n) || [0, 0, 0], p = 1 / (d * d * d * d + 1e4), t = Math.max(0, Math.min(1, (PORTEE - d) / (PORTEE - 62)));
-        acc.set(n, [a[0] + y * p, a[1] + p, Math.max(a[2], t * t * (3 - 2 * t))]);
+      voies.push(v);
+    }
+    for (const s of tous) { // voisins à moins de 30 m, toutes routes confondues
+      s.v = []; const i = Math.floor(s.x / 30), j = Math.floor(s.z / 30);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of grille.get(cle(i + a, j + b)) || []) { const d = Math.hypot(o.x - s.x, o.z - s.z); if (d < 30) s.v.push([o, (1 - d / 30) ** 2]); }
+    }
+    const lisser = () => { for (const s of tous) { let t = 0, p = 0; for (const [o, w] of s.v) { t += o.h * w; p += w; } s.n = t / p; } for (const s of tous) s.h = s.n; };
+    for (let passe = 0; passe < 12; passe++) {
+      lisser();
+      for (const v of voies) { // pente limitée dans les deux sens
+        const f = v.map(s => s.h), g = f.slice();
+        for (let k = 1; k < v.length; k++) f[k] = Math.max(f[k - 1] - PENTE * v[k].pas, Math.min(f[k - 1] + PENTE * v[k].pas, f[k]));
+        for (let k = v.length - 2; k >= 0; k--) g[k] = Math.max(g[k + 1] - PENTE * v[k + 1].pas, Math.min(g[k + 1] + PENTE * v[k + 1].pas, g[k]));
+        v.forEach((s, k) => { s.h = (f[k] + g[k]) / 2; });
       }
     }
-    for (const [n, [s, p, t]] of acc) if (raw[n] > 0) raw[n] = Math.max(1, Math.round(raw[n] + (s / p * 10 - raw[n]) * t)); // le littoral ne bouge pas
+    lisser(); lisser();
+    const acc = new Map();
+    for (const s of tous) {
+      for (let j = Math.max(0, Math.ceil((s.z + SZ - PORTEE) / CZ)); j <= Math.min(NY - 1, (s.z + SZ + PORTEE) / CZ); j++)
+        for (let i = Math.max(0, Math.ceil((s.x + SX - PORTEE) / CX)); i <= Math.min(NX - 1, (s.x + SX + PORTEE) / CX); i++) {
+          const d = Math.hypot(i * CX - SX - s.x, j * CZ - SZ - s.z); if (d >= PORTEE) continue;
+          const n = j * NX + i, a = acc.get(n) || [0, 0, PORTEE], p = 1 / (d * d * d * d + 1e3);
+          a[0] += s.h * p; a[1] += p; a[2] = Math.min(a[2], d); acc.set(n, a);
+        }
     }
+    for (const [n, [s, p, d]] of acc) { const t = Math.max(0, Math.min(1, (PORTEE - d) / (PORTEE - PLAT))); if (raw[n] > 0) raw[n] = Math.max(1, Math.round(raw[n] + (s / p * 10 - raw[n]) * t * t * (3 - 2 * t))); } // le littoral ne bouge pas
   }
 
   // ---------- digues : là où une route (hors pont) traverse l'eau, le terrain est remonté sous elle ----------
@@ -456,6 +469,8 @@ async function loadSolara(THREE, scene, get) {
       d = mix(d, texture2D(t_sable, p / 4.0).rgb, sable);
       d = mix(d, texture2D(t_roche, p / 11.0).rgb, smoothstep(0.12, 0.35, vPente));
       float large = texture2D(t_terre, p / 97.0).g; // grandes taches : évite l'effet de répétition
+      d *= 0.7 + 0.6 * texture2D(t_herbe, p / 0.8).g; // grain visible de près
+      d *= 0.8 + 0.4 * texture2D(t_roche, p / 31.0).g;
       diffuseColor.rgb *= d * 2.0 * (0.65 + 0.7 * large);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.47, 0.3) * (1.0 - 0.6 * clamp(fd / 14.0, 0.0, 1.0)) * d * 2.0, smoothstep(0.0, 1.2, fd));`);
   };
@@ -468,7 +483,7 @@ async function loadSolara(THREE, scene, get) {
     const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
   }
   const vagues = matiere("#dfe6ea", [[2500, ["rgba(255,255,255,.55)", "rgba(110,135,160,.3)"], 22, 4, 0.5]]); vagues.repeat.set(2000, 2000);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), lam(0x22698f, { map: vagues, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshStandardMaterial({ color: 0x22698f, map: vagues, bumpMap: vagues, bumpScale: 0.6, roughness: 0.18, metalness: 0.25, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2 - SX, SEA, D / 2 - SZ); scene.add(sea);
 
   // ---------- routes, ponts et piste : des rubans posés sur le relief ----------

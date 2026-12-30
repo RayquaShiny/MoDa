@@ -2070,7 +2070,7 @@ export async function openSta3(net) {
       for (const id in all) {
         const d = all[id]; if (id === uid) continue;
         let q = remotes.get(id);
-        if (!q) { q = newRemote(String(d.n || "owner")); remotes.set(id, q); q.root.position.set(d.x, d.y || 0, d.z); }
+        if (!q) { q = newRemote(String(d.n || "owner")); q.love = String(d.n || "").trim().toLowerCase() === "lele"; remotes.set(id, q); q.root.position.set(d.x, d.y || 0, d.z); }
         if (q.to && q.to.t !== d.t) q.at = performance.now();
         const shots = Math.floor((d.vc % 1e7) / 10), held = d.vc % 10 === 8 ? 7 : d.vc % 10;
         if (q.punch !== null && shots !== q.punch) { q.swing = 0.45; q.k = 1; if (held === 5) q.reload = performance.now() + 2400; }
@@ -2672,6 +2672,18 @@ export async function openSta3(net) {
       resize();
       gps.update(now, ride ? Math.abs(speed3) : auto ? Math.abs(auto.v) : 0);
       adherence = plus.maj(dt, now);
+      { // rôle ❤️ : traînée de cœurs derrière lele
+        const U = scene.userData, t = performance.now();
+        if (!U.coeurs) { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); g.font = "48px serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("❤️", 32, 34);
+          U.coeurs = []; U.matCoeur = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }); U.avant = new Map(); U.prochain = 0; }
+        if (t > U.prochain) { U.prochain = t + 140;
+          const qui = [...remotes.values()].filter(q => q.love && q.root.visible).map(q => [q, q.root.position]);
+          if (String(net.name || "").trim().toLowerCase() === "lele") qui.push(["moi", P]);
+          for (const [k, p] of qui) { const a = U.avant.get(k); U.avant.set(k, [p.x, p.y, p.z]);
+            if (!a || Math.hypot(p.x - a[0], p.y - a[1], p.z - a[2]) < 0.25) continue; // seulement en mouvement
+            const s = new THREE.Sprite(U.matCoeur); s.position.set(a[0], a[1] + 0.7, a[2]); s.scale.set(0.6, 0.6, 1); scene.add(s); U.coeurs.push([s, t]); } }
+        U.coeurs = U.coeurs.filter(([s, ne]) => { const v = (t - ne) / 1500; if (v >= 1) { scene.remove(s); return false; } s.position.y += 0.012; s.scale.setScalar(0.6 * (1 - v)); return true; });
+      }
       renderer.render(scene, cam);
     };
     requestAnimationFrame(loop);

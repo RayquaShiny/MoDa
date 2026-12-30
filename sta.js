@@ -11,6 +11,7 @@
 const W = 800, H = 560, CELL = 360, ROAD = 100, N = 12, WORLD = N * CELL, BL = CELL - ROAD, SW = 18;
 const POLICE = [6, 2], HOSP = [2, 6], GARAGE = [2, 2], GPRICE = 3500, ARMS = [6, 6], JAIL = [10, 8];   // JAIL : la PRISON, un vrai bâtiment (sud-est de la carte agrandie)
 const HELI = 4000002, HELI_V = 300, HEL_HP = 200;   // hélicoptère du joueur (id spécial) · vitesse max · PV des hélicos de police
+const PINK = "#ff5fa2", isLove = n => String(n || "").trim().toLowerCase() === "lele";   // rôle ❤️ : voiture rose à la place du fantôme
 const GHOST = 4000001, GHOST_V = 560;   // voiture fantôme (owners ayant le garage) : id spécial, vitesse max (la normale est de 230)
 const SPAWN = { police: [6 * CELL + 180, 3 * CELL], hosp: [2 * CELL + 180, 7 * CELL], jail: [JAIL[0] * CELL + 180, (JAIL[1] + 1) * CELL] };   // jail : devant la porte de la prison
 const CCOL = ["#e63946", "#f4a261", "#2a9d8f", "#457b9d", "#e9c46a", "#9b5de5", "#8d99ae", "#f1f1f1"];
@@ -508,16 +509,17 @@ export function createStaClient(env) {
   }
   const inGarage = () => me.dead <= 0 && Math.hypot(me.x - GZ.x, me.y - GZ.y) < 62;
   const isOwner = () => { try { const o = env.isOwner; if (o !== undefined) return !!(typeof o === "function" ? o() : o); const m = getMe() || {}; return !!(m.owner || m.isOwner || m.role === "owner"); } catch { return false; } };
+  const loveMe = () => isLove((getMe() || {}).name || ((lobbyP() || {})[myUid] || {}).name);
   function gAct() {                                                       // action de garage possible ici : "" | "buy" | "store" | "take" | "ghost" | "ghostPut"
     if (me.vid === HELI || !inGarage()) return "";
     if (!me.g) return "buy";
     if (me.vid) return me.vid === GHOST ? "ghostPut" : (!me.gcar || (me.g2 && !me.gcar2)) ? "store" : "";
     if (me.gcar || me.gcar2) return "take";
-    return isOwner() ? "ghost" : "";
+    return isOwner() || loveMe() ? "ghost" : "";
   }
   function ghostTake() {                                                  // voiture fantôme : rapide, aucun dégât ; n'existe pas dans le monde (pas de go/gi), seulement chez son conducteur
     me.pg = null; me.vid = GHOST; me.v = 0; myCol = 7; me.dm = 0; me.cop = 0; me.carT = 0; me.hp = 100; job = null;
-    floats.push({ x: me.x, y: me.y - 22, t: tNow, s: "👻 VOITURE FANTÔME", c: "#9ad8ff" }); beep(880, .14, "triangle", .06);
+    floats.push({ x: me.x, y: me.y - 22, t: tNow, s: loveMe() ? "❤️ VOITURE ROSE" : "👻 VOITURE FANTÔME", c: loveMe() ? PINK : "#9ad8ff" }); beep(880, .14, "triangle", .06);
   }
 
   // ================= HÉLICOPTÈRE DU JOUEUR =================
@@ -1376,7 +1378,7 @@ export function createStaClient(env) {
     fr(526, 206, 32, 44, "#c0392b"); fr(526, 206, 32, 4, "#e05a49"); for (let k = 0; k < 4; k++) { fr(528, 214 + k * 9, 28, 1, "rgba(0,0,0,.4)"); fr(538, 217 + k * 9, 8, 2, "#ddd"); }   // servante
     if (g) { drawCar(150, 190, -Math.PI / 2, col(g.c), g.p ? 1 : false, now, g.t, g.d); labels.push([`ÉTAT ${Math.round(100 - dmSum(g.d) / 12 * 100)}%`, 150, 250, "#fff", 10]); }
     else labels.push(["LIBRE", 150, 194, "#e6c83c", 11]);
-    if (own) { x.save(); x.globalAlpha = .6 + .25 * Math.sin(now / 260); drawCar(300, 190, -Math.PI / 2, "#cfeeff", false, now, GHOST, 0); x.restore(); labels.push(["👻 FANTÔME", 300, 250, "#9ad8ff", 10]); }
+    if (own || loveMe()) { x.save(); x.globalAlpha = .6 + .25 * Math.sin(now / 260); drawCar(300, 190, -Math.PI / 2, loveMe() ? PINK : "#cfeeff", false, now, GHOST, 0); x.restore(); labels.push([loveMe() ? "❤️ ROSE" : "👻 FANTÔME", 300, 250, loveMe() ? PINK : "#9ad8ff", 10]); }
     else labels.push(["RÉSERVÉ", 300, 194, "#e6c83c", 11]);
     if (me.g2) {                                                                                  // 2e emplacement
       const g2 = me.gcar2;
@@ -2025,7 +2027,7 @@ const WALL = ["#b07a35", "#8b8d99", "#b5523c", "#c9a867", "#5f7fa8", "#8a8f4c", 
 const rrect = (px, py, w, h, r) => { x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r); x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath(); };
 function drawCar(px, py, a, color, cop, now, id, dm) {
   const ty = cop ? 0 : carTy(id), S = 1.18, L = [38, 34, 42, 42, 38][ty] * S, Wd = [18, 16, 20, 18, 16.5][ty] * S, hl = L / 2, hw = Wd / 2;
-  dm |= 0; const body = cop ? "#f3f3f3" : id === GHOST ? "#cfeeff" : color, gl = "#8fc7ea", gd = "#4f7a97";
+  dm |= 0; const body = cop ? "#f3f3f3" : id === GHOST ? (color === PINK ? PINK : "#cfeeff") : color, gl = "#8fc7ea", gd = "#4f7a97";
   const cx0 = ty === 2 ? -hl + 3 : ty === 1 ? -hl + L * .3 : ty === 3 ? -hl + L * .36 : ty === 4 ? -hl + L * .38 : -hl + L * .2, cx1 = ty === 2 ? hl - L * .26 : ty === 3 ? hl - L * .34 : ty === 4 ? hl - L * .36 : hl - L * (ty === 1 ? .3 : .32), mid = (cx0 + cx1) / 2;
   x.save(); x.translate(px, py); x.rotate(a);
   if (id === GHOST) { x.globalAlpha = .5 + .18 * Math.sin(now / 160); x.shadowColor = "#7fd4ff"; x.shadowBlur = 14; }   // fantôme : translucide et lumineux
@@ -2475,10 +2477,10 @@ function frame(now) {
     if (dd < 240) { labels.push([PILOT.n, PILOT.x, PILOT.y - 20, "#fff"]); if (!me.hu && !mis) labels.push(["🚁", PILOT.x, PILOT.y - 38 + Math.sin(now / 200) * 3, "#ffd23f", 20]); }
   }
   for (const [id, d] of dCars) if (d.m !== "t" && id !== me.vid && inV(d.x, d.y)) drawCar(d.x, d.y, d.a, col(d.c), d.m === "c" || d.m === "s" ? 2 : d.cp ? 1 : false, now, id, dmx(d.dm | 0, wear(id)));
-  if (me.pg && inV(me.pg.x, me.pg.y)) drawCar(me.pg.x, me.pg.y, me.pg.a, "#cfeeff", false, now, GHOST, 0);   // fantômes garés (le tien et ceux des autres owners)
-  for (const [u, p] of activeP()) if (u !== myUid && p.pgx && inV(p.pgx, p.pgy)) drawCar(p.pgx, p.pgy, p.pga, "#cfeeff", false, now, GHOST, 0);
-  for (const [u, d] of dP) if (!d.ib && !d.rd && inV(d.x, d.y)) { const pl = lp[u] || {}; if (d.vid === HELI) { } else if (d.vid) { const cc = dCars.get(d.vid); drawCar(d.x, d.y, d.a, col(cc ? cc.c : 0), cc && cc.cp ? 1 : false, now, d.vid, d.dm); } else drawWalker(d.x, d.y, d.a, pl.color || "#fff", "#f1c27d", d.v > 0 ? now / 85 : null, d.wpn, now - (d.flash || -1e9) < 70, false, d.wpn === 4 && d.fw === 4 ? clamp((now - (d.flash || -1e9)) / 920, 0, 1) : 1); labels.push([(pl.name || "?") + (ridden.has(u) ? " 👥" : ""), d.x, d.y - (d.vid ? 20 : 12), "#fff"]); }
-  if (me.dead <= 0 && !me.rd) { if (me.vid === HELI) { } else if (me.vid) drawCar(me.x, me.y, me.a, col(myCol), me.cop ? 1 : false, now, me.vid, me.dm); else drawWalker(me.x, me.y, me.a, (lp[myUid] || {}).color || "#fff", "#f1c27d", me.v > 0 ? now / 85 : null, me.wpn, me.flash > 0, false, me.wpn === 4 && me.fw === 4 && me.cd > 0 ? clamp(1 - me.cd / .92, 0, 1) : 1); x.fillStyle = "#ffe14d"; const ay = me.y - (me.vid === HELI ? 46 : me.vid ? 24 : 15) + Math.sin(now / 160) * 2; x.beginPath(); x.moveTo(me.x, ay + 6); x.lineTo(me.x - 5, ay - 2); x.lineTo(me.x + 5, ay - 2); x.fill(); }
+  if (me.pg && inV(me.pg.x, me.pg.y)) drawCar(me.pg.x, me.pg.y, me.pg.a, loveMe() ? PINK : "#cfeeff", false, now, GHOST, 0);   // fantômes garés (le tien et ceux des autres owners)
+  for (const [u, p] of activeP()) if (u !== myUid && p.pgx && inV(p.pgx, p.pgy)) drawCar(p.pgx, p.pgy, p.pga, isLove(p.name) ? PINK : "#cfeeff", false, now, GHOST, 0);
+  for (const [u, d] of dP) if (!d.ib && !d.rd && inV(d.x, d.y)) { const pl = lp[u] || {}; if (d.vid === HELI) { } else if (d.vid) { const cc = dCars.get(d.vid); drawCar(d.x, d.y, d.a, d.vid === GHOST && isLove((lp[u] || {}).name) ? PINK : col(cc ? cc.c : 0), cc && cc.cp ? 1 : false, now, d.vid, d.dm); } else drawWalker(d.x, d.y, d.a, pl.color || "#fff", "#f1c27d", d.v > 0 ? now / 85 : null, d.wpn, now - (d.flash || -1e9) < 70, false, d.wpn === 4 && d.fw === 4 ? clamp((now - (d.flash || -1e9)) / 920, 0, 1) : 1); labels.push([(pl.name || "?") + (ridden.has(u) ? " 👥" : ""), d.x, d.y - (d.vid ? 20 : 12), "#fff"]); }
+  if (me.dead <= 0 && !me.rd) { if (me.vid === HELI) { } else if (me.vid) drawCar(me.x, me.y, me.a, me.vid === GHOST && loveMe() ? PINK : col(myCol), me.cop ? 1 : false, now, me.vid, me.dm); else drawWalker(me.x, me.y, me.a, (lp[myUid] || {}).color || "#fff", "#f1c27d", me.v > 0 ? now / 85 : null, me.wpn, me.flash > 0, false, me.wpn === 4 && me.fw === 4 && me.cd > 0 ? clamp(1 - me.cd / .92, 0, 1) : 1); x.fillStyle = "#ffe14d"; const ay = me.y - (me.vid === HELI ? 46 : me.vid ? 24 : 15) + Math.sin(now / 160) * 2; x.beginPath(); x.moveTo(me.x, ay + 6); x.lineTo(me.x - 5, ay - 2); x.lineTo(me.x + 5, ay - 2); x.fill(); }
   // ----- ciel : hélicoptères (au-dessus de tout, bâtiments compris) -----
   for (const [u, d] of dP) if (!d.ib && d.vid === HELI && inV(d.x, d.y)) { drawHeli(d.x, d.y, d.a, { alt: d.hz, accent: (lp[u] || {}).color || "#ffd23f", rot: now / 38 + u.length * 1.7, now }); if (d.dm > 55 && d.vid === HELI && !d.ib && inV(d.x, d.y)) heliSmoke(d.x, d.y, d.a, now, u.length); }
   if (me.dead <= 0 && me.vid === HELI) { drawHeli(me.x, me.y, me.a, { alt: me.hz, accent: (lp[myUid] || {}).color || "#ffd23f", now }); if (me.hh < 45) heliSmoke(me.x, me.y, me.a, now, 0); }

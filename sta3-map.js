@@ -396,14 +396,68 @@ async function loadSolara(THREE, scene, get) {
   const lam = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
   const paint = draw => { const c = document.createElement("canvas"); c.width = c.height = 256; draw(c.getContext("2d")); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
 
+  // ---------- matières réalistes : textures raccordables dessinées en 512 px (gris moyen = 1) ----------
+  const matiere = (fond, couches) => {
+    const N = 512, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d"), h = Math.random;
+    g.fillStyle = fond; g.fillRect(0, 0, N, N);
+    for (const [n, teintes, lx, ly, angle] of couches) for (let i = 0; i < n; i++) {
+      const x = h() * N, y = h() * N, a = (h() - 0.5) * angle, k = 0.5 + h();
+      g.fillStyle = teintes[i % teintes.length];
+      for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) { // recopié sur les bords : aucune couture
+        if (x + dx < -40 || x + dx > N + 40 || y + dy < -40 || y + dy > N + 40) continue;
+        g.beginPath(); g.ellipse(x + dx, y + dy, lx * k, ly * k, a, 0, 7); g.fill();
+      }
+    }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+  };
+  const M = {
+    herbe: matiere("#7d827a", [[500, ["rgba(70,80,50,.25)", "rgba(160,165,110,.22)"], 22, 16, 6], [9000, ["#4f5c3c", "#93a56c", "#6f8250", "#b4b98a"], 1.2, 9, 1.6]]),
+    terre: matiere("#827d78", [[600, ["rgba(70,55,40,.3)", "rgba(170,150,125,.25)"], 20, 15, 6], [7000, ["#5d5248", "#9c8f7f", "#b3a695", "#6f655b"], 3, 2, 6], [250, ["#c4bcb0", "#4a423a"], 6, 4, 6]]),
+    sable: matiere("#85827e", [[14000, ["#a8a39a", "#66625c", "#bdb8ae"], 1.4, 1.2, 6], [120, ["rgba(190,185,170,.25)"], 40, 4, 0.3]]),
+    roche: matiere("#808080", [[350, ["rgba(50,50,55,.35)", "rgba(180,178,170,.3)"], 40, 24, 6], [5000, ["#5c5c5e", "#a5a39d"], 3, 2, 6], [160, ["rgba(35,35,38,.7)"], 26, 1.2, 1.4]]),
+    ecorce: matiere("#77716c", [[1400, ["#3f3833", "#aca299", "#8d837a"], 4, 34, 0.25], [500, ["rgba(25,20,16,.7)"], 1.5, 22, 0.2]]),
+    feuilles: matiere("#4a5042", [[2600, ["#5f7040", "#8aa05a", "#a9bd74", "#6d8449", "#c2cc8e"], 7, 13, 6]])
+  };
+  // arbres et rochers : texture projetée dans le monde (les modèles n'ont pas besoin d'UV)
+  const naturel = (m, rocher) => {
+    m.onBeforeCompile = s => {
+      s.uniforms.tFeuille = { value: rocher ? M.roche : M.feuilles }; s.uniforms.tBois = { value: rocher ? M.roche : M.ecorce };
+      s.vertexShader = "varying vec3 vMonde; varying float vPlat;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+        vec4 pm = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          pm = instanceMatrix * pm;
+        #endif
+        vMonde = (modelMatrix * pm).xyz; vPlat = abs(objectNormal.y);`);
+      s.fragmentShader = "varying vec3 vMonde; varying float vPlat;\nuniform sampler2D tFeuille; uniform sampler2D tBois;\n" + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        vec2 cote = vec2(vMonde.x + vMonde.z, vMonde.y), dessus = vMonde.xz;
+        float vert = step(diffuseColor.r, diffuseColor.g);
+        vec3 f = mix(texture2D(tFeuille, cote * 0.6).rgb, texture2D(tFeuille, dessus * 0.6).rgb, vPlat);
+        vec3 b = mix(texture2D(tBois, cote * 0.7).rgb, texture2D(tBois, dessus * 0.7).rgb, vPlat);
+        diffuseColor.rgb *= mix(b, f, vert) * 1.9;`);
+    };
+    m.customProgramCacheKey = () => "naturel";
+    return m;
+  };
+
   // ---------- sol, par dalles de 40 × 40 cases ----------
   sol.anisotropy = 4;
-  const grain = paint(g => { g.fillStyle = "#e6e6e6"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 3000; i++) { const v = 190 + Math.random() * 65 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 4, 2 + Math.random() * 4); } });
   const ground = lam(0xffffff, { map: sol });
-  ground.onBeforeCompile = s => { // grain fin par-dessus la photo aérienne, sinon le sol est flou de près
-    s.uniforms.grain = { value: grain };
-    s.vertexShader = "varying float vH;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vH = position.y;");
-    s.fragmentShader = "varying float vH;\nuniform sampler2D grain;\n" + s.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n diffuseColor.rgb *= texture2D(grain, vUv * vec2(1600.0, 1133.0)).rgb * 1.04;\n float fd = -4.0 - vH; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.47, 0.3) * (1.0 - 0.6 * clamp(fd / 14.0, 0.0, 1.0)), smoothstep(0.0, 1.2, fd));");
+  ground.onBeforeCompile = s => { // herbe, terre, sable ou roche selon la couleur de la photo aérienne et la pente
+    for (const n of ["herbe", "terre", "sable", "roche"]) s.uniforms["t_" + n] = { value: M[n] };
+    s.vertexShader = "varying vec3 vSol; varying float vPente;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vSol = position; vPente = 1.0 - normal.y;");
+    s.fragmentShader = "varying vec3 vSol; varying float vPente;\nuniform sampler2D t_herbe; uniform sampler2D t_terre; uniform sampler2D t_sable; uniform sampler2D t_roche;\n" + s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      vec3 c = diffuseColor.rgb;
+      vec2 p = vSol.xz;
+      float herbe = smoothstep(0.0, 0.06, c.g - max(c.r, c.b));
+      float sable = smoothstep(0.55, 0.75, c.r) * step(c.b, c.g) * (1.0 - herbe);
+      float fd = -4.0 - vSol.y;
+      sable = max(sable, smoothstep(0.0, 1.2, fd));
+      vec3 d = mix(texture2D(t_terre, p / 5.0).rgb, texture2D(t_herbe, p / 3.0).rgb, herbe);
+      d = mix(d, texture2D(t_sable, p / 4.0).rgb, sable);
+      d = mix(d, texture2D(t_roche, p / 11.0).rgb, smoothstep(0.12, 0.35, vPente));
+      float large = texture2D(t_terre, p / 97.0).g; // grandes taches : évite l'effet de répétition
+      diffuseColor.rgb *= d * 2.0 * (0.65 + 0.7 * large);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.47, 0.3) * (1.0 - 0.6 * clamp(fd / 14.0, 0.0, 1.0)) * d * 2.0, smoothstep(0.0, 1.2, fd));`);
   };
   const STEP = 40;
   for (let j0 = 0; j0 < NY - 1; j0 += STEP) for (let i0 = 0; i0 < NX - 1; i0 += STEP) {
@@ -960,7 +1014,7 @@ async function loadSolara(THREE, scene, get) {
   // Deux niveaux : de près les modèles du pack de forêt, de loin des formes simples (pour rester fluide).
   const FOREST = "./sta2-assets/forest/Free Forest Nature Pack/";
   const models = {};
-  const flatten = gltf => { // un modèle -> une liste de [géométrie, matière], posée au sol et haute de 1
+  const flatten = (gltf, rocher) => { // un modèle -> une liste de [géométrie, matière], posée au sol et haute de 1
     gltf.scene.updateMatrixWorld(true);
     const parts = [], box = new THREE.Box3();
     gltf.scene.traverse(o => {
@@ -968,7 +1022,7 @@ async function loadSolara(THREE, scene, get) {
       const g = o.geometry.clone().applyMatrix4(o.matrixWorld); g.computeBoundingBox(); box.union(g.boundingBox);
       const src = [].concat(o.material)[0], color = src.color.clone();
       if (src.map) src.map.encoding = THREE.LinearEncoding; else color.convertLinearToSRGB();
-      parts.push([g, new THREE.MeshLambertMaterial({ color, map: src.map, vertexColors: src.vertexColors, alphaTest: src.alphaTest || (src.transparent ? 0.5 : 0), side: src.side })]);
+      parts.push([g, naturel(new THREE.MeshLambertMaterial({ color, map: src.map, vertexColors: src.vertexColors, alphaTest: src.alphaTest || (src.transparent ? 0.5 : 0), side: src.side }), rocher)]);
     });
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), k = 1 / (size.y || 1);
     for (const [g] of parts) g.translate(-c.x, -box.min.y, -c.z).scale(k, k, k);
@@ -978,10 +1032,10 @@ async function loadSolara(THREE, scene, get) {
   if (get) for (const [name, file] of Object.entries({
     oak: "Trees/Oak/Flat_Tree_Oak_large_green", birch: "Trees/Birch/Flat_Tree_Birch_large_green", park: "Trees/Park Trees/Flat_Tree_Park_large_green",
     pine: "Trees/Pine/Flat_Tree_Pine_large", cypress: "Trees/Cypress/Flat_Tree_Cypress_large", bush: "Bushes/Flat_Bush_medium", rock: "Rocks/Flat_Rock_01", boulder: "Rocks/Flat_Boulder_01"
-  })) get(FOREST + file + ".glb").then(g => { models[name] = flatten(g); for (const t of veg.values()) scene.remove(t); veg.clear(); }).catch(() => {});
+  })) get(FOREST + file + ".glb").then(g => { models[name] = flatten(g, name === "rock" || name === "boulder"); for (const t of veg.values()) scene.remove(t); veg.clear(); }).catch(() => {});
 
   const trunkG = new THREE.CylinderGeometry(0.22, 0.35, 1, 6), leafG = new THREE.IcosahedronGeometry(1, 0), rockG = new THREE.DodecahedronGeometry(1, 0);
-  const trunkM = lam(0x6b4a30), leafM = lam(0x3f7d34), mangM = lam(0x38614a), rockM = lam(0x7d756b), palmM = lam(0x4f9a45, { side: THREE.DoubleSide }), poleM = lam(0x4a4f55);
+  const trunkM = naturel(lam(0x6b4a30)), leafM = naturel(lam(0x3f7d34)), mangM = naturel(lam(0x38614a)), rockM = naturel(lam(0x7d756b), true), palmM = naturel(lam(0x4f9a45, { side: THREE.DoubleSide })), poleM = lam(0x4a4f55);
   const crownG = new THREE.BufferGeometry(); { // palmier : 8 palmes qui retombent
     const pos = [];
     for (let k = 0; k < 8; k++) {

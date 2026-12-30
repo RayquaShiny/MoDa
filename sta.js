@@ -105,6 +105,9 @@ const parseP = s => { const a = String(s).split(","); return { x: +a[0] || 0, y:
 // ajoute une entrée EN HAUT de la liste, avec un numéro « v » plus grand que le précédent, la date du jour et les nouveautés en clair.
 // Les joueurs qui n'ont pas vu cette version voient la fenêtre à l'entrée dans le jeu.
 const NEWS = [
+  { v: 11, d: "30 déc. 2026", t: [
+    "❤️ Correction : les joueurs ayant le rôle ❤️ peuvent maintenant sortir et utiliser la voiture rose dans le garage STA I"
+  ] },
   { v: 10, d: "5 déc. 2026", t: [
     "🏠 Tu peux maintenant revendre ta maison : entre chez toi, ouvre le coffre et choisis « VENDRE CETTE MAISON » (tu récupères 75 % du prix + l'argent du coffre), puis tu peux en acheter une autre",
     "Pense à reprendre les armes et le gilet du coffre avant de vendre"
@@ -955,7 +958,7 @@ export function createStaClient(env) {
     if (me.hu && Math.hypot(p.x - 240, p.y - 98) < 36) return { k: "roof", h: "E : MONTER SUR LE TOIT · SORTIR L'HÉLICO 🚁" };
     if (p.y < 130 && p.x < 200) return { k: "bench", h: "E : ATELIER DE RICO (RÉPARER / REPEINDRE)" };
     if (Math.hypot(p.x - 150, p.y - 190) < 64) return me.gcar ? { k: "take", s: 1, h: me.g2 ? "E : SORTIR TA 1RE VOITURE" : "E : SORTIR TA VOITURE" } : { k: "none", h: "EMPLACEMENT LIBRE : RANGE TA VOITURE DEPUIS LA RUE" };
-    if (isOwner() && Math.hypot(p.x - 300, p.y - 190) < 64) return { k: "ghost", h: "E : SORTIR LA VOITURE FANTÔME 👻" };
+    if ((isOwner() || loveMe()) && Math.hypot(p.x - 300, p.y - 190) < 64) return { k: "ghost", h: loveMe() ? "E : SORTIR LA VOITURE ROSE ❤️" : "E : SORTIR LA VOITURE FANTÔME 👻" };
     if (Math.hypot(p.x - 450, p.y - 190) < 64) return !me.g2 ? { k: "buy2", h: `E : ACHETER UN EMPLACEMENT DE PLUS ($${G2PRICE})` } : me.gcar2 ? { k: "take", s: 2, h: "E : SORTIR TA 2E VOITURE" } : { k: "none", h: "2E EMPLACEMENT LIBRE : RANGE UNE VOITURE DEPUIS LA RUE" };
     return null;
   }

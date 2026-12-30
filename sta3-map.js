@@ -416,6 +416,14 @@ async function loadSolara(THREE, scene, get) {
       for (const v of voies) { const h = v.map(s => s.h); for (let k = 1; k < v.length - 1; k++) v[k].h = (h[k - 1] + 2 * h[k] + h[k + 1]) / 4; }
     }
     profils = voies;
+    for (const r of data.routes) { // les parties à terre des ponts
+      if (r.type !== "pont") continue;
+      let run = [];
+      for (const [x, z] of [...trace(r), [NaN, NaN]]) {
+        const h = x === x ? H(x, z) : -99;
+        if (h > 0.5) run.push({ x, z, h, w: r.largeur_m }); else { if (run.length > 1) profils.push(run); run = []; }
+      }
+    }
     const acc = new Map();
     for (const s of tous) {
       for (let j = Math.max(0, Math.ceil((s.z + SZ - PORTEE) / CZ)); j <= Math.min(NY - 1, (s.z + SZ + PORTEE) / CZ); j++)
@@ -720,23 +728,53 @@ async function loadSolara(THREE, scene, get) {
   }
   // ---------- échangeurs : une route passe au-dessus de l'autre, quatre bretelles au sol ----------
   const levee = (d, long = LONG) => { const t = Math.max(0, Math.min(1, (long - d) / (long - 45))); return HAUT * t * t * (3 - 2 * t); };
-  const ends = [];
+  const ends = [], relies = new Set();
+  // hauteur d'un pont : la courbe voulue, relevée pour passer au-dessus du terrain sur toute sa largeur, pente de 10 % au plus
+  const profilPont = (pts, w, voulu) => {
+    const pas = pts.map((p, k) => k ? Math.hypot(p[0] - pts[k - 1][0], p[1] - pts[k - 1][1]) : 0);
+    const alt = pts.map(([x, z], k) => {
+      const [ax, az] = pts[Math.max(0, k - 1)], [bx, bz] = pts[Math.min(pts.length - 1, k + 1)], l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l * w / 2, nz = (bx - ax) / l * w / 2;
+      return Math.max(H(x, z) + 0.2, H(x + nx, z + nz) + 0.1, H(x - nx, z - nz) + 0.1, voulu(k));
+    });
+    for (let k = 1; k < alt.length; k++) alt[k] = Math.max(alt[k], alt[k - 1] - 0.1 * pas[k]);
+    for (let k = alt.length - 2; k >= 0; k--) alt[k] = Math.max(alt[k], alt[k + 1] - 0.1 * pas[k + 1]);
+    return alt;
+  };
+  const poserPont = (pts, w, alt, mat) => {
+    const cases = new Map();
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, az] = pts[k - 1], [bx, bz] = pts[k];
+      for (let i = Math.floor((Math.min(ax, bx) - w) / 32); i <= Math.floor((Math.max(ax, bx) + w) / 32); i++) for (let j = Math.floor((Math.min(az, bz) - w) / 32); j <= Math.floor((Math.max(az, bz) + w) / 32); j++) { const c = `${i},${j}`; if (!cases.has(c)) cases.set(c, []); cases.get(c).push(k); }
+    }
+    const y = (x, z) => { let best = Infinity, v = alt[0]; for (const k of cases.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) || []) { const [ax, az] = pts[k - 1], dx = pts[k][0] - ax, dz = pts[k][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < best) { best = d; v = alt[k - 1] + (alt[k] - alt[k - 1]) * t; } } return v; };
+    ribbon(pts, w, y, mat);
+    for (let k = 1; k < pts.length; k++) tablier.push({ v: pts, ax: pts[k - 1][0], az: pts[k - 1][1], bx: pts[k][0], bz: pts[k][1], w, ha: alt[k - 1] - H(...pts[k - 1]), hb: alt[k] - H(...pts[k]), ya: alt[k - 1], yb: alt[k], mer: true });
+    ponts.push(pts);
+    pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const haut = alt[k] - 0.3 - (SEA - 16), m = new THREE.Mesh(new THREE.BoxGeometry(1.6, haut, 1.6), deck); m.position.set(x, SEA - 16 + haut / 2, z); scene.add(m); } }); // piles jusqu'au tablier
+  };
   for (const r of data.routes) {
     const pts = trace(r), bridge = r.type === "pont", w = r.largeur_m;
     register(pts, w);
+    let ligne = pts;
+    if (bridge) for (const debut of [true, false]) { // bout de pont seul au-dessus de l'eau : il continue jusqu'à la ville
+      const [x, z] = pts[debut ? 0 : pts.length - 1];
+      if (data.routes.some(o => o !== r && [o.points[0], o.points[o.points.length - 1]].some(([a, b]) => Math.hypot(a - SX - x, b - SZ - z) < 20))) continue;
+      let but = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; but = n; } }
+      if (!but || d < 8) continue;
+      const link = dense([[x + SX, z + SZ], [but[0] + SX, but[1] + SZ]]);
+      if (!link.some(([a, b]) => H(a, b) < -0.5)) continue; // tout à terre : une simple rue, plus bas
+      register(link, 10); relies.add(`${x},${z}`);
+      bridges.push({ ax: x, az: z, bx: but[0], bz: but[1], w: 12 });
+      ligne = debut ? [...link.slice(1).reverse(), ...ligne] : [...ligne, ...link.slice(1)];
+    }
     for (const e of [pts[0], pts[pts.length - 1]]) ends.push({ e, w, bridge, r });
     if (bridge) {
       for (let k = 0; k < r.points.length - 1; k++) bridges.push({ ax: r.points[k][0] - SX, az: r.points[k][1] - SZ, bx: r.points[k + 1][0] - SX, bz: r.points[k + 1][1] - SZ, w });
       // tablier en arche : il monte sur 140 m depuis chaque rive
-      const cumul = [0]; for (let k = 1; k < pts.length; k++) cumul.push(cumul[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
-      const total = cumul[cumul.length - 1], bout = p => Math.max(0.12, H(...p) + 0.2), y0 = bout(pts[0]), y1 = bout(pts[pts.length - 1]);
-      const alt = pts.map((p, k) => { const t = Math.max(0, Math.min(1, cumul[k] / 140, (total - cumul[k]) / 140)); return Math.max(H(...p) + 0.2, y0 + (y1 - y0) * cumul[k] / total + Math.min(9, total / 40) * t * t * (3 - 2 * t)); });
-      const y = (x, z) => { let best = Infinity, v = y0; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], dx = pts[k][0] - ax, dz = pts[k][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < best) { best = d; v = alt[k - 1] + (alt[k] - alt[k - 1]) * t; } } return v; };
-      ribbon(pts, w, y, grande);
-      for (let k = 1; k < pts.length; k++) tablier.push({ ax: pts[k - 1][0], az: pts[k - 1][1], bx: pts[k][0], bz: pts[k][1], w, ha: alt[k - 1] - H(...pts[k - 1]), hb: alt[k] - H(...pts[k]), ya: alt[k - 1], yb: alt[k], mer: true });
-      ponts.push(pts);
-      const pier = new THREE.BoxGeometry(1.6, 20, 1.6);
-      pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -10.1, z); scene.add(m); } });
+      const cumul = [0]; for (let k = 1; k < ligne.length; k++) cumul.push(cumul[k - 1] + Math.hypot(ligne[k][0] - ligne[k - 1][0], ligne[k][1] - ligne[k - 1][1]));
+      const total = cumul[cumul.length - 1], bout = p => Math.max(0.12, H(...p) + 0.2), y0 = bout(ligne[0]), y1 = bout(ligne[ligne.length - 1]);
+      const alt = profilPont(ligne, w, k => { const t = Math.max(0, Math.min(1, cumul[k] / 140, (total - cumul[k]) / 140)); return y0 + (y1 - y0) * cumul[k] / total + Math.min(9, total / 40) * t * t * (3 - 2 * t); });
+      poserPont(ligne, w, alt, grande);
     } else {
       roads.push(pts); routes.push({ pts, w });
       if (r.type !== "principale") aRaccorder.push({ pts, w, mat: petite, y: 0.13 });
@@ -795,35 +833,6 @@ async function loadSolara(THREE, scene, get) {
       if (ha > 0.05 || hb > 0.05) tablier.push({ v: pts, ax, az, bx, bz, w, ha, hb, ya: H(ax, az) + 0.16 + ha, yb: H(bx, bz) + 0.16 + hb });
     }
   }
-  const parapets = [];
-  if (tablier.length) { // dalle, parapets et piles
-    const beton = naturel(lam(0x9a9ea3), true), cube = new THREE.BoxGeometry(1, 1, 1), o = new THREE.Object3D();
-    const dalles = new THREE.InstancedMesh(cube, beton, tablier.length * 3);
-    tablier.forEach((t, k) => {
-      const ya = t.ya, yb = t.yb, dx = t.bx - t.ax, dz = t.bz - t.az, l = Math.hypot(dx, dz) || 1;
-      [[0, -0.4, t.w, 0.7], [1, 0.55, 0.35, 1], [-1, 0.55, 0.35, 1]].forEach(([c, dy, large, haut], n) => {
-        const ox = -dz / l * c * t.w / 2, oz = dx / l * c * t.w / 2;
-        const px = (t.ax + t.bx) / 2 + ox, pz = (t.az + t.bz) / 2 + oz;
-        const barre = c !== 0 && t.v && tablier.some(u => { // ce parapet couperait une autre route qui rejoint le pont
-          if (!u.v || u.v === t.v) return false;
-          const ux = u.bx - u.ax, uz = u.bz - u.az, q = Math.max(0, Math.min(1, ((px - u.ax) * ux + (pz - u.az) * uz) / (ux * ux + uz * uz || 1)));
-          return Math.hypot(px - u.ax - ux * q, pz - u.az - uz * q) < u.w / 2 - 0.4 && Math.abs(u.ya + (u.yb - u.ya) * q - (ya + yb) / 2) < 1.5;
-        });
-        if (c && !barre) parapets.push({ x: px, z: pz, hw: l / 2 + 0.1, hd: 0.25, rot: Math.atan2(-dz, dx), h: (ya + yb) / 2 + 1.05, bas: (ya + yb) / 2 - 1.2, rail: true, mince: true });
-        o.position.set(px, (ya + yb) / 2 + dy, pz); o.lookAt(t.bx + ox, yb + dy, t.bz + oz); o.scale.set(barre ? 0 : large, haut, Math.hypot(l, yb - ya) + 0.1); o.updateMatrix(); dalles.setMatrixAt(k * 3 + n, o.matrix);
-      });
-      if (k % 3 === 0 && t.ha > 1.5 && echangeurs.every(c => Math.hypot(t.ax - c.x, t.az - c.z) > 16)
-        && !roads.some(p => !echangeurs.some(c => c.haut.has(p)) && p.some(([x, z]) => Math.hypot(x - t.ax, z - t.az) < 10))) { const p = new THREE.Mesh(cube, beton); p.scale.set(2, t.ha, 2); p.position.set(t.ax, H(t.ax, t.az) + t.ha / 2 - 0.4, t.az); scene.add(p); }
-    });
-    dalles.frustumCulled = false; scene.add(dalles);
-    const mur = []; // remblai plein sous les rampes basses, pour que la route ne flotte pas
-    for (const t of tablier) if (!t.mer && t.ha < 4 && t.hb < 4) {
-      const l = Math.hypot(t.bx - t.ax, t.bz - t.az) || 1;
-      for (const c of [-1, 1]) { const ox = -(t.bz - t.az) / l * c * t.w / 2, oz = (t.bx - t.ax) / l * c * t.w / 2, A = [t.ax + ox, t.az + oz], B = [t.bx + ox, t.bz + oz];
-        mur.push(A[0], H(...A), A[1], B[0], H(...B), B[1], B[0], t.yb, B[1], A[0], H(...A), A[1], B[0], t.yb, B[1], A[0], t.ya, A[1]); }
-    }
-    const gm = new THREE.BufferGeometry(); gm.setAttribute("position", new THREE.Float32BufferAttribute(mur, 3)); gm.computeVertexNormals(); scene.add(new THREE.Mesh(gm, lam(0x8b8f94, { side: THREE.DoubleSide })));
-  }
   // hauteur du pont sous (x, z) ; dx, dz (facultatif) : on ne prend que les ponts dans ce sens
   const surPont = (x, z, dx, dz) => {
     for (const t of tablier) {
@@ -848,16 +857,45 @@ async function loadSolara(THREE, scene, get) {
     else if (autres < 1) disc(x, z, w / 2, 0.14, r.type === "principale" ? asphalt : bridge ? street : track);
     const touches = ends.some(o => o.r !== r && Math.hypot(o.e[0] - x, o.e[1] - z) < 20);
     if (!bridge || touches) continue;
+    if (relies.has(`${x},${z}`)) { const n = nodes.reduce((a, b) => Math.hypot(b[0] - x, b[1] - z) < Math.hypot(a[0] - x, a[1] - z) ? b : a); disc(n[0], n[1], 5, 0.13, street); continue; }
     let best = null, d = 900; for (const n of nodes) { const l = Math.hypot(n[0] - x, n[1] - z); if (l < d) { d = l; best = n; } }
     if (!best || d < 8) continue;
     const link = dense([[x + SX, z + SZ], [best[0] + SX, best[1] + SZ]]);
     register(link, 10);
-    if (link.some(([a, b]) => H(a, b) < -0.5)) { // l'accès passe sur l'eau : on le construit comme un pont
-      bridges.push({ ax: x, az: z, bx: best[0], bz: best[1], w: 12 }); ponts.push(link); ribbon(link, 12, (a, b) => Math.max(0.12, H(a, b) + 0.2), deck);
-      const pile = new THREE.BoxGeometry(1.6, 20, 1.6);
-      link.forEach(([a, b], k) => { if (k % 5 === 0 && H(a, b) < SEA) { const m = new THREE.Mesh(pile, deck); m.position.set(a, -10.1, b); scene.add(m); } });
-    } else { roads.push(link); aRaccorder.push({ pts: link, w: 10, genre: "rue", mat: street, y: 0.13 }); }
+    roads.push(link); aRaccorder.push({ pts: link, w: 10, genre: "rue", mat: street, y: 0.13 });
     disc(best[0], best[1], 5, 0.13, street);
+  }
+  const parapets = [];
+  const enTravers = (x, z, y) => { // au ras du sol, un parapet ne doit jamais couper une route qui rejoint le pont
+    let oui = false; if (y - H(x, z) < 2) voisins(x, z, (d, l) => { if (d < l / 2 - 0.6) oui = true; }); return oui;
+  };
+  if (tablier.length) { // dalle, parapets et piles
+    const beton = naturel(lam(0x9a9ea3), true), cube = new THREE.BoxGeometry(1, 1, 1), o = new THREE.Object3D();
+    const dalles = new THREE.InstancedMesh(cube, beton, tablier.length * 3);
+    tablier.forEach((t, k) => {
+      const ya = t.ya, yb = t.yb, dx = t.bx - t.ax, dz = t.bz - t.az, l = Math.hypot(dx, dz) || 1;
+      [[0, -0.4, t.w, 0.7], [1, 0.55, 0.35, 1], [-1, 0.55, 0.35, 1]].forEach(([c, dy, large, haut], n) => {
+        const ox = -dz / l * c * t.w / 2, oz = dx / l * c * t.w / 2;
+        const px = (t.ax + t.bx) / 2 + ox, pz = (t.az + t.bz) / 2 + oz;
+        const barre = c !== 0 && t.v && tablier.some(u => { // ce parapet couperait une autre route qui rejoint le pont
+          if (!u.v || u.v === t.v) return false;
+          const ux = u.bx - u.ax, uz = u.bz - u.az, q = Math.max(0, Math.min(1, ((px - u.ax) * ux + (pz - u.az) * uz) / (ux * ux + uz * uz || 1)));
+          return Math.hypot(px - u.ax - ux * q, pz - u.az - uz * q) < u.w / 2 - 0.4 && Math.abs(u.ya + (u.yb - u.ya) * q - (ya + yb) / 2) < 1.5;
+        });
+        if (c && !barre && [-0.5, 0, 0.5].every(q => !enTravers(px + dx * q, pz + dz * q, (ya + yb) / 2))) parapets.push({ x: px, z: pz, hw: l / 2 + 0.1, hd: 0.25, rot: Math.atan2(-dz, dx), h: (ya + yb) / 2 + 1.05, bas: (ya + yb) / 2 - 1.2, rail: true, mince: true });
+        o.position.set(px, (ya + yb) / 2 + dy, pz); o.lookAt(t.bx + ox, yb + dy, t.bz + oz); o.scale.set(barre ? 0 : large, haut, Math.hypot(l, yb - ya) + 0.1); o.updateMatrix(); dalles.setMatrixAt(k * 3 + n, o.matrix);
+      });
+      if (k % 3 === 0 && t.ha > 1.5 && echangeurs.every(c => Math.hypot(t.ax - c.x, t.az - c.z) > 16)
+        && !roads.some(p => !echangeurs.some(c => c.haut.has(p)) && p.some(([x, z]) => Math.hypot(x - t.ax, z - t.az) < 10))) { const p = new THREE.Mesh(cube, beton); p.scale.set(2, t.ha, 2); p.position.set(t.ax, H(t.ax, t.az) + t.ha / 2 - 0.4, t.az); scene.add(p); }
+    });
+    dalles.frustumCulled = false; scene.add(dalles);
+    const mur = []; // remblai plein sous les rampes basses, pour que la route ne flotte pas
+    for (const t of tablier) if (!t.mer && t.ha < 4 && t.hb < 4) {
+      const l = Math.hypot(t.bx - t.ax, t.bz - t.az) || 1;
+      for (const c of [-1, 1]) { const ox = -(t.bz - t.az) / l * c * t.w / 2, oz = (t.bx - t.ax) / l * c * t.w / 2, A = [t.ax + ox, t.az + oz], B = [t.bx + ox, t.bz + oz];
+        mur.push(A[0], H(...A), A[1], B[0], H(...B), B[1], B[0], t.yb, B[1], A[0], H(...A), A[1], B[0], t.yb, B[1], A[0], t.ya, A[1]); }
+    }
+    const gm = new THREE.BufferGeometry(); gm.setAttribute("position", new THREE.Float32BufferAttribute(mur, 3)); gm.computeVertexNormals(); scene.add(new THREE.Mesh(gm, lam(0x8b8f94, { side: THREE.DoubleSide })));
   }
   { // revêtements, carrefours, marquages et trottoirs : une seule géométrie par matériau
     const lots = new Map(), trottoir = flatMat(0xaaa79f, 3), bordure = flatMat(0xd6d3ca, 5);

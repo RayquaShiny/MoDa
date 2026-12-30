@@ -1256,6 +1256,7 @@ export async function openSta3(net) {
           c = mix(c, mix(horizon, vec3(1.0), 0.75 * jour + 0.05), nuage * 0.85);
           c += step(0.997, h(floor(d.xz / (y + 0.2) * 260.0))) * (1.0 - jour) * (1.0 - nuage) * y;
           gl_FragColor = vec4(c, 1.0);
+          #include <encodings_fragment>
         }`,
     });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), ciel);

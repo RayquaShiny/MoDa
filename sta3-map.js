@@ -644,9 +644,8 @@ async function loadSolara(THREE, scene, get) {
     }
   }
   // ---------- échangeurs : une route passe au-dessus de l'autre, quatre bretelles au sol ----------
-  const levee = d => { const t = Math.max(0, Math.min(1, (LONG - d) / (LONG - 45))); return HAUT * t * t * (3 - 2 * t); };
+  const levee = (d, long = LONG) => { const t = Math.max(0, Math.min(1, (long - d) / (long - 45))); return HAUT * t * t * (3 - 2 * t); };
   const ends = [];
-  data.routes.push({ type: "pont", largeur_m: 11, points: [[4750, 4440], [5200, 4430], [5650, 4430], [6100, 4440], [6550, 4450]] }); // viaduc du Lac Mirage
   for (const r of data.routes) {
     const raw = r.points.map(([x, z]) => [x - SX, z - SZ]);
     const pts = dense((r.type === "pont" ? raw : smooth(raw)).map(([x, z]) => [x + SX, z + SZ])), bridge = r.type === "pont", w = r.largeur_m;
@@ -709,10 +708,14 @@ async function loadSolara(THREE, scene, get) {
     }
     for (const pts of monte) site.haut.add(pts);
   }
+  { // pont simple (sans bretelles) : la grande route enjambe la route en lacets
+    const x = 4147 - SX, z = 4647 - SZ, haute = routes.find(r => r.w >= 12 && r.pts.some(([a, b]) => Math.hypot(a - x, b - z) < 10));
+    if (haute) echangeurs.push({ x, z, long: 150, haut: new Set([haute.pts]) });
+  }
   for (const { pts, w } of routes) { // le revêtement monte sur les ponts
     const sites = echangeurs.filter(c => c.haut.has(pts));
     if (!sites.length && w < 12) continue; // petite route au sol : déjà prévue dans les raccords
-    const lift = (x, z) => sites.reduce((h, c) => Math.max(h, levee(Math.hypot(x - c.x, z - c.z))), 0);
+    const lift = (x, z) => sites.reduce((h, c) => Math.max(h, levee(Math.hypot(x - c.x, z - c.z), c.long)), 0);
     if (sites.length) {
       const deja = aRaccorder.findIndex(v => v.pts === pts); if (deja >= 0) aRaccorder.splice(deja, 1); // sinon elle serait aussi dessinée au sol
       ribbon(pts, w, (x, z) => H(x, z) + 0.16 + lift(x, z), w >= 12 ? grande : petite);

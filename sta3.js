@@ -550,10 +550,11 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     let v = moi.v;
     const avantV = v;
     moi.impact = 0; moi.coup = null;
+    if (P.y < SEA - 0.4) { v *= Math.exp(-dt * 0.9); v = Math.max(-5, Math.min(11, v)); moi.vy = Math.max(-4, moi.vy || 0); } // sous l'eau : lourd et lent
     const pv = degats.get(moi.cle)?.hp ?? 100, f = pv >= 65 ? 1 : pv >= 30 ? 0.75 : 0.45; // moteur abîmé
     // le sol sous les quatre roues : pente en long (gravité) et dévers (la voiture penche)
     const relief = () => {
-      const s = Math.sin(P.ry), c = Math.cos(P.ry), h = (av, ga) => floorAt(P.x + s * av + c * ga, P.z + c * av - s * ga, P.y + 0.5);
+      const s = Math.sin(P.ry), c = Math.cos(P.ry), h = (av, ga) => map.floor(P.x + s * av + c * ga, P.z + c * av - s * ga, P.y + 0.5, true);
       let long = (h(1.6, 0) - h(-1.6, 0)) / 3.2, travers = (h(0, 0.85) - h(0, -0.85)) / 1.7;
       if (Math.abs(long) > 0.65) long = 0;      // un bord de pont ou un fossé n'est pas une pente
       if (Math.abs(travers) > 0.65) travers = 0;
@@ -600,8 +601,8 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const virage = enVol ? moi.wy * dt : moi.toit ? 0 : -volant * Math.sign(v) * Math.min(1, Math.abs(v) / 7) * (1.9 - Math.min(1, Math.abs(v) / 40)) * dt * (Math.abs(v) > 12 ? adherence : 1) * (moi.derive ? 1.5 : 1);
     const ry = P.ry + virage;
     const fx = Math.sin(moi.cap ?? ry), fz = Math.cos(moi.cap ?? ry);
-    const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), sol = floorAt(x, z, P.y + 0.5);
-    const noyade = !moi.enAir && sol < SEA + 0.3 && P.y - sol < 3; // la plage arrête la voiture, mais on peut tomber à l'eau de haut
+    const x = Math.max(bornes.x0, Math.min(bornes.x1, P.x + fx * v * dt)), z = Math.max(bornes.z0, Math.min(bornes.z1, P.z + fz * v * dt)), sol = map.floor(x, z, P.y + 0.5, true);
+    const noyade = false, dansEau = P.y < SEA - 0.4; // la plage arrête la voiture, mais on peut tomber à l'eau de haut
     const bout = Math.sign(v) * 2.1;
     const touches = [-0.85, 0.85].filter(c => { const px = x + fx * bout + fz * c, pz = z + fz * bout - fx * c; return map.around(px, pz).some(b => b.h > P.y + 0.5 && map.inside(b, px, pz)); }), mur = touches.length > 0;
     const choc = [...affichees, ...libres()].find(([, m]) => { const d = Math.hypot(m.position.x - x, m.position.z - z); return d < 2.8 && d < Math.hypot(m.position.x - P.x, m.position.z - P.z) && Math.abs(m.position.y - P.y) < 2; });
@@ -619,7 +620,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     [pente, devers] = relief();
     const solX = -Math.atan(pente), solZ = Math.atan(devers);
     if (moi.sx === undefined) { moi.sx = solX; moi.sz = solZ; }
-    const dessous = floorAt(P.x, P.z, P.y + 0.5), monte = Math.max(-16, Math.min(16, v * pente));
+    const dessous = map.floor(P.x, P.z, P.y + 0.5, true), monte = Math.max(-16, Math.min(16, v * pente));
     const vy = moi.vy || 0, g = moi.enAir ? (vy > 0 ? 17 : 24) : 12; // monte avec élan, retombe lourdement
     const libre = P.y + (vy - g * dt / 2) * dt;
     // on décolle au sommet d'une côte (élan vertical en trop) ou quand le sol se dérobe
@@ -655,7 +656,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
         else if (ecart > 0.5) v *= 0.8;
         if (moi.toit) { moi.impact = Math.max(moi.impact, 16); v *= 0.5; }
       }
-      if (dessous < SEA && atterrit) { v = 0; moi.enAir = false; moi.vy = 0; }
+      if (dessous < SEA - 1 && atterrit) { v *= 0.5; moi.enAir = false; moi.vy = 0; }
       else if (atterrit && choc > 7) { // grosse chute : petit rebond
         moi.vy = monte + Math.min(5, choc * 0.18); P.y += 0.02; v *= choc > 14 ? 0.8 : 0.95;
         moi.ax = solX + moi.bx; moi.az = solZ + moi.bz + (moi.toit ? Math.PI : 0); moi.wx = moi.bxv * 0.4; moi.wz = moi.bzv * 0.4;
@@ -1653,8 +1654,26 @@ export async function openSta3(net) {
       heli.userData = { heli: true, spin, pilot, reach: mHeli ? 7 : 4, top: mHeli ? top3 * 0.9 : 2.4 }; heli.rotation.order = "YXZ"; scene.add(heli); return heli;
     };
     const HOME = [[-18, 18], [18, 18], [0, 22]]; // places de parking : 2 avions + 1 hélico
-    const jets = [makeJet(), makeJet(), makeHeli()];
-    jets.forEach((m, k) => { m.position.set(HOME[k][0], 0, HOME[k][1]); m.rotation.y = Math.PI; });
+    // bateaux et jet-skis : amarrés dans l'eau la plus proche du départ (même calcul chez tous les joueurs)
+    const [mSki, mBoat] = await Promise.all(["jetski", "bateau"].map(n => get(`./${n}.glb`).catch(() => null)));
+    const makeBoat = (src, long, couleur) => {
+      const g = new THREE.Group();
+      if (src) {
+        const o = src.scene.clone(true); let box = new THREE.Box3().setFromObject(o), t = box.getSize(new THREE.Vector3());
+        const p = new THREE.Group(); p.add(o); if (t.x > t.z) p.rotation.y = Math.PI / 2; p.scale.setScalar(long / Math.max(t.x, t.z));
+        box = new THREE.Box3().setFromObject(p); const c = box.getCenter(new THREE.Vector3()); p.position.set(-c.x, -box.min.y - 0.25, -c.z); g.add(p);
+      } else { const h = new THREE.Mesh(new THREE.BoxGeometry(long * 0.38, 0.7, long), new THREE.MeshLambertMaterial({ color: couleur })); h.position.y = 0.2; g.add(h); }
+      const pilot = THREE.SkeletonUtils.clone(man.scene); pilot.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); pilot.position.set(0, 0.15, -long * 0.1); pilot.visible = false; g.add(pilot);
+      g.userData = { bateau: true, pilot, reach: long / 2, top: long < 5 ? 26 : 19 }; g.rotation.order = "YXZ"; scene.add(g); return g;
+    };
+    const quais = [];
+    for (let r = 30; r < 9000 && quais.length < 5; r += 15) for (let k = 0; k < 64 && quais.length < 5; k++) {
+      const x = Math.cos(k / 64 * 6.283) * r, z = Math.sin(k / 64 * 6.283) * r;
+      if (x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0 && z < BOUNDS.z1 && map.H(x, z) < SEA - 1.4 && !quais.some(q => Math.hypot(q[0] - x, q[1] - z) < 12)) quais.push([x, z, SEA]);
+    }
+    HOME.push(...quais);
+    const jets = [makeJet(), makeJet(), makeHeli(), ...quais.map((q, k) => k < 3 ? makeBoat(mSki, 3.2, 0xe8452c) : makeBoat(mBoat, 7, 0xf2f2f2))];
+    jets.forEach((m, k) => { m.position.set(HOME[k][0], HOME[k][2] || 0, HOME[k][1]); m.rotation.y = Math.PI; });
     let ride = null, speed3 = 0, jp = 0, gas = false, missileAt = 0;
     const near = () => jets.find(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)) && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
     const surface = (x, z, y) => Math.max(floorAt(x, z, y), SEA); // les appareils se posent sur l'eau et y flottent
@@ -1686,7 +1705,7 @@ export async function openSta3(net) {
     };
     const setWing = (craft, side) => {
       const u = craft.userData; u.side = side; u.repair = 0;
-      if (u.heli) return;
+      if (u.heli || u.bateau) return;
       u.plane = side ? new THREE.Plane() : null;
       craft.traverse(o => {
         if (!o.isMesh) return;
@@ -1727,7 +1746,7 @@ export async function openSta3(net) {
     const tickCraft = dt => {
       for (let n = respawns.length - 1; n >= 0; n--) {
         const r = respawns[n]; if ((r.t -= dt) > 0) continue;
-        const c = jets[r.k]; c.visible = true; setWing(c, 0); c.position.set(HOME[r.k][0], 0, HOME[r.k][1]); c.userData.ammo = 8; c.userData.gear = true; c.userData.hp = 100; c.rotation.set(0, Math.PI, 0); c.userData.to = null; respawns.splice(n, 1); if (r.mine) pubVeh(r.k);
+        const c = jets[r.k]; c.visible = true; setWing(c, 0); c.position.set(HOME[r.k][0], HOME[r.k][2] || 0, HOME[r.k][1]); c.userData.ammo = 8; c.userData.gear = true; c.userData.hp = 100; c.rotation.set(0, Math.PI, 0); c.userData.to = null; respawns.splice(n, 1); if (r.mine) pubVeh(r.k);
       }
       for (const c of jets) {
         const u = c.userData; if (!c.visible) continue;
@@ -1738,9 +1757,9 @@ export async function openSta3(net) {
           c.rotation.set(turn(c.rotation.x, rx), turn(c.rotation.y, ry), turn(c.rotation.z, rz));
         }
         if (other && !remotes.has(u.driver) && performance.now() - joined > 4000) { u.driver = null; u.to = null; u.thrust = 0; c.position.y = surface(c.position.x, c.position.z); c.rotation.x = c.rotation.z = 0; } // pilote parti
-        if (other && u.thrust && !u.heli && Math.random() < dt * 30) fire(new THREE.Vector3(0, 1.3, -4.6).applyQuaternion(c.quaternion).add(c.position), 0.28, 0x66aaff, 0.07);
-        if (u.heli) {
-          const manned = ride === c || other; u.spin(manned ? dt : 0); u.pilot.visible = !!manned;
+        if (other && u.thrust && !u.heli && !u.bateau && Math.random() < dt * 30) fire(new THREE.Vector3(0, 1.3, -4.6).applyQuaternion(c.quaternion).add(c.position), 0.28, 0x66aaff, 0.07);
+        if (u.pilot) {
+          const manned = ride === c || other; u.spin?.(manned ? dt : 0); u.pilot.visible = !!manned;
           if (manned) {
             const f = new THREE.Vector3(Math.sin(c.rotation.y), 0, Math.cos(c.rotation.y)), down = new THREE.Vector3(f.x * 0.15, -1, f.z * 0.15), flat = f.clone().setY(-0.1);
             for (const side of ["R", "L"]) {
@@ -1749,10 +1768,10 @@ export async function openSta3(net) {
             }
           }
         }
-        const n = jets.indexOf(c), away = Math.hypot(c.position.x - HOME[n][0], c.position.z - HOME[n][1]) > 1 || c.position.y > floorAt(c.position.x, c.position.z) + 0.5 || (u.hp ?? 100) < 100;
+        const n = jets.indexOf(c), away = Math.hypot(c.position.x - HOME[n][0], c.position.z - HOME[n][1]) > 1 || !u.bateau && c.position.y > floorAt(c.position.x, c.position.z) + 0.5 || (u.hp ?? 100) < 100;
         if (u.driver || !away) u.idle = 0;
         else if ((u.idle = (u.idle || 0) + dt) > 60 && isHost()) {
-          u.idle = 0; u.to = null; u.thrust = 0; u.ammo = 8; u.gear = true; u.hp = 100; setWing(c, 0); c.position.set(HOME[n][0], 0, HOME[n][1]); c.rotation.set(0, Math.PI, 0); pubVeh(n);
+          u.idle = 0; u.to = null; u.thrust = 0; u.ammo = 8; u.gear = true; u.hp = 100; setWing(c, 0); c.position.set(HOME[n][0], HOME[n][2] || 0, HOME[n][1]); c.rotation.set(0, Math.PI, 0); pubVeh(n);
         }
         if ((u.hp ?? 100) < 50 && Math.random() < dt * 10) fire(c.position.clone().add(new THREE.Vector3(0, 2, 0)), 0.5, 0x222222, 0.9);
         if (!u.side) continue;
@@ -1794,8 +1813,20 @@ export async function openSta3(net) {
       ride.position.set(P.x, P.y, P.z); ride.rotation.set(speed3 / 34 * 0.28, P.ry, roll);
       const side = wingTouches(); if (side) { speed3 *= -0.3; damageCraft(side); }
     };
+    const sail = (dt, ix, iz) => {
+      const gaz = gas || keys.Space || iz < -0.25, frein = braking || keys.ShiftLeft || keys.ShiftRight || iz > 0.35, top = ride.userData.top;
+      speed3 += (gaz ? 11 : frein ? -14 : -Math.sign(speed3) * Math.min(5, Math.abs(speed3) / dt)) * dt;
+      speed3 = Math.max(-6, Math.min(top, speed3));
+      P.ry -= ix * 1.5 * Math.min(1, Math.abs(speed3) / 6) * Math.sign(speed3) * dt;
+      const x = P.x + Math.sin(P.ry) * speed3 * dt, z = P.z + Math.cos(P.ry) * speed3 * dt, av = Math.sign(speed3) * ride.userData.reach;
+      if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1 || map.H(x + Math.sin(P.ry) * av, z + Math.cos(P.ry) * av) > SEA - 0.5 || blocked({ x, y: SEA + 0.6, z })) speed3 *= -0.25;
+      else { P.x = x; P.z = z; }
+      P.y = SEA; vy = jp = 0; roll += (ix * speed3 / top * 0.35 - roll) * Math.min(1, dt * 4);
+      ride.position.set(P.x, SEA + Math.sin(performance.now() / 420) * 0.07, P.z); ride.rotation.set(-Math.max(0, speed3) / top * 0.1, P.ry, roll);
+    };
     let vy = 0, flame = 0;
     const fly = (dt, ix, iz) => {
+      if (ride.userData.bateau) return sail(dt, ix, iz);
       if (ride.userData.heli) return flyHeli(dt, ix, iz);
       const thrust = gas || keys.Space, brake = braking || keys.ShiftLeft || keys.ShiftRight, fl = surface(P.x, P.z, P.y), air = P.y > fl + 0.05, broken = ride.userData.side || 0;
       speed3 += (thrust ? (broken ? 14 : 22) : brake ? -26 : air ? (speed3 > 45 ? -3 : 0) : -8) * dt;
@@ -1887,7 +1918,7 @@ export async function openSta3(net) {
     if (stop) return;
     let punchT = 0, punchN = "Punch_Jab", struck = true;
     const punch = () => {
-      if (ride) return missile();
+      if (ride) return ride.userData.bateau ? undefined : missile();
       if (climb || roule || punchT > 0 || ko > 0 || trafic.voiture) return;
       if (!useAmmo()) return;
       if (wi) { punches++; punchT = ARMS[wi][4]; struck = true; me3.k = 1; strike(); return; }
@@ -2185,6 +2216,10 @@ export async function openSta3(net) {
     const borne = v => Math.max(-1.5, Math.min(1.5, v)); // juste avant la verticale, pour ne pas retourner l’image
     const regarder = (x, y) => { if (ride || trafic.voiture) { orbX -= x; orbY = borne(orbY + y); } else { yaw -= x; pitch = borne(pitch + y); } };
     const ground = () => map.around(P.x, P.z).reduce((t, b) => b.h <= P.y + 0.3 && map.inside(b, P.x, P.z) ? Math.max(t, b.h) : t, floorAt(P.x, P.z, P.y));
+    let plongeur = false;
+    const plongeB = el("left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));padding:10px 16px;border-radius:10px;background:#0a3a5ccc;color:#fff;font:700 13px sans-serif;display:none;touch-action:none", "PLONGER (C)");
+    on(plongeB, "pointerdown", () => { plongeur = true; }); for (const e of ["pointerup", "pointercancel"]) on(window, e, () => { plongeur = false; });
+    const voile = el("inset:0;background:#06405e88;pointer-events:none;display:none;z-index:1");
     const jump = () => { if (!ride && !trafic.voiture && !climb && !roule && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
     on(window, "keydown", e => { if (e.ctrlKey || e.metaKey) return; e.stopPropagation(); e.preventDefault(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
     on(window, "keyup", e => { keys[e.code] = false; }, true);
@@ -2396,14 +2431,14 @@ export async function openSta3(net) {
     try { offs.push(onValue(R(".info/serverTimeOffset"), v => { skew = v.val() || 0; }, () => {})); } catch {}
     offs.push(onValue(R(`${WORLD}/dmg`), v => { damages = v.val() || {}; showDamage(); }, fail));
     // ---------- jour et nuit (même heure pour tous : horloge de l'appareil, cycle de 8 min) ----------
-    const gears = jets.map(c => { if (c.userData.heli) return null; const g = new THREE.Group(); for (const [x, z] of [[0, 2.6], [1.3, -1], [-1.3, -1]]) { ball(g, 0x111111, 0.28, x, -0.62, z); const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), new THREE.MeshLambertMaterial({ color: 0x999999 })); leg.position.set(x, -0.3, z); g.add(leg); } g.position.y = 0.9; c.add(g); return g; });
+    const gears = jets.map(c => { if (c.userData.heli || c.userData.bateau) return null; const g = new THREE.Group(); for (const [x, z] of [[0, 2.6], [1.3, -1], [-1.3, -1]]) { ball(g, 0x111111, 0.28, x, -0.62, z); const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), new THREE.MeshLambertMaterial({ color: 0x999999 })); leg.position.set(x, -0.3, z); g.add(leg); } g.position.y = 0.9; c.add(g); return g; });
     const night = new THREE.Color(0x0b1024), dusk = new THREE.Color(0xf08a4b), day = new THREE.Color(0x9fc4e8);
     // ---------- parachute et siège éjectable ----------
     let chute = false, wreck = null;
     const canopy = () => { const m = new THREE.Mesh(new THREE.SphereGeometry(1.8, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), new THREE.MeshLambertMaterial({ color: 0xff5722, side: THREE.DoubleSide })); m.position.y = 2.4; return m; };
     const myChute = canopy(); scene.add(myChute);
     const eject = () => {
-      if (!ride || ride.userData.heli || P.y - ground() < 8 || wreck) return;
+      if (!ride || ride.userData.heli || ride.userData.bateau || P.y - ground() < 8 || wreck) return;
       wreck = { c: ride, vx: Math.sin(P.ry) * speed3, vz: Math.cos(P.ry) * speed3, vy: 0, sent: 0 };
       share("m", ride.position, ride.position.clone().add(new THREE.Vector3(0, 8, 0)));
       ride.userData.thrust = 0; ride = null; speed3 = jp = roll = vy = 0; P.y += 4; P.vy = 9; chute = true; climb = null;
@@ -2411,7 +2446,7 @@ export async function openSta3(net) {
     const ejectB = el("right:150px;bottom:200px;padding:10px 14px;border-radius:16px;background:#e67e00;color:#fff;font:700 14px sans-serif;display:none", "Éjecter");
     const gearB = el("right:10px;bottom:200px;padding:10px;border-radius:16px;background:#0008;color:#fff;font:700 13px sans-serif;display:none");
     const ammoHud = el("left:12px;top:calc(92px + env(safe-area-inset-top));color:#fff;font:700 15px sans-serif;text-shadow:0 1px 3px #000");
-    const gear = () => { if (!ride || ride.userData.heli || P.y - ground() < 1) return; ride.userData.gear = ride.userData.gear === false; sfx("charge", ride.position); share("r", ride.position); };
+    const gear = () => { if (!ride || ride.userData.heli || ride.userData.bateau || P.y - ground() < 1) return; ride.userData.gear = ride.userData.gear === false; sfx("charge", ride.position); share("r", ride.position); };
     on(ejectB, "pointerdown", eject); on(gearB, "pointerdown", gear);
     on(window, "keydown", e => { if (e.repeat) return; if (e.code === "KeyJ") eject(); if (e.code === "KeyG") gear(); if (e.code === "KeyR") refillMag(); }, true);
     // ---------- chargeurs et recul ----------
@@ -2472,7 +2507,7 @@ export async function openSta3(net) {
         else if (now - w.sent > 100) { w.sent = now; pubVeh(k); }
       }
       ejectB.style.display = ride && !ride.userData.heli && P.y - ground() >= 8 ? "block" : "none";
-      gearB.style.display = ride && !ride.userData.heli ? "block" : "none"; if (ride) gearB.textContent = ride.userData.gear === false ? "Train rentré" : "Train sorti";
+      gearB.style.display = ride && !ride.userData.heli && !ride.userData.bateau ? "block" : "none"; if (ride) gearB.textContent = ride.userData.gear === false ? "Train rentré" : "Train sorti";
       gears.forEach((g, k) => { if (!g) return; const goal = jets[k].userData.gear === false ? 0 : 1; g.scale.y += (goal - g.scale.y) * Math.min(1, dt * 3); g.visible = g.scale.y > 0.05; });
       const a = timeMode === "day" ? 0 : timeMode === "night" ? Math.PI : ((Date.now() + skew) / 480000 % 1) * Math.PI * 2, light = Math.max(0, Math.min(1, Math.cos(a) * 1.5 + 0.5));
       if (light < 0.5) scene.background.copy(night).lerp(dusk, light * 2); else scene.background.copy(dusk).lerp(day, light * 2 - 1);
@@ -2484,11 +2519,11 @@ export async function openSta3(net) {
     };
     const depart = (air, [x, z], [sx, sz], heli = Math.random() < 0.5, meilleure = false) => {
       if (ko > 0) return "Impossible pour le moment";
-      const libres = jets.filter(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)));
+      const libres = jets.filter(j => j.visible && !j.userData.bateau && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)));
       if (air && !libres.length) return "Aucun appareil libre";
       if (ride) { // l'appareil actuel retourne au parking
         const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.userData.to = null;
-        ride.position.set(HOME[k][0], 0, HOME[k][1]); ride.rotation.set(0, Math.PI, 0); ride = null; pubVeh(k);
+        ride.position.set(HOME[k][0], HOME[k][2] || 0, HOME[k][1]); ride.rotation.set(0, Math.PI, 0); ride = null; pubVeh(k);
       }
       quitterAuto(); climb = null; chute = false; speed3 = jp = roll = vy = 0; P.vy = 0; orbX = orbY = 0; punchT = 0; struck = true; firing = false; setAim(false);
       const ry = Math.atan2(sx - x, sz - z); camRy = ry; yaw = ry + Math.PI;
@@ -2505,7 +2540,7 @@ export async function openSta3(net) {
     const apparaitre = type => {
       const air = type !== "auto", heli = type === "heli";
       // il n'y a que 2 avions et 1 hélico, partagés : on fait venir un appareil libre
-      if (air && !jets.some(j => j.visible && j !== wreck?.c && !!j.userData.heli === heli && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)))) return dire(heli ? "Hélico indisponible" : "Aucun avion libre", 2);
+      if (air && !jets.some(j => j.visible && !j.userData.bateau && j !== wreck?.c && !!j.userData.heli === heli && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)))) return dire(heli ? "Hélico indisponible" : "Aucun avion libre", 2);
       if (!air && floorAt(P.x, P.z, 1e5) < SEA + 0.3) return dire("Pas de voiture dans l’eau", 2);
       const erreur = depart(air, [P.x, P.z], [P.x + Math.sin(P.ry), P.z + Math.cos(P.ry)], heli, true);
       if (erreur) return dire(erreur, 2);
@@ -2577,7 +2612,9 @@ export async function openSta3(net) {
           break;
         }
         P.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, P.x)); P.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, P.z)); // on peut marcher sur toute la carte, et nager
-        if (!climb) { P.vy -= 18 * dt; if (chute) P.vy = Math.max(P.vy, -5); P.y += P.vy * dt; const gy = ground(); if (P.y <= gy || (grounded && P.vy <= 0 && P.y - gy < 0.6)) { if (P.vy < -11 && ko <= 0 && gy > SEA - 1) damage(Math.round((-P.vy - 11) * 9)); P.y = gy; P.vy = 0; chute = false; } }
+        const bas = map.H(P.x, P.z), plonge = keys.KeyC || plongeur;
+        if (!climb && ko <= 0 && bas < SEA - 1.4 && P.y < SEA && (plonge || P.y < -5.25)) { P.vy = 0; P.y = Math.max(bas, Math.min(-5.2, P.y + (plonge ? -3.5 : 3) * dt)); }
+        else if (!climb) { P.vy -= 18 * dt; if (chute) P.vy = Math.max(P.vy, -5); P.y += P.vy * dt; const gy = ground(); if (P.y <= gy || (grounded && P.vy <= 0 && P.y - gy < 0.6)) { if (P.vy < -11 && ko <= 0 && gy > SEA - 1) damage(Math.round((-P.vy - 11) * 9)); P.y = gy; P.vy = 0; chute = false; } }
       }
       for (const c of trafic.seules(dt, BOUNDS)) { // les voitures abandonnées s'abîment aussi
         if (c.coup) { const n = Math.round((c.coup.force - 5) * 1.3); hurtCar(c.cle, n, c.coup.cote); if (c.coup.autre !== undefined) hurtCar(c.coup.autre, n, c.coup.coteAutre); }
@@ -2606,6 +2643,7 @@ export async function openSta3(net) {
       if (firing && (ride || wi === 3 || wi === 4 || wi === 7)) punch();
       if (aiming && !climb && !roule && ko <= 0 && isGun(wi)) { P.ry = yaw + Math.PI; player.rotation.y = P.ry; }
       model.visible = !ride && !trafic.voiture;
+      plongeB.style.display = !ride && !trafic.voiture && P.y < SEA && map.H(P.x, P.z) < SEA - 1.4 ? "block" : "none";
       hold(me3, model, wi, P.ry, !ride && !trafic.voiture && !climb && !roule && ko <= 0, aiming ? -Math.sin(pitch) : 0);
       for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) { const t = 1 - Math.max(0, e.life) / e.total; e.mesh.position.lerpVectors(e.from, e.to, e.ease ? Math.pow(t, e.ease) : t); } if (e.trail !== undefined && (e.trail -= dt) <= 0) { e.trail = 0.025; fire(e.mesh.position, 0.22, 0xff9a22, 0.08); fire(e.mesh.position, 0.32, 0xbbbbbb, 0.55); } if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (!e.mesh.userData.shared) { if (e.mesh.geometry) e.mesh.geometry.dispose(); if (e.mesh.material?.dispose) e.mesh.material.dispose(); } fx.splice(k, 1); if (e.done) e.done(); } }
       let far = 0.6;
@@ -2668,6 +2706,7 @@ export async function openSta3(net) {
       jetB.textContent = auto && (Math.abs(auto.v) >= 5 || auto.enAir) ? "Sauter (E)" : ride || auto ? "Descendre (E)" : near() ? "Piloter (E)" : "Conduire (E)";
       if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake * 0.9; cam.position.y += (Math.random() - 0.5) * shake * 0.9; shake = Math.max(0, shake - dt * 1.8); }
       cam.updateMatrixWorld();
+      voile.style.display = cam.position.y < SEA ? "block" : "none";
       ear = cam.position; engineSound([...jets, ...trafic.moteurs]); extras(dt, now);
       resize();
       gps.update(now, ride ? Math.abs(speed3) : auto ? Math.abs(auto.v) : 0);

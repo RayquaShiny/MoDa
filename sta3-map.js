@@ -385,6 +385,14 @@ async function loadSolara(THREE, scene, get) {
     }
   }
 
+  { // vrai fond : plus on s'éloigne de la côte, plus c'est profond (le littoral ne bouge pas)
+    const d = new Uint8Array(NX * NY), file = [];
+    for (let k = 0; k < NX * NY; k++) if (raw[k] / 10 >= SEA) file.push(k); else d[k] = 255;
+    for (let q = 0; q < file.length; q++) { const k = file[q], i = k % NX;
+      for (const n of [i > 0 ? k - 1 : -1, i < NX - 1 ? k + 1 : -1, k - NX, k + NX]) if (n >= 0 && n < NX * NY && d[n] === 255) { d[n] = Math.min(254, d[k] + 1); file.push(n); } }
+    for (let k = 0; k < NX * NY; k++) if (d[k]) raw[k] = Math.min(raw[k], Math.round((SEA - [0, 1.5, 5, 9, 12, 14][Math.min(5, d[k])]) * 10));
+  }
+
   const lam = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
   const paint = draw => { const c = document.createElement("canvas"); c.width = c.height = 256; draw(c.getContext("2d")); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
 
@@ -394,7 +402,8 @@ async function loadSolara(THREE, scene, get) {
   const ground = lam(0xffffff, { map: sol });
   ground.onBeforeCompile = s => { // grain fin par-dessus la photo aérienne, sinon le sol est flou de près
     s.uniforms.grain = { value: grain };
-    s.fragmentShader = "uniform sampler2D grain;\n" + s.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n diffuseColor.rgb *= texture2D(grain, vUv * vec2(1600.0, 1133.0)).rgb * 1.04;");
+    s.vertexShader = "varying float vH;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vH = position.y;");
+    s.fragmentShader = "varying float vH;\nuniform sampler2D grain;\n" + s.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n diffuseColor.rgb *= texture2D(grain, vUv * vec2(1600.0, 1133.0)).rgb * 1.04;\n float fd = -4.0 - vH; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.47, 0.3) * (1.0 - 0.6 * clamp(fd / 14.0, 0.0, 1.0)), smoothstep(0.0, 1.2, fd));");
   };
   const STEP = 40;
   for (let j0 = 0; j0 < NY - 1; j0 += STEP) for (let i0 = 0; i0 < NX - 1; i0 += STEP) {
@@ -404,7 +413,7 @@ async function loadSolara(THREE, scene, get) {
     const g = new THREE.BufferGeometry(); g.setIndex(idx); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
   }
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), lam(0x1d5f86, { transparent: true, opacity: 0.86 }));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), lam(0x1d5f86, { transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
   sea.rotation.x = -Math.PI / 2; sea.position.set(W / 2 - SX, SEA, D / 2 - SZ); scene.add(sea);
 
   // ---------- routes, ponts et piste : des rubans posés sur le relief ----------
@@ -551,8 +560,8 @@ async function loadSolara(THREE, scene, get) {
       const y = (x, z) => Math.max(0.12, H(x, z) + 0.2);
       ribbon(pts, w, y, deck);
       ponts.push(pts);
-      const pier = new THREE.BoxGeometry(1.6, 9, 1.6);
-      pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -4.6, z); scene.add(m); } });
+      const pier = new THREE.BoxGeometry(1.6, 20, 1.6);
+      pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -10.1, z); scene.add(m); } });
     } else {
       roads.push(pts); routes.push({ pts, w });
       if (r.type !== "principale") aRaccorder.push({ pts, w, mat: petite, y: 0.13 });
@@ -632,8 +641,8 @@ async function loadSolara(THREE, scene, get) {
     register(link, 10);
     if (link.some(([a, b]) => H(a, b) < -0.5)) { // l'accès passe sur l'eau : on le construit comme un pont
       bridges.push({ ax: x, az: z, bx: best[0], bz: best[1], w: 12 }); ponts.push(link); ribbon(link, 12, (a, b) => Math.max(0.12, H(a, b) + 0.2), deck);
-      const pile = new THREE.BoxGeometry(1.6, 9, 1.6);
-      link.forEach(([a, b], k) => { if (k % 5 === 0 && H(a, b) < SEA) { const m = new THREE.Mesh(pile, deck); m.position.set(a, -4.6, b); scene.add(m); } });
+      const pile = new THREE.BoxGeometry(1.6, 20, 1.6);
+      link.forEach(([a, b], k) => { if (k % 5 === 0 && H(a, b) < SEA) { const m = new THREE.Mesh(pile, deck); m.position.set(a, -10.1, b); scene.add(m); } });
     } else { roads.push(link); aRaccorder.push({ pts: link, w: 10, genre: "rue", mat: street, y: 0.13 }); }
     disc(best[0], best[1], 5, 0.13, street);
   }
@@ -689,8 +698,8 @@ async function loadSolara(THREE, scene, get) {
   const toSegment = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
   const onRunway = (x, z) => toSegment(x, z, ra[0], ra[1], rb[0], rb[1]) < rw / 2 + 4;
   // hauteur sur laquelle on marche (ou roule) : relief, pont, ou surface de l'eau quand on nage
-  const floor = (x, z, y = Infinity) => {
-    let f = Math.max(H(x, z), SWIM);
+  const floor = (x, z, y = Infinity, fond = false) => {
+    let f = fond ? H(x, z) : Math.max(H(x, z), SWIM);
     if (y !== Infinity) { const p = surPont(x, z); if (p !== null && y > p - 2.5) return Math.max(f, p); } // sur le pont, pas dessous
     if (y > -1.2) for (const b of bridges) if (toSegment(x, z, b.ax, b.az, b.bx, b.bz) < b.w / 2) return Math.max(f, 0.12);
     return f;

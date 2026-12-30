@@ -840,6 +840,12 @@ function creerPlus(o) {
     const k = Math.floor(heure() / 240), type = choix === "auto" ? METEO[(k * 7 + (k >> 2)) % METEO.length] : choix;
     const mouille = type === "pluie" || type === "orage";
     pluie.visible = mouille;
+    const route = scene.userData.route;
+    if (route) { // le bitume se mouille vite et sèche lentement
+      const cible = type === "orage" ? 1 : type === "pluie" ? 0.8 : type === "brouillard" ? 0.3 : 0, m = route.uMouille.value;
+      route.uMouille.value = m + Math.max(-dt / 60, Math.min(dt / 12, cible - m));
+      if (scene.background && scene.background.isColor) route.uCiel.value.copy(scene.background);
+    }
     if (mouille) {
       for (let i = 1; i < pos.length; i += 6) { let y = pos[i] - 28 * dt; if (y < 0) y += 30; pos[i] = y; pos[i + 3] = y - 0.7; }
       geo.attributes.position.needsUpdate = true;

@@ -484,19 +484,34 @@ async function loadSolara(THREE, scene, get) {
     }
     const e = list[list.length - 1]; out.push([e[0] - SX, e[1] - SZ]); return out;
   };
-  // revêtement peint : grain, traces de roues et marquage
+  // bitume : granulats, reprises, fissures, traces de pneus ; mouillé, il fonce, reflète le ciel et garde des flaques
+  const temps = { uMouille: { value: 0 }, uCiel: { value: new THREE.Color(0x9fb4c8) }, uFlaques: { value: paint(g => { g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 70; i++) { const x = Math.random() * 256, y = Math.random() * 256, r = 6 + Math.random() * 22, d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, "rgba(255,255,255,0.9)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(x - r, y - r, 2 * r, 2 * r); } }) } };
+  scene.userData.route = temps;
+  const mouiller = m => {
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, temps);
+      sh.vertexShader = "varying vec3 vM;\n" + sh.vertexShader.replace("#include <fog_vertex>", "#include <fog_vertex>\n vM = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = "varying vec3 vM;\nuniform float uMouille;\nuniform vec3 uCiel;\nuniform sampler2D uFlaques;\n" + sh.fragmentShader.replace("#include <fog_fragment>", "float flaque = smoothstep(0.35, 0.6, texture2D(uFlaques, vM.xz / 37.0).r) * smoothstep(0.4, 1.0, uMouille);\n float rasant = pow(1.0 - clamp(normalize(cameraPosition - vM).y, 0.0, 1.0), 4.0);\n gl_FragColor.rgb *= 1.0 - 0.45 * uMouille;\n gl_FragColor.rgb = mix(gl_FragColor.rgb, uCiel, clamp(uMouille * (0.06 + 0.55 * rasant) + flaque * (0.25 + 0.5 * rasant), 0.0, 0.85));\n#include <fog_fragment>");
+    };
+    m.customProgramCacheKey = () => "bitume";
+    return m;
+  };
   const chaussee = (fond, rives, k) => {
-    const c = document.createElement("canvas"); c.width = 512; c.height = 512; const g = c.getContext("2d");
-    g.fillStyle = fond; g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 14000; i++) { g.fillStyle = Math.random() < 0.5 ? "rgba(0,0,0,0.18)" : "rgba(255,255,255,0.10)"; g.fillRect(Math.random() * 512, Math.random() * 512, 2, 3); }
-    g.fillStyle = "rgba(0,0,0,0.10)"; for (const u of [90, 180, 300, 390]) g.fillRect(u, 0, 34, 512);
-    g.fillStyle = "#e9e6da"; g.fillRect(252, 0, 8, 220);
-    if (rives) { g.fillRect(20, 0, 8, 512); g.fillRect(484, 0, 8, 512); }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding;
-    const m = flatMat(0xffffff, k); m.map = t; return m;
+    const c = document.createElement("canvas"); c.width = c.height = 1024; const g = c.getContext("2d"), h = Math.random;
+    g.fillStyle = fond; g.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 60000; i++) { const v = 35 + h() * 110 | 0; g.fillStyle = `rgba(${v},${v},${v + 4},0.55)`; const t = 1 + h() * 3; g.fillRect(h() * 1024, h() * 1024, t, t); }
+    for (const u of [180, 360, 600, 780]) { const d = g.createLinearGradient(u, 0, u + 70, 0); d.addColorStop(0, "rgba(0,0,0,0)"); d.addColorStop(0.5, "rgba(0,0,0,0.22)"); d.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = d; g.fillRect(u, 0, 70, 1024); }
+    g.fillStyle = "rgba(20,20,24,0.25)"; g.fillRect(560, 300, 250, 190);
+    g.strokeStyle = "rgba(10,10,12,0.6)"; g.lineWidth = 2;
+    for (let i = 0; i < 9; i++) { let x = h() * 1024, y = h() * 900; g.beginPath(); g.moveTo(x, y); for (let n = 0; n < 8; n++) g.lineTo(x += h() * 40 - 20, y += h() * 24); g.stroke(); }
+    g.fillStyle = "rgba(233,230,218,0.9)"; g.fillRect(505, 0, 14, 440);
+    if (rives) { g.fillRect(40, 0, 14, 1024); g.fillRect(970, 0, 14, 1024); }
+    for (let i = 0; i < 5000; i++) { g.fillStyle = "rgba(60,60,64,0.6)"; g.fillRect(h() < 0.5 && rives ? (h() < 0.5 ? 40 : 970) + h() * 14 : 505 + h() * 14, h() * 1024, 3, 3); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding;
+    const m = flatMat(0xffffff, k); m.map = t; return mouiller(m);
   };
   const grande = chaussee("#46484d", true, 4), petite = chaussee("#66645f", false, 3);
-  const roads = [], routes = [], ponts = [], bridges = [], asphalt = flatMat(0x424449, 4), track = flatMat(0x62605b, 3), white = flatMat(0xf2f0e6, 6), deck = lam(0xb9bcc0);
+  const roads = [], routes = [], ponts = [], bridges = [], asphalt = mouiller(flatMat(0x424449, 4)), track = mouiller(flatMat(0x62605b, 3)), white = flatMat(0xf2f0e6, 6), deck = lam(0xb9bcc0);
   const roadGrid = new Map(), key = (x, z) => `${Math.floor(x / 64)},${Math.floor(z / 64)}`;
   const nearRoad = (x, z, pad) => {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, pz, w] of roadGrid.get(key(x + a * 64, z + b * 64)) || []) if (Math.hypot(px - x, pz - z) < w / 2 + pad) return true;
@@ -538,7 +553,7 @@ async function loadSolara(THREE, scene, get) {
     for (const e of edges) {
       const [dir, i, j] = e.split(","), a = at(+i, +j), b = dir === "h" ? at(+i + 1, +j) : at(+i, +j + 1);
       const pts = []; for (let n = 0; n <= 14; n++) pts.push([a[0] + (b[0] - a[0]) * n / 14, a[1] + (b[1] - a[1]) * n / 14]);
-      if (pts.some(([x, z]) => H(x, z) < -0.5 || Math.hypot(x, z) < 90) || pts.some(([x, z]) => SITES.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 200))) continue;
+      if (pts.some(([x, z]) => H(x, z) < -0.5 || Math.hypot(x, z) < 90) || pts.some(([x, z]) => SITES.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 290))) continue;
       register(pts, 9); roads.push(pts); aRaccorder.push({ pts, w: 9, genre: "rue", mat: street, y: 0.13 });
       nodes.push(a, b);
     }
@@ -546,6 +561,7 @@ async function loadSolara(THREE, scene, get) {
   // ---------- échangeurs : une route passe au-dessus de l'autre, quatre bretelles au sol ----------
   const levee = d => { const t = Math.max(0, Math.min(1, (LONG - d) / (LONG - 45))); return HAUT * t * t * (3 - 2 * t); };
   const ends = [];
+  data.routes.push({ type: "pont", largeur_m: 11, points: [[4750, 4440], [5200, 4430], [5650, 4430], [6100, 4440], [6550, 4450]] }); // viaduc du Lac Mirage
   for (const r of data.routes) {
     const raw = r.points.map(([x, z]) => [x - SX, z - SZ]);
     const pts = dense((r.type === "pont" ? raw : smooth(raw)).map(([x, z]) => [x + SX, z + SZ])), bridge = r.type === "pont", w = r.largeur_m;
@@ -557,8 +573,13 @@ async function loadSolara(THREE, scene, get) {
     for (const e of [pts[0], pts[pts.length - 1]]) ends.push({ e, w, bridge, r });
     if (bridge) {
       for (let k = 0; k < r.points.length - 1; k++) bridges.push({ ax: r.points[k][0] - SX, az: r.points[k][1] - SZ, bx: r.points[k + 1][0] - SX, bz: r.points[k + 1][1] - SZ, w });
-      const y = (x, z) => Math.max(0.12, H(x, z) + 0.2);
-      ribbon(pts, w, y, deck);
+      // tablier en arche : il monte sur 140 m depuis chaque rive
+      const cumul = [0]; for (let k = 1; k < pts.length; k++) cumul.push(cumul[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+      const total = cumul[cumul.length - 1], bout = p => Math.max(0.12, H(...p) + 0.2), y0 = bout(pts[0]), y1 = bout(pts[pts.length - 1]);
+      const alt = pts.map((p, k) => { const t = Math.max(0, Math.min(1, cumul[k] / 140, (total - cumul[k]) / 140)); return Math.max(H(...p) + 0.2, y0 + (y1 - y0) * cumul[k] / total + Math.min(9, total / 40) * t * t * (3 - 2 * t)); });
+      const y = (x, z) => { let best = Infinity, v = y0; for (let k = 1; k < pts.length; k++) { const [ax, az] = pts[k - 1], dx = pts[k][0] - ax, dz = pts[k][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < best) { best = d; v = alt[k - 1] + (alt[k] - alt[k - 1]) * t; } } return v; };
+      ribbon(pts, w, y, grande);
+      for (let k = 1; k < pts.length; k++) tablier.push({ ax: pts[k - 1][0], az: pts[k - 1][1], bx: pts[k][0], bz: pts[k][1], w, ha: alt[k - 1] - H(...pts[k - 1]), hb: alt[k] - H(...pts[k]), ya: alt[k - 1], yb: alt[k], mer: true });
       ponts.push(pts);
       const pier = new THREE.BoxGeometry(1.6, 20, 1.6);
       pts.forEach(([x, z], k) => { if (k % 5 === 0 && H(x, z) < SEA) { const m = new THREE.Mesh(pier, deck); m.position.set(x, -10.1, z); scene.add(m); } });
@@ -581,10 +602,14 @@ async function loadSolara(THREE, scene, get) {
     if (bras.length < 3) continue;
     let paire, mini = 2; bras.forEach((a, i) => bras.slice(i + 1).forEach(b => { const c = a.ux * b.ux + a.uz * b.uz; if (c < mini) { mini = c; paire = [a, b]; } }));
     const site = { x: cx, z: cz, haut: new Set(paire.map(b => b.r.pts)) }; echangeurs.push(site);
+    const sur = (bras, dist) => { let k = bras.i; while (bras.r.pts[k + bras.sens] && Math.hypot(bras.r.pts[k][0] - cx, bras.r.pts[k][1] - cz) < dist) k += bras.sens; return bras.r.pts[k]; };
     for (const a of paire) for (const b of bras) {
       if (paire.includes(b)) continue;
-      const P0 = [a.x, a.z], P2 = [cx + b.ux * 140, cz + b.uz * 140], P1 = [cx + (a.x - cx) * 0.4 + b.ux * 60, cz + (a.z - cz) * 0.4 + b.uz * 60];
-      const pts = Array.from({ length: 25 }, (_, n) => { const t = n / 24; return [0, 1].map(m => (1 - t) * (1 - t) * P0[m] + 2 * t * (1 - t) * P1[m] + t * t * P2[m]); });
+      const cote = -a.uz * b.ux + a.ux * b.uz > 0 ? 1 : -1, nx = -a.uz * cote, nz = a.ux * cote;
+      const long = [[300, 5], [260, 9], [215, 16], [165, 24], [120, 27]].map(([d, e]) => { const [x, z] = sur(a, d); return [x + nx * e, z + nz * e]; });
+      const P0 = long[long.length - 1], P2 = sur(b, 120), P1 = [cx + a.ux * 36 + b.ux * 36, cz + a.uz * 36 + b.uz * 36];
+      const virage = Array.from({ length: 20 }, (_, n) => { const t = (n + 1) / 20; return [0, 1].map(m => (1 - t) * (1 - t) * P0[m] + 2 * t * (1 - t) * P1[m] + t * t * P2[m]); });
+      const pts = dense(smooth([...long, ...virage].map(([x, z]) => [x, z])).map(([x, z]) => [x + SX, z + SZ]));
       register(pts, 8); roads.push(pts); ribbon(pts, 8, (x, z) => H(x, z) + 0.18, petite);
     }
   }
@@ -595,14 +620,14 @@ async function loadSolara(THREE, scene, get) {
     if (sites.length) ribbon(pts, w, (x, z) => H(x, z) + 0.16 + lift(x, z), grande); else aRaccorder.push({ pts, w, mat: grande, y: 0.16 });
     for (let k = 1; k < pts.length; k++) {
       const [ax, az] = pts[k - 1], [bx, bz] = pts[k], ha = lift(ax, az), hb = lift(bx, bz);
-      if (ha > 0.05 || hb > 0.05) tablier.push({ ax, az, bx, bz, w, ha, hb });
+      if (ha > 0.05 || hb > 0.05) tablier.push({ ax, az, bx, bz, w, ha, hb, ya: H(ax, az) + 0.16 + ha, yb: H(bx, bz) + 0.16 + hb });
     }
   }
   if (tablier.length) { // dalle, parapets et piles
     const beton = lam(0x9a9ea3), cube = new THREE.BoxGeometry(1, 1, 1), o = new THREE.Object3D();
     const dalles = new THREE.InstancedMesh(cube, beton, tablier.length * 3);
     tablier.forEach((t, k) => {
-      const ya = H(t.ax, t.az) + t.ha, yb = H(t.bx, t.bz) + t.hb, dx = t.bx - t.ax, dz = t.bz - t.az, l = Math.hypot(dx, dz) || 1;
+      const ya = t.ya, yb = t.yb, dx = t.bx - t.ax, dz = t.bz - t.az, l = Math.hypot(dx, dz) || 1;
       [[0, -0.4, t.w, 0.7], [1, 0.55, 0.35, 1], [-1, 0.55, 0.35, 1]].forEach(([c, dy, large, haut], n) => {
         const ox = -dz / l * c * t.w / 2, oz = dx / l * c * t.w / 2;
         o.position.set((t.ax + t.bx) / 2 + ox, (ya + yb) / 2 + dy, (t.az + t.bz) / 2 + oz); o.lookAt(t.bx + ox, yb + dy, t.bz + oz); o.scale.set(large, haut, Math.hypot(l, yb - ya) + 0.1); o.updateMatrix(); dalles.setMatrixAt(k * 3 + n, o.matrix);
@@ -610,6 +635,13 @@ async function loadSolara(THREE, scene, get) {
       if (k % 3 === 0 && t.ha > 1.5 && echangeurs.every(c => Math.hypot(t.ax - c.x, t.az - c.z) > 16)) { const p = new THREE.Mesh(cube, beton); p.scale.set(2, t.ha, 2); p.position.set(t.ax, H(t.ax, t.az) + t.ha / 2 - 0.4, t.az); scene.add(p); }
     });
     dalles.frustumCulled = false; scene.add(dalles);
+    const mur = []; // remblai plein sous les rampes basses, pour que la route ne flotte pas
+    for (const t of tablier) if (!t.mer && t.ha < 4 && t.hb < 4) {
+      const l = Math.hypot(t.bx - t.ax, t.bz - t.az) || 1;
+      for (const c of [-1, 1]) { const ox = -(t.bz - t.az) / l * c * t.w / 2, oz = (t.bx - t.ax) / l * c * t.w / 2, A = [t.ax + ox, t.az + oz], B = [t.bx + ox, t.bz + oz];
+        mur.push(A[0], H(...A), A[1], B[0], H(...B), B[1], B[0], t.yb, B[1], A[0], H(...A), A[1], B[0], t.yb, B[1], A[0], t.ya, A[1]); }
+    }
+    const gm = new THREE.BufferGeometry(); gm.setAttribute("position", new THREE.Float32BufferAttribute(mur, 3)); gm.computeVertexNormals(); scene.add(new THREE.Mesh(gm, lam(0x8b8f94, { side: THREE.DoubleSide })));
   }
   // hauteur du pont sous (x, z) ; dx, dz (facultatif) : on ne prend que les ponts dans ce sens
   const surPont = (x, z, dx, dz) => {
@@ -617,7 +649,7 @@ async function loadSolara(THREE, scene, get) {
       const ex = t.bx - t.ax, ez = t.bz - t.az, l = Math.hypot(ex, ez) || 1, k = ((x - t.ax) * ex + (z - t.az) * ez) / (l * l);
       if (k < -0.05 || k > 1.05 || Math.abs((x - t.ax) * ez - (z - t.az) * ex) / l > t.w / 2) continue;
       if (dx !== undefined && Math.abs(dx * ex + dz * ez) / l < 0.7) continue;
-      return H(x, z) + 0.16 + t.ha + (t.hb - t.ha) * Math.max(0, Math.min(1, k));
+      return t.ya + (t.yb - t.ya) * Math.max(0, Math.min(1, k));
     }
     return null;
   };
@@ -625,7 +657,7 @@ async function loadSolara(THREE, scene, get) {
   const uni = flatMat(0xffffff, 5), poses = [];
   { const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"); g.fillStyle = "#4a4c51"; g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 3500; i++) { g.fillStyle = Math.random() < 0.5 ? "rgba(0,0,0,0.18)" : "rgba(255,255,255,0.10)"; g.fillRect(Math.random() * 256, Math.random() * 256, 1, 2); }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding; uni.map = t; }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (sol.colorSpace) t.colorSpace = sol.colorSpace; else if (sol.encoding) t.encoding = sol.encoding; uni.map = t; mouiller(uni); }
   for (const { e: [x, z], w, bridge, r } of ends) {
     const enMer = H(x, z) < -0.5; if (enMer && !bridge) continue;
     let large = w, autres = 0; const vues = new Set();
@@ -655,7 +687,7 @@ async function loadSolara(THREE, scene, get) {
       for (let k = 1; k < ligne.length; k++) poser(mat, y, [at(k - 1, de), at(k, de), at(k, a), at(k - 1, a)]);
     };
     const bords = (ligne, cote) => { bande(bordure, 0.17, ligne, 0, 0.25, cote); bande(trottoir, 0.15, ligne, 0.25, 2.25, cote); };
-    const noeuds = carrefours(aRaccorder, ([x, z]) => H(x, z) < -0.5 || SITES.some(([a, b]) => Math.hypot(a - x, b - z) < LONG + 30));
+    const noeuds = carrefours(aRaccorder, ([x, z]) => H(x, z) < -0.5 || SITES.some(([a, b]) => Math.hypot(a - x, b - z) < LONG + 100));
     for (const v of aRaccorder) for (const m of v.morceaux) { ribbon(m, v.w, (x, z) => H(x, z) + v.y, v.mat); if (v.genre === "rue") for (const c of [-1, 1]) bords(m.map((p, k) => { const q = m[Math.max(0, k - 1)], r = m[Math.min(m.length - 1, k + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - (r[1] - q[1]) / l * c * v.w / 2, p[1] + (r[0] - q[0]) / l * c * v.w / 2]; }), c); }
     const passages = [];
     for (const { c, bras, bord, coins } of noeuds) {

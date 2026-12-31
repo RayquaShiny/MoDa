@@ -9,6 +9,114 @@ import { loadSolara, creerCarte, graphe, chemin, BOUNDS, SEA, COURSES, MARAIS } 
 
 let adherence = 1; // 1 = route sèche, moins quand il pleut
 
+// ==================== mode histoire : « Le Dernier Vol » ====================
+// Étape : [type, texte, point [x, z] ou nombre, chrono en secondes]
+const HISTOIRE = [
+  ["Retour au pays", [["Nadia", "Te revoilà ! Ton frère Sami a disparu il y a trois jours."], ["Nadia", "Prends une voiture, je t'explique en route."]],
+    [["monte", "Monte dans une voiture"], ["auto", "Rejoins Nadia à Val-Corail", [1550, -890]]]],
+  ["Les Corbeaux", [["Nadia", "Sami devait de l'argent aux Corbeaux, le gang de Victor Kane."], ["Toi", "Alors ils vont me dire où il est."]],
+    [["ko", "Mets K.O. 4 hommes des Corbeaux", 4], ["va", "Retourne à l'aérodrome", [0, 0]]]],
+  ["Livraison sous pression", [["Kane", "Tu veux revoir ton frère ? Livre mon colis à Néon Bay."], ["Kane", "Quatre minutes. Pas une de plus."]],
+    [["monte", "Trouve une voiture"], ["auto", "Livre le colis à Néon Bay", [1883, 2310], 240]]],
+  ["La piste du port", [["Nadia", "Le colis avait un mouchard. Signal : Port Rouille."], ["Nadia", "Vas-y discrètement, puis fouille le quai à pied."]],
+    [["va", "Atteins le carrefour du sud", [-1650, 2843]], ["pied", "Fouille Port Rouille à pied", [-1517, 5710]], ["ko", "Neutralise 5 gardes", 5]]],
+  ["Le marais", [["Sami (radio)", "Ils m'emmènent au marais… dépêche-toi !"], ["Nadia", "Par la route c'est trop long. Prends un avion ou l'hélico."]],
+    [["avion", "Prends les commandes à l'aérodrome", [0, 20]], ["vol", "Survole le marais", [-4850, 4377]], ["pied", "Pose-toi et retrouve Sami", [-4850, 4377]]]],
+  ["Le Dernier Vol", [["Sami", "Kane s'enfuit ! Il a un avion qui l'attend."], ["Toi", "Pas sans moi."]],
+    [["avion", "Monte dans un avion ou un hélico"], ["vol", "Prends Kane en chasse", [0, 1500], 200], ["vol", "Coupe-lui la route", [900, 1100], 90], ["va", "Ramène Sami à l'aérodrome", [0, 0]]]]
+];
+const HIST_CLE = "moda-sta3-histoire";
+
+function creerHistoire({ THREE, scene, el, on, map, cam, npcs, etat }) {
+  let ch = 0, pas = 0, actif = false, lignes = [], suite = null, reste = 0, kos = 0, fini = false;
+  const debout = new Map();
+  try { const v = JSON.parse(localStorage.getItem(HIST_CLE)); if (v && HISTOIRE[v.ch]) { ch = v.ch; pas = v.pas || 0; fini = !!v.fini; } } catch {}
+  const sauver = () => { try { localStorage.setItem(HIST_CLE, JSON.stringify({ ch, pas, fini })); } catch {} };
+  const fond = "background:#000d;color:#fff;border-radius:10px;font:600 14px/1.5 sans-serif;z-index:6;";
+  const bouton = el("left:50%;top:44px;transform:translateX(-50%);padding:6px 12px;cursor:pointer;" + fond);
+  const but = el("left:50%;top:82px;transform:translateX(-50%);padding:6px 12px;text-align:center;white-space:nowrap;pointer-events:none;display:none;" + fond);
+  const boite = el("left:50%;bottom:22%;transform:translateX(-50%);width:min(520px,88vw);padding:14px 18px;cursor:pointer;display:none;" + fond);
+  const balise = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 600, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.35, depthWrite: false, fog: false }));
+  balise.visible = false; scene.add(balise);
+  const etape = () => HISTOIRE[ch][2][pas];
+  const titre = () => { bouton.textContent = actif ? "⏸ Quitter l'histoire (O)" : fini ? "📖 Rejouer l'histoire (O)" : "📖 Histoire (O)"; };
+
+  const montrer = () => {
+    const [qui, texte] = lignes[0];
+    boite.textContent = `${qui} : ${texte}  ▶ (Entrée)`; boite.style.display = "block";
+  };
+  const parler = (l, apres) => { lignes = l.slice(); suite = apres || null; montrer(); };
+  const avancer = () => {
+    if (!lignes.length) return;
+    lignes.shift();
+    if (lignes.length) return montrer();
+    boite.style.display = "none";
+    const f = suite; suite = null; if (f) f();
+  };
+  const preparer = () => { const e = etape(); reste = e[3] || 0; kos = 0; debout.clear(); };
+  const chapitre = () => parler([[`Chapitre ${ch + 1}`, HISTOIRE[ch][0]], ...HISTOIRE[ch][1]], preparer);
+  const stopper = () => { actif = false; lignes = []; suite = null; boite.style.display = but.style.display = "none"; balise.visible = false; titre(); };
+  const basculer = () => {
+    if (actif) return stopper();
+    if (fini) { ch = pas = 0; fini = false; sauver(); }
+    actif = true; titre();
+    if (pas === 0) chapitre(); else preparer();
+  };
+  const reussir = () => {
+    pas++;
+    if (pas < HISTOIRE[ch][2].length) { sauver(); return preparer(); }
+    pas = 0; ch++;
+    if (ch < HISTOIRE.length) { sauver(); return chapitre(); }
+    ch = 0; fini = true; sauver(); balise.visible = false; but.style.display = "none";
+    parler([["Sami", "On est rentrés. Merci, frérot."], ["Nadia", "Kane est fini. La ville peut respirer."], ["FIN", "Tu as terminé « Le Dernier Vol » !"]], stopper);
+  };
+
+  on(bouton, "click", basculer); on(boite, "click", avancer);
+  on(window, "keydown", ev => { if (ev.repeat) return; if (ev.code === "KeyO") basculer(); else if (ev.code === "Enter" || ev.code === "NumpadEnter") { ev.preventDefault(); avancer(); } });
+  titre();
+
+  return {
+    get actif() { return actif; },
+    maj(dt) {
+      if (!actif) return;
+      if (lignes.length) { but.style.display = "none"; balise.visible = false; return; }
+      const [type, texte, cible, chrono] = etape(), { P, voiture, engin, ko } = etat();
+      const point = Array.isArray(cible) ? cible : null;
+      let info = "", ok = false;
+      if (chrono) {
+        reste -= dt;
+        if (reste <= 0 || ko) { reste = chrono; if (pas) pas--; sauver(); preparer(); return parler([["Nadia", "Raté ! On recommence."]]); }
+        info = ` · ⏱ ${Math.ceil(reste)} s`;
+      }
+      if (type === "ko") {
+        for (const q of npcs) {
+          const d = Math.hypot(q.root.position.x - P.x, q.root.position.z - P.z);
+          if (debout.get(q) && q.down > 0 && d < 40) kos++;
+          debout.set(q, q.down <= 0);
+          if (d < 10 && q.down <= 0) { q.angry = 10; q.who = etat().uid; }
+        }
+        info += ` · ${Math.min(kos, cible)}/${cible}`; ok = kos >= cible;
+      }
+      balise.visible = !!point;
+      if (point) {
+        const dx = point[0] - P.x, dz = point[1] - P.z, d = Math.hypot(dx, dz), v = cam.getWorldDirection(new THREE.Vector3());
+        const angle = Math.atan2(dz * v.x - dx * v.z, dx * v.x + dz * v.z);
+        const fleche = ["⬆", "↗", "➡", "↘", "⬇", "↙", "⬅", "↖"][(Math.round(angle / (Math.PI / 4)) + 8) % 8];
+        info += ` · ${fleche} ${Math.round(d)} m`;
+        balise.position.set(point[0], Math.max(map.H(point[0], point[1]), SEA) + 300, point[1]);
+        if (type === "va") ok = d < 25;
+        if (type === "auto") ok = d < 25 && voiture;
+        if (type === "pied") ok = d < 25 && !voiture && !engin;
+        if (type === "vol") ok = d < 120 && engin;
+      }
+      if (type === "monte") ok = voiture;
+      if (type === "avion") ok = engin;
+      but.style.display = "block"; but.textContent = `🎯 ${texte}${info}`;
+      if (ok && !ko) reussir();
+    }
+  };
+}
+
 // ==================== commandes souris et clavier ====================
 const { PC, commandesPc } = (() => {
 /* MoDa : STA III, commandes souris et clavier sur ordinateur. */
@@ -23,6 +131,7 @@ const AIDE = [
   ["Avion", "Espace : gaz · Maj : frein · Q D : pencher · S : cabrer · Z : piquer · G : train · J : éjecter"],
   ["Hélico", "Espace : monter · Maj : descendre · ZQSD : se diriger"],
   ["Courses", "Va voir l’organisateur au sommet de la montagne (K pour lui parler)"],
+  ["Histoire", "O : lancer ou quitter · Entrée : dialogue suivant"],
   ["Cartes", "M : grande carte · N : GPS · H : cette aide · Échap : libérer la souris et fermer"]
 ];
 
@@ -2447,10 +2556,12 @@ export async function openSta3(net) {
     persist();
     on(window, "pagehide", persist); on(document, "visibilitychange", persist);
     if (navigator.serviceWorker) on(navigator.serviceWorker, "message", e => { if (e.data && e.data.type === "sw-update") persist(); });
+    const histoire = creerHistoire({ THREE, scene, el, on, map, cam, npcs,
+      etat: () => ({ P, uid, voiture: !!trafic.voiture, engin: !!ride && !!(jets.indexOf(ride) < 3), ko: ko > 0 }) });
     // carte, mini-carte et GPS : voir sta3-map.js
     const { gps, ouvrirCarte, hide, basculer } = creerCarte({ map, el, on, joy, P, cam, panel, offs,
       autres: () => [...remotes.values()].map(q => [q.root.position.x, q.root.position.z]),
-      bloque: () => !!(ride || ko > 0 || climb),
+      bloque: () => !!(ride || ko > 0 || climb || histoire?.actif), // pas de téléportation pendant une mission
       teleporter: (x, z) => { quitterAuto(); P.x = x; P.z = z; P.y = Math.max(relief(x, z), SEA); P.vy = 0; chute = false; unclip(P, P.y); shield = 2; } });
     commandesPc({ box, el, on, canvas: renderer.domElement, keys, msg, tactile: [joy, jumpB, punchB, brakeB, aimB], gps,
       tourner: (x, y) => regarder(x * 0.0025, y * 0.002),
@@ -2851,6 +2962,7 @@ export async function openSta3(net) {
             const s = new THREE.Sprite(U.matCoeur); s.position.set(a[0], a[1] + 0.7, a[2]); s.scale.set(0.6, 0.6, 1); scene.add(s); U.coeurs.push([s, t]); } }
         U.coeurs = U.coeurs.filter(([s, ne]) => { const v = (t - ne) / 1500; if (v >= 1) { scene.remove(s); return false; } s.position.y += 0.012; s.scale.setScalar(0.6 * (1 - v)); return true; });
       }
+      histoire.maj(dt);
       renderer.render(scene, cam);
     };
     requestAnimationFrame(loop);

@@ -1075,6 +1075,11 @@ async function loadSolara(THREE, scene, get) {
     bruit(g, 1024, 256, 5000);
   });
   const facades = [0, 1, 2, 3].map(s => facade(s, dessin(s)));
+  // relief et usure : corniche et son ombre à chaque étage, coulures de pluie
+  for (const f of facades) { const g = f.map.image.getContext("2d");
+    for (let y = 0; y < 512; y += 128) { g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(0, y, 512, 4); g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(0, y + 4, 512, 6); }
+    for (let k = 0; k < 90; k++) { g.fillStyle = "rgba(40,32,22,.07)"; g.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 5, 20 + Math.random() * 90); }
+    f.map.needsUpdate = true; }
   const shop = lam(0xffffff, { map: shopMap, emissiveMap: shopMap, emissive: 0x000000 });
   shop.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>
       float large = abs(normal.x) > 0.5 ? length(instanceMatrix[2].xyz) : length(instanceMatrix[0].xyz);
@@ -1138,7 +1143,8 @@ async function loadSolara(THREE, scene, get) {
 
   // ---------- bâtiments 3D : ville.glb, « Low-poly City Buildings » de smooth998 (CC BY 4.0) ; sans lui, façades dessinées ----------
   const ville3d = [];
-  if (get) get("./ville.glb").then(gltf => {
+  const BATIMENTS_LOWPOLY = false; // true : revenir aux maisons « low-poly » de ville.glb
+  if (get && BATIMENTS_LOWPOLY) get("./ville.glb").then(gltf => {
     gltf.scene.updateMatrixWorld(true);
     const types = [];
     gltf.scene.traverse(o => {

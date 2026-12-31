@@ -166,6 +166,54 @@ function creerAnimation({ THREE, scene, map, P }) {
   };
 }
 
+// ==================== effondrement des immeubles et gravats ====================
+function creerRuines({ THREE, scene, map, sol, fumee, secousse }) {
+  const N = 700, im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+  im.frustumCulled = false; scene.add(im);
+  const o = new THREE.Object3D(), teinte = new THREE.Color(), blocs = [], chutes = new Map();
+  o.scale.setScalar(0); o.updateMatrix(); for (let i = 0; i < N; i++) { im.setMatrixAt(i, o.matrix); im.setColorAt(i, teinte); }
+  let suivant = 0;
+  const placer = d => { o.position.set(d.x, d.y, d.z); o.rotation.set(d.rx, d.ry, d.rz); o.scale.set(...d.t); o.updateMatrix(); im.setMatrixAt(d.i, o.matrix); im.instanceMatrix.needsUpdate = true; };
+  const hasard = (a, b) => a + Math.random() * (b - a);
+  const jeter = (b, haut, force, pose) => {
+    const i = suivant = (suivant + 1) % N, [x, z] = map.world(b, hasard(-b.hw, b.hw), hasard(-b.hd, b.hd));
+    const a = Math.atan2(z - b.z, x - b.x) + hasard(-0.5, 0.5), v = hasard(0.3, 1) * force, gros = hasard(0.35, 1.6);
+    const d = { i, b, x, z, y: sol(x, z) + haut, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: hasard(0, force * 0.6), rx: hasard(0, 6), ry: hasard(0, 6), rz: hasard(0, 6),
+      t: Math.random() < 0.2 ? [gros * 2.4, 0.22, 0.22] : [gros, gros * hasard(0.25, 0.7), gros * hasard(0.5, 1.2)], vit: true };
+    if (pose) { d.x += Math.cos(a) * v; d.z += Math.sin(a) * v; d.y = sol(d.x, d.z) + d.t[1] / 2; d.vit = false; }
+    im.setColorAt(i, teinte.setHex(Math.random() < 0.4 ? b.color : [0x8d8a84, 0x6e6a64, 0xa7a29a, 0x7a4a38, 0x2f2d2b][i % 5])); im.instanceColor.needsUpdate = true;
+    const vieux = blocs.findIndex(q => q.i === i); if (vieux >= 0) blocs.splice(vieux, 1);
+    blocs.push(d); placer(d);
+  };
+  return {
+    dessiner(b, n, frais) {
+      if (chutes.has(b)) return;
+      const avant = b.hits || 0;
+      if (n >= 3 && avant < 3 && frais) { chutes.set(b, { t: 0, h0: b.h0, poussiere: 0 }); secousse(b); return; }
+      map.draw(b, n);
+      if (n >= 3 && avant < 3) for (let k = 0; k < 45; k++) jeter(b, 1, 6, true); // déjà détruit à notre arrivée
+      else if (n > avant && frais) for (let k = 0; k < 14; k++) jeter(b, hasard(2, Math.max(3, b.h - b.base)), 8);
+      if (!n && avant) for (let k = blocs.length - 1; k >= 0; k--) if (blocs[k].b === b) { blocs[k].t = [0, 0, 0]; placer(blocs[k]); blocs.splice(k, 1); }
+    },
+    maj(dt) {
+      for (const [b, c] of chutes) { // l'immeuble s'affaisse de plus en plus vite, en crachant ses étages
+        c.t += dt; const f = Math.max(0.2, 1 - (c.t / 2.6) ** 2), haut = (c.h0 - b.base) * f;
+        b.h0 = b.base + haut; map.draw(b, 2); b.h0 = c.h0;
+        for (let k = 0; k < 3; k++) jeter(b, haut * hasard(0.4, 1), 9);
+        if ((c.poussiere -= dt) <= 0) { c.poussiere = 0.12; for (let k = 0; k < 3; k++) { const [x, z] = map.world(b, hasard(-1.4, 1.4) * b.hw, hasard(-1.4, 1.4) * b.hd); fumee(new THREE.Vector3(x, sol(x, z) + hasard(0.5, 4), z), hasard(2, 5), 0xb8b0a3, hasard(1.2, 2.5)); } }
+        if (c.t >= 2.6) { chutes.delete(b); map.draw(b, 3); for (let k = 0; k < 40; k++) jeter(b, hasard(1, 4), 11); }
+      }
+      for (const d of blocs) {
+        if (!d.vit) continue;
+        d.vy -= 18 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.rx += d.vz * dt; d.rz -= d.vx * dt;
+        const bas = sol(d.x, d.z) + d.t[1] / 2;
+        if (d.y < bas) { d.y = bas; d.vy *= -0.25; d.vx *= 0.5; d.vz *= 0.5; if (Math.abs(d.vy) < 1) { d.vit = false; d.rx = hasard(-0.3, 0.3); d.rz = hasard(-0.3, 0.3); } }
+        placer(d);
+      }
+    }
+  };
+}
+
 // ==================== commandes souris et clavier ====================
 const { PC, commandesPc } = (() => {
 /* MoDa : STA III, commandes souris et clavier sur ordinateur. */
@@ -2745,6 +2793,8 @@ export async function openSta3(net) {
     // ---------- cratères et immeubles abîmés (partagés, réparés après 10 min) ----------
     let damages = {}, dmgN = Math.floor(Math.random() * 20), craters = [], nextCheck = 0, dmgSig = "", damaged = [];
     const mark = p => set(R(`${WORLD}/dmg/${uid}_${dmgN++ % 20}`), { x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1), t: Date.now() }).catch(fail);
+    const ruines = creerRuines({ THREE, scene, map, sol: relief, fumee: (...a) => fire(...a),
+      secousse: b => { shake = Math.max(shake, 1.2 - Math.hypot(b.x - P.x, b.z - P.z) / 120); } });
     const showDamage = () => {
       const list = Object.values(damages).filter(d => Date.now() - d.t < 600000);
       const sig = list.map(d => d.t).join(); if (sig === dmgSig) return; dmgSig = sig;
@@ -2758,7 +2808,7 @@ export async function openSta3(net) {
       damaged = [];
       for (const b of touched) {
         const n = list.filter(d => map.inside(b, d.x, d.z, 2) && d.y < b.h0 + 2).length;
-        map.draw(b, n); if (n) damaged.push(b);
+        ruines.dessiner(b, n, list.some(d => Date.now() - d.t < 15000 && map.inside(b, d.x, d.z, 2))); if (n) damaged.push(b);
       }
     };
     offs.push(onValue(R(`${WORLD}/time`), v => { timeMode = v.val() || "auto"; showTime(); }, fail));
@@ -3058,6 +3108,7 @@ export async function openSta3(net) {
         U.coeurs = U.coeurs.filter(([s, ne]) => { const v = (t - ne) / 1500; if (v >= 1) { scene.remove(s); return false; } s.position.y += 0.012; s.scale.setScalar(0.6 * (1 - v)); return true; });
       }
       histoire.maj(dt);
+      ruines.maj(dt);
       animation((Date.now() + skew) / 1000);
       renderer.render(scene, cam);
     };

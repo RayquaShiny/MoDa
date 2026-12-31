@@ -1310,8 +1310,8 @@ async function loadSolara(THREE, scene, get) {
   const update = (at, now, dark) => {
     glow.visible = dark; for (const m of facades) m.emissive.setHex(dark ? 0xffffff : 0); shop.emissive.setHex(dark ? 0x999999 : 0); for (const m of ville3d) m.emissive.setHex(dark ? 0x444444 : 0);
     if (now < nextVeg) return; nextVeg = now + 120;
-    for (const c of chunks) { const d = Math.hypot(c.x - at.x, c.z - at.z); c.group.visible = d < c.range; c.fine.visible = d < 800; }
-    const ci = Math.floor(at.x / TILE), cj = Math.floor(at.z / TILE), R = 3; let made = 0;
+    for (const c of chunks) { const d = Math.hypot(c.x - at.x, c.z - at.z); c.group.visible = d < c.range; c.fine.visible = d < (navigator.maxTouchPoints > 0 ? 500 : 800); }
+    const ci = Math.floor(at.x / TILE), cj = Math.floor(at.z / TILE), R = navigator.maxTouchPoints > 0 ? 2 : 3; let made = 0;
     for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
       const k = `${ci + a},${cj + b}`;
       if (!veg.has(k) && made < 3) { veg.set(k, grow(ci + a, cj + b)); made++; }

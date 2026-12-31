@@ -1136,11 +1136,27 @@ export async function openSta3(net) {
     const loader = new THREE.GLTFLoader();
     // Téléphone : peu de modèles à la fois, sinon le navigateur manque de mémoire et recharge la page
     const mobile = navigator.maxTouchPoints > 0;
-    let places = mobile ? 2 : 8; const attente = [];
+    // seules les très grandes images (plus de 2048 px) sont réduites
+    const alleger = gltf => {
+      const faites = new Map();
+      for (const sc of gltf.scenes) sc.traverse(o => {
+        for (const m of [].concat(o.material || [])) for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap"]) {
+          const t = m[k], img = t && t.image, max = img ? Math.max(img.width, img.height) : 0;
+          if (!(max > 2048)) continue;
+          if (!faites.has(img)) {
+            const c = document.createElement("canvas"); c.width = Math.round(img.width * 2048 / max); c.height = Math.round(img.height * 2048 / max);
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); faites.set(img, c);
+          }
+          t.image = faites.get(img); t.needsUpdate = true;
+        }
+      });
+      for (const img of faites.keys()) if (img.close) img.close();
+    };
+    let places = mobile ? 1 : 8; const attente = [];
     const suivant = () => { while (places > 0 && attente.length) { places--; attente.shift()(); } };
     const get = u => new Promise((ok, ko) => {
       const fin = () => { places++; suivant(); };
-      attente.push(() => loader.load(new URL(u, import.meta.url).href, g => { fin(); ok(g); }, undefined, e => { fin(); ko(e); }));
+      attente.push(() => loader.load(new URL(u, import.meta.url).href, g => { if (mobile) try { alleger(g); } catch {} fin(); ok(g); }, undefined, e => { fin(); ko(e); }));
       suivant();
     });
     const [man, ual] = await Promise.all([get("./civil.glb"), get("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb")]);
@@ -1273,7 +1289,7 @@ export async function openSta3(net) {
     const cam = new THREE.PerspectiveCamera(60, 1, 0.8, 9000);
     const hemi = new THREE.HemisphereLight(0xffffff, 0x555560, 0.85); scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(15, 30, 10); sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, far: 90 }); scene.add(sun, sun.target);
+    sun.shadow.mapSize.setScalar(mobile ? 512 : 1024); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, far: 90 }); scene.add(sun, sun.target);
 
     // ---------- ciel réaliste (dégradé, soleil, nuages, étoiles) et reflets ----------
     const ciel = new THREE.ShaderMaterial({

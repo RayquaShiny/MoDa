@@ -567,8 +567,19 @@ async function loadSolara(THREE, scene, get) {
       diffuseColor.rgb *= d * 2.0 * (0.65 + 0.7 * large);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.47, 0.3) * (1.0 - 0.6 * clamp(fd / 14.0, 0.0, 1.0)) * d * 2.0, smoothstep(0.0, 1.2, fd));`);
   };
+  // Au démarrage, rien n'est construit : le sol et les routes apparaissent autour du joueur, puis le reste petit à petit
+  const aFaire = [];
+  const batir = at => {
+    if (!aFaire.length) return;
+    const t0 = performance.now();
+    for (const t of aFaire) t.d = t.dist(at.x, at.z);
+    aFaire.sort((a, b) => b.d - a.d); // le plus proche en dernier
+    while (aFaire.length && (aFaire[aFaire.length - 1].d < 700 || performance.now() - t0 < 5)) aFaire.pop().f();
+  };
   const STEP = 40;
   for (let j0 = 0; j0 < NY - 1; j0 += STEP) for (let i0 = 0; i0 < NX - 1; i0 += STEP) {
+    const tx = i0 * FX - SX, tz = j0 * FZ - SZ, cote = STEP * FX, haut = STEP * FZ;
+    aFaire.push({ dist: (x, z) => Math.hypot(Math.max(tx - x, 0, x - tx - cote), Math.max(tz - z, 0, z - tz - haut)), f: () => {
     const nx = Math.min(STEP, NX - 1 - i0), nz = Math.min(STEP, NY - 1 - j0), pos = [], nor = [], uv = [], idx = [], vus = new Map();
     const point = (i, j) => { // i, j : position dans la grille fine
       const cle = j * 100000 + i; let n = vus.get(cle); if (n !== undefined) return n;
@@ -586,6 +597,7 @@ async function loadSolara(THREE, scene, get) {
     }
     const g = new THREE.BufferGeometry(); g.setIndex(idx); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+    } });
   }
   const vagues = matiere("#dfe6ea", [[2500, ["rgba(255,255,255,.55)", "rgba(110,135,160,.3)"], 22, 4, 0.5]]); vagues.repeat.set(2000, 2000);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.MeshStandardMaterial({ color: 0x22698f, map: vagues, bumpMap: vagues, bumpScale: 0.6, roughness: 0.18, metalness: 0.25, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
@@ -619,6 +631,10 @@ async function loadSolara(THREE, scene, get) {
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); return m;
   };
   const ribbon = (pts, width, y, mat) => {
+    const copie = pts.slice(), reperes = copie.filter((p, k) => k % 5 === 0 || k === copie.length - 1);
+    aFaire.push({ dist: (x, z) => reperes.reduce((m, p) => Math.min(m, Math.hypot(p[0] - x, p[1] - z)), Infinity), f: () => ruban(copie, width, y, mat) });
+  };
+  const ruban = (pts, width, y, mat) => {
     // Bordures en onglet : une section commune par sommet évite les trous,
     // les pointes et les chevauchements produits par les virages serrés.
     const pos = [], uv = [], half = width / 2, sections = [];
@@ -1314,6 +1330,7 @@ async function loadSolara(THREE, scene, get) {
 
   let nextVeg = 0;
   const update = (at, now, dark) => {
+    batir(at);
     glow.visible = dark; for (const m of facades) m.emissive.setHex(dark ? 0xffffff : 0); shop.emissive.setHex(dark ? 0x999999 : 0); for (const m of ville3d) m.emissive.setHex(dark ? 0x444444 : 0);
     if (now < nextVeg) return; nextVeg = now + 120;
     for (const c of chunks) { const d = Math.hypot(c.x - at.x, c.z - at.z); c.group.visible = d < c.range; c.fine.visible = d < (navigator.maxTouchPoints > 0 ? 500 : 800); }

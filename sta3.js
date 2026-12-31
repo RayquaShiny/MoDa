@@ -3113,6 +3113,7 @@ export async function openSta3(net) {
       renderer.render(scene, cam);
     };
     pret = true; octets.clear();
+    msg.textContent += ` · chargé en ${((performance.now() - t0) / 1000).toFixed(1)} s`;
     console.info(`[STA III] prêt en ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     requestAnimationFrame(loop);
   } catch (e) { console.warn("[STA III]", e); msg.textContent = "Chargement impossible : " + (e && e.message || "erreur réseau"); }

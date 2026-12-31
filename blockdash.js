@@ -86,9 +86,9 @@ export function soloSave(){if(!soloActive())return false;try{localStorage.setIte
 
 /* ───────────────────────────── HÔTE : simulation ───────────────────────────── */
 export async function startBlockDash(env){
- const {R:ref,set,update,remove,onValue,getCode,getLobby,getMe,bots,played}=env,c=getCode(),lob=getLobby()||{},players=bots?bots(lob):lob.players||{},ids=Object.keys(players);
+ const {R:ref,set,update,remove,onValue,getCode,getLobby,getMe,bots,played}=env,S=env.boot?env.boot():null,c=getCode(),lob=getLobby()||{},players=S?S.players:bots?bots(lob):lob.players||{},ids=S?S.ids:Object.keys(players);
  if(ids.length<1)return env.toast("Block Dash : il faut au moins 1 joueur.");
- await remove(ref(`games/${c}`));await update(ref(`lobbies/${c}`),{status:"playing"});
+ if(!S)await remove(ref(`games/${c}`));await update(ref(`lobbies/${c}`),{status:"playing"});
  const P={},I={},seen={},walls=[];
  ids.forEach((u,i)=>{
   P[u]={n:players[u].name,c:players[u].color,x:ids.length>1?-5+10*i/(ids.length-1):0,y:0,z:-3+(i%2)*1.3,vx:0,vy:0,vz:0,a:1,g:1,jc:0,cy:0,dv:0,cd:0,sl:0,pu:0,ddx:0,ddz:1,td:0,kx:0,kz:0,ht:-9,cs:0};
@@ -96,10 +96,13 @@ export async function startBlockDash(env){
  });
  const elim=[];let t=0,speed=3.8,trav=0,nd=0,sg=0,sgn=0,lv=1,lastP=-1,rid=0,pubN=0,ended=false,wave=0,first=true;GS=0;
  const solo=ids.length===1;let resumed=false;
- if(solo){soloRun={c,u:getMe().uid,t:0,on:true};
+ if(solo&&S)soloRun={c,u:getMe().uid,t:S.t,on:true};
+ else if(solo){soloRun={c,u:getMe().uid,t:0,on:true};
   try{const r=JSON.parse(localStorage.getItem(SOLO_KEY)||"null");localStorage.removeItem(SOLO_KEY);if(r&&r.c===c&&r.u===getMe().uid&&Date.now()-r.at<900000&&r.t>0){t=r.t;resumed=true}}catch{}}   // mise à jour installée pendant une partie solo : on reprend au temps noté
  else soloRun=null;
- const cz=Math.random()<.1;if(cz){lv=8;GS=LV[7].gs}
+ const cz=S?S.cz:Math.random()<.1;if(cz){lv=8;GS=LV[7].gs}
+ if(S){({t,speed,trav,nd,sg,sgn,lv,lastP,rid,pubN,wave,first,GS}=S);Object.assign(P,S.P);Object.assign(I,S.I);Object.assign(seen,S.seen);elim.push(...S.elim);walls.push(...S.walls)}
+ if(env.expose)env.expose(()=>({players,ids,cz,t,speed,trav,nd,sg,sgn,lv,lastP,rid,pubN,wave,first,GS,P,I,seen,elim,walls}));
  if(resumed)env.toast("🔄 Partie solo reprise à "+Math.round(t)+" s");   // MODE RARE (1 chance sur 10) : la partie démarre directement au palier 8, CHAOS
  const spawn=(base=0)=>{
    const pl=LV[lv-1].pool;let k=0;if(!first){do{k=pl[ri(0,pl.length-1)]}while(k===lastP&&pl.length>1)}
@@ -150,7 +153,8 @@ export async function startBlockDash(env){
   if(v===2){if(q.g&&dist<1.1+speed*.22&&i.done!==w.id){i.done=w.id;if(ok)i.jn=1;i.dj=ok}else if(i.dj&&q.jc===1&&!q.g&&q.vy<2&&dist<3){i.dj=false;i.jn=1}}
   else if(v>=10&&dist<.7+speed*.1&&q.cd<=0&&i.done!==w.id){i.done=w.id;if(ok){i.mx=0;i.mz=1;i.sn=1}}
  };
- for(let n=3;n>0;n--){
+ if(S){await pub();await env.hold()}
+ else for(let n=3;n>0;n--){
   if(n===3)step0();
   await pub({cd:n});await new Promise(r=>setTimeout(r,1000));if(getCode()!==c){inputUn();return}
  }
@@ -210,7 +214,7 @@ export async function startBlockDash(env){
   const alive=ids.filter(u=>P[u].a);
   liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{sec:Math.floor(P[u].a?t:P[u].td)}])),ft=>update(ref(`lobbies/${c}`),{ft}).catch(()=>{}));
   if(solo?!alive.length:(alive.length<=1||t>240)){
-   ended=true;if(solo)soloRun.on=false;
+   ended=true;if(env.over)env.over();if(solo)soloRun.on=false;
    let soloMsg="";if(solo){let best=0;try{best=+localStorage.getItem(BEST_KEY)||0}catch{}const rec=t>best;if(rec)try{localStorage.setItem(BEST_KEY,String(+t.toFixed(1)))}catch{}
     soloMsg=`💀 Tu as tenu ${Math.round(t)} s (palier ${lv})`+(rec?" · 🏅 NOUVEAU RECORD !":best?` · Record : ${Math.round(best)} s`:"")}
    const srt=ids.slice().sort((a,b)=>P[b].td-P[a].td),win=alive[0]||(srt.length>1&&P[srt[0]].td-P[srt[1]].td>.05?srt[0]:null);
@@ -222,7 +226,7 @@ export async function startBlockDash(env){
   }
   if(++pubN%2===0)pub();
  };
- const loop=now=>{if(getCode()!==c||ended){if(solo)soloRun.on=false;inputUn();return}acc+=Math.min(.08,(now-last)/1000);last=now;while(acc>=DT){step();acc-=DT}if(!ended)raf=requestAnimationFrame(loop)};
+ const loop=now=>{if(getCode()!==c||ended){if(solo)soloRun.on=false;inputUn();return}if(env.frozen&&env.frozen())return;acc+=Math.min(.08,(now-last)/1000);last=now;while(acc>=DT){step();acc-=DT}if(!ended)raf=requestAnimationFrame(loop)};
  raf=requestAnimationFrame(loop);
 }
 

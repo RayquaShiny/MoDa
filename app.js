@@ -549,7 +549,10 @@ async function leaveLobby(){
 }
 // ---------- Mine Simulator (sim.js + simcore.js) : monde partagé, progression sauvegardée dans users/<uid>/sim ----------
 let sc=null;
-const simEnv=()=>({R,get,set,update,remove,onValue,increment,runTransaction,$,h,toast,beep,show,leave:leaveLobby,getMe:()=>me,getCode:()=>code,getLobby:()=>lobby,bots:withBots,played,audio:()=>{AC();return ac},muted:()=>mute,vpos:(m,o,r)=>voice&&voice.setPos(m,o,r),serverNow:()=>adv.serverNow()});
+const simEnv=()=>({
+  boot:()=>{const s=hostBoot;hostBoot=null;hostSnap=null;return s},expose:get=>{hostSnap={c:code,get}},over:()=>{hostSnap={c:code,end:1}},frozen:()=>frozen,
+  hold:()=>{toast("⏸️ Reprise de la partie dans 5 s…");return new Promise(r=>setTimeout(r,5000))},
+  keep:fn=>{keeper={g:lobby&&lobby.game,fn}},kept:()=>{const s=keptState;if(!s||s.g!==(lobby&&lobby.game)||Date.now()-s.t>60000)return null;keptState=null;return s.v},R,get,set,update,remove,onValue,increment,runTransaction,$,h,toast,beep,show,leave:leaveLobby,getMe:()=>me,getCode:()=>code,getLobby:()=>lobby,bots:withBots,played,audio:()=>{AC();return ac},muted:()=>mute,vpos:(m,o,r)=>voice&&voice.setPos(m,o,r),serverNow:()=>adv.serverNow()});
 function enterSimGame(c){sc=sc||createSimClient(simEnv());return sc.enter(c)}
 // ---------- Fruit Forager (fruit.js + fruitcore.js) : monde partagé (5 joueurs max), progression sauvegardée dans users/<uid>/fruit ----------
 let fc=null;
@@ -581,7 +584,14 @@ function enterFishGame(c){const au=fishAuto;fishAuto=false;fg=fg||createFishClie
 // · Sta I, Mine Simulator, Fruit Forager (mondes ouverts) : sauvegarde, rechargement, retour dans la partie
 // · autres jeux (manche en cours) : impossible de sauver une manche sans la casser pour tous les joueurs → rechargement dès la fin de la manche (retour au lobby)
 const RESUME_KEY="moda.resume",OPEN_GAMES=["sta","fish","sim","fruit","highway","sta2","dino"];
-let updPending=false,updBusy=false,updToast=false;
+let updPending=false,updBusy=false,updToast=false,updVer="";
+// Manche simulée par l'hôte : hostSnap.get() = photo complète, hostBoot = photo à reprendre, frozen = simulation figée avant rechargement
+const HOSTED=["snake","surv","lab","br","tk","sumo","barre","amog","blockdash"];
+let keeper=null,keptState=null;   // position du joueur dans les mondes ouverts
+const pack=o=>JSON.stringify(o,(k,v)=>typeof v==="number"&&!isFinite(v)?"#n"+v:v),unpack=t=>JSON.parse(t,(k,v)=>typeof v==="string"&&v.startsWith("#n")?Number(v.slice(2)):v);
+let hostSnap=null,hostBoot=null,frozen=false;
+const resumeHost=async(pub,step)=>{await pub();toast("⏸️ Reprise de la partie dans 5 s…");await new Promise(r=>setTimeout(r,5000));step()};   // laisse aux autres joueurs le temps de revenir
+const updSeen=()=>{try{return JSON.parse(localStorage.getItem("moda.updSeen")||"[]")}catch{return[]}};
 const within=(p,ms=3000)=>Promise.race([Promise.resolve(p),new Promise(r=>setTimeout(r,ms))]);
 async function stashResume(){   // sauvegarde (attend Firebase, 3 s max), puis note où revenir après le rechargement
   if(!me||!code||!lobby)return;
@@ -594,23 +604,36 @@ async function stashResume(){   // sauvegarde (attend Firebase, 3 s max), puis n
       if(cl&&cl.save)await within(cl.save());
       else{unState&&unState();unState=null;await new Promise(r=>setTimeout(r,1500))}   // sortie normale du jeu = sa sauvegarde habituelle
     }
-    if(g==="blockdash")soloSave();   // Block Dash solo : le temps survécu est noté (la partie reprend après le rechargement)
+    if(g==="blockdash"&&!(hostSnap&&hostSnap.get))soloSave();   // Block Dash solo : le temps survécu est noté (la partie reprend après le rechargement)
     if(g==="highway"&&hw&&hw.save)await within(hw.save());   // Highway Builder : sauvegarde du chantier
     if(g==="dino"&&dn&&dn.save)await within(dn.save());   // Dino game : os et record sauvegardés
     if(g==="fish"&&fg&&fg.save)await within(fg.save());   // Feed & Grow Fish : taille + kills notés sur le compte
     if(host)await within(onDisconnect(R(`lobbies/${c}`)).cancel(),2000);   // l'hôte qui recharge ne doit pas fermer le lobby
+    else if(!SRV(g))await within(onDisconnect(R(`lobbies/${c}/players/${me.uid}`)).cancel(),2000);   // le joueur garde sa place pendant le rechargement
   }catch{}
-  try{localStorage.setItem(RESUME_KEY,JSON.stringify({g,c,u:me.uid,t:Date.now()}))}catch{}
+  let snap=null;
+  if(cur==="game"&&HOSTED.includes(g)&&lobby.host===me.uid&&hostSnap&&hostSnap.c===c&&hostSnap.get){frozen=true;snap={s:pack(hostSnap.get()),start:gStart}}
+  let kv=null;try{if(cur==="game"&&keeper&&keeper.g===g)kv=keeper.fn()}catch(e){console.warn(e)}
+  try{localStorage.setItem(RESUME_KEY,JSON.stringify({g,c,u:me.uid,t:Date.now(),game:cur==="game",snap,k:kv&&pack(kv)}))}catch{}
 }
 async function tryUpdate(){
   if(updBusy||!updPending)return;
   const typing=cur!=="game"&&(/^(INPUT|TEXTAREA)$/.test(document.activeElement&&document.activeElement.tagName)||busy||["pseudo","email","pass","pass2"].some(i=>$(i).value));
-  if(typing)return;
+  if(typing||spec)return;
   let resume=false;
   if(cur==="game"){
-    if(!code||!lobby||!(OPEN_GAMES.includes(lobby.game)||(lobby.game==="blockdash"&&soloActive()))){if(!updToast){updToast=true;toast("🔄 Mise à jour : elle s'installera à la fin de la manche")}return}
+    if(!code||!lobby)return;
+    const g=lobby.game;
+    if(HOSTED.includes(g)){
+      if(lobby.host===me.uid&&!(hostSnap&&hostSnap.c===code&&hostSnap.get))return;   // décompte ou fin de manche : on réessaie dans 3 s
+    }else if(!(OPEN_GAMES.includes(g)||g==="candy")){
+      if(!updToast){updToast=true;toast("🔄 Mise à jour : elle s'installera à la fin de la manche")}return}
     resume=true;
   }else if(cur==="lobby"){if(!code||!lobby)return;resume=true}
+  // un seul rechargement automatique par version
+  const seen=updSeen();
+  if(seen.includes(updVer)){updPending=false;return}
+  try{localStorage.setItem("moda.updSeen",JSON.stringify([...seen,updVer].slice(-10)))}catch{updPending=false;return}
   updBusy=true;
   if(resume){toast("🔄 Mise à jour : sauvegarde puis rechargement…");await stashResume()}
   location.reload();
@@ -623,10 +646,11 @@ async function resumeAfterUpdate(){   // appelée une fois connecté : si on a r
   if(s3&&s3.uid===me.uid&&Date.now()-s3.t<600000&&!code&&cur!=="game"){launchSta3();return}   // STA III : retour en partie (sta3.js remet tout en place)
   if(!r||r.u!==me.uid||!(Date.now()-r.t<120000)||code||cur==="game")return;
   toast("✅ Mise à jour installée : retour dans ta partie…");
+  keptState=r.k?{g:r.g,t:Date.now(),v:unpack(r.k)}:null;
   if(r.g==="sta")return joinSta(r.c).catch(err);
   if(r.g==="sta2")return joinSta2(r.c).catch(err);
   if(r.g==="fish"){fishAuto=true;return joinFish(r.c).catch(err).finally(()=>{fishAuto=false})}
-  if(r.g==="blockdash"){   // partie solo : on remet le lobby en attente, on y entre, puis on relance la partie (elle reprend au temps noté)
+  if(r.g==="blockdash"&&!r.snap){   // partie solo : on remet le lobby en attente, on y entre, puis on relance la partie (elle reprend au temps noté)
     try{
       const l=(await get(R(`lobbies/${r.c}`))).val();
       if(!l||l.game!=="blockdash"||l.host!==me.uid)return toast("La partie n'existe plus");
@@ -642,10 +666,23 @@ async function resumeAfterUpdate(){   // appelée une fois connecté : si on a r
   try{
     const l=(await get(R(`lobbies/${r.c}`))).val();
     if(!l||l.game!==r.g)return toast("La partie n'existe plus");
+    if(r.game&&(HOSTED.includes(r.g)||r.g==="candy")&&l.status==="playing"){
+      const host=l.host===me.uid;
+      if(host){onDisconnect(R(`lobbies/${r.c}`)).remove();if(!r.snap&&r.g!=="candy")return toast("Impossible de reprendre la manche")}
+      else{
+        if(!(l.players&&l.players[me.uid]))await set(R(`lobbies/${r.c}/players/${me.uid}`),{name:me.name,color:firstColor(l.players),ready:false,...ownTag()});
+        onDisconnect(R(`lobbies/${r.c}/players/${me.uid}`)).remove()}
+      enter(r.c);
+      if(host&&r.snap){   // l'hôte relance la simulation à partir de la photo, dès que le lobby est chargé
+        for(let i=0;i<100&&!(code===r.c&&lobby&&cur==="game");i++)await new Promise(res=>setTimeout(res,100));
+        if(code===r.c&&lobby&&cur==="game"){hostBoot=unpack(r.snap.s);gStart=r.snap.start;await startFromSnap()}
+      }
+      return}
     if(l.host===me.uid){onDisconnect(R(`lobbies/${r.c}`)).remove();enter(r.c)}   // hôte : le lobby est resté en place
     else await joinLobby(r.c);
   }catch(e){err(e)}
 }
+const startFromSnap=()=>({snake:startHosted,surv:startSurv,lab:startLab,br:startBr,tk:startTk,sumo:()=>startSumo(simEnv()),barre:()=>startBarre(simEnv()),amog:()=>startAmog(simEnv()),blockdash:()=>startBlockDash(simEnv())})[lobby.game]();
 function local(){spec=false;specTag.hidden=true;voice&&voice.stop();unLobby&&unLobby();unState&&unState();unLobby=unState=null;code=lobby=null;if(me)showHome()}
 
 // ---------- Jeu : affichage (tous les joueurs) ----------
@@ -1366,9 +1403,9 @@ addEventListener("keydown",e=>{if(e.key===" "&&isAim()&&cur==="game"&&!/^(INPUT|
 addEventListener("keyup",e=>{if(e.key===" "&&isAim()&&cur==="game"){spDown=0;setFire()}});
 
 // ---------- Jeu : boucle de l'hôte ----------
-$("start").onclick=async()=>{
+const startHosted=$("start").onclick=async()=>{
   if(lobby&&isMaintained(lobby.game)){toast(maintMsg(lobby.game));return leaveLobby()}
-  gStart=Date.now();
+  if(!hostBoot)gStart=Date.now();
   if(lobby.game==="candy")return startCandy(simEnv());
   if(lobby.game==="sim")return startSim(simEnv());
   if(lobby.game==="amog")return startAmog(simEnv());
@@ -1380,21 +1417,27 @@ $("start").onclick=async()=>{
   if(lobby.game==="lab")return startLab();
   if(lobby.game==="br")return startBr();
   if(lobby.game==="tk")return startTk();
-  const c=code,players=lobby.players,ids=Object.keys(players),o=lobby.opts||{},W=40,H=28;
+  const S=hostBoot;hostBoot=null;hostSnap=null;
+  const c=code,players=S?S.players:lobby.players,ids=S?S.ids:Object.keys(players),o=lobby.opts||{},W=40,H=28;
   const base=[170,120,85][o.sp??1],wrap=!!o.wr,bonus=o.bo!==0;
-  await remove(R(`games/${c}`));
+  if(!S)await remove(R(`games/${c}`));
   await update(R(`lobbies/${c}`),{status:"playing"});
   const V={U:[0,-1],D:[0,1],L:[-1,0],R:[1,0]},q={},seen={},snakes={},food=[];
   ids.forEach((u,i)=>{const y=3+i*3;q[u]=[];snakes[u]={n:players[u].name,c:players[u].color,a:true,p:0,g:0,sh:0,x2:0,d:V.R,b:[[5,y],[4,y],[3,y]]}});
   // file d'attente de virages (3 max par joueur) : un virage par tick, aucun n'est perdu
+  if(S){Object.assign(q,S.q);Object.assign(seen,S.seen);Object.assign(snakes,S.snakes);food.push(...S.food)}
   const un=onValue(R(`games/${c}/inputs`),s=>Object.entries(s.val()||{}).forEach(([u,v])=>{if(q[u]&&seen[u]!==v&&V[v[0]]){seen[u]=v;if(q[u].length<3)q[u].push(v[0])}}));
   const free=()=>{const t=new Set();Object.values(snakes).forEach(s=>s.b.forEach(c=>t.add(c+"")));food.forEach(f=>t.add(f[0]+","+f[1]));
     for(;;){const p=[Math.floor(Math.random()*W),Math.floor(Math.random()*H)];if(!t.has(p+""))return p}};
   const pub=(x={})=>set(R(`games/${c}/state`),JSON.stringify({W,H,f:food,s:snakes,...x}));
+  if(!S){
   for(let i=0;i<Math.max(3,ids.length+2);i++)food.push([...free(),0,0]); // [x,y,type(0 pomme,1 étoile,2 bouclier,3 pomme dorée « double score »),durée]
   for(let n=3;n>0;n--){await pub({cd:n});await new Promise(r=>setTimeout(r,1000))}
-  let tk=0;const pace=mkPace();
+  }
+  let tk=S?S.tk:0;const pace=mkPace();
+  hostSnap={c,get:()=>({players,ids,q,seen,snakes,food,tk})};
   const step=()=>{
+    if(frozen)return;
     tk++;
     if(code!==c){un();return} // l'hôte a quitté : on arrête tout
     const alive=Object.keys(snakes).filter(u=>snakes[u].a),heads={},occ=new Set(),hc={};
@@ -1417,7 +1460,7 @@ $("start").onclick=async()=>{
     const left=Object.keys(snakes).filter(u=>snakes[u].a);
     liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{len:snakes[u].max|0}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if(ids.length>1?left.length<=1:left.length===0){
-      un();played("snake");pub({o:1,w:left[0]?snakes[left[0]].n:null});
+      hostSnap={c,end:1};un();played("snake");pub({o:1,w:left[0]?snakes[left[0]].n:null});
       {const p=(lobby&&lobby.players)||{},f={end:Date.now()},w=ids.length>1&&left[0];f.ft=Object.fromEntries(ids.map(u=>[u,{len:snakes[u].max|0,big:+(u===w&&ids.length>3)}]));if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
       setTimeout(async()=>{const cp=(lobby&&lobby.players)||{},up={status:"lobby"};
         ids.filter(u=>cp[u]).forEach(u=>up[`players/${u}/ready`]=u===me.uid);
@@ -1428,18 +1471,22 @@ $("start").onclick=async()=>{
     // la partie accélère quand les serpents grandissent
     pace(Math.max(60,base-Math.max(...Object.values(snakes).map(s=>s.p))*2),step);
   };
-  step();
+  if(S)resumeHost(pub,step);else step();
 };
 
 // ---------- Survie coop (l'hôte simule, tir automatique sur le monstre le plus proche) ----------
 async function startSurv(){
-  const pace=mkPace(),c=code,players=lobby.players,ids=Object.keys(players),W=800,H=560,SPD=[3.2,5,2],RAD=[12,9,20];
-  await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
+  const S=hostBoot;hostBoot=null;hostSnap=null;
+  const pace=mkPace(),c=code,players=S?S.players:lobby.players,ids=S?S.ids:Object.keys(players),W=800,H=560,SPD=[3.2,5,2],RAD=[12,9,20];
+  if(!S)await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
   const P={},want={},seen={},up={fr:5,dm:1,sp:1,pr:0,mt:0};let opts=[],votes={},M=[],B=[],nid=1,wv=0,left=0,brk=40,tk=0,kills=0,msg="Préparez-vous !";
   ids.forEach((u,i)=>{P[u]={n:players[u].name,c:players[u].color,x:200+i*60,y:280,hp:5,k:0,inv:0,cd:0,a:1};want[u]=[0,0]});
+  if(S){Object.assign(P,S.P);Object.assign(seen,S.seen);Object.assign(up,S.up);votes=S.votes;M=S.M;B=S.B;({nid,wv,left,brk,tk,kills,msg}=S)}
   const un=onValue(R(`games/${c}/inputs`),s=>Object.entries(s.val()||{}).forEach(([u,v])=>{if(!P[u]||seen[u]===v)return;seen[u]=v;const sp=String(v).split(",");if(sp[0]==="v"){if(opts[+sp[1]])votes[u]=+sp[1];return}const[a,b]=sp.map(Number);if(a===a&&b===b)want[u]=[Math.max(-1,Math.min(1,a)),Math.max(-1,Math.min(1,b))]}));
   const tkn={};   // boosts pris pendant la partie : nom → nombre de fois
   const UPG=[["⚡ Cadence +",()=>up.fr=Math.max(2,up.fr-1),"Tout le monde tire plus vite"],["💥 Dégâts +",()=>up.dm++,"Chaque balle fait 1 dégât de plus"],["👟 Vitesse +",()=>up.sp+=.12,"Toute l'équipe court plus vite"],["🎯 Balles perforantes",()=>up.pr++,"Chaque balle traverse 1 monstre de plus"],["🔱 Tir multiple",()=>up.mt=Math.min(4,up.mt+1),"+1 balle en éventail à chaque tir (max 4)"],["❤️ Soin d'équipe",()=>ids.forEach(u=>{P[u].hp=5;P[u].a=1}),"Tout le monde retrouve tous ses cœurs et revient"]];
+  if(S){opts=S.opts.map(n=>UPG.find(x=>x[0]===n));Object.assign(tkn,S.tkn)}
+  hostSnap={c,get:()=>({players,ids,P,seen,up,opts:opts.map(x=>x[0]),votes,M,B,nid,wv,left,brk,tk,kills,msg,tkn})};
   const pub=(x={})=>set(R(`games/${c}/state`),JSON.stringify({k:"surv",W,H,wv,msg,kl:kills,sp:+up.sp.toFixed(2),br:brk>0?1:0,vt:brk>0&&opts.length?opts.map(o=>[o[0],o[2],tkn[o[0]]||0]):0,vc:opts.map((_,i)=>Object.values(votes).filter(v=>v===i).length),vp:ids.map(u=>votes[u]!=null?votes[u]:-1),bo:Object.entries(tkn),
     p:Object.fromEntries(ids.map(u=>{const q=P[u];return[u,[Math.round(q.x),Math.round(q.y),q.hp,q.k,q.a,q.n,q.c,q.inv>0?1:0]]})),
     m:M.map(m=>[m[0],Math.round(m[1]),Math.round(m[2]),m[3],m[4]]),b:B.map(b=>[Math.round(b[0]),Math.round(b[1]),b[2],b[3]]),...x}));
@@ -1449,6 +1496,7 @@ async function startSurv(){
     ids.forEach(u=>{const q=P[u];if(!q.a){q.a=1;q.hp=3}else q.hp=Math.min(5,q.hp+1);q.inv=20})}; // les morts reviennent à chaque vague
   const step=()=>{
     if(code!==c){un();return}
+    if(frozen)return;
     tk++;const alive=ids.filter(u=>P[u].a);
     if(brk>0){if(opts.length&&brk>8&&ids.filter(u=>P[u].a).every(u=>votes[u]!=null))brk=8;brk--;if(!brk)startWave()}
     else{
@@ -1471,14 +1519,14 @@ async function startSurv(){
       if(d<RAD[m[4]]+13&&t.inv<=0){t.hp--;t.inv=12;if(t.hp<=0)t.a=0}});
     liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{wave:wv|0,kill:P[u].k|0}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if(!ids.some(u=>P[u].a)){
-      un();played("surv");pub({o:1,msg:`Défaite à la vague ${wv} · ☠ ${kills}`});
+      hostSnap={c,end:1};un();played("surv");pub({o:1,msg:`Défaite à la vague ${wv} · ☠ ${kills}`});
       update(R(`lobbies/${c}`),{end:Date.now(),ft:Object.fromEntries(ids.map(u=>[u,{wave:wv|0,kill:P[u].k|0}]))}).catch(()=>{});
       setTimeout(async()=>{const cp=(lobby&&lobby.players)||{},u2={status:"lobby"};ids.filter(u=>cp[u]).forEach(u=>u2[`players/${u}/ready`]=u===me.uid);try{await update(R(`lobbies/${c}`),u2)}catch{}},6000);
       return;
     }
     pub();pace(100,step);
   };
-  step();
+  if(S)resumeHost(pub,step);else step();
 }
 
 // ---------- Évasion coop : labyrinthe (l'hôte simule, la carte vient d'une graine commune) ----------
@@ -1791,8 +1839,9 @@ const lab={pos:{},ang:{},flash:0,me:null,ep:-1,sent:0,lx:0,ly:0};
 
 // ---------- Évasion coop : boucle de l'hôte (10 images/s, vitesses calculées sur le temps réel) ----------
 async function startLab(){
-  const pace=mkPace(),c=code,players=lobby.players,ids=Object.keys(players),N=ids.length,D4=[[1,0],[-1,0],[0,1],[0,-1]];
-  await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
+  const S=hostBoot;hostBoot=null;hostSnap=null;
+  const pace=mkPace(),c=code,players=S?S.players:lobby.players,ids=S?S.ids:Object.keys(players),N=ids.length,D4=[[1,0],[-1,0],[0,1],[0,-1]];
+  if(!S)await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
   const P={},tgt={},cr={},seen={};
   ids.forEach(u=>{P[u]={n:players[u].name,c:players[u].color,x:0,y:0,inv:0,ex:0};cr[u]=0});
   // chaque joueur signale sa position ("p,x,y,ep,n") ; ep = « époque » : l'hôte ignore les signalements d'avant son dernier recalage
@@ -1822,8 +1871,11 @@ async function startLab(){
   const pub=(x={})=>set(R(`games/${c}/state`),JSON.stringify({k:"lab",n:N,lv,sd,kk,lf:lives,go,pp,pm,ky:keys,fz:brk>0?1:0,msg,
     g:G.map(g=>[Math.round(g.x),Math.round(g.y),g.st>0||g.fz>0?1:0,g.fz>0?1:0]),bn,
     p:Object.fromEntries(act.map(u=>{const q=P[u];return[u,[Math.round(q.x),Math.round(q.y),q.inv>0?1:0,q.n,q.c,q.ex,cr[u]]]})),...x}));
+  if(S){({lv,sd,keys,kk,pm,pp,go,gr,G,cp,lives,brk,clr,perfect,msg,bn}=S);m=genLab(sd,N,lv);Object.assign(P,S.P);Object.assign(tgt,S.tgt);Object.assign(cr,S.cr);Object.assign(seen,S.seen)}
+  hostSnap={c,get:()=>({players,ids,lv,sd,keys,kk,pm,pp,go,gr,G,cp,lives,brk,clr,perfect,msg,bn,P,tgt,cr,seen})};
   const step=()=>{
     if(code!==c){un();return}
+    if(frozen)return;
     const tn=performance.now(),dt=Math.min(.25,Math.max(.03,(tn-lastT)/1000));lastT=tn;
     act=ids.filter(u=>lobby&&lobby.players&&lobby.players[u]); // un joueur parti disparaît : il ne peut plus faire perdre de vies
     const solo=act.length<=1;
@@ -1874,14 +1926,14 @@ async function startLab(){
       if(all&&act.length&&act.every(u=>P[u].ex)){clr=1;if(lives>=N+3)perfect=1;brk=25;msg=`Niveau ${lv} réussi !`}
       liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{lvl:Math.max(0,clr?lv:lv-1),perfect}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
       if(lives<=0){
-        un();played("lab");pub({o:1,lf:0,msg:`Défaite au niveau ${lv} · ${lv-1} réussi${lv>2?"s":""}`});
+        hostSnap={c,end:1};un();played("lab");pub({o:1,lf:0,msg:`Défaite au niveau ${lv} · ${lv-1} réussi${lv>2?"s":""}`});
         update(R(`lobbies/${c}`),{end:Date.now(),ft:Object.fromEntries(ids.map(u=>[u,{lvl:Math.max(0,lv-1),perfect}]))}).catch(()=>{});
         setTimeout(async()=>{const cp2=(lobby&&lobby.players)||{},u2={status:"lobby"};ids.filter(u=>cp2[u]).forEach(u=>u2[`players/${u}/ready`]=u===me.uid);try{await update(R(`lobbies/${c}`),u2)}catch{}},6000);
         return}
     }
     pub();pace(100,step);
   };
-  newLevel();step();
+  if(S)resumeHost(pub,step);else{newLevel();step()}
 }
 
 // ---------- Battle Royale (l'hôte simule : 10 images/s, zone qui rétrécit, butin, tirs) ----------
@@ -1903,10 +1955,11 @@ function botSteer(m,x,y,h,blocked,dist,turn=.6){
 // cap -> commande (a,b) : les valeurs quasi nulles sont mises à 0 et la diagonale est compensée (la simulation multiplie par .707 quand a et b sont non nuls)
 const botMv=h=>{let a=Math.cos(h),b=Math.sin(h);if(Math.abs(a)<.02)a=0;if(Math.abs(b)<.02)b=0;return a&&b?[a/.7071,b/.7071]:[a,b]};
 async function startBr(){
-  const pace=mkPace(),c=code,players=withBots(lobby),ids=Object.keys(players);
+  const S=hostBoot;hostBoot=null;hostSnap=null;
+  const pace=mkPace(),c=code,players=S?S.players:withBots(lobby),ids=S?S.ids:Object.keys(players);
   if(ids.length<2)return toast("Il faut au moins 2 joueurs pour lancer un battle royale (ajoute un bot 🤖 dans le lobby)");
-  const sd=Math.floor(Math.random()*1e9),map=genMap(sd);
-  await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
+  const sd=S?S.sd:Math.floor(Math.random()*1e9),map=genMap(sd);
+  if(!S)await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
   const P={},want={},seen={};let B=[],Lt=[],kf=[],nid=1,tk=0,lv=1,sent=-99,AD=[],nextAd=450;   // AD : largages (arme légendaire + soin + bouclier), un toutes les ~60 s, 3 en même temps au plus
   const free=rad=>{for(let i=0;i<200;i++){const x=40+Math.random()*(BW-80),y=40+Math.random()*(BH-80);if(!solidAt(map,x,y,rad))return[x,y]}return[BW/2,BH/2]};
   ids.forEach(u=>{ // départs éloignés les uns des autres
@@ -1921,6 +1974,8 @@ async function startBr(){
   const ZP=[[250,250,600,.15],[150,200,380,.3],[120,200,220,.5],[100,150,110,.8],[80,120,0,1.3]];
   let zx=BW/2,zy=BH/2,zr=1000,nx=zx,ny=zy,nr=zr,ph=0,zt=ZP[0][0],shr=false,z0=[zx,zy,zr];
   const target=()=>{nr=ZP[ph][2];const a=Math.random()*6.28,d=Math.random()*Math.max(0,zr-nr)*.8;nx=zx+Math.cos(a)*d;ny=zy+Math.sin(a)*d};target();
+  if(S){({B,Lt,kf,nid,tk,lv,AD,nextAd,zx,zy,zr,nx,ny,nr,ph,zt,shr,z0}=S);Object.assign(P,S.P);Object.assign(seen,S.seen)}
+  hostSnap={c,get:()=>({players,ids,sd,P,seen,B,Lt,kf,nid,tk,lv,AD,nextAd,zx,zy,zr,nx,ny,nr,ph,zt,shr,z0})};
   const alive=()=>ids.filter(u=>P[u].a);
   const kill=(v,k,why)=>{const q=P[v];if(!q.a)return;q.a=0;
     if(q.w>0){Lt.push([nid++,q.x,q.y,q.w]);lv++} // l'arme tombe au sol
@@ -1937,7 +1992,7 @@ async function startBr(){
     if(!P[u]||seen[u]===v)return;seen[u]=v;const sp=String(v).split(","),a=+sp[0],b=+sp[1],g=+sp[2];
     if(a===a&&b===b)want[u]=[Math.max(-1,Math.min(1,a)),Math.max(-1,Math.min(1,b))];
     if(Number.isFinite(g))P[u].ang=g;P[u].fire=sp[3]==="1"?1:0}));
-  for(let n=3;n>0;n--){await pub({cd:n});await new Promise(r=>setTimeout(r,1000))}
+  if(!S)for(let n=3;n>0;n--){await pub({cd:n});await new Promise(r=>setTimeout(r,1000))}
   // bots : vont vers la zone, ramassent le butin utile, visent et tirent sur le plus proche s'ils le voient
   const bm={};
   const brBot=u=>{
@@ -1974,6 +2029,7 @@ async function startBr(){
   };
   const step=()=>{
     if(code!==c){un();return} // l'hôte a quitté : on arrête tout
+    if(frozen)return;
     tk++;
     const cp=(lobby&&lobby.players)||{};
     ids.forEach(u=>{if(P[u].a&&!cp[u]&&!isBot(u))kill(u,null,"a quitté la partie")});
@@ -2022,7 +2078,7 @@ async function startBr(){
     const al=alive();
     liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{kill:P[u].k|0}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if(al.length<=1){
-      un();played("br");
+      hostSnap={c,end:1};un();played("br");
       const w=al[0];pub({o:1,msg:w?`🏆 ${P[w].n} gagne ! ☠ ${P[w].k}`:"Match nul"});
       {const p=(lobby&&lobby.players)||{},f={end:Date.now(),ft:Object.fromEntries(ids.map(u=>[u,{kill:P[u].k|0,ras:+(u===w&&P[u].hp<=20)}]))};if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
       setTimeout(async()=>{const cp2=(lobby&&lobby.players)||{},up={status:"lobby"};
@@ -2032,7 +2088,7 @@ async function startBr(){
     }
     pub();pace(100,step);
   };
-  step();
+  if(S)resumeHost(pub,step);else step();
 }
 
 // ---------- Annonces : les owners et les testeurs écrivent (texte, image, lien vidéo), tout le monde lit ----------
@@ -2253,9 +2309,10 @@ const TW=800,TH=560;let wallsT=[];
 function isAim(){return gk==="br"||gk==="tk"}
 const tkHit=(W,x,y,r)=>W.some(w=>x+r>w[0]&&x-r<w[0]+w[2]&&y+r>w[1]&&y-r<w[1]+w[3]);
 async function startTk(){
-  const pace=mkPace(),c=code,players=withBots(lobby),ids=Object.keys(players);
+  const S=hostBoot;hostBoot=null;hostSnap=null;
+  const pace=mkPace(),c=code,players=S?S.players:withBots(lobby),ids=S?S.ids:Object.keys(players);
   if(ids.length<2)return toast("Il faut au moins 2 joueurs pour lancer Tanks (ajoute un bot 🤖 dans le lobby)");
-  await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
+  if(!S)await remove(R(`games/${c}`));await update(R(`lobbies/${c}`),{status:"playing"});
   // carte symétrique gauche/droite : murs jamais collés entre eux ni aux bords, couloir libre au centre, aucun mur sur un point de départ
   const W=[[360,250,80,60]],off=Math.random()*6.28,sp=ids.map((_,i)=>{const an=off+i/ids.length*6.28;return[400+Math.cos(an)*330,280+Math.sin(an)*220]});
   const near=(a,b,w,hh,m)=>W.some(o=>a<o[0]+o[2]+m&&a+w>o[0]-m&&b<o[1]+o[3]+m&&b+hh>o[1]-m);
@@ -2267,6 +2324,8 @@ async function startTk(){
   ids.forEach((u,i)=>{let f=1,x,y;const an=off+i/ids.length*6.28;
     do{x=400+Math.cos(an)*330*f;y=280+Math.sin(an)*220*f;f-=.05}while(tkHit(W,x,y,22)&&f>0);
     P[u]={n:players[u].name,c:players[u].color,x,y,hp:100,a:1,ang:0,ba:0,fire:0,cd:0,k:0,inv:20,rf:0};want[u]=[0,0]});
+  if(S){W.splice(0,W.length,...S.W);({B,kf,tk,K,nextK}=S);Object.assign(P,S.P);Object.assign(seen,S.seen)}
+  hostSnap={c,get:()=>({players,ids,W,P,seen,B,kf,tk,K,nextK})};
   const alive=()=>ids.filter(u=>P[u].a);
   const kill=(v,k,why)=>{const q=P[v];if(!q.a)return;q.a=0;
     if(k&&k!==v&&P[k]){P[k].k++;kf.push([`${P[k].n} ✖ ${q.n}`,tk+50])}else kf.push([`${q.n} ${why||"s'est détruit"}`,tk+50])};
@@ -2290,7 +2349,7 @@ async function startTk(){
     if(!P[u]||seen[u]===v)return;seen[u]=v;const sp=String(v).split(","),a=+sp[0],b=+sp[1],g=+sp[2];
     if(a===a&&b===b)want[u]=[Math.max(-1,Math.min(1,a)),Math.max(-1,Math.min(1,b))];
     if(Number.isFinite(g))P[u].ang=g;P[u].fire=sp[3]==="1"?1:0}));
-  for(let n=3;n>0;n--){await pub({cd:n,w:W});await new Promise(r=>setTimeout(r,1000))}
+  if(!S)for(let n=3;n>0;n--){await pub({cd:n,w:W});await new Promise(r=>setTimeout(r,1000))}
   // bots : visent le tank le plus proche, gardent leurs distances en tournant autour, tirent quand ils sont alignés
   const bm={};
   const tkBot=u=>{
@@ -2311,6 +2370,7 @@ async function startTk(){
   };
   const step=()=>{
     if(code!==c){un();return}
+    if(frozen)return;
     tk++;const cp=(lobby&&lobby.players)||{};
     ids.forEach(u=>{if(P[u].a&&!cp[u]&&!isBot(u))kill(u,null,"a quitté la partie")});
     if(tk>=nextK){nextK=tk+90;   // une caisse toutes les ~9 s, 2 au maximum, jamais dans un mur
@@ -2344,7 +2404,7 @@ async function startTk(){
     const al=alive();
     liveFt(c,()=>Object.fromEntries(ids.map(u=>[u,{kill:P[u].k|0}])),ft=>update(R(`lobbies/${c}`),{ft}).catch(()=>{}));
     if(al.length<=1){
-      un();played("tk");
+      hostSnap={c,end:1};un();played("tk");
       const w=al[0];pub({o:1,msg:w?`🏆 ${P[w].n} gagne ! ☠ ${P[w].k}`:"Match nul"});
       {const p=(lobby&&lobby.players)||{},f={end:Date.now(),ft:Object.fromEntries(ids.map(u=>[u,{kill:P[u].k|0,net:+(u===w&&P[u].hp>=100)}]))};if(w&&p[w])f[`players/${w}/wins`]=(p[w].wins||0)+1;update(R(`lobbies/${c}`),f).catch(()=>{})}
       setTimeout(async()=>{const cp2=(lobby&&lobby.players)||{},up={status:"lobby"};
@@ -2354,7 +2414,7 @@ async function startTk(){
     }
     pub();pace(100,step);
   };
-  step();
+  if(S)resumeHost(()=>pub({w:W,pl:ids.map(u=>[P[u].n,P[u].c])}),step);else step();
 }
 let tkPl=[],fxR=[],tkBgC=null,tkVgC=null,tkWC=null,tkWK="";
 // Décor mis en cache : sol (dalles, cailloux, marquages) et ombre portée finale
@@ -2775,12 +2835,13 @@ function renderAdmin(D){
 
 // ---------- Installation (PWA) ----------
 if("serviceWorker" in navigator&&location.protocol==="https:"){
-  addEventListener("load",()=>navigator.serviceWorker.register("sw.js?v=257",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{}));
-  // Nouvelle version détectée : rechargement obligatoire et automatique (sauvegarde + reprise gérées par tryUpdate)
-  let notified=false;
+  addEventListener("load",()=>navigator.serviceWorker.register("sw.js?v=259",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{}));
+  // Nouvelle version détectée : rechargement automatique, seulement hors partie (voir tryUpdate)
   navigator.serviceWorker.addEventListener("message",e=>{
-    if(!e.data||e.data.type!=="sw-update"||notified)return;
-    notified=true;updPending=true;tryUpdate();   // la mise à jour n'est plus facultative : tryUpdate recharge dès que c'est possible (voir plus haut)
+    if(!e.data||e.data.type!=="sw-update")return;
+    const v=String(e.data.version||"");
+    if(updSeen().includes(v))return;   // cette version a déjà provoqué son rechargement
+    updVer=v;updPending=true;tryUpdate();   // la mise à jour n'est plus facultative : tryUpdate recharge dès que c'est possible (voir plus haut)
   });
   const check=()=>{navigator.serviceWorker.controller&&navigator.serviceWorker.controller.postMessage({type:"check"});navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})};
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()});

@@ -494,7 +494,7 @@ export function createFruitClient(env) {
       $("ov").style.fontSize = "min(22px,4.5vw)"; $("ov").textContent = "Chargement de ta sauvegarde…";
       $("ghelp").textContent = "ZQSD / WASD / flèches pour bouger · E : ramasser / vendre · F : tout vendre · 1-9 : choisir un fruit";
       const myUid = me().uid;
-      const ready = msg => { if (!active) return; loaded = true; $("ov").textContent = ""; renderUI(true); if (msg) toast(msg); if (!raf) raf = requestAnimationFrame(frame); };
+      const ready = msg => { if (!active) return; const k = env.kept && env.kept(); if (k) { px = k.px; py = k.py; face = k.face; } if (env.keep) env.keep(() => ({ px, py, face })); loaded = true; $("ov").textContent = ""; renderUI(true); if (msg) toast(msg); if (!raf) raf = requestAnimationFrame(frame); };
       get(path()).then(r => { if (!active) return; s = C.sanitize(r.val()); ready(s.total > 0 ? `Bon retour ! ${fmt(s.coins)} pièces` : "Bienvenue ! Ramasse les fruits au sol (E) et vends-les au coffre"); })
         .catch(() => ready("Sauvegarde illisible : tu démarres à zéro (vérifie les règles Firebase pour users/<uid>/fruit)"));
       const un = onValue(R(`games/${c}/inputs`), snap => { inputs = snap.val() || {}; Object.entries(inputs).forEach(([u, v]) => { if (u !== myUid) parse(u, v); }); Object.keys(others).forEach(u => { if (!inputs[u]) delete others[u]; }); });

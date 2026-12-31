@@ -87,15 +87,17 @@ export const _t = { ok, move, route, los, ST, FLOOR, TB };
 // ---------------------------------------------------------------- Hôte
 export async function startAmog(env) {
   const { R: RF, update, remove, set, onValue, increment, getCode, getLobby, getMe, toast } = env;
-  const c = getCode(), lob = getLobby() || {}, players = env.bots ? env.bots(lob) : lob.players || {}, ids = Object.keys(players).slice(0, 10);
+  const S = env.boot ? env.boot() : null;
+  const c = getCode(), lob = getLobby() || {}, players = S ? S.players : env.bots ? env.bots(lob) : lob.players || {}, ids = S ? S.ids : Object.keys(players).slice(0, 10);
   const op = lob.opts || {}, SPD = [110, 140, 175][op.as === 0 || op.as === 2 ? op.as : 1], MT = [20, 40, 60][op.av === 0 || op.av === 2 ? op.av : 1];   // réglages de l'hôte : vitesse, durée du vote
   const isBot = u => u.indexOf("bot_") === 0, rnd = a => a[Math.floor(Math.random() * a.length)];
   if (ids.length < 4) return toast("Il faut au moins 4 joueurs pour lancer Amog Us (ajoute des bots 🤖 dans le lobby)");
-  await remove(RF(`games/${c}`));
+  if (!S) await remove(RF(`games/${c}`));
   await update(RF(`lobbies/${c}`), { status: "playing" });
 
   const nImp = op.ai >= 1 ? Math.max(1, Math.min(op.ai | 0, Math.floor((ids.length - 1) / 2))) : ids.length >= 8 ? 2 : 1, imps = new Set(ids.slice().sort(() => Math.random() - .5).slice(0, nImp));
-  const crewIds = ids.filter(u => !imps.has(u)), det = ids.length >= 5 && crewIds.length ? crewIds[Math.floor(Math.random() * crewIds.length)] : null;   // DÉTECTIVE (à partir de 5 joueurs) : équipier qui reçoit un indice quand un corps est signalé
+  if (S) { imps.clear(); S.imps.forEach(u => imps.add(u)); }
+  const crewIds = ids.filter(u => !imps.has(u)), det = S ? S.det : ids.length >= 5 && crewIds.length ? crewIds[Math.floor(Math.random() * crewIds.length)] : null;   // DÉTECTIVE (à partir de 5 joueurs) : équipier qui reçoit un indice quand un corps est signalé
   let dclue = null;
   const P = {}, I = {}, seen = {}, bs = {};
   const gb = u => bs[u] || (bs[u] = { p: [], w: 0, k: 0, sus: {}, fl: 0 });   // mémoire d'un bot : sus = suspicion par joueur (≥ 10 : a vu le crime)
@@ -108,6 +110,12 @@ export async function startAmog(env) {
   const ev = (px, py, ty, ...r) => evs.push({ e: [Math.round(px), Math.round(py), ty, ++evId, ...r], u: pubN + 4 });
   const doneTask = u => { const q = P[u]; if (q.chS < 0) return false; q.dn |= 1 << q.chS; if (!q.imp) ev(q.x, q.y, 2, ids.indexOf(u)); q.chS = -1; return true; };   // un joueur humain valide sa tâche en réussissant le mini-jeu
 
+  if (S) {   // les rôles (imposteurs, détective) reviennent avec les joueurs
+    Object.assign(P, S.P); Object.assign(I, S.I); Object.assign(seen, S.seen); Object.assign(bs, S.bs);
+    ({ dclue, sab, sbcd, dcd, dcl, t, ph, mid, mt, rt, mcaller, mrep, bodies, evs, kf, evId, over, rs, DMH } = S); near = new Set(S.near); pubN = S.pubN - S.pubN % 10;
+    imps.clear(); S.imps.forEach(u => imps.add(u));
+  }
+  if (env.expose) env.expose(() => ({ players, ids, P, I, seen, bs, imps: [...imps], det, dclue, sab, sbcd, dcd, dcl, t, ph, mid, mt, rt, mcaller, mrep, near: [...near], bodies, evs, kf, pubN, evId, over, rs, DMH }));
   const un = onValue(RF(`games/${c}/inputs`), s => Object.entries(s.val() || {}).forEach(([u, v]) => {
     if (!P[u] || seen[u] === v) return; seen[u] = v;
     const a = String(v).split(","), ax = +a[0], ay = +a[1], uc = +a[2], kc = +a[3], q = I[u];
@@ -336,7 +344,7 @@ export async function startAmog(env) {
   };
 
   const finish = w => {
-    un(); if (env.played) env.played("amog"); else set(RF("stats/gamesPlayed"), increment(1)).catch(() => { });
+    if (env.over) env.over(); un(); if (env.played) env.played("amog"); else set(RF("stats/gamesPlayed"), increment(1)).catch(() => { });
     ph = "o";
     const names = ids.filter(u => P[u].imp).map(u => P[u].n).join(", ");
     pub({ o: 1, w, msg: (w === "c" ? "🚀 L'équipage gagne !" : "🔪 Les imposteurs gagnent !") + ` Imposteur${imps.size > 1 ? "s" : ""} : ${names}` });
@@ -349,11 +357,13 @@ export async function startAmog(env) {
     }, 8000);
   };
 
-  for (let n = 3; n > 0; n--) { await pub({ cd: n }); await new Promise(r => setTimeout(r, 1000)); if (getCode() !== c) { un(); return; } }
-  ph = "p"; ids.forEach(u => { I[u].wu = I[u].wk = 0; });
+  if (S) { await pub(); await env.hold(); }
+  else for (let n = 3; n > 0; n--) { await pub({ cd: n }); await new Promise(r => setTimeout(r, 1000)); if (getCode() !== c) { un(); return; } }
+  if (!S) { ph = "p"; ids.forEach(u => { I[u].wu = I[u].wk = 0; }); }
   let last = performance.now(), acc = 0;
   const loop = () => {
     if (getCode() !== c) { un(); return; }
+    if (env.frozen && env.frozen()) return;
     const now = performance.now(); acc = Math.min(.25, acc + (now - last) / 1000); last = now;
     const cp = (getLobby() || {}).players || {};
     ids.forEach(u => { if (!P[u].gone && !isBot(u) && !cp[u]) { P[u].gone = 1; P[u].a = 0; P[u].chS = -1; kf.push([`${P[u].n} a quitté la partie`, pubN + 40]); } });

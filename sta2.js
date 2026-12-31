@@ -2318,6 +2318,8 @@ export function createSta2Client(env) {
       let extra = saved ? { own: saved.own, ammo: saved.ammo, px: saved.px, pz: saved.pz } : null;
       const restorePos = e => { if (e && Number.isFinite(+e.px) && Number.isFinite(+e.pz) && ((Math.abs(+e.px) < ISL + 6 && Math.abs(+e.pz) < ISL + 6) || onExt(+e.px, +e.pz, 0))) { P.x = +e.px; P.z = +e.pz; } };
       restorePos(extra);
+      const kept = env.kept ? env.kept() : null, keptPos = () => { if (kept) { P.x = kept.x; P.z = kept.z; P.ry = kept.ry; } };
+      keptPos(); if (env.keep) env.keep(() => ({ x: P.x, z: P.z, ry: P.ry }));
       // ================= SAISON 2 « LES CENDRES » : état de la progression (le décor, les cinématiques et les missions sont plus bas) =================
       const ARC_UNLOCK = 42;   // étape de la saison 1 à atteindre pour voir apparaître Kessler (42 = saison 1 terminée ; mets 0 pour tester tout de suite)
       const ARC_N = 5, ARC_T = ["🧥 L'homme au manteau gris", "🚗 Le chauffeur", "🚓 Le convoi", "🩺 Le docteur", "🔥 Cendres"];
@@ -2350,7 +2352,7 @@ export function createSta2Client(env) {
           const v = snap && snap.val && snap.val();
           if (stop || !v || typeof v.step !== "number") return;
           if (+v.arcv > arcEnc()) { arc = arcDec(+v.arcv); hud(); }
-          if (better(v, { step: story.step, t: saved ? +saved.t || 0 : 0 })) { story = normStory(v); extra = { own: v.own, ammo: v.ammo, px: v.px, pz: v.pz }; restorePos(extra); applyExtra(); hud(); resumeMsgs(); }
+          if (better(v, { step: story.step, t: saved ? +saved.t || 0 : 0 })) { story = normStory(v); extra = { own: v.own, ammo: v.ammo, px: v.px, pz: v.pz }; restorePos(extra); keptPos(); applyExtra(); hud(); resumeMsgs(); }
         }).catch(() => { });
       }
       const chTitle = () => (arcOn() || (arcRT.hub && arcRT.hub())) ? ARC_T[arc.n] : story.step <= 3 ? "📦 Livraison urgente" : story.step <= 6 ? "📞 Premier contact" : story.step <= 10 ? "🏦 Le casse" : story.step <= 14 ? "🚗 Voiture de collection" : story.step <= 18 ? "🏥 Le témoin" : story.step <= 22 ? "🗂️ Dossier brûlant" : story.step <= 26 ? "🏃 Le coureur" : story.step <= 30 ? "💼 Les mallettes" : story.step <= 34 ? "🏁 Contre la montre" : story.step <= 38 ? "📦 Colis fragile" : "🏛️ Le coup final";

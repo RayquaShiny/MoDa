@@ -16,10 +16,11 @@ const DASH_V = 300, DASH_CD = 1.6, DASH_T = .28, DASH_M = 1.7, REST = .95, DT = 
 // ---------------------------------------------------------------- Hôte
 export async function startSumo(env) {
   const { R, update, remove, set, onValue, increment, getCode, getLobby, getMe, toast } = env;
-  const c = getCode(), lob = getLobby() || {}, players = env.bots ? env.bots(lob) : lob.players || {}, ids = Object.keys(players);
+  const S = env.boot ? env.boot() : null;
+  const c = getCode(), lob = getLobby() || {}, players = S ? S.players : env.bots ? env.bots(lob) : lob.players || {}, ids = S ? S.ids : Object.keys(players);
   const isBot = u => u.indexOf("bot_") === 0;
   if (ids.length < 2) return toast("Il faut au moins 2 joueurs pour lancer Sumo Arena (ajoute un bot 🤖 dans le lobby)");
-  await remove(R(`games/${c}`));
+  if (!S) await remove(R(`games/${c}`));
   await update(R(`lobbies/${c}`), { status: "playing" });
 
   const rad0 = 190 + ids.length * 8;                      // l'arène est plus grande avec plus de joueurs
@@ -34,6 +35,8 @@ export async function startSumo(env) {
   const alive = () => ids.filter(u => P[u].a);
   const ev = (x, y, ty, ...r) => evs.push({ e: [Math.round(x), Math.round(y), ty, ++evId, ...r], u: pubN + 4 });
 
+  if (S) { ({ rad, tgt, t, nextShrink, evId, evs, kf, items, nextItem } = S); pubN = S.pubN - S.pubN % 10; Object.assign(P, S.P); Object.assign(I, S.I); Object.assign(seen, S.seen); }
+  if (env.expose) env.expose(() => ({ players, ids, P, I, seen, rad, tgt, t, nextShrink, evId, evs, kf, pubN, items, nextItem }));
   const un = onValue(R(`games/${c}/inputs`), s => Object.entries(s.val() || {}).forEach(([u, v]) => {
     if (!P[u] || seen[u] === v) return; seen[u] = v;
     const a = String(v).split(","), ax = +a[0], ay = +a[1], d = +a[2], q = I[u];
@@ -141,7 +144,7 @@ export async function startSumo(env) {
   };
 
   const finish = w => {
-    un(); if (env.played) env.played("sumo"); else set(R("stats/gamesPlayed"), increment(1)).catch(() => { });
+    if (env.over) env.over(); un(); if (env.played) env.played("sumo"); else set(R("stats/gamesPlayed"), increment(1)).catch(() => { });
     pub({ o: 1, msg: w ? `🏆 ${P[w].n} gagne ! ☠ ${P[w].k}` : "Match nul" });
     { const p = (getLobby() || {}).players || {}, f = { end: Date.now(), ft: Object.fromEntries(ids.map(u=>[u,{ kill: P[u].k | 0 }])) }; if (w && p[w]) f[`players/${w}/wins`] = (p[w].wins || 0) + 1; update(R(`lobbies/${c}`), f).catch(() => { }); }
     setTimeout(async () => {
@@ -152,11 +155,13 @@ export async function startSumo(env) {
     }, 6000);
   };
 
-  for (let n = 3; n > 0; n--) { await pub({ cd: n }); await new Promise(r => setTimeout(r, 1000)); if (getCode() !== c) { un(); return; } }
-  ids.forEach(u => { I[u].want = 0; });
+  if (S) { await pub(); await env.hold(); }
+  else for (let n = 3; n > 0; n--) { await pub({ cd: n }); await new Promise(r => setTimeout(r, 1000)); if (getCode() !== c) { un(); return; } }
+  if (!S) ids.forEach(u => { I[u].want = 0; });
   let last = performance.now(), acc = 0;
   const loop = () => {
-    if (getCode() !== c) { un(); return; }                // l'hôte a quitté : on arrête tout
+    if (getCode() !== c) { un(); return; }
+    if (env.frozen && env.frozen()) return;                // l'hôte a quitté : on arrête tout
     const now = performance.now(); acc = Math.min(.25, acc + (now - last) / 1000); last = now;
     const cp = (getLobby() || {}).players || {};
     ids.forEach(u => { if (P[u].a && !cp[u] && !isBot(u)) { P[u].a = 0; kf.push([`${P[u].n} a quitté la partie`, pubN + 40]); } });

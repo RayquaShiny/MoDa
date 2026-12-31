@@ -766,6 +766,8 @@ export function createHighwayClient(env) {
       function spawn() { P.x = -(GRID / 2 + 3); P.z = 0; P.y = footH(P.x, P.z); P.vy = 0; P.on = true; P.jumps = 0; P.face = Math.PI / 2; wyaw = -Math.PI / 2; wpitch = 0.08; }
       function setWalk() {
         walk = true; player.visible = true; spawn();
+        { const k = env.kept && env.kept(); if (k) { Object.assign(P, k.P); wyaw = k.wyaw; wpitch = k.wpitch; } }
+        if (env.keep) env.keep(() => ({ P: { x: P.x, y: P.y, z: P.z, face: P.face }, wyaw, wpitch }));
         panelOpen = false; panel.hidden = true;
         cam.fov = 75; cam.near = 0.1; cam.updateProjectionMatrix(); buildHand();
         ui.querySelector("#hwWalkUI").style.display = "block";

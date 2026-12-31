@@ -454,7 +454,8 @@ export function createFishClient(env){
   if(mine&&L.a){const r=rend.get("me")||{ph:0};r.x=L.x;r.y=L.y;r.z=L.z;r.yaw=L.yaw;r.pitch=L.pitch;r.roll=L.roll;r.m=L.m*(1+1.4*L.inf);r.k=0;r.spd=L.spd;r.boost=L.boost||(L.zap>0&&(AB[selId]||{}).dash?1:0);r.bt=L.bt>0?1:0;r.ph+=dt*(3+L.spd*1.1);r.sp=spF(selIdx(),mine[10]);r.shp=shK(SPI(selIdx()).sh,L.m);r.n=mine[9];r.pl=1;r.me=1;rend.set("me",r);vis.push(r)}}
  function stepLocal(dt){
   const mine=S&&S.p.find(q=>q[0]===me);if(!mine)return;
-  if(L.rc!==mine[13]){L.rc=mine[13];L.x=mine[1];L.y=mine[2];L.z=mine[3];L.yaw=mine[4];L.pitch=mine[5];L.st=100;L.lun=0;L.tired=0;L.zap=0;L.yv=L.pv=L.roll=0;cam.yaw=L.yaw;cam.pitch=L.pitch*.75;kBase=mine[12]|0}
+  if(L.rc!==mine[13]){L.rc=mine[13];L.x=mine[1];L.y=mine[2];L.z=mine[3];L.yaw=mine[4];L.pitch=mine[5];L.st=100;L.lun=0;L.tired=0;L.zap=0;L.yv=L.pv=L.roll=0;cam.yaw=L.yaw;cam.pitch=L.pitch*.75;kBase=mine[12]|0;
+    const k=env.kept&&env.kept();if(k){Object.assign(L,k);cam.yaw=L.yaw;cam.pitch=L.pitch*.75}if(env.keep)env.keep(()=>({x:L.x,y:L.y,z:L.z,yaw:L.yaw,pitch:L.pitch}))}
   L.a=mine[7];L.m=mine[6];L.bcd=Math.max(0,L.bcd-dt);L.bt=Math.max(0,L.bt-dt);L.zap=Math.max(0,L.zap-dt);L.zcd=Math.max(0,L.zcd-dt);if(abFor!==selId){abFor=selId;L.zap=0;L.zcd=0}L.inf+=((selId==="puff"&&L.zap>0?1:0)-L.inf)*(1-Math.exp(-dt*6));
   if(L.a){if(L.m>bw)bw=L.m;const kk=Math.max(0,(mine[12]|0)-kBase);if(kk>bk)bk=kk}   // records de la visite : poids max, kills de cette vie
   rkT+=dt;if(rkT>5){rkT=0;flushRank()}

@@ -48,12 +48,13 @@ const BON_EVERY = 9, BON_MAX = 2, LJ_T = 8, LJ_K = 1.8, FR_T = 8, FR_K = 1 / 3, 
 // ---------------------------------------------------------------- Hôte
 export async function startBarre(env) {
   const { R, update, remove, set, onValue, increment, getCode, getLobby, getMe, toast } = env;
-  const c = getCode(), lob = getLobby() || {}, dfi = (lob.opts || {}).df, dif = DIFFS[dfi === 0 || dfi === 2 ? dfi : 1], players = env.bots ? env.bots(lob) : lob.players || {}, ids = Object.keys(players);
+  const S = env.boot ? env.boot() : null;
+  const c = getCode(), lob = getLobby() || {}, dfi = (lob.opts || {}).df, dif = DIFFS[dfi === 0 || dfi === 2 ? dfi : 1], players = S ? S.players : env.bots ? env.bots(lob) : lob.players || {}, ids = S ? S.ids : Object.keys(players);
   const isBot = u => u.indexOf("bot_") === 0;
   if (ids.length < 2) return toast("Il faut au moins 2 joueurs pour lancer La barre malicieuse (ajoute un bot 🤖 dans le lobby)");
   const teamOn = !!(lob.opts || {}).tm;                      // option du lobby : 2 équipes, la dernière avec un survivant gagne
   if (teamOn && ids.length % 2) return toast("Le mode équipes demande un nombre pair de joueurs (bots inclus)");
-  await remove(R(`games/${c}`));
+  if (!S) await remove(R(`games/${c}`));
   await update(R(`lobbies/${c}`), { status: "playing" });
 
   const rad0 = 170 + ids.length * 10, P = {}, I = {}, seen = {}, JT = dif.jt, JCD = dif.jcd, hw = dif.hw;
@@ -75,6 +76,12 @@ export async function startBarre(env) {
   // la barre ATTEND (dif.delay) puis monte progressivement en vitesse : plus personne ne se fait tuer sans avoir pu réagir
   const base = () => t < dif.delay ? 0 : Math.min(dif.smax, dif.s0 + t * dif.sg) * Math.min(1, .35 + .65 * (t - dif.delay) / dif.ramp) * (solo >= 0 ? dif.soloMul : 1);
 
+  if (S) {
+    ({ rad, t, ang, om, tOm, dir, len, tLen, ab, abT, abNext, lastAb, q, curT, gap, solo, bons, nextBon, evId, evs, kf } = S); pubN = S.pubN - S.pubN % 10;
+    Object.assign(P, S.P); Object.assign(I, S.I); Object.assign(seen, S.seen); Object.assign(TEAM, S.TEAM);
+    const off2 = Date.now() - S.at; ids.forEach(u => { P[u].bt += off2; if (P[u].dt) P[u].dt += off2; });   // le temps de rechargement ne compte pas
+  }
+  if (env.expose) env.expose(() => ({ at: Date.now(), players, ids, P, I, seen, TEAM, rad, t, ang, om, tOm, dir, len, tLen, ab, abT, abNext, lastAb, q, curT, gap, solo, bons, nextBon, evId, evs, kf, pubN }));
   const un = onValue(R(`games/${c}/inputs`), s => Object.entries(s.val() || {}).forEach(([u, v]) => {
     if (!P[u] || seen[u] === v) return; seen[u] = v;
     const a = String(v).split(","), ax = +a[0], ay = +a[1], d = +a[2], o = I[u];
@@ -191,7 +198,7 @@ export async function startBarre(env) {
   };
 
   const finish = w => {
-    un(); if (env.played) env.played("barre"); else set(R("stats/gamesPlayed"), increment(1)).catch(() => { });
+    if (env.over) env.over(); un(); if (env.played) env.played("barre"); else set(R("stats/gamesPlayed"), increment(1)).catch(() => { });
     const wt = w && w.t !== undefined;
     pub({ o: 1, msg: wt ? `🏆 Les ${TN[w.t]} ont survécu à la barre !` : w ? `🏆 ${P[w].n} a survécu à la barre !` : "🌀 La barre malicieuse gagne !" });
     { const p = (getLobby() || {}).players || {}, f = { end: Date.now(), ft: Object.fromEntries(ids.map(u=>[u,{ sec: Math.floor(((P[u].dt || Date.now()) - P[u].bt) / 1000), big: +(u === w && ids.length > 3) }])) }; (wt ? ids.filter(u => TEAM[u] === w.t) : w ? [w] : []).forEach(u => { if (p[u]) f[`players/${u}/wins`] = (p[u].wins || 0) + 1; }); update(R(`lobbies/${c}`), f).catch(() => { }); }
@@ -203,13 +210,15 @@ export async function startBarre(env) {
     }, 6000);
   };
 
-  kf.push([`🎚️ Difficulté : ${dif.n}`, pubN + 70]);
-  if (teamOn) kf.push([`👥 ${TN[0]} contre ${TN[1]}`, pubN + 70]);
-  for (let n = 3; n > 0; n--) { await pub({ cd: n }); await new Promise(r => setTimeout(r, 1000)); if (getCode() !== c) { un(); return; } }
-  ids.forEach(u => { I[u].want = 0; });
+  if (!S) kf.push([`🎚️ Difficulté : ${dif.n}`, pubN + 70]);
+  if (teamOn && !S) kf.push([`👥 ${TN[0]} contre ${TN[1]}`, pubN + 70]);
+  if (S) { await pub(); await env.hold(); }
+  else for (let n = 3; n > 0; n--) { await pub({ cd: n }); await new Promise(r => setTimeout(r, 1000)); if (getCode() !== c) { un(); return; } }
+  if (!S) ids.forEach(u => { I[u].want = 0; });
   let last = performance.now(), acc = 0;
   const loop = () => {
     if (getCode() !== c) { un(); return; }
+    if (env.frozen && env.frozen()) return;
     const now = performance.now(); acc = Math.min(.25, acc + (now - last) / 1000); last = now;
     const cp = (getLobby() || {}).players || {};
     ids.forEach(u => { if (P[u].a && !cp[u] && !isBot(u)) { P[u].a = 0; kf.push([`${P[u].n} a quitté la partie`, pubN + 40]); } });

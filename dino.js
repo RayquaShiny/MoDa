@@ -1311,7 +1311,10 @@ function makeGame(env) {
     cv.addEventListener("pointerdown", pdown); cv.addEventListener("pointermove", pmove); cv.addEventListener("wheel", wheel, { passive: false }); cv.addEventListener("pointerup", pup); cv.addEventListener("pointercancel", pup);
     cv.style.touchAction = "none";
     hbTimer = setInterval(heartbeat, 2000);
-    load(); setTimeout(() => { ready = true }, 3000); last = performance.now(); raf = requestAnimationFrame(frame);
+    load().then(() => {   // après une mise à jour : la course en cours revient, en pause
+      const k = env.kept && env.kept(); if (k) { G = k.G; Object.assign(world, k.world); scr = "play"; G.paused = true; }
+      if (env.keep) env.keep(() => (scr === "play" && !G.mp ? { G, world } : null));
+    }); setTimeout(() => { ready = true }, 3000); last = performance.now(); raf = requestAnimationFrame(frame);
     G = { d: { dead: false }, bones: 0, banked: 0 };
     return function stop() {
       alive = false; cancelAnimationFrame(raf); clearInterval(hbTimer); leaveRoom();

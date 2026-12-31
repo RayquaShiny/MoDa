@@ -508,7 +508,7 @@ export function createSimClient(env) {
       floats.length = 0; padIn = {}; keys.clear(); stick = null; myEmo = null; mod.hidden = true; $("semo").hidden = true; lastHatch = ""; trail.forEach(t => { t.x = px; t.y = py; }); send.last = null;
       $("ov").style.fontSize = "min(22px,4.5vw)"; $("ov").textContent = "Chargement de ta sauvegarde…"; $("ghelp").textContent = "ZQSD / WASD / flèches pour bouger · glisse sur mobile";
       const myUid = me().uid;
-      get(path()).then(r => { if (!active) return; s = C.sanitize(r.val()); base = snapOf(s); loaded = true; $("ov").textContent = ""; hud(true);
+      get(path()).then(r => { if (!active) return; s = C.sanitize(r.val()); base = snapOf(s); loaded = true; const k = env.kept && env.kept(); if (k) { px = k.px; py = k.py; face = k.face; } if (env.keep) env.keep(() => ({ px, py, face })); $("ov").textContent = ""; hud(true);
         unSim = onValue(path(), r2 => {   // changements venus d'ailleurs (calendrier de l'avent…) : on ajoute la différence au lieu de les écraser
           if (!active || !loaded || !base) return;
           const v = C.sanitize(r2.val());

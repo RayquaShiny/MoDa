@@ -3105,6 +3105,8 @@ function frame(now) {
           }
         } catch { }
         gLoaded = true; savedG = gStr();
+        { const k = active && env.kept && env.kept(); if (k) { inn = null; jail = null; Object.assign(me, k); me.vid = 0; me.v = 0; } }   // après une mise à jour : même endroit, même vie, même recherche
+        if (env.keep) env.keep(() => ({ x: me.x, y: me.y, a: me.a, hp: me.hp, heat: me.heat, wl: me.wl }));
         if (active) { if (unG) unG(); unG = onValue(RF(`users/${myUid}/staGift`), g => applyGift(g.val()), () => { }); }
       }).catch(() => { });
       dnOff = 0; unD = onValue(RF(`games/${c}/dn`), snap => { const v = snap.val(); dnOff = typeof v === "number" ? v : 0; }); unS = onValue(RF(`games/${c}/state`), onState); unP = onValue(RF(`games/${c}/p`), onP);

@@ -574,7 +574,7 @@ async function loadSolara(THREE, scene, get) {
     const t0 = performance.now();
     for (const t of aFaire) t.d = t.dist(at.x, at.z);
     aFaire.sort((a, b) => b.d - a.d); // le plus proche en dernier
-    while (aFaire.length && (aFaire[aFaire.length - 1].d < 700 || performance.now() - t0 < 5)) aFaire.pop().f();
+    while (aFaire.length && (aFaire[aFaire.length - 1].d < 400 || performance.now() - t0 < 5)) aFaire.pop().f();
   };
   const STEP = 40;
   for (let j0 = 0; j0 < NY - 1; j0 += STEP) for (let i0 = 0; i0 < NX - 1; i0 += STEP) {
@@ -1299,7 +1299,7 @@ async function loadSolara(THREE, scene, get) {
     bloc(0, 5.5, 102, 90, 11, 18, mur); bloc(0, 12, 101, 96, 1, 24, toit);
     for (const y of [3, 8]) bloc(0, y, 92.9, 86, 3, 0.2, verre);
     for (let x = -42; x <= 42; x += 7) bloc(x, 5.5, 92.7, 0.4, 11, 0.4, metal);
-    for (const x of [-21, 21]) { bloc(x, 4.6, 80, 3, 2.6, 26, mur); bloc(x, 4.6, 80, 3.2, 1, 24, verre); bloc(x, 1.6, 70, 0.6, 3.4, 0.6, metal); }
+    for (const x of [-14, 14]) { bloc(x, 4.6, 84, 3, 2.6, 18, mur); bloc(x, 4.6, 84, 3.2, 1, 16, verre); bloc(x, 1.6, 76, 0.6, 3.4, 0.6, metal); } // hors des ailes et de la queue des avions
     const c = document.createElement("canvas"); c.width = 512; c.height = 64; const g = c.getContext("2d");
     g.fillStyle = "#0f2747"; g.fillRect(0, 0, 512, 64); g.fillStyle = "#fff"; g.font = "bold 42px Arial"; g.textAlign = "center"; g.fillText("✈ TERMINAL", 256, 47);
     const enseigne = new THREE.Mesh(new THREE.PlaneGeometry(32, 4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })); enseigne.position.set(0, 14.6, 89); enseigne.rotation.y = Math.PI; scene.add(enseigne);
@@ -1311,7 +1311,7 @@ async function loadSolara(THREE, scene, get) {
     g.fillStyle = "#b98a52"; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 700; i++) { g.fillStyle = i % 2 ? "#a97c47" : "#c99a60"; g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); }
     g.strokeStyle = "#6e4a24"; g.lineWidth = 22; g.strokeRect(11, 11, 234, 234); g.beginPath(); g.moveTo(22, 22); g.lineTo(234, 234); g.stroke();
     const bois = lam(0xffffff, { map: new THREE.CanvasTexture(c) });
-    for (const [x, z, w, h] of [[34, -5, 2, 0.8], [38, -5, 2, 1.3], [42, -5, 2, 1.9], [34, 7, 4, 1.6]]) {
+    for (const [x, z, w, h] of [[74, -5, 2, 0.8], [78, -5, 2, 1.3], [82, -5, 2, 1.9], [74, 7, 4, 1.6]]) {
       add({ x, z, hw: w / 2, hd: w / 2, h });
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), bois); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m);
     }

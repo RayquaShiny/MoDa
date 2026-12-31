@@ -215,41 +215,82 @@ function modeleAvion(THREE, scene) { // nez vers +z, roues au sol
   g.rotation.order = "YXZ"; scene.add(g); return g;
 }
 
-function creerPolice({ THREE, scene, map, get, el, npcs, etat, blesser }) {
-  let etoiles = 0, calme = 0, tir = 0, modele = null, horloge = 0;
-  const autos = [], debout = new Map(), barre = el("right:8px;top:100px;font:700 20px sans-serif;color:#ffd23f;text-shadow:0 1px 3px #000;pointer-events:none;z-index:6");
+function creerPolice({ THREE, scene, map, get, el, npcs, etat, blesser, publier }) {
+  let etoiles = 0, calme = 0, tir = 0, modele = null, horloge = 0, reseau = null, envoi = 0, publie = false;
+  const debout = new Map(), barre = el("right:8px;top:100px;font:700 20px sans-serif;color:#ffd23f;text-shadow:0 1px 3px #000;pointer-events:none;z-index:6");
   get("./autos/police.glb").then(gl => {
     const sc = gl.scene;
     sc.traverse(o => { if (o.isMesh) { const m = o.material; if (m.map) m.map.encoding = THREE.LinearEncoding; o.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map }); if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); } });
     const b = new THREE.Box3().setFromObject(sc), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
     sc.position.set(-c.x, -b.min.y, -c.z); modele = new THREE.Group(); modele.add(sc); modele.scale.setScalar(4.6 / t.z);
   }).catch(() => {});
+  const voiture = () => { const g = new THREE.Group(), m = modele.clone(), feu = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.3), new THREE.MeshBasicMaterial()); feu.position.y = 2; g.add(m, feu); g.userData.feu = feu; scene.add(g); return g; };
+  const agent = () => {
+    const g = new THREE.Group(), mat = c => new THREE.MeshLambertMaterial({ color: c }), bleu = mat(0x1e3a8a), noir = mat(0x111827), peau = mat(0xd9a57b);
+    const bloc = (m, w, h, d, x, y, parent = g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, 0); parent.add(o); };
+    bloc(bleu, 0.5, 0.65, 0.28, 0, 1.18); bloc(peau, 0.28, 0.3, 0.28, 0, 1.67); bloc(noir, 0.34, 0.1, 0.34, 0, 1.87);
+    g.userData.membres = [[-0.14, 0.85, noir, 0.85], [0.14, 0.85, noir, 0.85], [-0.34, 1.47, bleu, 0.62], [0.34, 1.47, bleu, 0.62]].map(([x, y, m, h]) => { const p = new THREE.Group(); p.position.set(x, y, 0); bloc(m, 0.18, h, 0.2, 0, -h / 2, p); g.add(p); return p; });
+    scene.add(g); return g;
+  };
+  const autos = [], agents = [], autres = new Map(); // autres : la police des autres joueurs
+  const ajuster = (liste, n, creer) => { while (liste.length < n) liste.push(creer()); while (liste.length > n) scene.remove(liste.pop()); };
+  const animer = (a, marche) => a.userData.membres.forEach((p, i) => p.rotation.x = marche ? Math.sin(horloge * 9) * (i === 1 || i === 2 ? -0.7 : 0.7) : 0);
+  const clignoter = (g, k) => g.userData.feu.material.color.setHex(Math.floor(horloge * 4 + k) % 2 ? 0xff1a1a : 0x1a4dff);
   const rechercher = n => { etoiles = Math.min(5, etoiles + n); calme = 0; };
+  const avancer = (o, x, z, v) => { const dx = x - o.position.x, dz = z - o.position.z, d = Math.hypot(dx, dz), p = Math.min(d, v); if (d > 0.01) { o.position.x += dx / d * p; o.position.z += dz / d * p; o.rotation.y = Math.atan2(dx, dz); } return d - p; };
   return {
     rechercher,
+    recevoir(tous, moi, heure) {
+      const vus = new Set();
+      for (const [id, v] of Object.entries(tous || {})) {
+        if (id === moi || !modele || heure - v.t > 3000) continue;
+        vus.add(id); const q = autres.get(id) || { c: [], a: [] }; autres.set(id, q);
+        const d = JSON.parse(v.l);
+        ajuster(q.c, d.c.length, voiture); ajuster(q.a, d.a.length, agent);
+        for (const [objs, pos] of [[q.c, d.c], [q.a, d.a]]) pos.forEach(([x, y, z, r], k) => { objs[k].position.set(x, y, z); objs[k].rotation.y = r; });
+      }
+      for (const [id, q] of autres) if (!vus.has(id)) { ajuster(q.c, 0); ajuster(q.a, 0); autres.delete(id); }
+    },
     maj(dt) {
       if (!modele) return;
-      const { P, uid, ko } = etat(); horloge += dt;
+      const { P, uid, ko, engin } = etat(); horloge += dt;
       for (const q of npcs) { const couche = q.down > 0; if (couche && debout.get(q) === false && q.who === uid) rechercher(1); debout.set(q, couche); }
       if (ko) etoiles = 0;
       const voulu = Math.ceil(etoiles);
-      while (autos.length < voulu) { // elle arrive de 90 m
-        const a = Math.random() * 6.283, m = modele.clone(); m.position.set(P.x + Math.cos(a) * 90, 0, P.z + Math.sin(a) * 90);
-        const feu = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.25), new THREE.MeshBasicMaterial()); feu.position.y = 1.9 / m.scale.x; feu.scale.setScalar(1 / m.scale.x); m.add(feu); m.userData.feu = feu; scene.add(m); autos.push(m);
+      if (voulu && !reseau) reseau = graphe(map.voies);
+      while (autos.length < voulu) { // elle arrive par la route, à 80-200 m
+        const bons = []; reseau.X.forEach((x, n) => { const d = Math.hypot(x - P.x, reseau.Z[n] - P.z); if (d > 80 && d < 200) bons.push(n); });
+        const n = bons[Math.floor(Math.random() * bons.length)], g = voiture();
+        g.position.set(n === undefined ? P.x + 90 : reseau.X[n], 0, n === undefined ? P.z : reseau.Z[n]); g.userData.route = []; g.userData.quand = 0; autos.push(g);
       }
-      while (autos.length > voulu) scene.remove(autos.pop());
+      ajuster(autos, voulu); ajuster(agents, engin ? 0 : Math.min(voulu * 2, agents.length), agent);
       let proche = Infinity; tir -= dt;
-      autos.forEach((m, k) => {
-        const dx = P.x - m.position.x, dz = P.z - m.position.z, d = Math.hypot(dx, dz), arret = 7 + k * 2.5; proche = Math.min(proche, d);
-        if (d > arret) { const v = Math.min(d - arret, (d > 40 ? 28 : 15) * dt); m.position.x += dx / d * v; m.position.z += dz / d * v; }
-        for (const b of map.around(m.position.x, m.position.z)) if (!b.mince && map.inside(b, m.position.x, m.position.z, 1.4)) { // elle contourne les murs
-          const ex = m.position.x - b.x, ez = m.position.z - b.z, e = Math.hypot(ex, ez) || 1; m.position.x += (ex - ez) / e * 20 * dt; m.position.z += (ez + ex) / e * 20 * dt; }
-        m.position.y = map.floor(m.position.x, m.position.z, P.y + 1); m.rotation.y = Math.atan2(dx, dz);
-        m.userData.feu.material.color.setHex(Math.floor(horloge * 4 + k) % 2 ? 0xff1a1a : 0x1a4dff);
+      autos.forEach((g, k) => {
+        const u = g.userData, direct = Math.hypot(P.x - g.position.x, P.z - g.position.z); proche = Math.min(proche, direct);
+        if ((u.quand -= dt) <= 0) { u.quand = 1.5 + k * 0.1; u.route = chemin(reseau, [g.position.x, g.position.z], [P.x, P.z]).slice(1); }
+        let pas = (direct > 60 ? 28 : 16) * dt, arrivee = false;
+        if (direct > 8 + k * 6) { while (u.route.length && pas > 0) { const [x, z] = u.route[0], avant = Math.hypot(x - g.position.x, z - g.position.z); if (avancer(g, x, z, pas) > 0.01) break; pas -= avant; u.route.shift(); } arrivee = !u.route.length; }
+        else arrivee = true;
+        g.position.y = map.sol(g.position.x, g.position.z, Math.sin(g.rotation.y), Math.cos(g.rotation.y)) + 0.1; clignoter(g, k);
+        if (arrivee && !engin && direct < 90 && agents.length < voulu * 2 && !u.descendu) { u.descendu = true; for (const c of [-1.6, 1.6]) { const a = agent(); a.position.set(g.position.x + Math.cos(g.rotation.y) * c, g.position.y, g.position.z - Math.sin(g.rotation.y) * c); agents.push(a); } }
+        if (direct > 90) u.descendu = false;
       });
-      if (proche < 16 && tir <= 0) { tir = Math.max(0.6, 1.8 - etoiles * 0.25); if (Math.random() < 0.6) blesser(5); }
+      agents.forEach((a, k) => {
+        const d = Math.hypot(P.x - a.position.x, P.z - a.position.z), marche = d > 9 + k; proche = Math.min(proche, d);
+        if (marche) avancer(a, P.x + (k % 3 - 1) * 2, P.z + (k % 2) * 2, 4.5 * dt); else a.rotation.y = Math.atan2(P.x - a.position.x, P.z - a.position.z);
+        for (const b of map.around(a.position.x, a.position.z)) if (!b.mince && map.inside(b, a.position.x, a.position.z, 0.4)) { const ex = a.position.x - b.x, ez = a.position.z - b.z, e = Math.hypot(ex, ez) || 1; a.position.x += (ex - ez) / e * 6 * dt; a.position.z += (ez + ex) / e * 6 * dt; }
+        a.position.y = map.floor(a.position.x, a.position.z, P.y + 1); animer(a, marche); if (!marche) a.userData.membres[3].rotation.x = -1.5;
+      });
+      if (proche < 25 && tir <= 0 && !engin) { tir = Math.max(0.5, 1.8 - etoiles * 0.25); if (Math.random() < 0.5) blesser(5); }
       if (etoiles && proche > 60) { if ((calme += dt) > 15) { etoiles = Math.max(0, voulu - 1); calme = 0; } } else calme = 0;
-      barre.textContent = etoiles ? "★".repeat(Math.ceil(etoiles)) + "☆".repeat(5 - Math.ceil(etoiles)) : "";
+      if (!etoiles) ajuster(agents, 0);
+      for (const q of autres.values()) { q.c.forEach(clignoter); q.a.forEach(a => animer(a, true)); }
+      barre.textContent = etoiles ? "★".repeat(voulu) + "☆".repeat(5 - voulu) : "";
+      if ((envoi -= dt) <= 0 && (autos.length || publie)) { // les autres joueurs voient la même police
+        envoi = 0.2; publie = autos.length > 0;
+        const pos = o => [+o.position.x.toFixed(1), +o.position.y.toFixed(1), +o.position.z.toFixed(1), +o.rotation.y.toFixed(2)];
+        publier({ c: autos.map(pos), a: agents.map(pos) });
+      }
     }
   };
 }
@@ -1450,6 +1491,7 @@ export async function openSta3(net) {
       attente.push(() => telecharger(u).then(b => loader.parse(b, THREE.LoaderUtils.extractUrlBase(adresse(u)), g => { octets.delete(adresse(u)); if (mobile) try { alleger(g); } catch {} fin(); ok(g); }, rate)).catch(rate));
       suivant();
     });
+    const etapes = [], etape = nom => etapes.push(`${nom} ${((performance.now() - t0) / 1000).toFixed(1)}`);
     const [man, ual] = await Promise.all([get("./civil.glb"), get("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb")]);
     if (stop) return;
 
@@ -1622,7 +1664,9 @@ export async function openSta3(net) {
     };
 
     // ---------- la carte Côte Solara ----------
+    etape("base");
     const map = await loadSolara(THREE, scene, get);
+    etape("carte");
     if (stop) return;
     const boxes = map.boxes, relief = map.H, floorAt = (x, z, y) => map.floor(x, z, y);
     const player = new THREE.Group(), model = THREE.SkeletonUtils.clone(man.scene), g = player;
@@ -1784,6 +1828,7 @@ export async function openSta3(net) {
       };
     // Passants immobiles : on peut les frapper, ils tombent au 3e coup puis se relèvent
     const npcs = [];
+    etape("persos");
     const loaded = await Promise.all([1, 2, 3, 4, 5].map(i => get(`./pnj${i}.glb`).catch(() => null)));
     if (stop) return;
     // Morphologie : déplace les sommets d'une copie de la géométrie (repère du modèle : z = haut, -y = avant)
@@ -2575,7 +2620,7 @@ export async function openSta3(net) {
     if (!alone) { // d'autres joueurs sont là : leur monde fait foi
       const [n, st, mad] = await Promise.all([read(`${WORLD}/n`), read(`${WORLD}/s`), read(`${WORLD}/rage`)]);
       if (st) world = { n: n || 10, rage: !!mad, npcs: JSON.parse(st) };
-    } else await Promise.all(["n", "s", "rage", "veh", "fx", "hit", "time", "race", "dmg", "vhit", "meteo"].map(c => remove(R(`${WORLD}/${c}`)).catch(() => {}))); // personne : monde neuf (ou restauré)
+    } else Promise.all(["n", "s", "rage", "veh", "fx", "hit", "time", "race", "dmg", "vhit", "meteo", "police"].map(c => remove(R(`${WORLD}/${c}`)).catch(() => {}))); // personne : monde neuf (ou restauré)
     if (stop) return;
     if (world) {
       grow(world.n); rage = world.rage; label();
@@ -2833,7 +2878,9 @@ export async function openSta3(net) {
     const ball = (to, color, size, x, y, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), new THREE.MeshBasicMaterial({ color })); m.position.set(x, y, z); to.add(m); return m; };
     // ---------- cratères et immeubles abîmés (partagés, réparés après 10 min) ----------
     let damages = {}, dmgN = Math.floor(Math.random() * 20), craters = [], nextCheck = 0, dmgSig = "", damaged = [];
-    const police = creerPolice({ THREE, scene, map, get, el, npcs, etat: () => ({ P, uid, ko: ko > 0 }), blesser: n => damage(n) });
+    const police = creerPolice({ THREE, scene, map, get, el, npcs, etat: () => ({ P, uid, ko: ko > 0, engin: !!ride }), blesser: n => damage(n),
+      publier: d => set(R(`${WORLD}/police/${uid}`), { t: Date.now() + skew, l: JSON.stringify(d) }).catch(() => {}) });
+    offs.push(onValue(R(`${WORLD}/police`), v => police.recevoir(v.val(), uid, Date.now() + skew), () => {}));
     const mark = p => set(R(`${WORLD}/dmg/${uid}_${dmgN++ % 20}`), { x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1), t: Date.now() }).catch(fail);
     const ruines = creerRuines({ THREE, scene, map, sol: relief, fumee: (...a) => fire(...a),
       secousse: b => { shake = Math.max(shake, 1.2 - Math.hypot(b.x - P.x, b.z - P.z) / 120); } });
@@ -3156,7 +3203,7 @@ export async function openSta3(net) {
       renderer.render(scene, cam);
     };
     pret = true; octets.clear();
-    msg.textContent += ` · chargé en ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+    msg.textContent += ` · chargé en ${((performance.now() - t0) / 1000).toFixed(1)} s (${etapes.join(" · ")})`;
     console.info(`[STA III] prêt en ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     requestAnimationFrame(loop);
   } catch (e) { console.warn("[STA III]", e); msg.textContent = "Chargement impossible : " + (e && e.message || "erreur réseau"); }

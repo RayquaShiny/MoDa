@@ -1133,7 +1133,16 @@ export async function openSta3(net) {
     const THREE = window.THREE;
     if (!THREE.GLTFLoader) await load(CDN + "loaders/GLTFLoader.js");
     if (!THREE.SkeletonUtils) await load(CDN + "utils/SkeletonUtils.js");
-    const loader = new THREE.GLTFLoader(), get = u => new Promise((ok, ko) => loader.load(new URL(u, import.meta.url).href, ok, undefined, ko));
+    const loader = new THREE.GLTFLoader();
+    // Téléphone : peu de modèles à la fois, sinon le navigateur manque de mémoire et recharge la page
+    const mobile = navigator.maxTouchPoints > 0;
+    let places = mobile ? 2 : 8; const attente = [];
+    const suivant = () => { while (places > 0 && attente.length) { places--; attente.shift()(); } };
+    const get = u => new Promise((ok, ko) => {
+      const fin = () => { places++; suivant(); };
+      attente.push(() => loader.load(new URL(u, import.meta.url).href, g => { fin(); ok(g); }, undefined, e => { fin(); ko(e); }));
+      suivant();
+    });
     const [man, ual] = await Promise.all([get("./civil.glb"), get("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb")]);
     if (stop) return;
 
@@ -1256,8 +1265,8 @@ export async function openSta3(net) {
         };
         return { prepare, retarget };
       };
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); renderer.shadowMap.enabled = true;
+    renderer = new THREE.WebGLRenderer({ antialias: !mobile });
+    renderer.setPixelRatio(Math.min(mobile ? 1 : 1.5, devicePixelRatio)); renderer.shadowMap.enabled = true;
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;margin:0;border:0;border-radius:0";
     box.prepend(renderer.domElement);
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc4e8);
@@ -2386,10 +2395,14 @@ export async function openSta3(net) {
     on(renderer.domElement, "pointerdown", e => { const t = performance.now(); if (t - tape < 300 && Math.hypot(e.clientX - lx, e.clientY - ly) < 30) orbX = orbY = 0; tape = t; cid = e.pointerId; lx = e.clientX; ly = e.clientY; }); // double toucher : recentrer
     on(window, "pointermove", e => { if (e.pointerId !== cid) return; regarder((e.clientX - lx) * 0.006, (e.clientY - ly) * 0.004); lx = e.clientX; ly = e.clientY; });
     // taille réellement affichée, revérifiée à chaque image (rotation du téléphone, barre du navigateur…)
-    let W = 0, H = 0;
+    let W = 0, H = 0, vuW = 0, vuH = 0, depuis = 0;
     const resize = () => {
       const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
       if (!w || !h || (w === W && h === H)) return;
+      if (W) { // rotation : on attend que la taille ne bouge plus, pour ne pas recréer l'image plusieurs fois de suite
+        if (w !== vuW || h !== vuH) { vuW = w; vuH = h; depuis = performance.now(); return; }
+        if (performance.now() - depuis < 400) return;
+      }
       W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
     };
     resize();

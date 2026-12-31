@@ -820,6 +820,17 @@ async function loadSolara(THREE, scene, get) {
     const x = 4147 - SX, z = 4647 - SZ, haute = routes.find(r => r.w >= 12 && r.pts.some(([a, b]) => Math.hypot(a - x, b - z) < 10));
     if (haute) echangeurs.push({ x, z, long: 150, haut: new Set([haute.pts]) });
   }
+  for (const [a, b] of [[1, 5], [2, 6]]) { // ponts simples aux croisements de routes secondaires : a passe au-dessus de b
+    const haut = trace(data.routes[a]), bas = trace(data.routes[b]);
+    croisement: for (let i = 1; i < haut.length; i++) for (let j = 1; j < bas.length; j++) {
+      const [px, pz] = haut[i - 1], [qx, qz] = bas[j - 1], rx = haut[i][0] - px, rz = haut[i][1] - pz, sx = bas[j][0] - qx, sz = bas[j][1] - qz, n = rx * sz - rz * sx;
+      if (!n) continue;
+      const t = ((qx - px) * sz - (qz - pz) * sx) / n, u = ((qx - px) * rz - (qz - pz) * rx) / n;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      echangeurs.push({ x: px + rx * t, z: pz + rz * t, long: 150, haut: new Set([haut]) });
+      break croisement;
+    }
+  }
   for (const { pts, w } of routes) { // le revêtement monte sur les ponts
     const sites = echangeurs.filter(c => c.haut.has(pts));
     if (!sites.length && w < 12) continue; // petite route au sol : déjà prévue dans les raccords

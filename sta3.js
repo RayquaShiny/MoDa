@@ -561,23 +561,36 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
           d = ((((m + 2 * k) % 4) + 1) * cote - 10 + cote * a * a * (3 - 2 * a)) % r.L;
           vit = cote * 6 * a * (1 - a) / 12;
         } else { const brut = (k * r.L / r.n + r.v * (t - (retard.get(cle) || 0))) % r.L; d = sens > 0 ? brut : r.L - brut; }
-        if (sens > 0 && bouchons.some(b => b.r === r && d > b.fin - 100 && d < b.fin + 8)) continue; // elle est dans la file
         let [x, z, dx, dz] = surRoute(r, d); dx *= sens; dz *= sens;
         if (!r.ville) { x -= dz * r.w / 4; z += dx * r.w / 4; } // on roule à droite (les boucles de ville sont déjà dans leur voie)
         const loin = Math.hypot(x - P.x, z - P.z);
-        if (loin < 300) proches.push({ cle, x, z, dx, dz, loin, vit });
+        if (loin < 300) proches.push({ cle, x, z, dx, dz, loin, vit, r, sens, d });
       }
     }
-    bouchons.forEach(({ r, fin }, j) => { // file qui avance et s'arrête par à-coups
-      for (let i = 0; i < 14; i++) {
-        const cle = 9000000 + j * 100 + i;
-        if (prises.has(cle) || occupees.has(cle)) continue;
-        const phase = t * 0.7 - i * 0.6, d = fin - i * 6.5 + Math.sin(phase) * 0.7;
+    // bouchons temporaires, au même moment pour tous : les voitures arrivent une à une puis repartent
+    const hasard = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+    bouchons.forEach(({ r, fin }, j) => {
+      const horloge = t + j * 67, tour = Math.floor(horloge / 240), u = horloge - tour * 240, graine = tour * 7 + j;
+      if (hasard(graine) < 0.4) return; // pas de bouchon ici cette fois
+      const taille = 5 + Math.floor(hasard(graine + 0.5) * 10);
+      for (let i = 0; i < taille; i++) {
+        const cle = 9000000 + j * 100 + i, attente = Math.max(0, 10 + i * 4 - u) * 9, depart = Math.max(0, u - 150 - i * 2.5), parti = 1.5 * depart * depart;
+        if (prises.has(cle) || occupees.has(cle) || attente > 120 || parti > 150) continue;
+        const phase = t * 0.7 - i * 0.6, calme = !attente && !depart;
+        const d = fin - i * 6.5 - attente + parti + (calme ? Math.sin(phase) * 0.7 : 0);
+        if (d < 0 || d > r.L) continue;
         let [x, z, dx, dz] = surRoute(r, d); x -= dz * r.w / 4; z += dx * r.w / 4;
         const loin = Math.hypot(x - P.x, z - P.z);
-        if (loin < 300) proches.push({ cle, x, z, dx, dz, loin, vit: Math.cos(phase) * 0.49 });
+        if (loin < 300) proches.push({ cle, x, z, dx, dz, loin, vit: attente ? 9 : depart ? 3 * depart : Math.cos(phase) * 0.49, r, sens: 1, d });
       }
     });
+    // conduite « intelligente » : on attend derrière la voiture de devant ou devant une voiture abandonnée
+    for (const c of proches) {
+      if (c.r.ville || c.cle >= 9000000) continue;
+      const devant = proches.some(o => { if (o === c || o.r !== c.r || o.sens !== c.sens) return false; const e = (o.d - c.d) * c.sens; return e > 0 && e < 8; });
+      const obstacle = garees.some(g => { const ex = g.m.position.x - c.x, ez = g.m.position.z - c.z, av = ex * c.dx + ez * c.dz; return av > 0 && av < 9 && Math.abs(ez * c.dx - ex * c.dz) < 2; });
+      if (devant || obstacle) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); c.vit = 0; }
+    }
     proches.sort((a, b) => a.loin - b.loin);
     proches.length = Math.min(proches.length, VOITURES);
     const gardees = new Set(proches.map(c => c.cle));

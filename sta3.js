@@ -33,8 +33,8 @@ function creerHistoire({ THREE, scene, el, on, map, cam, npcs, etat }) {
   try { const v = JSON.parse(localStorage.getItem(HIST_CLE)); if (v && HISTOIRE[v.ch]) { ch = v.ch; pas = v.pas || 0; fini = !!v.fini; } } catch {}
   const sauver = () => { try { localStorage.setItem(HIST_CLE, JSON.stringify({ ch, pas, fini })); } catch {} };
   const fond = "background:#000d;color:#fff;border-radius:10px;font:600 14px/1.5 sans-serif;z-index:6;";
-  const bouton = el("left:50%;top:44px;transform:translateX(-50%);padding:6px 12px;cursor:pointer;" + fond);
-  const but = el("left:50%;top:82px;transform:translateX(-50%);padding:6px 12px;text-align:center;white-space:nowrap;pointer-events:none;display:none;" + fond);
+  const bouton = el("left:8px;top:110px;padding:6px 12px;cursor:pointer;" + fond);
+  const but = el("left:50%;top:150px;transform:translateX(-50%);padding:6px 12px;text-align:center;white-space:nowrap;pointer-events:none;display:none;" + fond);
   const boite = el("left:50%;bottom:22%;transform:translateX(-50%);width:min(520px,88vw);padding:14px 18px;cursor:pointer;display:none;" + fond);
   const balise = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 600, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.35, depthWrite: false, fog: false }));
   balise.visible = false; scene.add(balise);
@@ -1238,6 +1238,20 @@ export async function openSta3(net) {
   const close = () => { try { localStorage.removeItem(REPRISE); } catch {} leave(); stop = true; running = false; off.forEach(f => f()); if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } box.remove(); };
   quit.onclick = close;
   try {
+    // Tous les fichiers se téléchargent ensemble dès le début ; l'analyse des modèles garde son rythme (mémoire du téléphone)
+    const octets = new Map(), adresse = u => new URL(u, import.meta.url).href, t0 = performance.now();
+    let recus = 0;
+    const telecharger = u => {
+      const k = adresse(u);
+      if (!octets.has(k)) octets.set(k, fetch(k).then(r => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); }).then(b => {
+        recus++; if (octets.size > 1 && !pret) msg.textContent = `Chargement… ${Math.min(90, Math.round(recus / 20 * 90))} %`;
+        return b; }));
+      return octets.get(k);
+    };
+    let pret = false;
+    ["./civil.glb", "./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb",
+      ...[1, 2, 3, 4, 5].map(i => `./pnj${i}.glb`), ...["arme-pistolet", "arme-m4", "arme-roquette", "arme-katana", "armes-quaternius", "jet", "heli", "jetski", "bateau"].map(n => `./${n}.glb`),
+      ...["berline", "coupe", "sport", "suv-luxe"].map(n => `./autos/${n}.glb`)].forEach(u => telecharger(u).catch(() => {}));
     if (!window.THREE) await load("https://cdnjs.cloudflare.com/ajax/libs/three.js/r126/three.min.js");
     const THREE = window.THREE;
     if (!THREE.GLTFLoader) await load(CDN + "loaders/GLTFLoader.js");
@@ -1265,7 +1279,8 @@ export async function openSta3(net) {
     const suivant = () => { while (places > 0 && attente.length) { places--; attente.shift()(); } };
     const get = u => new Promise((ok, ko) => {
       const fin = () => { places++; suivant(); };
-      attente.push(() => loader.load(new URL(u, import.meta.url).href, g => { if (mobile) try { alleger(g); } catch {} fin(); ok(g); }, undefined, e => { fin(); ko(e); }));
+      const rate = e => { octets.delete(adresse(u)); fin(); ko(e); };
+      attente.push(() => telecharger(u).then(b => loader.parse(b, THREE.LoaderUtils.extractUrlBase(adresse(u)), g => { octets.delete(adresse(u)); if (mobile) try { alleger(g); } catch {} fin(); ok(g); }, rate)).catch(rate));
       suivant();
     });
     const [man, ual] = await Promise.all([get("./civil.glb"), get("./sta2-assets/animations/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb")]);
@@ -2965,6 +2980,8 @@ export async function openSta3(net) {
       histoire.maj(dt);
       renderer.render(scene, cam);
     };
+    pret = true; octets.clear();
+    console.info(`[STA III] prêt en ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     requestAnimationFrame(loop);
   } catch (e) { console.warn("[STA III]", e); msg.textContent = "Chargement impossible : " + (e && e.message || "erreur réseau"); }
 }

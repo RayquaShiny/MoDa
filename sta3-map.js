@@ -1285,12 +1285,25 @@ async function loadSolara(THREE, scene, get) {
     scene.add(group); group.userData = { near, far, i, j }; return group;
   };
   // aérodrome : aire de stationnement, hangars et tour de contrôle
-  { const apron = new THREE.Mesh(new THREE.BoxGeometry(70, 0.06, 56), flatMat(0x6c6f74, 3)); apron.position.set(0, 0.04, 14); apron.receiveShadow = true; scene.add(apron);
+  { const apron = new THREE.Mesh(new THREE.BoxGeometry(110, 0.06, 104), flatMat(0x6c6f74, 3)); apron.position.set(0, 0.04, 38); apron.receiveShadow = true; scene.add(apron);
     const shed = (x, z, w, h, d, color) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color)); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); add({ x, z, hw: w / 2, hd: d / 2, h }); };
     for (const x of [-62, -84]) { shed(x, 40, 18, 7, 22, 0xc7ccd1); const roof = new THREE.Mesh(new THREE.CylinderGeometry(9.3, 9.3, 22, 18, 1, false, -Math.PI / 2, Math.PI), lam(0x7d8893, { side: THREE.DoubleSide })); roof.rotation.x = -Math.PI / 2; roof.scale.z = 0.35; roof.position.set(x, 7, 40); scene.add(roof); }
     shed(62, 46, 6, 20, 6, 0xd9d4c8); shed(62, 46, 10, 1, 10, 0x55585e);
     const cab = new THREE.Mesh(new THREE.CylinderGeometry(5, 3.8, 3.4, 8), lam(0x2f5f7f)); cab.position.set(62, 22, 46); scene.add(cab);
     const lid = new THREE.Mesh(new THREE.ConeGeometry(5.6, 1.6, 8), lam(0x8a2f2a)); lid.position.set(62, 24.5, 46); scene.add(lid); }
+
+  { // terminal : hall vitré, toit débordant, enseigne et passerelles vers les avions de ligne
+    const bloc = (x, y, z, w, h, d, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+    const mur = lam(0xd7dbe0), verre = lam(0x2b4a66, { emissive: 0x0a1a2a }), toit = lam(0x4b5563), metal = lam(0x9ca3af);
+    add({ x: 0, z: 102, hw: 45, hd: 9, h: 11 });
+    bloc(0, 5.5, 102, 90, 11, 18, mur); bloc(0, 12, 101, 96, 1, 24, toit);
+    for (const y of [3, 8]) bloc(0, y, 92.9, 86, 3, 0.2, verre);
+    for (let x = -42; x <= 42; x += 7) bloc(x, 5.5, 92.7, 0.4, 11, 0.4, metal);
+    for (const x of [-21, 21]) { bloc(x, 4.6, 80, 3, 2.6, 26, mur); bloc(x, 4.6, 80, 3.2, 1, 24, verre); bloc(x, 1.6, 70, 0.6, 3.4, 0.6, metal); }
+    const c = document.createElement("canvas"); c.width = 512; c.height = 64; const g = c.getContext("2d");
+    g.fillStyle = "#0f2747"; g.fillRect(0, 0, 512, 64); g.fillStyle = "#fff"; g.font = "bold 42px Arial"; g.textAlign = "center"; g.fillText("✈ TERMINAL", 256, 47);
+    const enseigne = new THREE.Mesh(new THREE.PlaneGeometry(32, 4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })); enseigne.position.set(0, 14.6, 89); enseigne.rotation.y = Math.PI; scene.add(enseigne);
+  }
 
   // caisses en bois d'entraînement à l'escalade, à côté du point de départ
   {

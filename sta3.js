@@ -122,17 +122,7 @@ function creerAnimation({ THREE, scene, map, P }) {
   const mat = c => new THREE.MeshLambertMaterial({ color: c });
   const blanc = mat(0xf4f6f8), bleu = mat(0x1d4ed8), gris = mat(0x6b7280), rouge = mat(0xb91c1c);
   const bloc = (g, m, w, h, l, x, y, z, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; };
-  const tube = (g, m, r1, r2, l, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, 12), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); g.add(o); };
-  const avion = () => { // nez vers +z
-    const g = new THREE.Group();
-    tube(g, blanc, 2.2, 2.2, 30, 0, 4, 0); tube(g, blanc, 0.4, 2.2, 5, 0, 4, 17.5); tube(g, blanc, 2.2, 0.5, 8, 0, 4, -19);
-    for (const c of [-1, 1]) {
-      bloc(g, blanc, 17, 0.4, 5, c * 9, 3.4, -1, c * 0.35); bloc(g, blanc, 7, 0.3, 2.6, c * 4, 4.6, -20, c * 0.3);
-      tube(g, gris, 1.1, 1, 4.5, c * 7, 2.3, 1); bloc(g, gris, 0.5, 3, 0.8, c * 2.5, 1.3, -3);
-    }
-    bloc(g, gris, 0.4, 3, 0.7, 0, 1.3, 12); bloc(g, bleu, 0.5, 7, 4.5, 0, 8.5, -20); bloc(g, bleu, 4.45, 0.6, 28, 0, 4.3, 0);
-    g.rotation.order = "YXZ"; scene.add(g); return g;
-  };
+  const avion = () => modeleAvion(THREE, scene);
   const bateau = k => {
     const g = new THREE.Group();
     bloc(g, k % 2 ? rouge : bleu, 9, 4, 34, 0, 1, 0); bloc(g, blanc, 7, 3, 12, 0, 4.5, -7); bloc(g, blanc, 5, 2, 6, 0, 7, -8); bloc(g, rouge, 1.6, 3, 1.6, 0, 9.4, -10);
@@ -210,6 +200,56 @@ function creerRuines({ THREE, scene, map, sol, fumee, secousse }) {
         if (d.y < bas) { d.y = bas; d.vy *= -0.25; d.vx *= 0.5; d.vz *= 0.5; if (Math.abs(d.vy) < 1) { d.vit = false; d.rx = hasard(-0.3, 0.3); d.rz = hasard(-0.3, 0.3); } }
         placer(d);
       }
+    }
+  };
+}
+
+// ==================== avion de ligne (modèle) et police ====================
+function modeleAvion(THREE, scene) { // nez vers +z, roues au sol
+  const mat = c => new THREE.MeshLambertMaterial({ color: c }), blanc = mat(0xf4f6f8), bleu = mat(0x1d4ed8), gris = mat(0x6b7280), g = new THREE.Group();
+  const bloc = (m, w, h, l, x, y, z, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); };
+  const tube = (m, r1, r2, l, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, 12), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); g.add(o); };
+  tube(blanc, 2.2, 2.2, 30, 0, 4, 0); tube(blanc, 0.4, 2.2, 5, 0, 4, 17.5); tube(blanc, 2.2, 0.5, 8, 0, 4, -19);
+  for (const c of [-1, 1]) { bloc(blanc, 17, 0.4, 5, c * 9, 3.4, -1, c * 0.35); bloc(blanc, 7, 0.3, 2.6, c * 4, 4.6, -20, c * 0.3); tube(gris, 1.1, 1, 4.5, c * 7, 2.3, 1); bloc(gris, 0.5, 3, 0.8, c * 2.5, 1.3, -3); }
+  bloc(gris, 0.4, 3, 0.7, 0, 1.3, 12); bloc(bleu, 0.5, 7, 4.5, 0, 8.5, -20); bloc(bleu, 4.45, 0.6, 28, 0, 4.3, 0);
+  g.rotation.order = "YXZ"; scene.add(g); return g;
+}
+
+function creerPolice({ THREE, scene, map, get, el, npcs, etat, blesser }) {
+  let etoiles = 0, calme = 0, tir = 0, modele = null, horloge = 0;
+  const autos = [], debout = new Map(), barre = el("right:8px;top:100px;font:700 20px sans-serif;color:#ffd23f;text-shadow:0 1px 3px #000;pointer-events:none;z-index:6");
+  get("./autos/police.glb").then(gl => {
+    const sc = gl.scene;
+    sc.traverse(o => { if (o.isMesh) { const m = o.material; if (m.map) m.map.encoding = THREE.LinearEncoding; o.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map }); if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); } });
+    const b = new THREE.Box3().setFromObject(sc), t = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+    sc.position.set(-c.x, -b.min.y, -c.z); modele = new THREE.Group(); modele.add(sc); modele.scale.setScalar(4.6 / t.z);
+  }).catch(() => {});
+  const rechercher = n => { etoiles = Math.min(5, etoiles + n); calme = 0; };
+  return {
+    rechercher,
+    maj(dt) {
+      if (!modele) return;
+      const { P, uid, ko } = etat(); horloge += dt;
+      for (const q of npcs) { const couche = q.down > 0; if (couche && debout.get(q) === false && q.who === uid) rechercher(1); debout.set(q, couche); }
+      if (ko) etoiles = 0;
+      const voulu = Math.ceil(etoiles);
+      while (autos.length < voulu) { // elle arrive de 90 m
+        const a = Math.random() * 6.283, m = modele.clone(); m.position.set(P.x + Math.cos(a) * 90, 0, P.z + Math.sin(a) * 90);
+        const feu = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.25), new THREE.MeshBasicMaterial()); feu.position.y = 1.9 / m.scale.x; feu.scale.setScalar(1 / m.scale.x); m.add(feu); m.userData.feu = feu; scene.add(m); autos.push(m);
+      }
+      while (autos.length > voulu) scene.remove(autos.pop());
+      let proche = Infinity; tir -= dt;
+      autos.forEach((m, k) => {
+        const dx = P.x - m.position.x, dz = P.z - m.position.z, d = Math.hypot(dx, dz), arret = 7 + k * 2.5; proche = Math.min(proche, d);
+        if (d > arret) { const v = Math.min(d - arret, (d > 40 ? 28 : 15) * dt); m.position.x += dx / d * v; m.position.z += dz / d * v; }
+        for (const b of map.around(m.position.x, m.position.z)) if (!b.mince && map.inside(b, m.position.x, m.position.z, 1.4)) { // elle contourne les murs
+          const ex = m.position.x - b.x, ez = m.position.z - b.z, e = Math.hypot(ex, ez) || 1; m.position.x += (ex - ez) / e * 20 * dt; m.position.z += (ez + ex) / e * 20 * dt; }
+        m.position.y = map.floor(m.position.x, m.position.z, P.y + 1); m.rotation.y = Math.atan2(dx, dz);
+        m.userData.feu.material.color.setHex(Math.floor(horloge * 4 + k) % 2 ? 0xff1a1a : 0x1a4dff);
+      });
+      if (proche < 16 && tir <= 0) { tir = Math.max(0.6, 1.8 - etoiles * 0.25); if (Math.random() < 0.6) blesser(5); }
+      if (etoiles && proche > 60) { if ((calme += dt) > 15) { etoiles = Math.max(0, voulu - 1); calme = 0; } } else calme = 0;
+      barre.textContent = etoiles ? "★".repeat(Math.ceil(etoiles)) + "☆".repeat(5 - Math.ceil(etoiles)) : "";
     }
   };
 }
@@ -2031,9 +2071,10 @@ export async function openSta3(net) {
     }
     HOME.push(...quais);
     const jets = [makeJet(), makeJet(), makeHeli(), ...quais.map((q, k) => k < 3 ? makeBoat(mSki, 3.2, 0xe8452c) : makeBoat(mBoat, 7, 0xf2f2f2))];
+    for (const x of [-30, 30]) { const a = modeleAvion(THREE, scene); a.userData.liner = true; HOME.push([x, 62]); jets.push(a); } // avions de ligne au terminal
     jets.forEach((m, k) => { m.position.set(HOME[k][0], HOME[k][2] || 0, HOME[k][1]); m.rotation.y = Math.PI; });
     let ride = null, speed3 = 0, jp = 0, gas = false, missileAt = 0;
-    const near = () => jets.find(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)) && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
+    const near = () => jets.find(j => j.visible && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)) && Math.hypot(j.position.x - P.x, j.position.z - P.z) < (j.userData.liner ? 16 : j.userData.heli ? 7 : 4.5) && Math.abs(j.position.y - P.y) < 2);
     const surface = (x, z, y) => Math.max(floorAt(x, z, y), SEA); // les appareils se posent sur l'eau et y flottent
     const canExit = () => P.y >= SEA && P.y <= Math.max(ground(), SEA) + 0.1 && Math.abs(speed3) <= 6;
     let trafic = null, autoUi = false, camY = null, camLift = 0, roule = null; // roule : roulade après un saut en marche
@@ -2357,7 +2398,7 @@ export async function openSta3(net) {
         hits.forEach(o => { if (o.ped !== undefined) hurtPed(o.ped, o.n); if (o.auto !== undefined) hurtCar(o.auto, o.n, o.cote); });
         hurtCivils(hits.filter(o => o.k !== undefined).map(o => [o.k, o.n]));
       };
-      if (wi === 5) { share("m", muzzle, end); launch(muzzle, end, () => { boom(end); mark(end); apply(); blastCraft(end); }); } else apply();
+      if (wi === 5) { share("m", muzzle, end); launch(muzzle, end, () => { boom(end); police.rechercher(2); mark(end); apply(); blastCraft(end); }); } else apply();
     };
     const think = (q, dt) => { // hôte uniquement
       const r = q.root.position, all = players().filter(p => !p.dead);
@@ -2699,7 +2740,7 @@ export async function openSta3(net) {
     on(window, "pagehide", persist); on(document, "visibilitychange", persist);
     if (navigator.serviceWorker) on(navigator.serviceWorker, "message", e => { if (e.data && e.data.type === "sw-update") persist(); });
     const histoire = creerHistoire({ THREE, scene, el, on, map, cam, npcs,
-      etat: () => ({ P, uid, voiture: !!trafic.voiture, engin: !!ride && !!(jets.indexOf(ride) < 3), ko: ko > 0 }) });
+      etat: () => ({ P, uid, voiture: !!trafic.voiture, engin: !!ride && !ride.userData.bateau, ko: ko > 0 }) });
     const animation = creerAnimation({ THREE, scene, map, P });
     // carte, mini-carte et GPS : voir sta3-map.js
     const { gps, ouvrirCarte, hide, basculer } = creerCarte({ map, el, on, joy, P, cam, panel, offs,
@@ -2792,6 +2833,7 @@ export async function openSta3(net) {
     const ball = (to, color, size, x, y, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), new THREE.MeshBasicMaterial({ color })); m.position.set(x, y, z); to.add(m); return m; };
     // ---------- cratères et immeubles abîmés (partagés, réparés après 10 min) ----------
     let damages = {}, dmgN = Math.floor(Math.random() * 20), craters = [], nextCheck = 0, dmgSig = "", damaged = [];
+    const police = creerPolice({ THREE, scene, map, get, el, npcs, etat: () => ({ P, uid, ko: ko > 0 }), blesser: n => damage(n) });
     const mark = p => set(R(`${WORLD}/dmg/${uid}_${dmgN++ % 20}`), { x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1), t: Date.now() }).catch(fail);
     const ruines = creerRuines({ THREE, scene, map, sol: relief, fumee: (...a) => fire(...a),
       secousse: b => { shake = Math.max(shake, 1.2 - Math.hypot(b.x - P.x, b.z - P.z) / 120); } });
@@ -2815,7 +2857,7 @@ export async function openSta3(net) {
     try { offs.push(onValue(R(".info/serverTimeOffset"), v => { skew = v.val() || 0; }, () => {})); } catch {}
     offs.push(onValue(R(`${WORLD}/dmg`), v => { damages = v.val() || {}; showDamage(); }, fail));
     // ---------- jour et nuit (même heure pour tous : horloge de l'appareil, cycle de 8 min) ----------
-    const gears = jets.map(c => { if (c.userData.heli || c.userData.bateau) return null; const g = new THREE.Group(); for (const [x, z] of [[0, 2.6], [1.3, -1], [-1.3, -1]]) { ball(g, 0x111111, 0.28, x, -0.62, z); const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), new THREE.MeshLambertMaterial({ color: 0x999999 })); leg.position.set(x, -0.3, z); g.add(leg); } g.position.y = 0.9; c.add(g); return g; });
+    const gears = jets.map(c => { if (c.userData.heli || c.userData.bateau || c.userData.liner) return null; const g = new THREE.Group(); for (const [x, z] of [[0, 2.6], [1.3, -1], [-1.3, -1]]) { ball(g, 0x111111, 0.28, x, -0.62, z); const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), new THREE.MeshLambertMaterial({ color: 0x999999 })); leg.position.set(x, -0.3, z); g.add(leg); } g.position.y = 0.9; c.add(g); return g; });
     const night = new THREE.Color(0x0b1024), dusk = new THREE.Color(0xf08a4b), day = new THREE.Color(0x9fc4e8);
     // ---------- parachute et siège éjectable ----------
     let chute = false, wreck = null;
@@ -2850,7 +2892,7 @@ export async function openSta3(net) {
       const d = last.distanceTo(p); if (d < 1.5) return; last.copy(p); if (grounded && d < 4) sfx("pas", p);
     };
     // dégâts sur les appareils : chacun publie ses touches, le pilote (ou l'hôte si vide) les applique
-    const mineHits = [0, 0, 0], seenHits = {}; let firstVhit = true;
+    const mineHits = Array(12).fill(0), seenHits = {}; let firstVhit = true;
     const hitCraft = (k, n) => { mineHits[k] += Math.round(n); set(R(`${WORLD}/vhit/${uid}`), { s: SESS, n: mineHits }).catch(fail); };
     const blastCraft = at => jets.forEach((c, k) => { if (c.visible && c !== ride && c.position.distanceTo(at) < 7) hitCraft(k, 100); });
     const hurtCraft = (k, n) => {
@@ -3053,7 +3095,7 @@ export async function openSta3(net) {
       if (ride) { // caméra qui suit avec un léger retard, s'incline dans les virages et s'ouvre avec la vitesse
         const k = Math.min(1, dt * 4);
         camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * k; camP += (jp - camP) * k;
-        const back = (ride.userData.heli ? 21 : 13) + Math.abs(speed3) * 0.05, fx3 = Math.sin(camRy) * Math.cos(camP), fz3 = Math.cos(camRy) * Math.cos(camP), fy3 = Math.sin(camP);
+        const back = (ride.userData.liner ? 55 : ride.userData.heli ? 21 : 13) + Math.abs(speed3) * 0.05, fx3 = Math.sin(camRy) * Math.cos(camP), fz3 = Math.cos(camRy) * Math.cos(camP), fy3 = Math.sin(camP);
         cam.position.set(P.x - fx3 * back, Math.max(floorAt(P.x - fx3 * back, P.z - fz3 * back) + 0.8, P.y + 4 - fy3 * back), P.z - fz3 * back); cam.lookAt(P.x + fx3 * 6, P.y + 1.5 + fy3 * 6 - Math.max(0, Math.min(P.y, 150)) * 0.05, P.z + fz3 * 6); // plus haut = on regarde un peu vers le sol cam.rotateZ(-roll * 0.35);
         if (orbX || orbY) orbite(camRy + orbX, back, 4, camP);
         cam.fov = 60 + Math.abs(speed3) * 0.18; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -3109,6 +3151,7 @@ export async function openSta3(net) {
       }
       histoire.maj(dt);
       ruines.maj(dt);
+      police.maj(dt);
       animation((Date.now() + skew) / 1000);
       renderer.render(scene, cam);
     };

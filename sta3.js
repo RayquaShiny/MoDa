@@ -117,6 +117,55 @@ function creerHistoire({ THREE, scene, el, on, map, cam, npcs, etat }) {
   };
 }
 
+// ==================== avions de ligne et bateaux (décor animé, identique pour tous les joueurs) ====================
+function creerAnimation({ THREE, scene, map, P }) {
+  const mat = c => new THREE.MeshLambertMaterial({ color: c });
+  const blanc = mat(0xf4f6f8), bleu = mat(0x1d4ed8), gris = mat(0x6b7280), rouge = mat(0xb91c1c);
+  const bloc = (g, m, w, h, l, x, y, z, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; };
+  const tube = (g, m, r1, r2, l, x, y, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, 12), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); g.add(o); };
+  const avion = () => { // nez vers +z
+    const g = new THREE.Group();
+    tube(g, blanc, 2.2, 2.2, 30, 0, 4, 0); tube(g, blanc, 0.4, 2.2, 5, 0, 4, 17.5); tube(g, blanc, 2.2, 0.5, 8, 0, 4, -19);
+    for (const c of [-1, 1]) {
+      bloc(g, blanc, 17, 0.4, 5, c * 9, 3.4, -1, c * 0.35); bloc(g, blanc, 7, 0.3, 2.6, c * 4, 4.6, -20, c * 0.3);
+      tube(g, gris, 1.1, 1, 4.5, c * 7, 2.3, 1); bloc(g, gris, 0.5, 3, 0.8, c * 2.5, 1.3, -3);
+    }
+    bloc(g, gris, 0.4, 3, 0.7, 0, 1.3, 12); bloc(g, bleu, 0.5, 7, 4.5, 0, 8.5, -20); bloc(g, bleu, 4.45, 0.6, 28, 0, 4.3, 0);
+    g.rotation.order = "YXZ"; scene.add(g); return g;
+  };
+  const bateau = k => {
+    const g = new THREE.Group();
+    bloc(g, k % 2 ? rouge : bleu, 9, 4, 34, 0, 1, 0); bloc(g, blanc, 7, 3, 12, 0, 4.5, -7); bloc(g, blanc, 5, 2, 6, 0, 7, -8); bloc(g, rouge, 1.6, 3, 1.6, 0, 9.4, -10);
+    scene.add(g); return g;
+  };
+  // ronds en eau profonde, du plus proche de l'aéroport au plus loin
+  const candidats = [], ronds = [];
+  for (let x = BOUNDS.x0 + 200; x < BOUNDS.x1 - 200; x += 350) for (let z = BOUNDS.z0 + 200; z < BOUNDS.z1 - 200; z += 350)
+    if (Array.from({ length: 16 }, (_, i) => i * Math.PI / 8).every(a => map.H(x + Math.cos(a) * 160, z + Math.sin(a) * 160) < SEA - 2)) candidats.push([x, z]);
+  candidats.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  for (const c of candidats) if (ronds.length < 8 && ronds.every(r => Math.hypot(r[0] - c[0], r[1] - c[1]) > 700)) ronds.push(c);
+  const bateaux = ronds.map((c, k) => ({ c, m: bateau(k) }));
+  // piste de l'aérodrome : un départ toutes les 45 s
+  const A = [-783, 17], L = Math.hypot(1600, 267), ux = 1600 / L, uz = -267 / L;
+  const avions = [avion(), avion()];
+  return t => {
+    avions.forEach((m, k) => {
+      const u = (t + k * 45) % 90, acc = 3, roule = 24, v = acc * roule; // 24 s de course, puis montée
+      const d = u < roule ? acc * u * u / 2 : acc * roule * roule / 2 + v * (u - roule);
+      const air = Math.max(0, u - roule), y = air < 6 ? air * air : 36 + (air - 6) * 12;
+      m.position.set(A[0] + ux * d, Math.max(0, map.H(A[0], A[1])) + y, A[1] + uz * d);
+      m.rotation.set(-Math.min(0.17, air * 0.04), Math.atan2(ux, uz), 0);
+      m.visible = Math.hypot(m.position.x - P.x, m.position.z - P.z) < 4000;
+    });
+    bateaux.forEach(({ c, m }, k) => {
+      const a = t * (7 + k % 3) / 150 + k;
+      m.position.set(c[0] + Math.cos(a) * 150, SEA + Math.sin(t + k) * 0.25, c[1] + Math.sin(a) * 150);
+      m.rotation.y = -a; // tangent au rond
+      m.visible = Math.hypot(m.position.x - P.x, m.position.z - P.z) < 3000;
+    });
+  };
+}
+
 // ==================== commandes souris et clavier ====================
 const { PC, commandesPc } = (() => {
 /* MoDa : STA III, commandes souris et clavier sur ordinateur. */
@@ -266,6 +315,12 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     const L = s[s.length - 1], n = Math.max(1, Math.floor(L / ECART));
     return { pts, s, L, n: ville ? 2 : n, w, id, ville, x0, x1, z0, z1, v: w > 10 ? 14 : 9 };
   });
+  // bouchons : sur la route la plus proche de ces points
+  const bouchons = [[60, 80], [-1650, 2843], [1550, -890], [1883, 2310]].map(([x, z]) => {
+    let best = null;
+    for (const r of routes) if (!r.ville && r.L > 200) r.pts.forEach(([a, b], k) => { const e = Math.hypot(a - x, b - z); if (!best || e < best.e) best = { e, r, d: r.s[k] }; });
+    return best && { r: best.r, fin: Math.max(100, Math.min(best.r.L - 5, best.d + 45)) };
+  }).filter(Boolean);
   const surRoute = (r, d) => { // point et direction à la distance d
     let a = 0, b = r.s.length - 1;
     while (b - a > 1) { const m = (a + b) >> 1; if (r.s[m] > d) b = m; else a = m; }
@@ -506,12 +561,23 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
           d = ((((m + 2 * k) % 4) + 1) * cote - 10 + cote * a * a * (3 - 2 * a)) % r.L;
           vit = cote * 6 * a * (1 - a) / 12;
         } else { const brut = (k * r.L / r.n + r.v * (t - (retard.get(cle) || 0))) % r.L; d = sens > 0 ? brut : r.L - brut; }
+        if (sens > 0 && bouchons.some(b => b.r === r && d > b.fin - 100 && d < b.fin + 8)) continue; // elle est dans la file
         let [x, z, dx, dz] = surRoute(r, d); dx *= sens; dz *= sens;
         if (!r.ville) { x -= dz * r.w / 4; z += dx * r.w / 4; } // on roule à droite (les boucles de ville sont déjà dans leur voie)
         const loin = Math.hypot(x - P.x, z - P.z);
         if (loin < 300) proches.push({ cle, x, z, dx, dz, loin, vit });
       }
     }
+    bouchons.forEach(({ r, fin }, j) => { // file qui avance et s'arrête par à-coups
+      for (let i = 0; i < 14; i++) {
+        const cle = 9000000 + j * 100 + i;
+        if (prises.has(cle) || occupees.has(cle)) continue;
+        const phase = t * 0.7 - i * 0.6, d = fin - i * 6.5 + Math.sin(phase) * 0.7;
+        let [x, z, dx, dz] = surRoute(r, d); x -= dz * r.w / 4; z += dx * r.w / 4;
+        const loin = Math.hypot(x - P.x, z - P.z);
+        if (loin < 300) proches.push({ cle, x, z, dx, dz, loin, vit: Math.cos(phase) * 0.49 });
+      }
+    });
     proches.sort((a, b) => a.loin - b.loin);
     proches.length = Math.min(proches.length, VOITURES);
     const gardees = new Set(proches.map(c => c.cle));
@@ -2573,6 +2639,7 @@ export async function openSta3(net) {
     if (navigator.serviceWorker) on(navigator.serviceWorker, "message", e => { if (e.data && e.data.type === "sw-update") persist(); });
     const histoire = creerHistoire({ THREE, scene, el, on, map, cam, npcs,
       etat: () => ({ P, uid, voiture: !!trafic.voiture, engin: !!ride && !!(jets.indexOf(ride) < 3), ko: ko > 0 }) });
+    const animation = creerAnimation({ THREE, scene, map, P });
     // carte, mini-carte et GPS : voir sta3-map.js
     const { gps, ouvrirCarte, hide, basculer } = creerCarte({ map, el, on, joy, P, cam, panel, offs,
       autres: () => [...remotes.values()].map(q => [q.root.position.x, q.root.position.z]),
@@ -2978,6 +3045,7 @@ export async function openSta3(net) {
         U.coeurs = U.coeurs.filter(([s, ne]) => { const v = (t - ne) / 1500; if (v >= 1) { scene.remove(s); return false; } s.position.y += 0.012; s.scale.setScalar(0.6 * (1 - v)); return true; });
       }
       histoire.maj(dt);
+      animation((Date.now() + skew) / 1000);
       renderer.render(scene, cam);
     };
     pret = true; octets.clear();

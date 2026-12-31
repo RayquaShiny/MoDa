@@ -618,6 +618,7 @@ async function stashResume(){   // sauvegarde (attend Firebase, 3 s max), puis n
 }
 async function tryUpdate(){
   if(updBusy||!updPending)return;
+  if(document.getElementById("s3"))return;   // STA III ouvert : jamais de rechargement, la mise à jour attend qu'on le quitte
   const typing=cur!=="game"&&(/^(INPUT|TEXTAREA)$/.test(document.activeElement&&document.activeElement.tagName)||busy||["pseudo","email","pass","pass2"].some(i=>$(i).value));
   if(typing||spec)return;
   let resume=false;

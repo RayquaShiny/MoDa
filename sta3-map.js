@@ -885,7 +885,7 @@ async function loadSolara(THREE, scene, get) {
     const dalles = new THREE.InstancedMesh(cube, beton, tablier.length * 3);
     tablier.forEach((t, k) => {
       const ya = t.ya, yb = t.yb, dx = t.bx - t.ax, dz = t.bz - t.az, l = Math.hypot(dx, dz) || 1;
-      [[0, -0.4, t.w, 0.7], [1, 0.55, 0.35, 1], [-1, 0.55, 0.35, 1]].forEach(([c, dy, large, haut], n) => {
+      [[0, -0.55, t.w, 0.7], [1, 0.42, 0.35, 1.26], [-1, 0.42, 0.35, 1.26]].forEach(([c, dy, large, haut], n) => {
         const ox = -dz / l * c * t.w / 2, oz = dx / l * c * t.w / 2;
         const px = (t.ax + t.bx) / 2 + ox, pz = (t.az + t.bz) / 2 + oz;
         const barre = c !== 0 && t.v && tablier.some(u => { // ce parapet couperait une autre route qui rejoint le pont
@@ -1316,7 +1316,7 @@ async function loadSolara(THREE, scene, get) {
       const k = `${ci + a},${cj + b}`;
       if (!veg.has(k) && made < 3) { veg.set(k, grow(ci + a, cj + b)); made++; }
     }
-    for (const [k, g] of veg) { const { i, j, near, far } = g.userData, close = Math.hypot((i + 0.5) * TILE - at.x, (j + 0.5) * TILE - at.z) < 260 && at.y < 150; near.visible = close; far.visible = !close; if (Math.abs(i - ci) > R + 1 || Math.abs(j - cj) > R + 1) { scene.remove(g); veg.delete(k); } }
+    for (const [k, g] of veg) { const { i, j, near, far } = g.userData, close = Math.hypot((i + 0.5) * TILE - at.x, (j + 0.5) * TILE - at.z) < 260 && at.y < 150; near.visible = close; far.visible = !close; if (Math.abs(i - ci) > R + 1 || Math.abs(j - cj) > R + 1) { scene.remove(g); g.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); }); veg.delete(k); } }
   };
 
   const voies = [...roads, ...ponts]; voies.echangeurs = echangeurs;

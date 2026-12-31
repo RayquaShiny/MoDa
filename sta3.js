@@ -1503,7 +1503,10 @@ export async function openSta3(net) {
       }
     };
     // Couleurs des vêtements : on permute les canaux de la texture, sans toucher aux tons de peau
+    const teintes = new Map(); // une seule image par modèle et par couleur, partagée entre les personnages
     const recolor = (mat, style) => {
+      const cle = mat.map.uuid + style.join(), deja = teintes.get(cle);
+      if (deja) { const m = mat.clone(); m.map = deja; return m; }
       const img = mat.map.image, cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
       const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
       const px = cx.getImageData(0, 0, cv.width, cv.height), a = px.data, [order, light] = style;
@@ -1513,7 +1516,7 @@ export async function openSta3(net) {
         for (let k = 0; k < 3; k++) a[i + k] = c[order[k]] * light;
       }
       cx.putImageData(px, 0, 0);
-      const tex = new THREE.CanvasTexture(cv); tex.flipY = false;
+      const tex = new THREE.CanvasTexture(cv); tex.flipY = false; teintes.set(cle, tex);
       const m = mat.clone(); m.map = tex; return m;
     };
     const STYLES = [[[0, 1, 2], 1], [[2, 1, 0], 1], [[1, 0, 2], 1], [[1, 2, 0], 0.9], [[2, 0, 1], 1.1], [[0, 1, 2], 0.45], [[0, 1, 2], 1.4]];

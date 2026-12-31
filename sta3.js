@@ -212,7 +212,7 @@ function modeleAvion(THREE, scene) { // nez vers +z, roues au sol
   tube(blanc, 2.2, 2.2, 30, 0, 4, 0); tube(blanc, 0.4, 2.2, 5, 0, 4, 17.5); tube(blanc, 2.2, 0.5, 8, 0, 4, -19);
   for (const c of [-1, 1]) { bloc(blanc, 17, 0.4, 5, c * 9, 3.4, -1, c * 0.35); bloc(blanc, 7, 0.3, 2.6, c * 4, 4.6, -20, c * 0.3); tube(gris, 1.1, 1, 4.5, c * 7, 2.3, 1); bloc(gris, 0.5, 3, 0.8, c * 2.5, 1.3, -3); }
   bloc(gris, 0.4, 3, 0.7, 0, 1.3, 12); bloc(bleu, 0.5, 7, 4.5, 0, 8.5, -20); bloc(bleu, 4.45, 0.6, 28, 0, 4.3, 0);
-  g.rotation.order = "YXZ"; scene.add(g); return g;
+  g.rotation.order = "YXZ"; scene.add(g); (scene.userData.avions ||= []).push(g); return g;
 }
 
 function creerPolice({ THREE, scene, map, get, el, npcs, etat, blesser, publier }) {
@@ -2379,7 +2379,7 @@ export async function openSta3(net) {
     if (stop) return;
     let punchT = 0, punchN = "Punch_Jab", struck = true;
     const punch = () => {
-      if (ride) return ride.userData.bateau ? undefined : missile();
+      if (ride) return ride.userData.bateau || ride.userData.liner ? undefined : missile(); // pas de missiles sur un avion de ligne
       if (climb || roule || punchT > 0 || ko > 0 || trafic.voiture) return;
       if (!useAmmo()) return;
       if (wi) { punches++; punchT = ARMS[wi][4]; struck = true; me3.k = 1; strike(); return; }
@@ -2787,6 +2787,16 @@ export async function openSta3(net) {
     const histoire = creerHistoire({ THREE, scene, el, on, map, cam, npcs,
       etat: () => ({ P, uid, voiture: !!trafic.voiture, engin: !!ride && !ride.userData.bateau, ko: ko > 0 }) });
     const animation = creerAnimation({ THREE, scene, map, P });
+    // vrai modèle 3D : il remplace l'avion dessiné dès que le fichier avion-ligne.glb est à côté du jeu
+    get("./avion-ligne.glb").then(gl => {
+      const boite = new THREE.Box3().setFromObject(gl.scene), t = boite.getSize(new THREE.Vector3()), c = boite.getCenter(new THREE.Vector3());
+      const tourner = 0; // Math.PI / 2 ou Math.PI si le nez part de travers
+      for (const g of scene.userData.avions || []) {
+        const m = gl.scene.clone(true), pose = new THREE.Group(); m.position.set(-c.x, -boite.min.y, -c.z); pose.add(m);
+        pose.rotation.y = tourner; pose.scale.setScalar(40 / Math.max(t.x, t.z));
+        g.children.forEach(o => o.visible = false); g.add(pose); g.userData.train = pose.getObjectByName("train");
+      }
+    }).catch(() => {});
     // carte, mini-carte et GPS : voir sta3-map.js
     const { gps, ouvrirCarte, hide, basculer } = creerCarte({ map, el, on, joy, P, cam, panel, offs,
       autres: () => [...remotes.values()].map(q => [q.root.position.x, q.root.position.z]),
@@ -3200,6 +3210,7 @@ export async function openSta3(net) {
       ruines.maj(dt);
       police.maj(dt);
       animation((Date.now() + skew) / 1000);
+      for (const g of scene.userData.avions || []) if (g.userData.train) g.userData.train.visible = g.userData.liner ? g.userData.gear !== false : g.position.y < 40; // train rentré en vol
       renderer.render(scene, cam);
     };
     pret = true; octets.clear();

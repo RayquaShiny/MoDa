@@ -7,6 +7,7 @@
    Ne pas créer d'autre fichier de code : tout nouvel ajout va dans l'un de ces deux fichiers. */
 import { loadSolara, creerCarte, graphe, chemin, BOUNDS, SEA, COURSES, MARAIS } from "./sta3-map.js";
 
+let meteoType = "clair"; // météo affichée, lue par les sons d’ambiance
 let adherence = 1; // 1 = route sèche, moins quand il pleut
 
 // ==================== mode histoire : « Le Dernier Vol » ====================
@@ -670,6 +671,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   const libres = () => [...garees, ...lancees.map(l => l.s)].map(g => [g.cle, g.m]);
   const vehicules = () => [...affichees, ...libres()].filter(([cle]) => !epave(cle)).map(([cle, m]) => ({ auto: cle, p: m.position, ry: m.rotation.y }));
 
+  const allure = new Map(); // par voiture : part de sa vitesse normale (0 = arrêtée)
   function rouler(t, dt, P, aPied) {
     voler(dt); map.feux(t);
     for (const [cle, e] of degats) if (e.hp <= 0 && performance.now() > e.fin) degats.delete(cle);
@@ -713,12 +715,31 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
         if (loin < 300) proches.push({ cle, x, z, dx, dz, loin, vit: attente ? 9 : depart ? 3 * depart : Math.cos(phase) * 0.49, r, sens: 1, d });
       }
     });
-    // conduite « intelligente » : on attend derrière la voiture de devant ou devant une voiture abandonnée
+    // conduite « intelligente » : freinage progressif selon la distance libre devant, puis redémarrage en douceur
+    const gens = marcheurs.filter(q => q.root.visible && !q.couche).map(q => q.root.position);
+    if (aPied || moi) gens.push(P);
     for (const c of proches) {
-      if (c.r.ville || c.cle >= 9000000) continue;
-      const devant = proches.some(o => { if (o === c || o.r !== c.r || o.sens !== c.sens) return false; const e = (o.d - c.d) * c.sens; return e > 0 && e < 8; });
-      const obstacle = garees.some(g => { const ex = g.m.position.x - c.x, ez = g.m.position.z - c.z, av = ex * c.dx + ez * c.dz; return av > 0 && av < 9 && Math.abs(ez * c.dx - ex * c.dz) < 2; });
-      if (devant || obstacle) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); c.vit = 0; }
+      if (c.cle >= 9000000) continue; // les bouchons ont leur propre mouvement
+      const marge = (c.vit * 1.2 + 4) / adherence; // distance de freinage : plus longue quand on roule vite
+      let cible = 1;
+      const freiner = (distance, arret) => { cible = Math.min(cible, Math.max(0, (distance - arret) / marge)); };
+      for (const o of proches) {
+        if (o === c || o.r !== c.r || o.sens !== c.sens) continue;
+        let e = (o.d - c.d) * c.sens; if (c.r.ville) e = (e + c.r.L) % c.r.L;
+        if (e > 0 && e < 40) freiner(e, 7);
+      }
+      const devantMoi = (p, large, arret) => { const ex = p.x - c.x, ez = p.z - c.z, av = ex * c.dx + ez * c.dz; if (av > 0 && av < 40 && Math.abs(ez * c.dx - ex * c.dz) < large) freiner(av, arret); };
+      if (!c.r.ville) for (const g of garees) devantMoi(g.m.position, 2, 7);
+      for (const p of gens) if (p !== P || Math.abs(P.y - map.sol(c.x, c.z, c.dx, c.dz)) <= 2) devantMoi(p, 1.8, 5);
+      const avant = allure.get(c.cle) ?? 1, f = cible < avant ? cible : Math.min(cible, avant + dt * 0.5); // freine vite, repart doucement
+      allure.set(c.cle, f);
+      let pris = (retard.get(c.cle) || 0) + dt * (1 - f);
+      if (c.r.ville && f === 1) { // en ville : à la ligne d'arrêt, on attend de revenir dans le rythme des feux
+        const decale = pris % 15, u = (((t - pris) % 15) + 15) % 15;
+        if (decale > 0.001 && u >= 12) pris += Math.min(dt, 15 - decale);
+      }
+      if (pris) retard.set(c.cle, pris);
+      c.vit *= f;
     }
     proches.sort((a, b) => a.loin - b.loin);
     proches.length = Math.min(proches.length, VOITURES);
@@ -736,7 +757,6 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
       m.rotation.x = -Math.atan2(map.sol(c.x + c.dx * 2, c.z + c.dz * 2, c.dx, c.dz) - map.sol(c.x - c.dx * 2, c.z - c.dz * 2, c.dx, c.dz), 4);
       const devant = (P.x - c.x) * c.dx + (P.z - c.z) * c.dz, cote = (P.z - c.z) * c.dx - (P.x - c.x) * c.dz;
       if (Math.abs(P.y - y) > 2 || (!aPied && !moi)) return;
-      if (devant > 0 && devant < 10 && Math.abs(cote) < 1.8) { retard.set(c.cle, (retard.get(c.cle) || 0) + dt); tourner(m, -c.vit, dt); } // elle s'arrête devant toi
       if (aPied && Math.abs(devant) < 2.5 && Math.abs(cote) < 1.3) { // on ne traverse pas la carrosserie
         const pousse = (1.3 - Math.abs(cote)) * (cote < 0 ? -1 : 1); P.x -= c.dz * pousse; P.z += c.dx * pousse;
       }
@@ -1190,7 +1210,7 @@ function creerPlus(o) {
   const meteo = dt => {
     const k = Math.floor(heure() / 240), type = choix === "auto" ? METEO[(k * 7 + (k >> 2)) % METEO.length] : choix;
     const mouille = type === "pluie" || type === "orage";
-    pluie.visible = mouille;
+    pluie.visible = mouille; meteoType = type;
     const route = scene.userData.route;
     if (route) { // le bitume se mouille vite et sèche lentement
       const cible = type === "orage" ? 1 : type === "pluie" ? 0.8 : type === "brouillard" ? 0.3 : 0, m = route.uMouille.value;
@@ -1441,6 +1461,30 @@ export async function openSta3(net) {
       e.out.gain.setTargetAtTime(manned ? (u.heli ? 0.9 : 0.7) * near01(c.position, 30) : 0, t, 0.15);
       if (!u.heli) { e.osc.frequency.setTargetAtTime(u.thrust ? 420 : 220, t, 0.4); e.filter.frequency.setTargetAtTime(u.thrust ? 2200 : 900, t, 0.4); }
     }
+  };
+  // ---------- ambiance : pluie, vent et oiseaux selon la météo et l'heure ----------
+  let sonPluie = null, sonVent = null, oiseau = 0;
+  const ambianceSonore = jour => {
+    if (!ac || ac.state !== "running") return;
+    if (!sonPluie) {
+      sonPluie = gainNode(0, master); hiss(lowpass(3500, sonPluie));
+      sonVent = gainNode(0, master); hiss(lowpass(280, sonVent));
+    }
+    const t = ac.currentTime, orage = meteoType === "orage", pluvieux = orage || meteoType === "pluie";
+    sonPluie.gain.setTargetAtTime(orage ? 0.22 : pluvieux ? 0.13 : 0, t, 1.5);
+    sonVent.gain.setTargetAtTime((orage ? 0.3 : 0.07) * (1 + 0.5 * Math.sin(t * 0.3)), t, 1);
+    if (meteoType !== "clair" || jour < 0.5 || t < oiseau) return;
+    oiseau = t + 2 + Math.random() * 6; // un petit chant de 2 à 4 notes, à gauche ou à droite
+    const cote = ac.createStereoPanner ? ac.createStereoPanner() : null, sortie = gainNode(1, cote || master);
+    if (cote) { cote.pan.value = Math.random() * 1.6 - 0.8; cote.connect(master); }
+    const note = 2600 + Math.random() * 1800;
+    for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
+      const o = ac.createOscillator(), g = gainNode(0, sortie), d = t + i * 0.14;
+      o.frequency.setValueAtTime(note, d); o.frequency.exponentialRampToValueAtTime(note * 1.35, d + 0.08); o.connect(g);
+      g.gain.setValueAtTime(0, d); g.gain.linearRampToValueAtTime(0.03, d + 0.02); g.gain.linearRampToValueAtTime(0, d + 0.1);
+      o.start(d); o.stop(d + 0.11); o.onended = () => g.disconnect();
+    }
+    setTimeout(() => { sortie.disconnect(); cote?.disconnect(); }, 1000);
   };
   let leave = () => {};
   const close = () => { try { localStorage.removeItem(REPRISE); } catch {} leave(); stop = true; running = false; off.forEach(f => f()); if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } box.remove(); };
@@ -3241,6 +3285,7 @@ export async function openSta3(net) {
       resize();
       gps.update(now, ride ? Math.abs(speed3) : auto ? Math.abs(auto.v) : 0);
       adherence = plus.maj(dt, now);
+      ambianceSonore(ciel.uniforms.jour.value);
       { // rôle ❤️ : traînée de cœurs derrière lele
         const U = scene.userData, t = performance.now();
         if (!U.coeurs) { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); g.font = "48px serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("❤️", 32, 34);

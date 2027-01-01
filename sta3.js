@@ -1614,7 +1614,7 @@ export async function openSta3(net) {
         };
         return { prepare, retarget };
       };
-    renderer = new THREE.WebGLRenderer({ antialias: !mobile });
+    renderer = new THREE.WebGLRenderer({ antialias: (() => { let v; try { v = localStorage.getItem("sta3Gfx"); } catch {} return mobile ? v === "ultra" || v === "uk" : v !== "faible"; })(), powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(mobile ? 1 : 1.5, devicePixelRatio)); renderer.shadowMap.enabled = true;
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;margin:0;border:0;border-radius:0";
     box.prepend(renderer.domElement);
@@ -2762,6 +2762,52 @@ export async function openSta3(net) {
       W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
     };
     resize();
+    // ---------- qualité graphique (réglage propre à chaque appareil) ----------
+    const gfx = (() => {
+      const CLE = "sta3Gfx";
+      // nom, résolution (pixel ratio visé), ombres, anisotropie
+      const Q = { auto: ["Auto", 0, mobile ? 1024 : 2048, 8], faible: ["Faible", 0.75, 0, 2], moyen: ["Moyen", 1, 1024, 4], eleve: ["Élevé", 1.5, 2048, 8], ultra: ["Ultra", 2, 4096, 16], uk: ["Ultra 4K", 9, 4096, 16] };
+      let choix = "auto"; try { const v = localStorage.getItem(CLE); if (Q[v]) choix = v; } catch {}
+      let ratio = 1, images = 0, somme = 0, avant = 0, vu = "";
+      // jamais plus que les pixels réels de l'écran, ni plus que 3840 × 2160
+      const natif = () => { const a = Math.max(W, H) || 1, b = Math.min(W, H) || 1; return Math.min(devicePixelRatio, 3840 / a, 2160 / b); };
+      const poser = r => { ratio = r; renderer.setPixelRatio(r); };
+      const textures = () => {
+        const n = Math.min(Q[choix][3], renderer.capabilities.getMaxAnisotropy());
+        scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const t of [m.map, m.normalMap, m.roughnessMap])
+          if (t && t.image && t.anisotropy !== n) { t.anisotropy = n; t.needsUpdate = true; } });
+      };
+      const info = () => { const t = `Rendu : ${Math.round(W * ratio)} × ${Math.round(H * ratio)}`; if (t !== vu) etat.textContent = vu = t; };
+      const appliquer = () => {
+        const [, vise, ombre] = Q[choix];
+        poser(Math.min(vise || (mobile ? 1 : 1.5), natif()));
+        const taille = Math.min(ombre, mobile ? 2048 : 4096, renderer.capabilities.maxTextureSize);
+        sun.castShadow = taille > 0;
+        if (taille && sun.shadow.mapSize.x !== taille) { sun.shadow.mapSize.setScalar(taille); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+        textures(); info();
+        for (const [k, b] of boutons) b.style.background = k === choix ? "#c8202a" : "#333";
+      };
+      const ouvrir = el("right:12px;top:calc(124px + env(safe-area-inset-top));padding:8px 12px;border-radius:8px;background:#000a;color:#fff;font:700 13px sans-serif", "GRAPHISMES");
+      const menu = el("right:12px;top:calc(164px + env(safe-area-inset-top));width:200px;padding:10px;border-radius:10px;background:#000d;color:#fff;font:13px sans-serif;display:none;z-index:7");
+      const boutons = Object.entries(Q).map(([k, [nom]]) => {
+        const b = document.createElement("button"); b.textContent = nom; b.style.cssText = "display:block;width:100%;margin:4px 0;padding:8px;border:1px solid #fff6;border-radius:6px;background:#333;color:#fff;font-weight:700";
+        menu.appendChild(b); on(b, "pointerdown", e => { e.stopPropagation(); choix = k; try { localStorage.setItem(CLE, k); } catch {} appliquer(); }); return [k, b];
+      });
+      const etat = document.createElement("div"), note = document.createElement("div"); note.textContent = "L’anticrénelage change au prochain lancement."; note.style.opacity = "0.7"; menu.append(etat, note);
+      on(ouvrir, "pointerdown", () => { menu.style.display = menu.style.display === "none" ? "block" : "none"; });
+      appliquer();
+      for (const ms of [8000, 30000]) setTimeout(() => { if (!stop) textures(); }, ms); // modèles chargés après coup
+      let w0 = W, h0 = H;
+      return { tick(now) {
+        if (W !== w0 || H !== h0) { w0 = W; h0 = H; appliquer(); }
+        const d = now - avant; avant = now;
+        if (choix !== "auto" || d > 250) return; // onglet masqué ou gros à-coup : ignoré
+        somme += d; if (++images < 120) return;
+        const fps = 1000 * images / somme; images = somme = 0;
+        const r = fps < 45 ? Math.max(0.7, ratio * 0.85) : fps > 57 ? Math.min(natif(), ratio * 1.08) : ratio;
+        if (Math.abs(r - ratio) > 0.02) { poser(r); info(); }
+      } };
+    })();
     if (save) {
       const p = save.p; P.x = +p.x || 0; P.y = +p.y || 0; P.z = +p.z || 0; P.ry = +p.ry || 0; yaw = +p.yaw || 0; pitch = +p.pitch || 0.35; hp = p.hp > 0 ? p.hp : 100; arm(p.wi);
       save.jets.forEach(([x, y, z, rx, ry, rz, side], k) => { if (jets[k]) { jets[k].position.set(x ?? HOME[k][0], y ?? 0, z ?? HOME[k][1]); jets[k].rotation.set(rx || 0, ry ?? Math.PI, rz || 0); if (side) setWing(jets[k], side); } });
@@ -3037,6 +3083,7 @@ export async function openSta3(net) {
     }
     const loop = now => {
       if (stop) return; requestAnimationFrame(loop);
+      gfx.tick(now);
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       // e.code désigne la position physique : KeyW = Z sur un clavier AZERTY
       let ix = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);

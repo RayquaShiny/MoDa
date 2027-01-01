@@ -504,7 +504,7 @@ async function loadSolara(THREE, scene, get) {
 
   // ---------- matières réalistes : textures raccordables dessinées en 512 px (gris moyen = 1) ----------
   const matiere = (fond, couches) => {
-    const N = 512, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d"), h = Math.random;
+    const N = 512, F = matchMedia("(pointer:coarse)").matches ? 1 : 2, c = document.createElement("canvas"); c.width = c.height = N * F; const g = c.getContext("2d"), h = Math.random; g.scale(F, F); // 1024 px sur ordinateur
     g.fillStyle = fond; g.fillRect(0, 0, N, N);
     for (const [n, teintes, lx, ly, angle] of couches) for (let i = 0; i < n; i++) {
       const x = h() * N, y = h() * N, a = (h() - 0.5) * angle, k = 0.5 + h();
@@ -514,7 +514,7 @@ async function loadSolara(THREE, scene, get) {
         g.beginPath(); g.ellipse(x + dx, y + dy, lx * k, ly * k, a, 0, 7); g.fill();
       }
     }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; return t;
   };
   const M = {
     herbe: matiere("#7d827a", [[500, ["rgba(70,80,50,.25)", "rgba(160,165,110,.22)"], 22, 16, 6], [9000, ["#4f5c3c", "#93a56c", "#6f8250", "#b4b98a"], 1.2, 9, 1.6]]),
@@ -546,7 +546,7 @@ async function loadSolara(THREE, scene, get) {
   };
 
   // ---------- sol, par dalles de 40 × 40 cases ----------
-  sol.anisotropy = 4;
+  sol.anisotropy = 16;
   const ground = lam(0xffffff, { map: sol });
   ground.onBeforeCompile = s => { // herbe, terre, sable ou roche selon la couleur de la photo aérienne et la pente
     for (const n of ["herbe", "terre", "sable", "roche"]) s.uniforms["t_" + n] = { value: M[n] };

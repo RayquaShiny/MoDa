@@ -13,80 +13,143 @@ let adherence = 1; // 1 = route sèche, moins quand il pleut
 // ==================== mode histoire : « Le Dernier Vol » ====================
 // Étape : [type, texte, point [x, z] ou nombre, chrono en secondes]
 const HISTOIRE = [
-  ["Retour au pays", [["Nadia", "Te revoilà ! Ton frère Sami a disparu il y a trois jours."], ["Nadia", "Prends une voiture, je t'explique en route."]],
-    [["monte", "Monte dans une voiture"], ["auto", "Rejoins Nadia à Val-Corail", [1550, -890]]]],
-  ["Les Corbeaux", [["Nadia", "Sami devait de l'argent aux Corbeaux, le gang de Victor Kane."], ["Toi", "Alors ils vont me dire où il est."]],
-    [["ko", "Mets K.O. 4 hommes des Corbeaux", 4], ["va", "Retourne à l'aérodrome", [0, 0]]]],
-  ["Livraison sous pression", [["Kane", "Tu veux revoir ton frère ? Livre mon colis à Néon Bay."], ["Kane", "Quatre minutes. Pas une de plus."]],
-    [["monte", "Trouve une voiture"], ["auto", "Livre le colis à Néon Bay", [1883, 2310], 240]]],
-  ["La piste du port", [["Nadia", "Le colis avait un mouchard. Signal : Port Rouille."], ["Nadia", "Vas-y discrètement, puis fouille le quai à pied."]],
-    [["va", "Atteins le carrefour du sud", [-1650, 2843]], ["pied", "Fouille Port Rouille à pied", [-1517, 5710]], ["ko", "Neutralise 5 gardes", 5]]],
-  ["Le marais", [["Sami (radio)", "Ils m'emmènent au marais… dépêche-toi !"], ["Nadia", "Par la route c'est trop long. Prends un avion ou l'hélico."]],
-    [["avion", "Prends les commandes à l'aérodrome", [0, 20]], ["vol", "Survole le marais", [-4850, 4377]], ["pied", "Pose-toi et retrouve Sami", [-4850, 4377]]]],
-  ["Le Dernier Vol", [["Sami", "Kane s'enfuit ! Il a un avion qui l'attend."], ["Toi", "Pas sans moi."]],
-    [["avion", "Monte dans un avion ou un hélico"], ["vol", "Prends Kane en chasse", [0, 1500], 200], ["vol", "Coupe-lui la route", [900, 1100], 90], ["va", "Ramène Sami à l'aérodrome", [0, 0]]]]
+  ["Retour au pays", [["Résumé", "Tu rentres en ville : Sami, ton frère, a disparu. Nadia, son amie, veut t'aider."], ["Nadia", "Sami a disparu il y a trois jours. Je sais où chercher."], ["Nadia", "Prends une voiture et retrouve-moi à Val-Corail."]],
+    [["monte", "Trouve une voiture et monte dedans"], ["auto", "Conduis jusqu'à Nadia, à Val-Corail", [1550, -890]]]],
+  ["Les Corbeaux", [["Résumé", "Nadia pense savoir qui retient Sami."], ["Nadia", "Sami doit de l'argent à Victor Kane, le chef du gang des Corbeaux."], ["Nadia", "Bats ses hommes, Kane comprendra qu'il doit te parler."]],
+    [["ko", "Frappe les Corbeaux : mets 4 hommes K.O.", 4], ["va", "Retourne à l'aérodrome, Kane t'y attend", [0, 0]]]],
+  ["Le marché de Kane", [["Résumé", "Tu as battu ses hommes : Kane veut passer un marché."], ["Kane", "C'est moi qui tiens ton frère. Livre ce colis à Néon Bay et je le libère."], ["Kane", "Tu as quatre minutes."]],
+    [["monte", "Monte dans une voiture pour livrer le colis"], ["auto", "Livre le colis de Kane à Néon Bay", [1883, 2310], 240]]],
+  ["La piste du port", [["Résumé", "Colis livré, mais Kane n'a pas libéré Sami. Il a menti."], ["Nadia", "J'avais caché un traceur dans le colis. Il est à Port Rouille, au sud."], ["Nadia", "Va fouiller le quai à pied. Des gardes surveillent."]],
+    [["va", "Suis le traceur : va au carrefour du sud", [-1650, 2843]], ["pied", "Sors de voiture et fouille le quai de Port Rouille", [-1517, 5710]], ["ko", "Des gardes arrivent : mets-en 5 K.O.", 5]]],
+  ["Le marais", [["Résumé", "Sami n'est plus au port, mais il réussit à t'appeler."], ["Sami (radio)", "Ils m'emmènent dans le marais… dépêche-toi !"], ["Nadia", "Par la route c'est trop long. Prends un avion ou l'hélico."]],
+    [["avion", "Va à l'aérodrome et monte dans un avion ou l'hélico", [0, 20]], ["vol", "Vole jusqu'au marais", [-4850, 4377]], ["pied", "Pose-toi et va chercher Sami à pied", [-4850, 4377]]]],
+  ["Le Dernier Vol", [["Résumé", "Sami est libre. Kane essaie de fuir la ville en avion."], ["Sami", "Kane s'enfuit ! Si on le laisse partir, il reviendra."], ["Toi", "Alors on le rattrape."]],
+    [["avion", "Monte dans un avion ou un hélico"], ["vol", "Rattrape l'avion de Kane", [0, 1500], 200], ["vol", "Coupe la route à Kane", [900, 1100], 90], ["va", "C'est fini : ramène Sami à l'aérodrome", [0, 0]]]]
 ];
 const HIST_CLE = "moda-sta3-histoire";
+// qui attend le joueur, et où, pour lancer chaque chapitre (là où le précédent se termine)
+const CONTACTS = [["Nadia", -8, 8], ["Nadia", 1550, -890], ["Kane", -8, 8], ["Nadia", 1883, 2310], ["Nadia", -1517, 5710], ["Sami", -4850, 4377]];
 
-function creerHistoire({ THREE, scene, el, on, map, cam, npcs, etat }) {
-  let ch = 0, pas = 0, actif = false, lignes = [], suite = null, reste = 0, kos = 0, fini = false;
-  const debout = new Map();
-  try { const v = JSON.parse(localStorage.getItem(HIST_CLE)); if (v && HISTOIRE[v.ch]) { ch = v.ch; pas = v.pas || 0; fini = !!v.fini; } } catch {}
-  const sauver = () => { try { localStorage.setItem(HIST_CLE, JSON.stringify({ ch, pas, fini })); } catch {} };
-  const fond = "background:#000d;color:#fff;border-radius:10px;font:600 14px/1.5 sans-serif;z-index:6;";
-  const bouton = el("left:8px;top:110px;padding:6px 12px;cursor:pointer;" + fond);
-  const but = el("left:50%;top:150px;transform:translateX(-50%);padding:6px 12px;text-align:center;white-space:nowrap;pointer-events:none;display:none;" + fond);
-  const boite = el("left:50%;bottom:22%;transform:translateX(-50%);width:min(520px,88vw);padding:14px 18px;cursor:pointer;display:none;" + fond);
-  const balise = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 600, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.35, depthWrite: false, fog: false }));
+function creerHistoire({ THREE, scene, el, on, map, cam, npcs, etat, son, get, box, man, animer, guider, gpsLibre }) {
+  let ch = 0, pas = 0, actif = false, lignes = [], suite = null, reste = 0, kos = 0, fini = false, mort = false, argent = 0, t = 0, plan = 0, lettres = 0, surPlace = false, carton = 0, but3 = "", indique = -1;
+  const debout = new Map(), acteurs = {};
+  try { const v = JSON.parse(localStorage.getItem(HIST_CLE)); if (v) { argent = v.argent || 0; fini = !!v.fini || v.ch >= HISTOIRE.length; if (HISTOIRE[v.ch]) { ch = v.ch; pas = v.pas || 0; } } } catch {}
+  const sauver = () => { try { localStorage.setItem(HIST_CLE, JSON.stringify({ ch, pas, fini, argent })); } catch {} };
+  const css = document.createElement("style"); css.textContent = "#s3.cine>*:not(canvas):not(.cn):not(style){visibility:hidden!important}"; box.appendChild(css);
+  const cn = (c, texte) => { const d = el(c, texte); d.className = "cn"; return d; };
+  const fond = "background:#000c;color:#fff;border-radius:10px;font:600 14px/1.5 sans-serif;z-index:6;";
+  const bouton = el("left:8px;top:calc(118px + env(safe-area-inset-top));padding:6px 12px;cursor:pointer;" + fond);
+  const solde = el("left:8px;top:calc(112px + env(safe-area-inset-top));pointer-events:none;z-index:3;color:#6fcf5a;font-size:24px;text-shadow:2px 2px 0 #000"); solde.className = "pd";
+  bouton.style.top = "calc(146px + env(safe-area-inset-top))";
+  const but = el("left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:60vw;text-align:center;pointer-events:none;display:none;color:#fff;font:700 15px sans-serif;text-shadow:0 0 4px #000,0 0 4px #000;z-index:3");
+  const bandes = ["top", "bottom"].map(c => cn(`left:0;right:0;${c}:0;height:12%;background:#000;display:none;z-index:10`));
+  const boite = cn("left:50%;bottom:13%;transform:translateX(-50%);width:min(640px,92vw);text-align:center;cursor:pointer;display:none;color:#fff;font:600 17px/1.4 sans-serif;text-shadow:0 0 4px #000,0 1px 3px #000;z-index:11");
+  const passer = cn("right:12px;bottom:3%;padding:6px 14px;cursor:pointer;display:none;z-index:11;" + fond, "Passer ⏭");
+  const titreGta = cn("left:0;right:0;top:34%;text-align:center;pointer-events:none;display:none;z-index:11;color:#ffc940;font-size:42px;text-shadow:3px 3px 0 #000");
+  const annoncer = (grand, petit, couleur = "#ffc940") => { titreGta.textContent = ""; for (const [x, px] of [[grand, 44], [petit, 20]]) { const d = document.createElement("div"); d.className = "pd"; d.style.fontSize = px + "px"; d.textContent = x; titreGta.appendChild(d); } titreGta.style.color = couleur; titreGta.style.display = "block"; carton = 3; };
+
+  // ---------- personnages de l'histoire (chargés à la première apparition) ----------
+  const MODELES = { Nadia: "acteur-nadia-v2", Sami: "acteur-sami-v2", Kane: "acteur-kane", Comptable: "acteur-comptable" };
+  const taille = o => { let a = Infinity, b = -Infinity; const v = new THREE.Vector3(); o.updateMatrixWorld(true); o.traverse(q => { if (q.isBone) { q.getWorldPosition(v); a = Math.min(a, v.y); b = Math.max(b, v.y); } }); return [a, b - a]; };
+  const [piedRef, hautRef] = taille(man.scene);
+  const acteur = nom => {
+    if (acteurs[nom]) return acteurs[nom];
+    const a = acteurs[nom] = { root: new THREE.Group(), mx: null }; a.root.visible = false; scene.add(a.root);
+    const poser = (gl, copie) => {
+      const corps = THREE.SkeletonUtils.clone(gl.scene), [pied, haut] = taille(corps), k = haut > 0 ? hautRef / haut : 1;
+      corps.scale.multiplyScalar(k); corps.position.y = piedRef - pied * k;
+      corps.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; if (o.material.map) o.material.map.encoding = THREE.LinearEncoding; } });
+      a.root.add(corps); a.mx = animer(corps, copie ? [] : gl.animations);
+    };
+    get(`./${MODELES[nom]}.glb`).then(g => poser(g)).catch(() => poser(man, true)); // fichier absent : modèle de base
+    return a;
+  };
+  const cacher = () => { for (const k in acteurs) acteurs[k].root.visible = false; };
+  const libre = (x, z, y) => !map.around(x, z, y).some(b => b.h > y + 1 && map.inside(b, x, z, 0.3));
+  const placer = (nom, x, z, vers) => { const a = acteur(nom); a.root.position.set(x, map.floor(x, z, vers.y + 2), z); a.root.rotation.y = Math.atan2(vers.x - x, vers.z - z); a.root.visible = true; return a; };
+  const devant = (P, d) => { for (const e of [0, 0.8, -0.8, 1.6, -1.6, 3.14]) { const x = P.x + Math.sin(P.ry + e) * d, z = P.z + Math.cos(P.ry + e) * d; if (libre(x, z, P.y)) return [x, z]; } return [P.x, P.z + d]; };
+
+  // ---------- cinématiques ----------
+  const nomDe = qui => qui.split(" ")[0];
+  const cine = v => { box.classList.toggle("cine", v); for (const e of [...bandes, boite, passer]) e.style.display = v ? "block" : "none"; if (v && document.pointerLockElement) document.exitPointerLock(); };
+  const montrer = () => { t = 0; lettres = 0; plan++; son("clic"); };
+  const parler = (l, apres) => { lignes = l.slice(); suite = apres || null; cine(true); montrer(); };
+  const finir = () => { lignes = []; cine(false); cacher(); const f = suite; suite = null; if (f) f(); };
+  const avancer = () => { if (!lignes.length) return; if (lettres < lignes[0][1].length) { lettres = lignes[0][1].length; return; } lignes.shift(); lignes.length ? montrer() : finir(); };
+  const filmer = dt => {
+    const [qui, texte] = lignes[0], { P, engin } = etat(), nom = nomDe(qui), present = MODELES[nom] && !qui.includes("radio") && !engin;
+    t += dt; lettres = Math.min(texte.length, lettres + dt * 45);
+    boite.textContent = ""; const n = document.createElement("div"); n.textContent = (qui.includes("radio") ? "📻 " : "") + qui; n.style.color = qui === "Toi" ? "#7fd0ff" : "#ffc940"; boite.append(n, texte.slice(0, Math.floor(lettres)) + (lettres >= texte.length ? " ▸" : ""));
+    let autre = Object.values(acteurs).find(a => a.root.visible);
+    if (present) { let a = acteurs[nom]; if (!a?.root.visible) { cacher(); const [x, z] = devant(P, 2.6); a = placer(nom, x, z, P); } autre = a; }
+    const J = new THREE.Vector3(P.x, P.y, P.z), O = autre ? autre.root.position : J.clone().add(new THREE.Vector3(Math.sin(P.ry) * 3, 0, Math.cos(P.ry) * 3));
+    const S = present ? O : J, L = present ? J : O, f = L.clone().sub(S).setY(0).normalize(), d = new THREE.Vector3(-f.z, 0, f.x), mi = S.clone().lerp(L, 0.5);
+    let pos, vise = S.clone(); vise.y += 1.5;
+    if (engin) { pos = J.clone().add(new THREE.Vector3(Math.sin(t * 0.25 + plan) * 16, 5, Math.cos(t * 0.25 + plan) * 16)); vise = J; }
+    else if (plan % 3 === 1) { pos = mi.clone().addScaledVector(d, 4.5 - t * 0.15).setY(mi.y + 1.7); vise = mi.clone().setY(mi.y + 1.2); }
+    else if (plan % 3 === 2) pos = S.clone().addScaledVector(f, 2.1 - Math.min(0.5, t * 0.08)).addScaledVector(d, 0.6).setY(S.y + 1.65);
+    else pos = L.clone().addScaledVector(f, 1.3).addScaledVector(d, 0.8).setY(L.y + 1.85);
+    if (!engin && !libre(pos.x, pos.z, pos.y - 1)) pos.addScaledVector(d, -2 * pos.clone().sub(mi).dot(d)); // mur : on passe de l'autre côté
+    cam.position.copy(pos); cam.lookAt(vise); cam.fov = 45; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  };
+
+  // ---------- missions ----------
+  const balise = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   balise.visible = false; scene.add(balise);
+  const halo = (x, z, r, h) => { balise.visible = true; balise.scale.set(r, h, r); balise.position.set(x, Math.max(map.H(x, z), SEA) + h / 2, z); };
   const etape = () => HISTOIRE[ch][2][pas];
-  const titre = () => { bouton.textContent = actif ? "⏸ Quitter l'histoire (O)" : fini ? "📖 Rejouer l'histoire (O)" : "📖 Histoire (O)"; };
-
-  const montrer = () => {
-    const [qui, texte] = lignes[0];
-    boite.textContent = `${qui} : ${texte}  ▶ (Entrée)`; boite.style.display = "block";
-  };
-  const parler = (l, apres) => { lignes = l.slice(); suite = apres || null; montrer(); };
-  const avancer = () => {
-    if (!lignes.length) return;
-    lignes.shift();
-    if (lignes.length) return montrer();
-    boite.style.display = "none";
-    const f = suite; suite = null; if (f) f();
-  };
-  const preparer = () => { const e = etape(); reste = e[3] || 0; kos = 0; debout.clear(); };
-  const chapitre = () => parler([[`Chapitre ${ch + 1}`, HISTOIRE[ch][0]], ...HISTOIRE[ch][1]], preparer);
-  const stopper = () => { actif = false; lignes = []; suite = null; boite.style.display = but.style.display = "none"; balise.visible = false; titre(); };
+  const titre = () => { solde.textContent = "$" + String(argent).padStart(8, "0"); bouton.textContent = actif ? "✕ Abandonner (O)" : "↺ Rejouer l'histoire (O)"; bouton.style.display = "none"; };
+  // grande lettre flottante au-dessus du contact
+  const lettre = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true })); lettre.scale.set(1.1, 1.1, 1); lettre.visible = false; scene.add(lettre);
+  const ecrire = l => { if (lettre.userData.l === l) return; lettre.userData.l = l; const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); g.fillStyle = "#ffc940"; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.fillStyle = "#000"; g.font = "900 82px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(l, 64, 69); lettre.material.map?.dispose(); lettre.material.map = new THREE.CanvasTexture(c); lettre.material.needsUpdate = true; };
+  const preparer = () => { reste = etape()[3] || 0; kos = 0; debout.clear(); but3 = ""; };
+  const chapitre = () => { preparer(); annoncer(HISTOIRE[ch][0], `Chapitre ${ch + 1} / ${HISTOIRE.length}`); parler(HISTOIRE[ch][1]); };
+  const stopper = () => { indique = -1; actif = false; lignes = []; suite = null; cine(false); cacher(); but.style.display = "none"; balise.visible = false; guider(null); titre(); };
   const basculer = () => {
     if (actif) return stopper();
+    lettre.visible = false; guider(null);
     if (fini) { ch = pas = 0; fini = false; sauver(); }
-    actif = true; titre();
-    if (pas === 0) chapitre(); else preparer();
+    actif = true; titre(); if (pas === 0) chapitre(); else preparer();
   };
   const reussir = () => {
-    pas++;
-    if (pas < HISTOIRE[ch][2].length) { sauver(); return preparer(); }
-    pas = 0; ch++;
-    if (ch < HISTOIRE.length) { sauver(); return chapitre(); }
-    ch = 0; fini = true; sauver(); balise.visible = false; but.style.display = "none";
-    parler([["Sami", "On est rentrés. Merci, frérot."], ["Nadia", "Kane est fini. La ville peut respirer."], ["FIN", "Tu as terminé « Le Dernier Vol » !"]], stopper);
+    pas++; guider(null); but3 = ""; cacher();
+    if (pas < HISTOIRE[ch][2].length) { son("balise"); sauver(); return preparer(); }
+    pas = 0; const gain = 1000 * (ch + 1); argent += gain; ch++; son("victoire");
+    annoncer("Mission réussie", `+ ${gain} $ · total ${argent} $`);
+    if (ch < HISTOIRE.length) { sauver(); actif = false; indique = -1; titre(); but.style.display = "none"; balise.visible = false; surPlace = true; return; }
+    ch = 0; fini = true; sauver();
+    parler([["Sami", "On est rentrés. Merci, frérot."], ["Nadia", "Kane est fini. La ville peut respirer."]], stopper);
   };
-
-  on(bouton, "click", basculer); on(boite, "click", avancer);
-  on(window, "keydown", ev => { if (ev.repeat) return; if (ev.code === "KeyO") basculer(); else if (ev.code === "Enter" || ev.code === "NumpadEnter") { ev.preventDefault(); avancer(); } });
+  on(bouton, "click", basculer); on(boite, "click", avancer); on(passer, "click", finir);
+  on(window, "keydown", e => { if (e.repeat) return; if (e.code === "KeyO") basculer(); else if (e.code === "Enter" || e.code === "NumpadEnter") { e.preventDefault(); avancer(); } }, true);
   titre();
 
   return {
     get actif() { return actif; },
+    get cine() { return lignes.length > 0; },
+    basculer, action: () => actif ? "Abandonner la mission" : fini ? "Rejouer l'histoire" : "",
     maj(dt) {
-      if (!actif) return;
-      if (lignes.length) { but.style.display = "none"; balise.visible = false; return; }
-      const [type, texte, cible, chrono] = etape(), { P, voiture, engin, ko } = etat();
-      const point = Array.isArray(cible) ? cible : null;
+      if (carton > 0 && (carton -= dt) <= 0) titreGta.style.display = "none";
+      for (const k in acteurs) if (acteurs[k].root.visible) acteurs[k].mx?.update(dt);
+      const { P, uid, voiture, engin, ko } = etat();
+      if (lignes.length) { but.style.display = "none"; balise.visible = false; return filmer(dt); }
+      if (!actif) { // le contact du chapitre attend dans le monde : le rejoindre à pied lance la mission
+        balise.visible = lettre.visible = false; if (fini) { but.style.display = "none"; return; }
+        const [nom, x, z] = CONTACTS[ch], d = Math.hypot(P.x - x, P.z - z); if (d > 5) surPlace = false;
+        but.style.display = "block"; but.textContent = `Histoire : rejoins ${nom} à pied (lettre ${nom[0]}) · ${Math.round(d)} m`;
+        if (indique !== ch && !surPlace) { indique = ch; guider([x, z], "Rejoins " + nom); }
+        if (d < 150 && !engin) {
+          halo(x, z, 1.4, 2.5); const c = placer(nom, x, z - 2, P);
+          ecrire(nom[0]); lettre.position.set(x, c.root.position.y + 2.7, z - 2); lettre.visible = true;
+        } else cacher();
+        if (d < 1.6 && !surPlace && !voiture && !engin && !ko) { surPlace = true; basculer(); }
+        return;
+      }
+      const [type, texte, cible, chrono] = etape(), point = Array.isArray(cible) ? cible : null, tombe = ko && !mort; mort = ko;
       let info = "", ok = false;
       if (chrono) {
         reste -= dt;
-        if (reste <= 0 || ko) { reste = chrono; if (pas) pas--; sauver(); preparer(); return parler([["Nadia", "Raté ! On recommence."]]); }
+        if (reste <= 0 || tombe) { son("echec"); annoncer("Mission échouée", reste <= 0 ? "Trop tard" : "Tu es tombé", "#d9342b"); if (pas) pas--; sauver(); preparer(); return; }
         info = ` · ⏱ ${Math.ceil(reste)} s`;
       }
       if (type === "ko") {
@@ -94,25 +157,24 @@ function creerHistoire({ THREE, scene, el, on, map, cam, npcs, etat }) {
           const d = Math.hypot(q.root.position.x - P.x, q.root.position.z - P.z);
           if (debout.get(q) && q.down > 0 && d < 40) kos++;
           debout.set(q, q.down <= 0);
-          if (d < 10 && q.down <= 0) { q.angry = 10; q.who = etat().uid; }
+          if (d < 10 && q.down <= 0) { q.angry = 10; q.who = uid; }
         }
         info += ` · ${Math.min(kos, cible)}/${cible}`; ok = kos >= cible;
       }
-      balise.visible = !!point;
+      balise.visible = false;
       if (point) {
-        const dx = point[0] - P.x, dz = point[1] - P.z, d = Math.hypot(dx, dz), v = cam.getWorldDirection(new THREE.Vector3());
-        const angle = Math.atan2(dz * v.x - dx * v.z, dx * v.x + dz * v.z);
-        const fleche = ["⬆", "↗", "➡", "↘", "⬇", "↙", "⬅", "↖"][(Math.round(angle / (Math.PI / 4)) + 8) % 8];
-        info += ` · ${fleche} ${Math.round(d)} m`;
-        balise.position.set(point[0], Math.max(map.H(point[0], point[1]), SEA) + 300, point[1]);
-        if (type === "va") ok = d < 25;
-        if (type === "auto") ok = d < 25 && voiture;
-        if (type === "pied") ok = d < 25 && !voiture && !engin;
-        if (type === "vol") ok = d < 120 && engin;
+        const d = Math.hypot(point[0] - P.x, point[1] - P.z);
+        if (but3 !== texte || (gpsLibre() && d > 45)) { but3 = texte; guider(point, texte); } // trajet tracé sur le GPS
+        halo(point[0], point[1], type === "vol" ? 25 : 3, type === "vol" ? 600 : 60);
+        const qui = /Nadia/.test(texte) ? "Nadia" : /Sami/.test(texte) && type === "pied" ? "Sami" : null;
+        if (qui && d < 150 && !engin) placer(qui, point[0] + 2, point[1] + 2, P);
+        info += ` · ${Math.round(d)} m`;
+        ok = type === "va" ? d < 25 : type === "auto" ? d < 25 && voiture : type === "pied" ? d < 25 && !voiture && !engin : d < 120 && engin;
       }
       if (type === "monte") ok = voiture;
       if (type === "avion") ok = engin;
-      but.style.display = "block"; but.textContent = `🎯 ${texte}${info}`;
+      but.style.display = "block"; but.textContent = `${texte}${info}`;
+      const ou = document.createElement("div"); ou.textContent = `${HISTOIRE[ch][0]} · chapitre ${ch + 1}/${HISTOIRE.length} · étape ${pas + 1}/${HISTOIRE[ch][2].length}`; ou.style.cssText = "color:#ff6fae;font-size:12px"; but.prepend(ou);
       if (ok && !ko) reussir();
     }
   };
@@ -218,7 +280,7 @@ function modeleAvion(THREE, scene) { // nez vers +z, roues au sol
 
 function creerPolice({ THREE, scene, map, get, el, npcs, etat, blesser, publier }) {
   let etoiles = 0, calme = 0, tir = 0, modele = null, horloge = 0, reseau = null, envoi = 0, publie = false;
-  const debout = new Map(), barre = el("right:8px;top:100px;font:700 20px sans-serif;color:#ffd23f;text-shadow:0 1px 3px #000;pointer-events:none;z-index:6");
+  const debout = new Map(), barre = el("right:88px;top:calc(84px + env(safe-area-inset-top));font:700 20px sans-serif;color:#ffd23f;text-shadow:0 1px 3px #000;pointer-events:none;z-index:6");
   get("./autos/police.glb").then(gl => {
     const sc = gl.scene;
     sc.traverse(o => { if (o.isMesh) { const m = o.material; if (m.map) m.map.encoding = THREE.LinearEncoding; o.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map }); if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); } });
@@ -241,6 +303,7 @@ function creerPolice({ THREE, scene, map, get, el, npcs, etat, blesser, publier 
   const avancer = (o, x, z, v) => { const dx = x - o.position.x, dz = z - o.position.z, d = Math.hypot(dx, dz), p = Math.min(d, v); if (d > 0.01) { o.position.x += dx / d * p; o.position.z += dz / d * p; o.rotation.y = Math.atan2(dx, dz); } return d - p; };
   return {
     rechercher,
+    sirene(P) { return [...autos, ...[...autres.values()].flatMap(q => q.c)].reduce((m, g) => Math.min(m, Math.hypot(g.position.x - P.x, g.position.z - P.z)), Infinity); },
     recevoir(tous, moi, heure) {
       const vus = new Set();
       for (const [id, v] of Object.entries(tous || {})) {
@@ -274,7 +337,7 @@ function creerPolice({ THREE, scene, map, get, el, npcs, etat, blesser, publier 
         else arrivee = true;
         g.position.y = map.sol(g.position.x, g.position.z, Math.sin(g.rotation.y), Math.cos(g.rotation.y)) + 0.1; clignoter(g, k);
         if (arrivee && !engin && direct < 90 && agents.length < voulu * 2 && !u.descendu) { u.descendu = true; for (const c of [-1.6, 1.6]) { const a = agent(); a.position.set(g.position.x + Math.cos(g.rotation.y) * c, g.position.y, g.position.z - Math.sin(g.rotation.y) * c); agents.push(a); } }
-        if (direct > 90) u.descendu = false;
+        if (direct > 90 || engin) u.descendu = false;
       });
       agents.forEach((a, k) => {
         const d = Math.hypot(P.x - a.position.x, P.z - a.position.z), marche = d > 9 + k; proche = Math.min(proche, d);
@@ -310,8 +373,9 @@ const AIDE = [
   ["Avion", "Espace : gaz · Maj : frein · Q D : pencher · S : cabrer · Z : piquer · G : train · J : éjecter"],
   ["Hélico", "Espace : monter · Maj : descendre · ZQSD : se diriger"],
   ["Courses", "Va voir l’organisateur au sommet de la montagne (K pour lui parler)"],
-  ["Histoire", "O : lancer ou quitter · Entrée : dialogue suivant"],
-  ["Cartes", "M : grande carte · N : GPS · H : cette aide · Échap : libérer la souris et fermer"]
+  ["Histoire", "Rejoins le contact (GPS) · O : abandonner · Entrée : dialogue suivant"],
+  ["Cartes", "M : grande carte · N : GPS · H : cette aide · Échap : libérer la souris et fermer"],
+  ["Divers", "P : réglages · X : klaxon"]
 ];
 
 function commandesPc({ box, el, on, canvas, keys, msg, tactile, tourner, tirer, lacher, viser, arme, carte, gps }) {
@@ -842,7 +906,7 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
     s.v = 0; s.m.userData.driver = null; s.m.userData.speed = 0; s.m.rotation.x = 0; s.m.rotation.z = s.toit ? Math.PI : 0;
     s.m.position.y = floorAt(s.m.position.x, s.m.position.z, y + 0.5) + 0.17 + (s.toit ? 1.4 : 0); // pas de voiture qui flotte
     garees.push(s);
-    if (garees.length > 4) { const g = garees.shift(); scene.remove(g.m); prises.delete(g.cle); }
+    if (garees.length > 4) { const g = garees.shift(); scene.remove(g.m); moteurs.delete(g.m); prises.delete(g.cle); }
   };
   // côté de sortie : conducteur (à gauche), ou à droite si un mur gêne, 0 si les deux sont bouchés
   const porte = (P, ecart) => [1, -1].find(c => { const x = P.x + Math.cos(P.ry) * ecart * c, z = P.z - Math.sin(P.ry) * ecart * c; return !map.around(x, z, P.y).some(b => b.h > P.y + 0.5 && map.inside(b, x, z, 0.4)); }) || 0;
@@ -1077,12 +1141,14 @@ async function creerTrafic({ THREE, scene, map, get, floorAt, pieton, effet, exp
   // les autres joueurs : cle = null quand ils descendent ou s'en vont
   const distante = (id, cle, pos, ry, tg) => {
     let d = distantes.get(id);
-    if (d && d.cle !== cle) { scene.remove(d.m); distantes.delete(id); d = null; }
+    if (d && d.cle !== cle) { d.m.userData.driver = null; moteurs.delete(d.m); scene.remove(d.m); distantes.delete(id); d = null; }
     if (cle === null) return;
     if (!d) { distantes.set(id, d = { cle, m: fabrique(cle % APPARENCES) }); const m = affichees.get(cle); if (m) { m.visible = false; reserve.push(m); affichees.delete(cle); } }
     const avance = Math.hypot(pos.x - d.m.position.x, pos.z - d.m.position.z), dy = pos.y + 0.1 - d.m.position.y;
     const nez = avance > 0.05 ? Math.max(-0.45, Math.min(0.6, -Math.atan2(dy, avance))) : 0;
     d.m.rotation.x += Math.atan2(Math.sin(nez - d.m.rotation.x), Math.cos(nez - d.m.rotation.x)) * 0.15; // pas de tour complet à l'envers après un salto
+    const ici = performance.now(), brut = d.vu ? avance / Math.max(0.008, (ici - d.vu) / 1000) : 0; d.vu = ici;
+    Object.assign(d.m.userData, { car: true, driver: id, speed: (d.m.userData.speed || 0) * 0.9 + Math.min(60, brut) * 0.1 }); moteurs.add(d.m);
     d.m.position.set(pos.x, pos.y + 0.1, pos.z); d.m.rotation.y = ry;
     if (tg) { d.m.rotation.x = tg; d.m.position.y += 0.7 * (1 - Math.cos(tg)); }
   };
@@ -1103,19 +1169,19 @@ const { creerPlus } = (() => {
 const METEO = ["clair", "clair", "pluie", "clair", "brouillard", "orage"];
 
 function creerPlus(o) {
-  const { THREE, scene, map, el, on, off, P, cam, floorAt, SEA, get, damage, etat, heure, net, WORLD, depart, pnj, panel } = o;
+  const { THREE, scene, map, el, on, off, P, cam, floorAt, SEA, get, damage, etat, heure, net, WORLD, depart, pnj, panel, son } = o;
   const { R, set, onValue, uid, name } = net;
   const rien = e => console.warn("[STA III plus]", e);
   const bouton = (parent, texte, fn) => { const b = document.createElement("button"); b.textContent = texte; b.style.cssText = "display:block;width:100%;margin:5px 0;padding:9px 12px;border:1px solid #fff6;border-radius:8px;background:#222d;color:#fff;font:700 13px sans-serif"; on(b, "pointerdown", e => { e.stopPropagation(); fn(b); }); parent.appendChild(b); return b; };
 
   // ---------- courses ----------
-  const coin = el("right:90px;top:calc(84px + env(safe-area-inset-top));width:130px");
+  const coin = el("right:90px;top:calc(112px + env(safe-area-inset-top));width:130px");
   const panneau = el("left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);max-height:80vh;overflow:auto;padding:12px;border-radius:12px;background:#000e;color:#fff;font:600 13px sans-serif;display:none;z-index:8");
   const info = el("left:0;right:0;top:calc(46px + env(safe-area-inset-top));text-align:center;pointer-events:none;color:#fff;font:800 18px sans-serif;text-shadow:0 0 4px #000");
   const fleche = el("left:50%;top:calc(72px + env(safe-area-inset-top));width:30px;margin-left:-15px;text-align:center;pointer-events:none;color:#ffd21f;font:900 30px sans-serif;text-shadow:0 0 4px #000;display:none", "▲");
   const balise = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false }));
   balise.visible = false; scene.add(balise);
-  let reseau = null, course = null, records = {}, message = "", finMessage = 0;
+  let reseau = null, course = null, records = {}, message = "", finMessage = 0, minuterie = 0;
   const dire = (t, s = 5) => { message = t; finMessage = performance.now() + s * 1000; };
   const chrono = ms => (ms / 1000).toFixed(1) + " s";
 
@@ -1158,7 +1224,7 @@ function creerPlus(o) {
   const pres = () => !etat().ko && Math.hypot(P.x - gx, P.z - gz) < 8 && Math.abs(P.y - gy) < 6;
   const parler = bouton(coin, "PARLER (K)", menu), stop = bouton(coin, "Abandonner", () => arreter());
   parler.style.display = stop.style.display = "none";
-  on(window, "keydown", e => { if (e.code === "KeyK" && !e.repeat && (pres() || panneau.style.display !== "none")) menu(); });
+  on(window, "keydown", e => { if (e.code === "KeyK" && !e.repeat && (pres() || panneau.style.display !== "none")) menu(); }, true);
   const organisateur = dt => {
     gars.mx.update(dt);
     const la = pres(); parler.style.display = la ? "block" : "none";
@@ -1169,7 +1235,7 @@ function creerPlus(o) {
   off.push(onValue(R(`${WORLD}/race`), s => {
     const r = s.val(); if (!r || r.u === uid || !COURSES[r.i] || heure() * 1000 - r.at > 60000) return;
     invite.dataset.i = r.i; invite.textContent = `Rejoindre ${r.n} : ${COURSES[r.i][0]}`; invite.style.display = "block";
-    setTimeout(() => { invite.style.display = "none"; }, 30000);
+    son("balise"); clearTimeout(minuterie); minuterie = setTimeout(() => { invite.style.display = "none"; }, 30000);
   }, rien));
   off.push(onValue(R(`${WORLD}/records`), s => { records = s.val() || {}; }, rien));
 
@@ -1185,7 +1251,8 @@ function creerPlus(o) {
     fleche.style.display = "block"; fleche.style.transform = `rotate(${Math.atan2(f.x, f.z) - Math.atan2(x - P.x, z - P.z)}rad)`;
     if (now >= finMessage) info.textContent = `${course.n}/${course.pts.length - 1} · ${Math.round(d)} m` + (course.debut ? " · " + chrono(now - course.debut) : " (départ)") + (bon ? "" : course.air ? " · prends un avion ou un hélico" : " · prends une voiture");
     if (!course.n || d > rayon || !bon) return;
-    if (++course.n < course.pts.length) return;
+    if (++course.n < course.pts.length) return son("balise");
+    son("victoire");
     const t = Math.round(now - course.debut), ancien = records[course.i]?.[uid]?.t;
     dire(`Arrivée ! ${chrono(t)}` + (!ancien || t < ancien ? " · record perso" : ""), 8);
     if (!ancien || t < ancien) set(R(`${WORLD}/records/${course.i}/${uid}`), { n: name || "?", t }).catch(rien);
@@ -1227,7 +1294,7 @@ function creerPlus(o) {
       const b = scene.background, l = (b.r + b.g + b.b) / 3 * (type === "orage" ? 0.5 : 0.85);
       b.lerp(gris.setRGB(l, l, l * 1.05), 0.8);
       o.hemi.intensity *= type === "orage" ? 0.65 : 0.85; o.sun.intensity *= 0.4;
-      if (type === "orage" && Math.random() < dt * 0.12) eclair = 0.15;
+      if (type === "orage" && Math.random() < dt * 0.12) { eclair = 0.15; son("tonnerre"); }
       if ((eclair -= dt) > 0) { o.hemi.intensity += 1.2; b.lerp(BLANC, 0.6); }
       if (scene.fog) scene.fog.color.copy(b);
     }
@@ -1371,7 +1438,8 @@ function creerPlus(o) {
       c.x += Math.sin(c.cap) * v * dt; c.z += Math.cos(c.cap) * v * dt;
       c.root.position.set(c.x, Math.max(floorAt(c.x, c.z, 100), SEA - 0.15), c.z); c.root.rotation.y = c.cap;
       c.morsure -= dt;
-      if (chasse && d < 3 && c.morsure <= 0) { c.morsure = 1.2; damage(15); }
+      if (chasse && !c.vu) son("croco", c.root.position); c.vu = chasse;
+      if (chasse && d < 3 && c.morsure <= 0) { c.morsure = 1.2; son("morsure", c.root.position); damage(15); }
       c.animer(dt, v, chasse, 1.2 - c.morsure);
     }
   };
@@ -1397,6 +1465,216 @@ function creerPlus(o) {
 return { creerPlus };
 })();
 
+// ==================== réglages (propres à chaque appareil) ====================
+const REG_CLE = "moda-sta3-reglages";
+const REG_DEFAUT = { volume: 80, effets: 100, moteurs: 100, ambiance: 100, interface: 100,
+  souris: 100, tactile: 100, inverserY: false, boutons: 100,
+  fov: 60, lumiere: 100, secousses: true, inclinaison: true, fps: 0, compteur: false, aide: true };
+const REG_BORNES = { volume: [0, 100], effets: [0, 100], moteurs: [0, 100], ambiance: [0, 100], interface: [0, 100], souris: [30, 250], tactile: [30, 250], boutons: [80, 115], fov: [50, 80], lumiere: [60, 150], fps: [0, 60] };
+function lireReglages() {
+  const r = { ...REG_DEFAUT };
+  try {
+    const v = JSON.parse(localStorage.getItem(REG_CLE)) || {};
+    for (const k in r) if (typeof v[k] === typeof r[k]) r[k] = REG_BORNES[k] ? Math.max(REG_BORNES[k][0], Math.min(REG_BORNES[k][1], v[k])) : v[k];
+  } catch {}
+  return r;
+}
+
+function creerReglages({ el, on, REG, appliquer, gfx, gps, histoire }) {
+  const panneau = el("left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,92vw);max-height:84%;overflow-y:auto;box-sizing:border-box;padding:14px 16px;border-radius:14px;background:#000e;color:#fff;font:600 13px sans-serif;display:none;z-index:9;touch-action:pan-y");
+  const ouvrir = el("right:12px;top:calc(124px + env(safe-area-inset-top));padding:8px 12px;border-radius:8px;background:#000a;color:#fff;font:700 13px sans-serif", "RÉGLAGES");
+  const garder = () => { try { localStorage.setItem(REG_CLE, JSON.stringify(REG)); } catch {} appliquer(); };
+  const creer = (balise, css, texte, dans = panneau) => { const e = document.createElement(balise); if (css) e.style.cssText = css; if (texte) e.textContent = texte; dans.appendChild(e); return e; };
+  const style = "padding:8px 11px;margin:3px 4px 0 0;border:1px solid #fff5;border-radius:8px;color:#fff;font:700 12px sans-serif;background:";
+  const bouton = (texte, actif, clic, dans) => { const b = creer("button", style + (actif ? "#c8202a" : "#333"), texte, dans); on(b, "click", e => { e.stopPropagation(); clic(); }); return b; };
+  const titre = t => creer("div", "margin:14px 0 4px;color:#ffd21f;font-weight:800", t);
+  const curseur = (cle, nom, unite = " %") => {
+    const ligne = creer("label", "display:block;margin:7px 0"), texte = creer("span", "", "", ligne), i = creer("input", "display:block;width:100%;accent-color:#c8202a", "", ligne);
+    i.type = "range"; [i.min, i.max] = REG_BORNES[cle]; i.step = 5; if (cle === "fov") i.step = 1; i.value = REG[cle];
+    const montrer = () => { texte.textContent = `${nom} : ${REG[cle]}${unite}`; };
+    on(i, "input", () => { REG[cle] = +i.value; montrer(); garder(); }); montrer();
+  };
+  const oui = (cle, nom) => bouton(`${nom} : ${REG[cle] ? "oui" : "non"}`, REG[cle], () => { REG[cle] = !REG[cle]; garder(); remplir(); });
+  const remplir = () => {
+    const defile = panneau.scrollTop; panneau.textContent = "";
+    bouton("Fermer", true, () => fermer());
+    titre("Son");
+    curseur("volume", "Volume général"); curseur("effets", "Effets"); curseur("moteurs", "Moteurs"); curseur("ambiance", "Ambiance"); curseur("interface", "Alertes et interface");
+    titre("Commandes");
+    curseur("souris", "Sensibilité souris"); curseur("tactile", "Sensibilité au doigt"); curseur("boutons", "Taille des boutons tactiles"); oui("inverserY", "Inverser haut / bas");
+    titre("Caméra et affichage");
+    curseur("fov", "Champ de vision", "°"); curseur("lumiere", "Luminosité");
+    oui("secousses", "Secousses"); oui("inclinaison", "Caméra penchée en avion"); oui("compteur", "Compteur d’images"); oui("aide", "Aide au démarrage");
+    titre("Images par seconde");
+    for (const [v, nom] of [[0, "Illimité"], [60, "60"], [30, "30 (économie)"]]) bouton(nom, REG.fps === v, () => { REG.fps = v; garder(); remplir(); });
+    titre("Graphismes");
+    for (const [k, nom] of gfx.liste()) bouton(nom, k === gfx.choix(), () => { gfx.choisir(k); remplir(); });
+    creer("div", "margin-top:4px;opacity:.7", `${gfx.info()} · l’anticrénelage change au prochain lancement`);
+    titre("Autres");
+    gps.choisir(titre, (texte, actif, clic) => bouton(texte, actif, clic), remplir);
+    const h = histoire.action(); if (h) { titre("Histoire"); bouton(h, false, () => { fermer(); histoire.basculer(); }); }
+    titre("Remise à zéro");
+    bouton("Tout remettre par défaut", false, () => { Object.assign(REG, REG_DEFAUT); gfx.choisir("auto"); garder(); remplir(); });
+    panneau.scrollTop = defile;
+  };
+  const fermer = () => { panneau.style.display = "none"; };
+  const basculer = () => {
+    if (panneau.style.display !== "none") return fermer();
+    if (document.pointerLockElement) document.exitPointerLock();
+    remplir(); panneau.style.display = "block";
+  };
+  on(ouvrir, "click", basculer);
+  on(window, "keydown", e => { if (e.repeat || e.ctrlKey || e.metaKey) return; if (e.code === "KeyP") basculer(); else if (e.code === "Escape") fermer(); }, true);
+}
+
+// ==================== sons (fabriqués en direct, aucun fichier) ====================
+function creerSons(ac, REG) {
+  if (!ac) return { sfx() {}, ecoute() {}, moteurs() {}, ambiance() {}, boucles() {}, regler() {} };
+  const gainNode = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
+  const filtre = (type, f, to, q = 0.7) => { const n = ac.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; };
+  const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+  const sousEau = filtre("lowpass", 20000, comp);
+  const master = gainNode(0, sousEau), bus = { effets: gainNode(1, master), moteurs: gainNode(1, master), ambiance: gainNode(1, master), interface: gainNode(1, master) };
+  const regler = () => { master.gain.value = REG.volume / 100; for (const k in bus) bus[k].gain.value = REG[k] / 100; };
+  regler();
+  const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const boucleBruit = to => { const n = ac.createBufferSource(); n.buffer = noise; n.loop = true; n.connect(to); n.start(0, Math.random()); return n; };
+  // deux briques : un souffle filtré (b) et une note (n). d : durée, f → fin : fréquence, v : volume, r : retard
+  const enveloppe = (g, t, v, a, d) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.001, t + d); };
+  const b = (out, t, { d, f, fin = f, v = 1, type = "lowpass", q = 0.7, a = 0.004, r = 0 }) => {
+    const g = gainNode(0, out), flt = filtre(type, f, g, q), s = ac.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(flt);
+    t += r; enveloppe(g, t, v, a, d); flt.frequency.setValueAtTime(f, t); flt.frequency.exponentialRampToValueAtTime(Math.max(30, fin), t + d);
+    s.start(t, Math.random()); s.stop(t + d + 0.02); s.onended = () => g.disconnect();
+  };
+  const n = (out, t, { d, f, fin = f, v = 1, w = "sine", a = 0.004, r = 0 }) => {
+    const g = gainNode(0, out), o = ac.createOscillator(); o.type = w; o.connect(g);
+    t += r; enveloppe(g, t, v, a, d); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, fin), t + d);
+    o.start(t); o.stop(t + d + 0.02); o.onended = () => g.disconnect();
+  };
+  const alea = k => 1 + (Math.random() - 0.5) * k; // pas deux fois exactement le même son
+  // nom : [portée en mètres (0 = son d'interface, sans position), durée, recette]
+  const coup = (o, t, corps, clac, d) => { b(o, t, { d: 0.04, f: 5000 * alea(0.2), type: "highpass", v: clac }); b(o, t, { d, f: 2600 * alea(0.15), fin: 300, v: 0.5 }); n(o, t, { d: d * 0.8, f: corps * alea(0.1), fin: 40, v: 0.6, w: "triangle" }); b(o, t, { d: d * 2, f: 900, fin: 200, v: 0.08, r: 0.06 }); };
+  const SONS = {
+    pistolet: [25, 0.45, (o, t) => coup(o, t, 190, 0.35, 0.16)],
+    eagle: [32, 0.8, (o, t) => coup(o, t, 130, 0.5, 0.34)],
+    fusil: [35, 0.35, (o, t) => coup(o, t, 220, 0.4, 0.12)],
+    ak: [38, 0.45, (o, t) => coup(o, t, 160, 0.45, 0.17)],
+    missile: [35, 1.2, (o, t) => { b(o, t, { d: 1.1, f: 600, fin: 3200, type: "bandpass", q: 1.2, v: 0.7, a: 0.08 }); n(o, t, { d: 0.4, f: 120, fin: 45, v: 0.5 }); }],
+    boom: [70, 2.6, (o, t) => { b(o, t, { d: 0.12, f: 6000, fin: 1000, v: 1 }); n(o, t, { d: 1.2, f: 90 * alea(0.2), fin: 28, v: 1.2 }); b(o, t, { d: 2, f: 700 * alea(0.3), fin: 60, v: 1.4 }); for (let i = 0; i < 6; i++) b(o, t, { d: 0.12, f: 1500 * alea(0.8), type: "bandpass", v: 0.25, r: 0.25 + Math.random() * 1.2 }); }],
+    tonnerre: [0, 3.5, (o, t) => { b(o, t, { d: 0.25, f: 2500, fin: 300, v: 0.5, r: 0.3 }); b(o, t, { d: 2.8, f: 220, fin: 50, v: 0.9, a: 0.15, r: 0.4 }); }],
+    pas: [8, 0.14, (o, t) => { b(o, t, { d: 0.07, f: 800 * alea(0.5), fin: 200, v: 0.4 }); b(o, t, { d: 0.03, f: 3000 * alea(0.4), type: "highpass", v: 0.06 }); }],
+    nage: [10, 0.45, (o, t) => b(o, t, { d: 0.4, f: 900 * alea(0.4), fin: 2200, type: "bandpass", q: 1, v: 0.25, a: 0.08 })],
+    plouf: [18, 1, (o, t) => { b(o, t, { d: 0.6, f: 3000, fin: 300, v: 0.7 }); n(o, t, { d: 0.25, f: 220, fin: 60, v: 0.4 }); b(o, t, { d: 0.5, f: 1500, type: "highpass", v: 0.15, r: 0.2, a: 0.1 }); }],
+    saut: [10, 0.2, (o, t) => b(o, t, { d: 0.18, f: 500, fin: 1500, type: "bandpass", v: 0.3, a: 0.03 })],
+    atterrir: [12, 0.25, (o, t) => { n(o, t, { d: 0.14, f: 110, fin: 45, v: 0.6 }); b(o, t, { d: 0.18, f: 700, fin: 150, v: 0.4 }); }],
+    souffle: [10, 0.2, (o, t) => b(o, t, { d: 0.17, f: 500 * alea(0.2), fin: 1600, type: "bandpass", q: 2, v: 0.5, a: 0.05 })],
+    katana: [16, 0.5, (o, t) => { b(o, t, { d: 0.22, f: 1500, fin: 6000, type: "bandpass", q: 3, v: 0.7, a: 0.08 }); n(o, t, { d: 0.35, f: 3400, fin: 3100, v: 0.08, r: 0.08 }); }],
+    impact: [12, 0.25, (o, t) => { n(o, t, { d: 0.12, f: 150 * alea(0.3), fin: 55, v: 0.8 }); b(o, t, { d: 0.09, f: 1200, fin: 300, v: 0.6 }); }],
+    tole: [35, 0.9, (o, t) => { b(o, t, { d: 0.35, f: 2500, fin: 200, v: 0.9 }); n(o, t, { d: 0.3, f: 95, fin: 40, v: 0.8 }); for (const f of [410, 633, 987]) n(o, t, { d: 0.5 * alea(0.5), f: f * alea(0.2), w: "square", v: 0.07 }); }],
+    verre: [25, 0.8, (o, t) => { b(o, t, { d: 0.18, f: 5000, type: "highpass", v: 0.5 }); for (let i = 0; i < 9; i++) n(o, t, { d: 0.09, f: 2500 + Math.random() * 4000, v: 0.08, r: Math.random() * 0.55 }); }],
+    portiere: [10, 0.35, (o, t) => { b(o, t, { d: 0.05, f: 2000, v: 0.3 }); n(o, t, { d: 0.14, f: 140, fin: 70, v: 0.6, r: 0.12 }); b(o, t, { d: 0.09, f: 900, v: 0.5, r: 0.12 }); }],
+    klaxon: [60, 0.65, (o, t) => { for (const f of [415, 523]) n(o, t, { d: 0.6, f, w: "square", v: 0.14, a: 0.02 }); }],
+    charger: [12, 0.6, (o, t) => { b(o, t, { d: 0.05, f: 3000, type: "bandpass", q: 3, v: 0.9 }); n(o, t, { d: 0.04, f: 900, fin: 500, w: "square", v: 0.1, r: 0.02 }); b(o, t, { d: 0.07, f: 1800, type: "bandpass", q: 2, v: 0.8, r: 0.38 }); }],
+    train: [20, 1.3, (o, t) => { n(o, t, { d: 1.1, f: 180, fin: 260, w: "sawtooth", v: 0.12, a: 0.15 }); b(o, t, { d: 0.12, f: 600, v: 0.5, r: 1.1 }); }],
+    ejection: [40, 1, (o, t) => { b(o, t, { d: 0.1, f: 5000, v: 0.9 }); b(o, t, { d: 0.8, f: 800, fin: 3000, type: "bandpass", v: 0.7, r: 0.05 }); }],
+    toile: [12, 0.6, (o, t) => { b(o, t, { d: 0.5, f: 1800, fin: 300, v: 0.6, a: 0.02 }); n(o, t, { d: 0.2, f: 90, fin: 50, v: 0.4 }); }],
+    mal: [10, 0.3, (o, t) => { n(o, t, { d: 0.22, f: 210 * alea(0.25), fin: 110, w: "sawtooth", v: 0.18, a: 0.02 }); b(o, t, { d: 0.08, f: 900, v: 0.3 }); }],
+    mort: [0, 2, (o, t) => { for (const [i, f] of [220, 174, 130].entries()) n(o, t, { d: 0.9, f, fin: f * 0.94, w: "triangle", v: 0.22, r: i * 0.35, a: 0.04 }); n(o, t, { d: 1.8, f: 60, fin: 30, v: 0.5 }); }],
+    croco: [30, 1.2, (o, t) => { n(o, t, { d: 1, f: 75, fin: 50, w: "sawtooth", v: 0.35, a: 0.15 }); b(o, t, { d: 1, f: 350, fin: 150, v: 0.5, a: 0.2 }); }],
+    morsure: [15, 0.35, (o, t) => { b(o, t, { d: 0.06, f: 2500, v: 0.9 }); n(o, t, { d: 0.2, f: 100, fin: 45, v: 0.8 }); }],
+    clic: [0, 0.08, (o, t) => n(o, t, { d: 0.05, f: 1100, fin: 800, v: 0.12 })],
+    arme: [0, 0.2, (o, t) => { b(o, t, { d: 0.04, f: 2500, type: "bandpass", q: 4, v: 0.5 }); b(o, t, { d: 0.05, f: 1500, type: "bandpass", q: 4, v: 0.5, r: 0.08 }); }],
+    vide: [0, 0.1, (o, t) => b(o, t, { d: 0.04, f: 3500, type: "bandpass", q: 6, v: 0.7 })],
+    touche: [0, 0.1, (o, t) => n(o, t, { d: 0.06, f: 1900, v: 0.1, w: "triangle" })],
+    balise: [0, 0.35, (o, t) => { n(o, t, { d: 0.12, f: 880, v: 0.18 }); n(o, t, { d: 0.22, f: 1320, v: 0.18, r: 0.09 }); }],
+    mission: [0, 0.9, (o, t) => { for (const [i, f] of [523, 659, 784, 1046].entries()) n(o, t, { d: 0.35, f, w: "triangle", v: 0.18, r: i * 0.11 }); }],
+    victoire: [0, 1.6, (o, t) => { for (const [i, f] of [523, 523, 523, 659, 784, 1046].entries()) n(o, t, { d: i === 5 ? 0.7 : 0.18, f, w: "square", v: 0.08, r: i * 0.13 }); }],
+    echec: [0, 0.9, (o, t) => { for (const [i, f] of [330, 262, 196].entries()) n(o, t, { d: 0.35, f, w: "sawtooth", v: 0.09, r: i * 0.17 }); }],
+    verrou: [0, 0.25, (o, t) => { for (const r of [0, 0.09]) n(o, t, { d: 0.06, f: 1500, w: "square", v: 0.07, r }); }],
+    alarme: [0, 0.3, (o, t) => n(o, t, { d: 0.22, f: 620, w: "square", v: 0.09 })]
+  };
+  const INTERFACE = ["clic", "arme", "vide", "touche", "balise", "mission", "victoire", "echec", "verrou", "alarme", "mort"];
+  let cam = null, voix = 0;
+  const near01 = (p, reach) => cam ? 1 / (1 + ((cam.position.distanceTo(p) / reach) ** 2)) : 0;
+  const sfx = (type, p, force = 1) => {
+    const s = SONS[type]; if (!s || ac.state !== "running") return;
+    const [reach, dur, jouer] = s, ui = INTERFACE.includes(type);
+    const v = force * (reach && p ? near01(p, reach) : 1); if (v < 0.01 || (voix > 40 && !ui)) return;
+    let sortie = ui ? bus.interface : bus.effets, pan = null;
+    if (reach && p && cam && ac.createStereoPanner) { // à gauche ou à droite selon la caméra
+      const e = cam.matrixWorld.elements, dx = p.x - cam.position.x, dy = p.y - cam.position.y, dz = p.z - cam.position.z;
+      pan = ac.createStereoPanner(); pan.pan.value = Math.max(-0.8, Math.min(0.8, (dx * e[0] + dy * e[1] + dz * e[2]) / (Math.hypot(dx, dy, dz) || 1))); pan.connect(sortie); sortie = pan;
+    }
+    const g = gainNode(v, sortie); voix++;
+    jouer(g, ac.currentTime);
+    setTimeout(() => { voix--; g.disconnect(); pan?.disconnect(); }, dur * 1000 + 200);
+  };
+  // moteurs des voitures, avions, hélicos et bateaux
+  const engines = new Map();
+  const makeEngine = heli => {
+    const out = gainNode(0, bus.moteurs), chop = gainNode(heli ? 0.6 : 1, out), filter = filtre("lowpass", heli ? 380 : 900, chop);
+    const sources = [boucleBruit(gainNode(0.55, filter))];
+    const osc = ac.createOscillator(); osc.type = "sawtooth"; osc.frequency.value = heli ? 55 : 220; osc.connect(gainNode(heli ? 0.3 : 0.08, filter)); osc.start();
+    const sub = ac.createOscillator(); sub.type = "square"; sub.frequency.value = heli ? 28 : 110; sub.connect(gainNode(0.06, filter)); sub.start();
+    sources.push(osc, sub);
+    if (heli) { const lfo = ac.createOscillator(), depth = ac.createGain(); lfo.frequency.value = 12; depth.gain.value = 0.6; lfo.connect(depth); depth.connect(chop.gain); lfo.start(); sources.push(lfo); } // le « tchop tchop » du rotor
+    return { out, filter, osc, sub, sources };
+  };
+  const moteurs = list => {
+    for (const [c, e] of engines) if (!c.parent) { e.sources.forEach(s => s.stop()); e.out.disconnect(); engines.delete(c); } // véhicule retiré : on libère
+    if (ac.state !== "running") return;
+    for (const c of list) {
+      if (!c.parent) continue;
+      const u = c.userData, manned = c.visible && !!u.driver; let e = engines.get(c);
+      if (!e) { if (!manned) continue; engines.set(c, e = makeEngine(u.heli)); }
+      const t = ac.currentTime;
+      if (u.car) { const v = Math.abs(u.speed || 0), f = 38 + (v % 13) * 6 + v; e.out.gain.setTargetAtTime(manned ? 0.55 * near01(c.position, 30) : 0, t, 0.15); e.osc.frequency.setTargetAtTime(f, t, 0.08); e.sub.frequency.setTargetAtTime(f / 2, t, 0.08); e.filter.frequency.setTargetAtTime(240 + v * 14, t, 0.2); continue; }
+      e.out.gain.setTargetAtTime(manned ? (u.heli ? 0.9 : 0.7) * near01(c.position, 30) : 0, t, 0.15);
+      if (!u.heli) { const f = u.bateau ? 90 : u.thrust ? 420 : 220; e.osc.frequency.setTargetAtTime(f, t, 0.4); e.sub.frequency.setTargetAtTime(f / 2, t, 0.4); e.filter.frequency.setTargetAtTime(u.bateau ? 500 : u.thrust ? 2200 : 900, t, 0.4); }
+    }
+  };
+  // sons continus : crissement des pneus, vent de la vitesse, sirène, vagues
+  let boucle = null;
+  const boucles = ({ crisse, vitesse, sirene, mer, plongee }) => {
+    if (ac.state !== "running") return;
+    if (!boucle) {
+      boucle = { crisse: gainNode(0, bus.effets), vent: gainNode(0, bus.moteurs), sirene: gainNode(0, bus.effets), mer: gainNode(0, bus.ambiance) };
+      boucleBruit(filtre("bandpass", 2100, boucle.crisse, 9));
+      boucleBruit(filtre("lowpass", 650, boucle.vent));
+      boucleBruit(filtre("lowpass", 480, boucle.mer));
+      boucle.osc = ac.createOscillator(); boucle.osc.type = "square"; boucle.osc.connect(filtre("lowpass", 1800, boucle.sirene)); boucle.osc.start();
+    }
+    const t = ac.currentTime;
+    boucle.crisse.gain.setTargetAtTime(crisse ? 0.5 : 0, t, 0.05);
+    boucle.vent.gain.setTargetAtTime(Math.min(0.35, Math.max(0, vitesse - 8) / 140), t, 0.2);
+    boucle.sirene.gain.setTargetAtTime(sirene < 300 ? 0.09 / (1 + (sirene / 50) ** 2) : 0, t, 0.2);
+    boucle.osc.frequency.setTargetAtTime(Math.floor(t / 0.55) % 2 ? 930 : 690, t, 0.03);
+    boucle.mer.gain.setTargetAtTime(mer * (0.16 + 0.1 * Math.sin(t * 0.8)), t, 0.4);
+    sousEau.frequency.setTargetAtTime(plongee ? 500 : 20000, t, 0.1);
+  };
+  // pluie, vent, oiseaux le jour et grillons la nuit
+  let sonPluie = null, sonVent = null, chant = 0;
+  const ambiance = (jour, type) => {
+    if (ac.state !== "running") return;
+    if (!sonPluie) {
+      sonPluie = gainNode(0, bus.ambiance); boucleBruit(filtre("lowpass", 3500, sonPluie));
+      sonVent = gainNode(0, bus.ambiance); boucleBruit(filtre("lowpass", 280, sonVent));
+    }
+    const t = ac.currentTime, orage = type === "orage", pluvieux = orage || type === "pluie";
+    sonPluie.gain.setTargetAtTime(orage ? 0.22 : pluvieux ? 0.13 : 0, t, 1.5);
+    sonVent.gain.setTargetAtTime((orage ? 0.3 : 0.07) * (1 + 0.5 * Math.sin(t * 0.3)), t, 1);
+    if (type !== "clair" || t < chant) return;
+    const nuit = jour < 0.5; chant = t + (nuit ? 0.6 + Math.random() * 1.4 : 2 + Math.random() * 6);
+    const cote = ac.createStereoPanner ? ac.createStereoPanner() : null, sortie = gainNode(1, cote || bus.ambiance);
+    if (cote) { cote.pan.value = Math.random() * 1.6 - 0.8; cote.connect(bus.ambiance); }
+    const hauteur = nuit ? 4300 + Math.random() * 500 : 2600 + Math.random() * 1800;
+    for (let i = 0, k = nuit ? 4 : 2 + Math.floor(Math.random() * 3); i < k; i++) n(sortie, t, nuit ? { d: 0.035, f: hauteur, v: 0.015, r: i * 0.055 } : { d: 0.1, f: hauteur, fin: hauteur * 1.35, v: 0.03, a: 0.02, r: i * 0.14 });
+    setTimeout(() => { sortie.disconnect(); cote?.disconnect(); }, 1000);
+  };
+  return { sfx, ecoute: c => { cam = c; }, moteurs, ambiance, boucles, regler };
+}
+
 // ==================== le jeu ====================
 const CDN = "https://cdn.jsdelivr.net/npm/three@0.126.0/examples/js/";
 const load = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error(src)); }; document.head.appendChild(s); });
@@ -1418,74 +1696,19 @@ export async function openSta3(net) {
   const [quit, jumpB, punchB] = box.querySelectorAll("button"), joy = box.lastElementChild, msg = box.querySelector("#s3msg");
   const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
   let stop = false, renderer = null;
-  // ---------- son (fabriqué en direct, aucun fichier) : plus fort quand on est près ----------
-  const AC = window.AudioContext || window.webkitAudioContext, ac = AC ? new AC() : null, engines = new Map();
-  let ear = null, noise = null, master = null;
-  const gainNode = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
-  const lowpass = (f, to) => { const q = ac.createBiquadFilter(); q.type = "lowpass"; q.frequency.value = f; q.connect(to); return q; };
-  const hiss = to => { const n = ac.createBufferSource(); n.buffer = noise; n.loop = true; n.connect(to); n.start(); return n; };
-  const near01 = (p, reach) => ear ? 1 / (1 + ((ear.distanceTo(p) / reach) ** 2)) : 0;
+  // ---------- son (fabriqué en direct, aucun fichier) : voir creerSons ----------
+  const REG = lireReglages();
+  const AC = window.AudioContext || window.webkitAudioContext, ac = AC ? new AC() : null;
+  if (ac) { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {} } // iPhone : son même en mode silencieux
+  const sons = creerSons(ac, REG), sfx = sons.sfx;
   if (ac) {
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {} // iPhone : son même en mode silencieux
-    const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination); master = gainNode(0.8, comp);
-    noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
-    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const wake = () => { if (ac.state !== "running" && ac.state !== "closed") ac.resume().catch(() => {}); };
     ["pointerdown", "touchend", "keydown"].forEach(ev => on(document, ev, wake, true));
     on(document, "visibilitychange", () => { if (document.hidden) ac.suspend().catch(() => {}); else wake(); });
     off.push(() => { try { if (navigator.audioSession) navigator.audioSession.type = "auto"; } catch {} ac.close().catch(() => {}); });
     wake();
   }
-  const BANG = { tir: [0.18, 2600, 0.5, 25], missile: [1.1, 1400, 0.45, 35], boom: [1.8, 500, 1.4, 70], charge: [0.25, 3500, 0.5, 12], pas: [0.09, 900, 0.35, 8] }; // durée, filtre, volume, portée
-  const sfx = (type, p) => {
-    if (!ac || ac.state !== "running") return;
-    const [dur, f, vol, reach] = BANG[type], v = vol * near01(p, reach); if (v < 0.005) return;
-    const t = ac.currentTime, g = gainNode(v, master), q = lowpass(f, g), n = hiss(q);
-    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    q.frequency.exponentialRampToValueAtTime(f / 5, t + dur); n.stop(t + dur);
-    n.onended = () => g.disconnect();
-  };
-  const makeEngine = heli => {
-    const out = gainNode(0, master), chop = gainNode(heli ? 0.6 : 1, out), filter = lowpass(heli ? 380 : 900, chop);
-    hiss(filter);
-    const osc = ac.createOscillator(); osc.type = "sawtooth"; osc.frequency.value = heli ? 55 : 220; osc.connect(gainNode(heli ? 0.3 : 0.08, chop)); osc.start();
-    if (heli) { const lfo = ac.createOscillator(), depth = ac.createGain(); lfo.frequency.value = 12; depth.gain.value = 0.6; lfo.connect(depth); depth.connect(chop.gain); lfo.start(); } // le « tchop tchop » du rotor
-    return { out, filter, osc };
-  };
-  const engineSound = list => {
-    if (!ac || ac.state !== "running") return;
-    for (const c of list) {
-      const u = c.userData; let e = engines.get(c); if (!e) engines.set(c, e = makeEngine(u.heli));
-      const t = ac.currentTime, manned = c.visible && !!u.driver;
-      if (u.car) { const v = Math.abs(u.speed || 0); e.out.gain.setTargetAtTime(manned ? 0.5 * near01(c.position, 30) : 0, t, 0.15); e.osc.frequency.setTargetAtTime(40 + (v % 13) * 6 + v, t, 0.1); e.filter.frequency.setTargetAtTime(220 + v * 12, t, 0.2); continue; }
-      e.out.gain.setTargetAtTime(manned ? (u.heli ? 0.9 : 0.7) * near01(c.position, 30) : 0, t, 0.15);
-      if (!u.heli) { e.osc.frequency.setTargetAtTime(u.thrust ? 420 : 220, t, 0.4); e.filter.frequency.setTargetAtTime(u.thrust ? 2200 : 900, t, 0.4); }
-    }
-  };
-  // ---------- ambiance : pluie, vent et oiseaux selon la météo et l'heure ----------
-  let sonPluie = null, sonVent = null, oiseau = 0;
-  const ambianceSonore = jour => {
-    if (!ac || ac.state !== "running") return;
-    if (!sonPluie) {
-      sonPluie = gainNode(0, master); hiss(lowpass(3500, sonPluie));
-      sonVent = gainNode(0, master); hiss(lowpass(280, sonVent));
-    }
-    const t = ac.currentTime, orage = meteoType === "orage", pluvieux = orage || meteoType === "pluie";
-    sonPluie.gain.setTargetAtTime(orage ? 0.22 : pluvieux ? 0.13 : 0, t, 1.5);
-    sonVent.gain.setTargetAtTime((orage ? 0.3 : 0.07) * (1 + 0.5 * Math.sin(t * 0.3)), t, 1);
-    if (meteoType !== "clair" || jour < 0.5 || t < oiseau) return;
-    oiseau = t + 2 + Math.random() * 6; // un petit chant de 2 à 4 notes, à gauche ou à droite
-    const cote = ac.createStereoPanner ? ac.createStereoPanner() : null, sortie = gainNode(1, cote || master);
-    if (cote) { cote.pan.value = Math.random() * 1.6 - 0.8; cote.connect(master); }
-    const note = 2600 + Math.random() * 1800;
-    for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) {
-      const o = ac.createOscillator(), g = gainNode(0, sortie), d = t + i * 0.14;
-      o.frequency.setValueAtTime(note, d); o.frequency.exponentialRampToValueAtTime(note * 1.35, d + 0.08); o.connect(g);
-      g.gain.setValueAtTime(0, d); g.gain.linearRampToValueAtTime(0.03, d + 0.02); g.gain.linearRampToValueAtTime(0, d + 0.1);
-      o.start(d); o.stop(d + 0.11); o.onended = () => g.disconnect();
-    }
-    setTimeout(() => { sortie.disconnect(); cote?.disconnect(); }, 1000);
-  };
+  on(box, "pointerdown", e => { if (e.target.tagName === "BUTTON") sfx("clic"); });
   let leave = () => {};
   const close = () => { try { localStorage.removeItem(REPRISE); } catch {} leave(); stop = true; running = false; off.forEach(f => f()); if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } box.remove(); };
   quit.onclick = close;
@@ -1511,15 +1734,30 @@ export async function openSta3(net) {
     const loader = new THREE.GLTFLoader();
     // Téléphone : peu de modèles à la fois, sinon le navigateur manque de mémoire et recharge la page
     const mobile = navigator.maxTouchPoints > 0;
+    const ua = navigator.userAgent, apple = /iP(hone|ad|od)/.test(ua) || (/Safari/.test(ua) && !/Chrom|Android/.test(ua)) || (mobile && /Mac/.test(ua));
+    const mates = gltf => { // Safari : matières mates, sans reflets (qui virent au noir quand la mémoire manque)
+      const faites = new Map();
+      for (const sc of gltf.scenes) sc.traverse(o => {
+        if (!o.isMesh) return;
+        const mat = m => {
+          if (!m.isMeshStandardMaterial) return m;
+          const k = m.uuid + !!o.isSkinnedMesh;
+          if (!faites.has(k)) faites.set(k, new THREE.MeshLambertMaterial({ name: m.name, color: m.color, map: m.map, transparent: m.transparent, opacity: m.opacity, side: m.side, vertexColors: m.vertexColors, alphaTest: m.alphaTest, emissive: m.emissive, emissiveMap: m.emissiveMap, skinning: !!o.isSkinnedMesh, morphTargets: !!o.geometry.morphAttributes.position }));
+          return faites.get(k);
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(mat) : mat(o.material);
+      });
+    };
+    const maxTex = mobile ? 1024 : 2048;
     // seules les très grandes images (plus de 2048 px) sont réduites
     const alleger = gltf => {
       const faites = new Map();
       for (const sc of gltf.scenes) sc.traverse(o => {
         for (const m of [].concat(o.material || [])) for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap"]) {
           const t = m[k], img = t && t.image, max = img ? Math.max(img.width, img.height) : 0;
-          if (!(max > 2048)) continue;
+          if (!(max > maxTex)) continue;
           if (!faites.has(img)) {
-            const c = document.createElement("canvas"); c.width = Math.round(img.width * 2048 / max); c.height = Math.round(img.height * 2048 / max);
+            const c = document.createElement("canvas"); c.width = Math.round(img.width * maxTex / max); c.height = Math.round(img.height * maxTex / max);
             c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); faites.set(img, c);
           }
           t.image = faites.get(img); t.needsUpdate = true;
@@ -1532,7 +1770,7 @@ export async function openSta3(net) {
     const get = u => new Promise((ok, ko) => {
       const fin = () => { places++; suivant(); };
       const rate = e => { octets.delete(adresse(u)); fin(); ko(e); };
-      attente.push(() => telecharger(u).then(b => loader.parse(b, THREE.LoaderUtils.extractUrlBase(adresse(u)), g => { octets.delete(adresse(u)); if (mobile) try { alleger(g); } catch {} fin(); ok(g); }, rate)).catch(rate));
+      attente.push(() => telecharger(u).then(b => loader.parse(b, THREE.LoaderUtils.extractUrlBase(adresse(u)), g => { octets.delete(adresse(u)); if (mobile) try { alleger(g); } catch {} if (apple) try { mates(g); } catch {} fin(); ok(g); }, rate)).catch(rate));
       suivant();
     });
     const etapes = [], etape = nom => etapes.push(`${nom} ${((performance.now() - t0) / 1000).toFixed(1)}`);
@@ -1662,6 +1900,8 @@ export async function openSta3(net) {
     renderer.setPixelRatio(Math.min(mobile ? 1 : 1.5, devicePixelRatio)); renderer.shadowMap.enabled = true;
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;margin:0;border:0;border-radius:0";
     box.prepend(renderer.domElement);
+    on(renderer.domElement, "webglcontextlost", e => { e.preventDefault(); msg.style.display = ""; msg.textContent = "Mémoire saturée, image en cours de récupération…"; });
+    on(renderer.domElement, "webglcontextrestored", () => { msg.style.display = "none"; });
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc4e8);
     const cam = new THREE.PerspectiveCamera(60, 1, 0.8, 9000);
     const hemi = new THREE.HemisphereLight(0xffffff, 0x555560, 0.85); scene.add(hemi);
@@ -1701,7 +1941,7 @@ export async function openSta3(net) {
       dome.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, dome.matrixWorld);
       if (scene.background && scene.background.isColor) u.horizon.value.copy(scene.background);
       u.soleil.value.set(0.6, 0.12 + 0.5 * jour, 0.45).normalize(); u.jour.value = jour; u.temps.value = performance.now() / 1000;
-      if (Math.abs(jour - jourReflet) > 0.2) { // reflets recalculés quand la lumière change
+      if (!apple && Math.abs(jour - jourReflet) > 0.2) { // reflets recalculés quand la lumière change
         jourReflet = jour;
         setTimeout(() => { const ancien = reflet; reflet = pmrem.fromScene(sceneReflet, 0.02); scene.environment = reflet.texture; if (ancien) ancien.dispose(); }, 0);
       }
@@ -1903,8 +2143,8 @@ export async function openSta3(net) {
     const recolor = (mat, style) => {
       const cle = mat.map.uuid + style.join(), deja = teintes.get(cle);
       if (deja) { const m = mat.clone(); m.map = deja; return m; }
-      const img = mat.map.image, cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
-      const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
+      const img = mat.map.image, cv = document.createElement("canvas"); const k = Math.min(1, (mobile || apple ? 512 : 1024) / Math.max(img.width, img.height)); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0, cv.width, cv.height);
       const px = cx.getImageData(0, 0, cv.width, cv.height), a = px.data, [order, light] = style;
       for (let i = 0; i < a.length; i += 4) {
         const c = [a[i], a[i + 1], a[i + 2]];
@@ -2000,7 +2240,7 @@ export async function openSta3(net) {
       part(new THREE.ConeGeometry(0.16, 0.45, 10), 0xc8202a, 1.07).rotation.x = Math.PI / 2;
       part(new THREE.BoxGeometry(0.75, 0.04, 0.35), 0x40464d, -0.65); part(new THREE.BoxGeometry(0.04, 0.75, 0.35), 0x40464d, -0.65);
       m.position.copy(from); m.lookAt(to);
-      const life = 0.2 + from.distanceTo(to) / 100; effect(m, life);
+      const life = 0.2 + from.distanceTo(to) / 100; m.userData.jetable = true; effect(m, life);
       Object.assign(fx[fx.length - 1], { from: from.clone(), to: to.clone(), total: life, done, ease: 1.7, trail: 0 });
     };
     const reload = (who, v, L1) => { // 2,4 s : la main prend une roquette à la hanche, puis l'enfile dans le tube
@@ -2052,7 +2292,8 @@ export async function openSta3(net) {
     const out = []; let fxSeq = 0, fxDirty = false, fxSent = 0;
     const share = (type, a, b) => { const r = v => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)]; out.push([++fxSeq, type, r(a), b ? r(b) : 0]); if (out.length > 12) out.shift(); fxDirty = true; };
     const effect = (mesh, life) => { scene.add(mesh); fx.push({ mesh, life }); };
-    const tracer = (from, to) => (plus?.tir(from, to), sfx("tir", from), fire(from.clone(), 0.18, 0xffe08a, 0.06), effect(new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: 0xffdd66 })), 0.07));
+    const ARME_SON = { 1: "pistolet", 2: "eagle", 3: "fusil", 4: "ak", 5: "pistolet", 7: "ak" };
+    const tracer = (from, to, w = 1) => (plus?.tir(from, to), sfx(ARME_SON[w] || "pistolet", from), fire(from.clone(), 0.18, 0xffe08a, 0.06), effect(new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: 0xffdd66 })), 0.07));
     let shake = 0;
     const boom = at => {
       sfx("boom", at);
@@ -2172,7 +2413,7 @@ export async function openSta3(net) {
       if (trafic?.voiture) { if (Math.abs(trafic.voiture.v) < 5 && !trafic.voiture.enAir) quitterAuto(); else if (ko <= 0) sauterEnMarche(); return; }
       if (roule) return;
       if (!ride && !near() && ko <= 0 && !climb) { if (trafic?.monter(P)) { camRy = P.ry; punchT = 0; struck = true; firing = false; setAim(false); chute = false; } return; }
-      if (ride) { if (!canExit()) return; const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.userData.to = null; ride = null; pubVeh(k); P.x += Math.cos(P.ry) * 3; P.z -= Math.sin(P.ry) * 3; speed3 = vy = 0; return; }
+      if (ride) { if (!canExit()) return; const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.userData.to = null; ride = null; pubVeh(k); P.x += Math.cos(P.ry) * 3; P.z -= Math.sin(P.ry) * 3; speed3 = jp = roll = vy = 0; return; }
       const j = near(); if (!j || ko > 0 || climb) return; j.userData.driver = uid; j.userData.to = null; ride = j; delete j.userData.plv; speed3 = jp = vy = 0; P.x = j.position.x; P.z = j.position.z; P.y = j.position.y; P.ry = j.rotation.y;
     };
     // pilotage façon GTA : manche à gauche/droite = roulis (l'avion tourne en s'inclinant), bas = cabrer, haut = piquer
@@ -2273,7 +2514,7 @@ export async function openSta3(net) {
       const u = ride.userData;
       if (u.side) { if (!u.heli && u.side !== side) crash(); return; }
       const tip = new THREE.Vector3(P.x + Math.cos(P.ry) * side * 3, P.y + 1.3, P.z - Math.sin(P.ry) * side * 3);
-      fire(tip, 0.8, 0xffaa22, 0.4); if (!u.heli) debris(tip); share(u.heli ? "h" : "w", tip);
+      fire(tip, 0.8, 0xffaa22, 0.4); if (!u.heli) debris(tip); share(u.heli ? "h" : "w", tip); sfx("tole", tip);
       setWing(ride, side);
     };
     const wingTouches = () => {
@@ -2352,6 +2593,7 @@ export async function openSta3(net) {
       ride.position.set(P.x, P.y, P.z); ride.rotation.set(-jp, P.ry, roll);
       if (rough || (speed3 > 20 && blocked({ x: P.x, y: P.y + 0.5, z: P.z }))) return crash();
       if (air && P.y <= under && !water && !map.onRunway(P.x, P.z) && !(Math.abs(P.x) <= 30 && Math.abs(P.z) <= 30)) damageCraft(1); // posé hors piste
+      if (!ride) return; // l’appareil vient de s’écraser
       if (thrust && (flame -= dt) <= 0) { flame = 0.03; fire(new THREE.Vector3(P.x - Math.sin(P.ry) * Math.cos(jp) * 4.6, P.y + 1.3 - Math.sin(jp) * 4.6, P.z - Math.cos(P.ry) * Math.cos(jp) * 4.6), 0.28, 0x66aaff, 0.07); } // postcombustion
       const side = wingTouches(); if (side) damageCraft(side);
     };
@@ -2364,7 +2606,7 @@ export async function openSta3(net) {
       return best;
     };
     const missile = () => {
-      const now = performance.now(); if (now - missileAt < 500) return; if ((ride.userData.ammo ?? 8) <= 0) return; ride.userData.ammo = (ride.userData.ammo ?? 8) - 1; missileAt = now; punches++; wing = -wing;
+      const now = performance.now(); if (now - missileAt < 500) return; if ((ride.userData.ammo ?? 8) <= 0) { missileAt = now; return sfx("vide"); } ride.userData.ammo = (ride.userData.ammo ?? 8) - 1; missileAt = now; punches++; wing = -wing;
       const f = new THREE.Vector3(Math.sin(P.ry) * Math.cos(jp), Math.sin(jp), Math.cos(P.ry) * Math.cos(jp)), from = new THREE.Vector3(P.x - Math.cos(P.ry) * 2.5 * wing, P.y + 1, P.z + Math.sin(P.ry) * 2.5 * wing).addScaledVector(f, 2);
       let d = 1; while (d < 160 && from.y + f.y * d > relief(from.x + f.x * d, from.z + f.z * d)) d++;
       const to = lock ? lock.clone().setY(lock.y + 1) : from.clone().addScaledVector(f, d);
@@ -2423,6 +2665,7 @@ export async function openSta3(net) {
     if (stop) return;
     let punchT = 0, punchN = "Punch_Jab", struck = true;
     const punch = () => {
+      if (histoire.cine) return;
       if (ride) return ride.userData.bateau || ride.userData.liner ? undefined : missile(); // pas de missiles sur un avion de ligne
       if (climb || roule || punchT > 0 || ko > 0 || trafic.voiture) return;
       if (!useAmmo()) return;
@@ -2475,7 +2718,8 @@ export async function openSta3(net) {
         if (best !== null) { end = from.clone().addScaledVector(f, near); list = []; hitCraft(best, ARMS[wi][1] / 2); fire(end, 0.25, 0xffcc55, 0.12); }
       }
       if (wi === 5) { me3.reload = performance.now() + 2400; list = targets.filter(o => Math.hypot(o.p.x - end.x, o.p.z - end.z) < 4); }
-      else if (gun) { list = list.slice(0, 1); tracer(muzzle, end); share("t", muzzle, end); }
+      else if (gun) { list = list.slice(0, 1); tracer(muzzle, end, w); share("t", muzzle, end); }
+      else if (!gun) sfx(w === 6 ? "katana" : "souffle", from);
       const amount = o => {
         if (w === 5) return blast(ARMS[5][1], 6, Math.hypot(o.p.x - end.x, o.p.z - end.z));
         // en visant, la zone dépend de l'endroit touché ; sans viser, elle est tirée au sort
@@ -2483,6 +2727,7 @@ export async function openSta3(net) {
       };
       const hits = list.map(o => ({ id: o.id, k: o.k, ped: o.ped, auto: o.auto, n: amount(o), cote: o.auto !== undefined ? vise(o, w === 5 ? end : from) : 0 })); // calculé au moment du tir
       const apply = () => {
+        if (hits.length && w !== 5) { sfx(gun ? "touche" : "impact", end); if (w === 6) sfx("impact", end); }
         for (const o of hits) if (o.id) { dealt[o.id] = (dealt[o.id] || 0) + o.n; set(R(`sta3hits/${CODE}/${o.id}/${uid}`), { s: SESS, n: dealt[o.id], t: Date.now() }).catch(fail); }
         hits.forEach(o => { if (o.ped !== undefined) hurtPed(o.ped, o.n); if (o.auto !== undefined) hurtCar(o.auto, o.n, o.cote); });
         hurtCivils(hits.filter(o => o.k !== undefined).map(o => [o.k, o.n]));
@@ -2531,10 +2776,10 @@ export async function openSta3(net) {
         if (q.ht !== q.seenHt) { q.seenHt = q.ht; play(q, q.ht % 2 ? "Hit_Chest" : "Hit_Head"); }
         const gunner = q.gun && q.gun < 6;
         if (q.sw !== q.seenSw) {
-          q.seenSw = q.sw; if (!gunner) play(q, "Punch_Jab"); if (q.who === uid) q.blow = 0.3;
+          q.seenSw = q.sw; if (!gunner) { play(q, "Punch_Jab"); sfx(q.gun === 6 ? "katana" : "souffle", r); } if (q.who === uid) q.blow = 0.3;
           const p = players().find(o => o.id === q.who);
           q.k = q.gun ? 1 : 0;
-          if (gunner && p) { const from = new THREE.Vector3(r.x, r.y + 1.35, r.z), to = new THREE.Vector3(p.x, p.y + 1.1, p.z); tracer(from, to); if (q.gun === 5) { q.reload = performance.now() + 2400; launch(from, to, () => boom(to)); } }
+          if (gunner && p) { const from = new THREE.Vector3(r.x, r.y + 1.35, r.z), to = new THREE.Vector3(p.x, p.y + 1.1, p.z); tracer(from, to, q.gun); if (q.gun === 5) { q.reload = performance.now() + 2400; launch(from, to, () => boom(to)); } }
         }
         if (q.blow > 0 && (q.blow -= dt) <= 0 && ko <= 0 && !climb && Math.abs(P.y - r.y) < 1 && Math.hypot(P.x - r.x, P.z - r.z) < (gunner ? 10 : q.gun === 6 ? 2 : 1.5)) damage(damageFor(q.gun || 0, randomZone()));
         q.fall = q.down > 0 ? q.fall + (1 - q.fall) * Math.min(1, dt * 7) : 0;
@@ -2562,7 +2807,7 @@ export async function openSta3(net) {
     let shield = 0, hp = 100, hurt = 0, ko = 0, fall = 0, regen = 0;
     const damage = n => {
       if (ko > 0 || shield > 0) return;
-      hp = Math.max(0, hp - n); hurt = 0.35; regen = 5;
+      hp = Math.max(0, hp - n); hurt = 0.35; regen = 5; sfx(hp ? "mal" : "mort", hp ? P : null);
       const act = acts.Hit_Chest; if (act) { act.reset().setLoop(THREE.LoopOnce); act.play(); }
       if (!hp) { ko = 4; punchT = 0; }
     };
@@ -2587,9 +2832,9 @@ export async function openSta3(net) {
     // ---------- multijoueur : chemins Firebase propres à STA III (sta3players, sta3hits) ----------
     const { get: dbGet, R, set, remove, onValue, onDisconnect, uid, name } = net, CODE = "MAIN", SESS = Math.floor(Math.random() * 1e9);
     const mine = `sta3players/${CODE}/${uid}`, remotes = new Map(), dealt = {}, seen = {};
-    const fail = e => { console.warn("[STA III] réseau", e); msg.textContent = "Multijoueur refusé par Firebase"; };
+    const fail = e => { console.warn("[STA III] réseau", e); msg.textContent = "Multijoueur refusé par Firebase"; msg.style.display = ""; };
     onDisconnect(R(mine)).remove(); onDisconnect(R(`sta3hits/${CODE}/${uid}`)).remove();
-    const drop = id => { trafic?.distante(id, null); const q = remotes.get(id); if (q) { scene.remove(q.root); if (q.jet) scene.remove(q.jet); if (q.heli) scene.remove(q.heli); if (q.gunMesh) scene.remove(q.gunMesh); remotes.delete(id); } };
+    const drop = id => { trafic?.distante(id, null); const q = remotes.get(id); if (q) { scene.remove(q.root); if (q.jet) scene.remove(q.jet); if (q.heli) scene.remove(q.heli); if (q.gunMesh) scene.remove(q.gunMesh); if (q.spare) scene.remove(q.spare); remotes.delete(id); } };
     const newRemote = label => {
       const body = THREE.SkeletonUtils.clone(man.scene), root = new THREE.Group(), tilt = new THREE.Group(), mx = new THREE.AnimationMixer(body), a = {};
       body.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
@@ -2609,7 +2854,7 @@ export async function openSta3(net) {
         if (!q) { q = newRemote(String(d.n || "owner")); q.love = String(d.n || "").trim().toLowerCase() === "lele"; remotes.set(id, q); q.root.position.set(d.x, d.y || 0, d.z); }
         if (q.to && q.to.t !== d.t) q.at = performance.now();
         const shots = Math.floor((d.vc % 1e7) / 10), held = d.vc % 10 === 8 ? 7 : d.vc % 10;
-        if (q.punch !== null && shots !== q.punch) { q.swing = 0.45; q.k = 1; if (held === 5) q.reload = performance.now() + 2400; }
+        if (q.punch !== null && shots !== q.punch) { q.swing = 0.45; q.k = 1; if (held === 5) q.reload = performance.now() + 2400; if (held === 0 || held === 6) sfx(held ? "katana" : "souffle", q.root.position); }
         q.punch = shots; q.to = d;
       }
     }, fail);
@@ -2641,7 +2886,7 @@ export async function openSta3(net) {
         q.root.rotation.y += Math.atan2(Math.sin(d.ry - q.root.rotation.y), Math.cos(d.ry - q.root.rotation.y)) * k;
         q.swing = Math.max(0, q.swing - dt); q.fall += ((d.d ? 1 : 0) - q.fall) * Math.min(1, dt * 5);
         q.tilt.rotation.x = -q.fall * Math.PI / 2; q.tilt.position.y = q.fall * 0.14;
-        const move = d.y > 0.05 && d.s > 0 && Math.abs(d.y - p.y) > 0.05 ? "Jump_Loop" : d.s > 4 ? "Sprint_Loop" : d.s > 0.2 ? "Walk_Loop" : "Idle_Loop";
+        const move = d.y - floorAt(d.x, d.z, d.y + 0.5) > 0.4 ? "Jump_Loop" : d.s > 4 ? "Sprint_Loop" : d.s > 0.2 ? "Walk_Loop" : "Idle_Loop";
         const punchName = Math.floor((d.vc % 1e7) / 10) % 2 ? "Punch_Jab" : "Punch_Cross";
         if (q.swing > 0.4 && q.a[punchName]) { q.a[punchName].reset().setLoop(THREE.LoopOnce); q.a[punchName].play(); }
         for (const n in q.a) q.a[n].setEffectiveWeight(n.startsWith("Punch") ? (q.swing > 0 && n === punchName ? 8 : 0) : n === move ? 1 : 0);
@@ -2689,11 +2934,12 @@ export async function openSta3(net) {
           for (const [n, type, a, b] of list) {
             if (n <= last) continue;
             const from = new THREE.Vector3(...a), to = b ? new THREE.Vector3(...b) : null;
-            if (type === "t") tracer(from, to);
+            if (type === "t") { const h = remotes.get(id)?.to?.vc % 10; tracer(from, to, h === 8 ? 7 : h); }
+            else if (type === "k") sfx("klaxon", from);
             else if (type === "m") launch(from, to, () => boom(to));
             else if (type === "M") launchMissile(from, to, () => boom(to));
             else if (type === "c") { boom(from); for (let k = 0; k < 4; k++) fire(from.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 2, (Math.random() - 0.5) * 4)), 1.2, 0x333333, 3); }
-            else if (type === "r") sfx("charge", from);
+            else if (type === "r") sfx("charger", from);
             else if (type === "v") trafic?.abimer(a[0], a[1], a[2]);
             else if (type === "p") trafic?.toucher(a[0], a[1], (Date.now() + skew) / 1000);
             else { fire(from, 0.8, 0xffaa22, 0.4); if (type === "w") debris(from); }
@@ -2719,14 +2965,14 @@ export async function openSta3(net) {
       cam.position.set(x, Math.max(floorAt(x, z, P.y + 1.2 + Math.sin(e) * r) + 0.8, P.y + 1.2 + Math.sin(e) * r), z); cam.lookAt(P.x, P.y + 1.2, P.z);
     };
     const borne = v => Math.max(-1.5, Math.min(1.5, v)); // juste avant la verticale, pour ne pas retourner l’image
-    const regarder = (x, y) => { if (ride || trafic.voiture) { orbX -= x; orbY = borne(orbY + y); } else { yaw -= x; pitch = borne(pitch + y); } };
+    const regarder = (x, y, k = REG.tactile / 100) => { x *= k; y *= REG.inverserY ? -k : k; if (ride || trafic.voiture) { orbX -= x; orbY = borne(orbY + y); } else { yaw -= x; pitch = borne(pitch + y); } };
     const ground = () => map.around(P.x, P.z, P.y).reduce((t, b) => b.h <= P.y + 0.3 && map.inside(b, P.x, P.z) ? Math.max(t, b.h) : t, floorAt(P.x, P.z, P.y));
     let plongeur = false;
     const plongeB = el("left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));padding:10px 16px;border-radius:10px;background:#0a3a5ccc;color:#fff;font:700 13px sans-serif;display:none;touch-action:none", "PLONGER (C)");
     on(plongeB, "pointerdown", () => { plongeur = true; }); for (const e of ["pointerup", "pointercancel"]) on(window, e, () => { plongeur = false; });
     const voile = el("inset:0;background:#06405e88;pointer-events:none;display:none;z-index:1");
-    const jump = () => { if (!ride && !trafic.voiture && !climb && !roule && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; } };
-    on(window, "keydown", e => { if (e.ctrlKey || e.metaKey) return; e.stopPropagation(); e.preventDefault(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
+    const jump = () => { if (!ride && !trafic.voiture && !climb && !roule && ko <= 0 && P.y <= ground() + 0.02) { P.vy = 6.9; sfx("saut", P); } };
+    on(window, "keydown", e => { if (e.ctrlKey || e.metaKey || /^F\d+$/.test(e.code)) return; e.stopPropagation(); e.preventDefault(); keys[e.code] = true; if (e.code === "Space" && !e.repeat) jump(); if (e.code === "KeyF" && !e.repeat) punch(); }, true);
     on(window, "keyup", e => { keys[e.code] = false; }, true);
     const maintien = (bouton, etat) => { // vrai tant que le doigt posé sur CE bouton n'est pas levé
       const doigts = new Set(), fin = e => { if (doigts.delete(e.pointerId) && !doigts.size) etat(false); };
@@ -2783,11 +3029,11 @@ export async function openSta3(net) {
       else { braking = false; lock = null; roll = 0; cross.style.left = cross.style.top = "50%"; cross.style.borderColor = "#fff"; arm(wi); }
     };
     const nbArmes = net.owner ? ARMS.length : ARMS.length - 1; // l’AK-47 OG est la dernière
-    const arm = i => { if (ride) return; wi = i % nbArmes; armB.textContent = ARMS[wi][0] + " ›"; punchB.textContent = wi === 0 ? "COUP" : wi === 6 ? "LAME" : "TIR"; };
+    const arm = i => { if (ride) return; const avant = wi; wi = (i || 0) % nbArmes; if (wi !== avant) sfx("arme"); armB.textContent = ARMS[wi][0] + " ›"; punchB.textContent = wi === 0 ? "COUP" : wi === 6 ? "LAME" : "TIR"; };
     on(armB, "pointerdown", () => arm(wi + 1)); arm(0);
     on(window, "keydown", e => { const n = /^(Digit|Numpad)([1-8])$/.exec(e.code); if (n && n[2] <= nbArmes) arm(n[2] - 1); if (e.code === "KeyF") firing = true; }, true);
     on(window, "keyup", e => { if (e.code === "KeyF") firing = false; }, true);
-    const stick = e => { const r = joy.getBoundingClientRect(); jx = (e.clientX - r.left - 60) / 50; jy = (e.clientY - r.top - 60) / 50; const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; } };
+    const stick = e => { const r = joy.getBoundingClientRect(); jx = (e.clientX - r.left - r.width / 2) / (r.width * 5 / 12); jy = (e.clientY - r.top - r.height / 2) / (r.height * 5 / 12); const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; } };
     on(joy, "pointerdown", e => { jid = e.pointerId; joy.setPointerCapture(jid); stick(e); });
     on(joy, "pointermove", e => { if (e.pointerId === jid) stick(e); });
     const end = e => { if (e.pointerId === jid) { jid = null; jx = jy = 0; } if (e.pointerId === cid) cid = null; };
@@ -2821,34 +3067,28 @@ export async function openSta3(net) {
         scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const t of [m.map, m.normalMap, m.roughnessMap])
           if (t && t.image && t.anisotropy !== n) { t.anisotropy = n; t.needsUpdate = true; } });
       };
-      const info = () => { const t = `Rendu : ${Math.round(W * ratio)} × ${Math.round(H * ratio)}`; if (t !== vu) etat.textContent = vu = t; };
+      const info = () => { vu = `Rendu : ${Math.round(W * ratio)} × ${Math.round(H * ratio)}`; };
       const appliquer = () => {
         const [, vise, ombre] = Q[choix];
         poser(Math.min(vise || (mobile ? 1 : 1.5), natif()));
-        const taille = Math.min(ombre, mobile ? 2048 : 4096, renderer.capabilities.maxTextureSize);
+        const taille = Math.min(ombre, apple && choix === "auto" ? 0 : mobile ? 2048 : 4096, renderer.capabilities.maxTextureSize);
         sun.castShadow = taille > 0;
         if (taille && sun.shadow.mapSize.x !== taille) { sun.shadow.mapSize.setScalar(taille); sun.shadow.map?.dispose(); sun.shadow.map = null; }
         textures(); info();
-        for (const [k, b] of boutons) b.style.background = k === choix ? "#c8202a" : "#333";
       };
-      const ouvrir = el("right:12px;top:calc(124px + env(safe-area-inset-top));padding:8px 12px;border-radius:8px;background:#000a;color:#fff;font:700 13px sans-serif", "GRAPHISMES");
-      const menu = el("right:12px;top:calc(164px + env(safe-area-inset-top));width:200px;padding:10px;border-radius:10px;background:#000d;color:#fff;font:13px sans-serif;display:none;z-index:7");
-      const boutons = Object.entries(Q).map(([k, [nom]]) => {
-        const b = document.createElement("button"); b.textContent = nom; b.style.cssText = "display:block;width:100%;margin:4px 0;padding:8px;border:1px solid #fff6;border-radius:6px;background:#333;color:#fff;font-weight:700";
-        menu.appendChild(b); on(b, "pointerdown", e => { e.stopPropagation(); choix = k; try { localStorage.setItem(CLE, k); } catch {} appliquer(); }); return [k, b];
-      });
-      const etat = document.createElement("div"), note = document.createElement("div"); note.textContent = "L’anticrénelage change au prochain lancement."; note.style.opacity = "0.7"; menu.append(etat, note);
-      on(ouvrir, "pointerdown", () => { menu.style.display = menu.style.display === "none" ? "block" : "none"; });
       appliquer();
       for (const ms of [8000, 30000]) setTimeout(() => { if (!stop) textures(); }, ms); // modèles chargés après coup
       let w0 = W, h0 = H;
-      return { tick(now) {
+      return {
+        liste: () => Object.entries(Q).map(([k, [nom]]) => [k, nom]), choix: () => choix, info: () => vu,
+        choisir(k) { choix = k; try { localStorage.setItem(CLE, k); } catch {} appliquer(); },
+        tick(now) {
         if (W !== w0 || H !== h0) { w0 = W; h0 = H; appliquer(); }
         const d = now - avant; avant = now;
         if (choix !== "auto" || d > 250) return; // onglet masqué ou gros à-coup : ignoré
         somme += d; if (++images < 120) return;
         const fps = 1000 * images / somme; images = somme = 0;
-        const r = fps < 45 ? Math.max(0.7, ratio * 0.85) : fps > 57 ? Math.min(natif(), ratio * 1.08) : ratio;
+        const cible = REG.fps || 60, r = fps < cible * 0.75 ? Math.max(0.65, ratio * 0.85) : fps > cible * 0.95 ? Math.min(natif(), ratio * 1.08) : ratio;
         if (Math.abs(r - ratio) > 0.02) { poser(r); info(); }
       } };
     })();
@@ -2874,7 +3114,15 @@ export async function openSta3(net) {
     persist();
     on(window, "pagehide", persist); on(document, "visibilitychange", persist);
     if (navigator.serviceWorker) on(navigator.serviceWorker, "message", e => { if (e.data && e.data.type === "sw-update") persist(); });
-    const histoire = creerHistoire({ THREE, scene, el, on, map, cam, npcs,
+    const histoire = creerHistoire({ THREE, scene, el, on, map, cam, npcs, son: sfx, get, box, man,
+      guider: (p, n) => p ? gps.aller(p[0], p[1], n, true) : gps.arreterMission(), gpsLibre: () => gps.libre(),
+      animer: (corps, propres) => {
+        const mx = new THREE.AnimationMixer(corps); let clip = propres.find(c => /idle/i.test(c.name)), sk = null;
+        corps.traverse(o => { if (!sk && o.isSkinnedMesh) sk = o; });
+        if (!clip && sk) try { const source = ual.animations.find(c => c.name === "Idle_Loop"); clip = RT.retarget(RT.prepare(corps, sk, ual.scene, srcMesh), corps, sk, ual.scene, srcMesh, source, 24); } catch (e) { console.warn("[STA III] acteur", e); }
+        if (clip) mx.clipAction(clip).play();
+        return mx;
+      },
       etat: () => ({ P, uid, voiture: !!trafic.voiture, engin: !!ride && !ride.userData.bateau, ko: ko > 0 }) });
     const animation = creerAnimation({ THREE, scene, map, P });
     // vrai modèle 3D : il remplace l'avion dessiné dès que le fichier avion-ligne.glb est à côté du jeu
@@ -2893,7 +3141,7 @@ export async function openSta3(net) {
       bloque: () => !!(ride || ko > 0 || climb || histoire?.actif), // pas de téléportation pendant une mission
       teleporter: (x, z) => { quitterAuto(); P.x = x; P.z = z; P.y = Math.max(relief(x, z), SEA); P.vy = 0; chute = false; unclip(P, P.y); shield = 2; } });
     commandesPc({ box, el, on, canvas: renderer.domElement, keys, msg, tactile: [joy, jumpB, punchB, brakeB, aimB], gps,
-      tourner: (x, y) => regarder(x * 0.0025, y * 0.002),
+      tourner: (x, y) => regarder(x * 0.0025, y * 0.002, REG.souris / 100),
       tirer: () => { firing = true; punch(); }, lacher: () => { firing = false; },
       viser: v => setAim(v && !ride && !trafic?.voiture), arme: sens => arm((wi + sens + nbArmes) % nbArmes),
       carte: { fermer: hide, basculer } });
@@ -2903,7 +3151,7 @@ export async function openSta3(net) {
     let last = performance.now();
     // ---------- saut d'une voiture en marche ----------
     const sauterEnMarche = () => {
-      const fov = cam.fov - 60, recul = cam.position.clone().sub(new THREE.Vector3(P.x, P.y, P.z));
+      const fov = cam.fov - REG.fov, recul = cam.position.clone().sub(new THREE.Vector3(P.x, P.y, P.z));
       const e = trafic.sauter(P); if (!e) return;
       const h = Math.hypot(e.vx, e.vz), k = h ? Math.min(h * 0.75, 22) / h : 0;
       if (h > 0.5) P.ry = Math.atan2(e.vx, e.vz);
@@ -3014,19 +3262,19 @@ export async function openSta3(net) {
       if (!ride || ride.userData.heli || ride.userData.bateau || P.y - ground() < 8 || wreck) return;
       wreck = { c: ride, vx: Math.sin(P.ry) * speed3, vz: Math.cos(P.ry) * speed3, vy: 0, sent: 0 };
       share("m", ride.position, ride.position.clone().add(new THREE.Vector3(0, 8, 0)));
-      ride.userData.thrust = 0; ride = null; speed3 = jp = roll = vy = 0; P.y += 4; P.vy = 9; chute = true; climb = null;
+      ride.userData.thrust = 0; sfx("ejection", ride.position); ride = null; speed3 = jp = roll = vy = 0; P.y += 4; P.vy = 9; chute = true; climb = null;
     };
     const ejectB = el("right:150px;bottom:200px;padding:10px 14px;border-radius:16px;background:#e67e00;color:#fff;font:700 14px sans-serif;display:none", "Éjecter");
     const gearB = el("right:10px;bottom:200px;padding:10px;border-radius:16px;background:#0008;color:#fff;font:700 13px sans-serif;display:none");
     const ammoHud = el("left:12px;top:calc(92px + env(safe-area-inset-top));color:#fff;font:700 15px sans-serif;text-shadow:0 1px 3px #000");
-    const gear = () => { if (!ride || ride.userData.heli || ride.userData.bateau || P.y - ground() < 1) return; ride.userData.gear = ride.userData.gear === false; sfx("charge", ride.position); share("r", ride.position); };
+    const gear = () => { if (!ride || ride.userData.heli || ride.userData.bateau || P.y - ground() < 1) return; ride.userData.gear = ride.userData.gear === false; sfx("train", ride.position); share("r", ride.position); };
     on(ejectB, "pointerdown", eject); on(gearB, "pointerdown", gear);
     on(window, "keydown", e => { if (e.repeat) return; if (e.code === "KeyJ") eject(); if (e.code === "KeyG") gear(); if (e.code === "KeyR") refillMag(); }, true);
     // ---------- chargeurs et recul ----------
     const MAG = { 1: 12, 2: 7, 3: 30, 4: 30, 7: 30 }, ammo = { ...MAG }; let loading = null, kick = 0, refill = 0;
-    const refillMag = () => { if (ride || loading || !MAG[wi] || ammo[wi] === MAG[wi]) return; loading = { w: wi, end: performance.now() + 1800 }; const at = new THREE.Vector3(P.x, P.y + 1, P.z); sfx("charge", at); share("r", at); };
+    const refillMag = () => { if (ride || loading || !MAG[wi] || ammo[wi] === MAG[wi]) return; loading = { w: wi, end: performance.now() + 1800 }; const at = new THREE.Vector3(P.x, P.y + 1, P.z); sfx("charger", at); share("r", at); };
     const useAmmo = () => {
-      if (MAG[wi]) { if (loading && loading.w === wi) return false; if (!ammo[wi]) { refillMag(); return false; } ammo[wi]--; }
+      if (MAG[wi]) { if (loading && loading.w === wi) return false; if (!ammo[wi]) { sfx("vide"); refillMag(); return false; } ammo[wi]--; }
       if (isGun(wi)) kick = Math.min(0.12, kick + (wi === 5 ? 0.09 : wi === 2 ? 0.06 : 0.025));
       return true;
     };
@@ -3035,8 +3283,8 @@ export async function openSta3(net) {
     scene.fog = new THREE.Fog(0x9fc4e8, 250, 3800); // brume au loin
     let smokeAt = 0; const steps = new Map();
     const stepSound = (key, p, grounded) => { // un pas tous les 1,5 m
-      const last = steps.get(key); if (!last) return steps.set(key, p.clone());
-      const d = last.distanceTo(p); if (d < 1.5) return; last.copy(p); if (grounded && d < 4) sfx("pas", p);
+      const last = steps.get(key); if (!last) return steps.set(key, new THREE.Vector3().copy(p));
+      const d = last.distanceTo(p); if (d < 1.5) return; last.copy(p); if (d < 4 && p.y < SEA - 0.3) sfx("nage", p); else if (grounded && d < 4) sfx("pas", p);
     };
     // dégâts sur les appareils : chacun publie ses touches, le pilote (ou l'hôte si vide) les applique
     const mineHits = Array(12).fill(0), seenHits = {}; let firstVhit = true;
@@ -3061,7 +3309,7 @@ export async function openSta3(net) {
     }, fail));
     const extras = (dt, now) => {
       stepSound(uid, new THREE.Vector3(P.x, P.y, P.z), !ride && !trafic.voiture && !chute && ko <= 0 && P.y <= ground() + 0.05);
-      for (const [id, q] of remotes) if (q.to && q.tilt.visible && !q.to.d && !q.to.p) stepSound(id, q.root.position, q.root.position.y < 0.1);
+      for (const [id, q] of remotes) if (q.to && q.tilt.visible && !q.to.d && !q.to.p) { const r = q.root.position; stepSound(id, r, Math.abs(r.y - floorAt(r.x, r.z, r.y + 0.5)) < 0.3); }
       if (now > smokeAt) { smokeAt = now + 250; for (const b of damaged) { // fumée et flammes des immeubles touchés
         const at = new THREE.Vector3(b.x + (Math.random() - 0.5) * b.hw * 2, b.h + Math.random() * 3, b.z + (Math.random() - 0.5) * b.hd * 2);
         if (at.distanceTo(cam.position) < 180) fire(at, 0.6 + Math.random() * b.hits * 0.4, Math.random() < 0.15 ? 0xff7a1a : 0x3a3a3a, 1.2);
@@ -3092,7 +3340,7 @@ export async function openSta3(net) {
     };
     const depart = (air, [x, z], [sx, sz], heli = Math.random() < 0.5, meilleure = false) => {
       if (ko > 0) return "Impossible pour le moment";
-      const libres = jets.filter(j => j.visible && !j.userData.bateau && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)));
+      const libres = jets.filter(j => j.visible && !j.userData.bateau && j !== wreck?.c && !(j.userData.driver && j.userData.driver !== uid && remotes.has(j.userData.driver)));
       if (air && !libres.length) return "Aucun appareil libre";
       if (ride) { // l'appareil actuel retourne au parking
         const k = jets.indexOf(ride); ride.userData.driver = null; ride.userData.thrust = 0; ride.userData.to = null;
@@ -3106,7 +3354,7 @@ export async function openSta3(net) {
       setWing(j, 0); Object.assign(j.userData, { driver: uid, to: null, thrust: 0, hp: 100, ammo: 8, gear: true });
       j.position.set(x, y, z); j.rotation.set(0, ry, 0); ride = j; P.x = x; P.y = y; P.z = z; P.ry = ry; pubVeh(k);
     };
-    plus = creerPlus({ depart, pnj: newRemote, panel, THREE, scene, map, el, on, off, P, cam, floorAt, SEA, get, damage, net, WORLD, hemi, sun,
+    plus = creerPlus({ son: sfx, depart, pnj: newRemote, panel, THREE, scene, map, el, on, off, P, cam, floorAt, SEA, get, damage, net, WORLD, hemi, sun,
       heure: () => (Date.now() + skew) / 1000,
       etat: () => ({ vehicule: ride ? "air" : trafic.voiture ? "auto" : null, ko }) });
     // ---------- menu admin : faire apparaître un véhicule là où je suis ----------
@@ -3125,13 +3373,49 @@ export async function openSta3(net) {
       const b = document.createElement("button"); b.textContent = texte; b.style.cssText = "padding:9px 10px;margin:6px 4px 0 0;border:1px solid #fff6;border-radius:6px;background:#333;color:#fff;font-weight:700";
       on(b, "pointerdown", e => { e.stopPropagation(); apparaitre(type); }); garage.appendChild(b);
     }
+    // ---------- klaxon, compteur d'images, menu Réglages ----------
+    let dernierKlaxon = 0;
+    const klaxon = () => { const t = performance.now(); if (!trafic.voiture || t - dernierKlaxon < 700) return; dernierKlaxon = t; const at = new THREE.Vector3(P.x, P.y + 1, P.z); sfx("klaxon", at); share("k", at); };
+    const klaxonB = el("right:100px;bottom:40px;width:64px;height:64px;line-height:64px;text-align:center;border-radius:50%;border:2px solid #fff6;background:#0008;color:#fff;font:700 11px sans-serif;display:none", "KLAXON");
+    on(klaxonB, "pointerdown", klaxon); on(window, "keydown", e => { if (e.code === "KeyX" && !e.repeat) klaxon(); }, true);
+    if (PC) klaxonB.classList.add("tactile");
+    const compteur = el("right:12px;bottom:calc(8px + env(safe-area-inset-bottom));color:#fff;font:700 12px sans-serif;text-shadow:0 1px 3px #000;pointer-events:none");
+    let cadres = 0, depuisCadres = performance.now(), aideFin = performance.now() + 12000;
+    const appliquerReglages = () => {
+      sons.regler();
+      for (const b of [joy, jumpB, punchB, brakeB, aimB, armB, klaxonB]) b.style.scale = REG.boutons / 100;
+      compteur.style.display = REG.compteur ? "block" : "none";
+      if (!REG.aide) msg.style.display = "none";
+    };
+    creerReglages({ el, on, REG, appliquer: appliquerReglages, gfx, gps, histoire });
+    appliquerReglages();
+    // sons suivant la situation
+    let mouille = false, parachute = false, enAuto = false, cible = false, decroche = 0, merProche = 0, merQuand = 0;
+    const sonner = (now, auto) => {
+      const libre = !ride && !trafic.voiture;
+      const dansEau = libre && P.y < SEA - 0.3; if (dansEau && !mouille) sfx("plouf", P); mouille = dansEau;
+      if (chute && !parachute) sfx("toile", P); parachute = chute;
+      if (!!auto !== enAuto) { enAuto = !!auto; sfx("portiere", P); }
+      if (!!lock !== cible) { cible = !!lock; if (cible) sfx("verrou"); }
+      if (ride && !ride.userData.heli && !ride.userData.bateau && P.y - surface(P.x, P.z, P.y) > 3 && speed3 < 24 && now > decroche) { decroche = now + 450; sfx("alarme"); }
+      if (now > merQuand) { merQuand = now + 600; let k = 0; for (let i = 0; i < 8; i++) if (map.H(P.x + Math.cos(i * 0.785) * 60, P.z + Math.sin(i * 0.785) * 60) < SEA) k++; merProche = P.y < 30 ? Math.min(1, k / 4) : 0; }
+      sons.boucles({
+        crisse: !!auto && !auto.enAir && Math.abs(auto.v) > 12 && (auto.derive || braking),
+        vitesse: ride ? Math.abs(speed3) : auto ? Math.abs(auto.v) : chute || P.vy < -8 ? 30 : 0,
+        sirene: police.sirene(P), mer: merProche, plongee: cam.position.y < SEA
+      });
+    };
     const loop = now => {
       if (stop) return; requestAnimationFrame(loop);
+      if (REG.fps && now - last < 1000 / REG.fps - 3) return;
+      cadres++; if (now - depuisCadres > 500) { if (REG.compteur) compteur.textContent = `${Math.round(cadres * 1000 / (now - depuisCadres))} images/s`; cadres = 0; depuisCadres = now; }
+      if (aideFin && now > aideFin) { aideFin = 0; msg.style.display = "none"; }
       gfx.tick(now);
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       // e.code désigne la position physique : KeyW = Z sur un clavier AZERTY
       let ix = jx + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       let iz = jy + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+      const cine = histoire.cine; if (cine) { ix = iz = 0; firing = gas = braking = false; shield = Math.max(shield, 0.3); } // tout est figé pendant les dialogues
       const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
       const run = keys.ShiftLeft || keys.ShiftRight || (jid !== null && len > 0.95), speed = (run ? 6.5 : 2.6) * (P.y < SEA ? 0.55 : 1), grounded = P.vy === 0;
       if (ko > 0) ix = iz = 0;
@@ -3140,7 +3424,8 @@ export async function openSta3(net) {
       else if (hp < 50 && (regen -= dt) <= 0) { hp++; regen = 0.25; } // comme GTA V : remonte jusqu'à la moitié
       hurt = Math.max(0, hurt - dt);
       life.style.width = hp + "%"; life.style.background = hp > 25 ? "#5cb85c" : "#d9342b"; flash.style.opacity = hurt * 2.5;
-      wasted.style.display = ko > 0 && ko < 3.2 ? "block" : "none"; renderer.domElement.style.filter = ko > 0 ? "grayscale(1)" : "";
+      wasted.style.display = ko > 0 && ko < 3.2 ? "block" : "none";
+      const filtre = (ko > 0 ? "grayscale(1) " : "") + (REG.lumiere !== 100 ? `brightness(${REG.lumiere}%)` : ""); if (renderer.domElement.style.filter !== filtre) renderer.domElement.style.filter = filtre;
       restoreClimbPose(actor);
       deplier();
       if (ride && ko > 0) crash();
@@ -3153,14 +3438,15 @@ export async function openSta3(net) {
       else if (trafic.voiture) {
         const auto = trafic.voiture;
         auto.m.userData.driver = uid;
-        auto.m.userData.speed = trafic.conduire(dt, P, Math.max(-1, Math.min(1, ix)), gas || iz < -0.25, braking || iz > 0.35, !!keys.Space, BOUNDS, iz);
+        auto.m.userData.speed = trafic.conduire(dt, P, Math.max(-1, Math.min(1, ix)), gas || iz < -0.25, braking || iz > 0.35, cine || !!keys.Space, BOUNDS, iz);
         const choc = trafic.voiture?.impact || 0; // atterrissage trop brutal
-        if (choc > 3) shake = Math.max(shake, Math.min(0.8, choc / 22)); // l'écran encaisse aussi
+        if (choc > 3) { shake = Math.max(shake, Math.min(0.8, choc / 22)); sfx(choc > 10 ? "tole" : "atterrir", P, Math.min(1, choc / 12)); } // l'écran encaisse aussi
         const coup = trafic.voiture?.coup; // collision : les deux voitures encaissent selon la vitesse
         if (coup) {
           const n = Math.round((coup.force - 5) * 1.3);
           hurtCar(auto.cle, n, coup.cote); if (coup.autre !== undefined) hurtCar(coup.autre, n, coup.coteAutre);
           if (coup.force > 22) damage(Math.round((coup.force - 22) * 2));
+          sfx("tole", P, Math.min(1, coup.force / 20)); if (coup.force > 16) sfx("verre", P);
         }
         if (choc > 12) { hurtCar(auto.cle, Math.round((choc - 12) * 4), auto.zone); if (choc > 15) damage(Math.round((choc - 15) * 4)); }
       }
@@ -3188,7 +3474,7 @@ export async function openSta3(net) {
         P.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, P.x)); P.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, P.z)); // on peut marcher sur toute la carte, et nager
         const bas = map.H(P.x, P.z), plonge = keys.KeyC || plongeur;
         if (!climb && ko <= 0 && bas < SEA - 1.4 && P.y < SEA && (plonge || P.y < -5.25)) { P.vy = 0; P.y = Math.max(bas, Math.min(-5.2, P.y + (plonge ? -3.5 : 3) * dt)); }
-        else if (!climb) { P.vy -= 18 * dt; if (chute) P.vy = Math.max(P.vy, -5); P.y += P.vy * dt; const gy = ground(); if (P.y <= gy || (grounded && P.vy <= 0 && P.y - gy < 0.6)) { if (P.vy < -11 && ko <= 0 && gy > SEA - 1) damage(Math.round((-P.vy - 11) * 9)); P.y = gy; P.vy = 0; chute = false; } }
+        else if (!climb) { P.vy -= 18 * dt; if (chute) P.vy = Math.max(P.vy, -5); P.y += P.vy * dt; const gy = ground(); if (P.y <= gy || (grounded && P.vy <= 0 && P.y - gy < 0.6)) { if (P.vy < -5 && gy > SEA - 1) sfx("atterrir", P); if (P.vy < -11 && ko <= 0 && gy > SEA - 1) damage(Math.round((-P.vy - 11) * 9)); P.y = gy; P.vy = 0; chute = false; } }
       }
       for (const c of trafic.seules(dt, BOUNDS)) { // les voitures abandonnées s'abîment aussi
         if (c.coup) { const n = Math.round((c.coup.force - 5) * 1.3); hurtCar(c.cle, n, c.coup.cote); if (c.coup.autre !== undefined) hurtCar(c.coup.autre, n, c.coup.coteAutre); }
@@ -3219,14 +3505,14 @@ export async function openSta3(net) {
       model.visible = !ride && !trafic.voiture;
       plongeB.style.display = !ride && !trafic.voiture && P.y < SEA && map.H(P.x, P.z) < SEA - 1.4 ? "block" : "none";
       hold(me3, model, wi, P.ry, !ride && !trafic.voiture && !climb && !roule && ko <= 0, aiming ? -Math.sin(pitch) : 0);
-      for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) { const t = 1 - Math.max(0, e.life) / e.total; e.mesh.position.lerpVectors(e.from, e.to, e.ease ? Math.pow(t, e.ease) : t); } if (e.trail !== undefined && (e.trail -= dt) <= 0) { e.trail = 0.025; fire(e.mesh.position, 0.22, 0xff9a22, 0.08); fire(e.mesh.position, 0.32, 0xbbbbbb, 0.55); } if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (!e.mesh.userData.shared) { if (e.mesh.geometry) e.mesh.geometry.dispose(); if (e.mesh.material?.dispose) e.mesh.material.dispose(); } fx.splice(k, 1); if (e.done) e.done(); } }
+      for (let k = fx.length - 1; k >= 0; k--) { const e = fx[k]; e.life -= dt; if (e.to) { const t = 1 - Math.max(0, e.life) / e.total; e.mesh.position.lerpVectors(e.from, e.to, e.ease ? Math.pow(t, e.ease) : t); } if (e.trail !== undefined && (e.trail -= dt) <= 0) { e.trail = 0.025; fire(e.mesh.position, 0.22, 0xff9a22, 0.08); fire(e.mesh.position, 0.32, 0xbbbbbb, 0.55); } if (e.mesh.userData.boom) e.mesh.scale.setScalar(1 + (0.4 - e.life) * 8); if (e.life <= 0) { scene.remove(e.mesh); if (e.mesh.userData.jetable) e.mesh.children.forEach(c => { c.geometry.dispose(); c.material.dispose(); }); if (!e.mesh.userData.shared) { if (e.mesh.geometry) e.mesh.geometry.dispose(); if (e.mesh.material?.dispose) e.mesh.material.dispose(); } fx.splice(k, 1); if (e.done) e.done(); } }
       let far = 0.6;
       const haut = Math.max(0.05, pitch), at = k => [P.x + Math.sin(yaw) * Math.cos(haut) * k, P.y + 1.3 + Math.sin(haut) * k, P.z + Math.cos(yaw) * Math.cos(haut) * k];
       while (far < 6.5) { const [x, y, z] = at(far + 0.2); if (y < relief(x, z) + 0.2 || map.around(x, z).some(q => !q.mince && y < q.h + 0.15 && map.inside(q, x, z, 0.15))) break; far += 0.2; }
       cam.position.set(...at(far));
       const sight = aiming && !roule && isGun(wi) && ko <= 0;
       cross.style.display = sight ? "block" : "none";
-      const fov = sight ? 45 : 60; if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+      const fov = sight ? 45 : REG.fov; if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
       if (sight) { // caméra à l'épaule
         const d = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
         cam.position.set(P.x + Math.cos(yaw) * 0.6, P.y + 1.65, P.z - Math.sin(yaw) * 0.6).addScaledVector(d, -2.2);
@@ -3237,16 +3523,17 @@ export async function openSta3(net) {
         const u = roule.t / 0.6, doux = u * u * (3 - 2 * u);
         cam.position.lerpVectors(new THREE.Vector3(P.x, P.y, P.z).add(roule.recul), cam.position.clone(), doux);
         cam.lookAt(P.x, P.y + 1.2, P.z);
-        cam.fov = 60 + roule.fov * (1 - doux); cam.updateProjectionMatrix();
+        cam.fov = REG.fov + roule.fov * (1 - doux); cam.updateProjectionMatrix();
       }
       flightUi();
       if (ride) { // caméra qui suit avec un léger retard, s'incline dans les virages et s'ouvre avec la vitesse
         const k = Math.min(1, dt * 4);
         camRy += Math.atan2(Math.sin(P.ry - camRy), Math.cos(P.ry - camRy)) * k; camP += (jp - camP) * k;
         const back = (ride.userData.liner ? 55 : ride.userData.heli ? 21 : 13) + Math.abs(speed3) * 0.05, fx3 = Math.sin(camRy) * Math.cos(camP), fz3 = Math.cos(camRy) * Math.cos(camP), fy3 = Math.sin(camP);
-        cam.position.set(P.x - fx3 * back, Math.max(floorAt(P.x - fx3 * back, P.z - fz3 * back) + 0.8, P.y + 4 - fy3 * back), P.z - fz3 * back); cam.lookAt(P.x + fx3 * 6, P.y + 1.5 + fy3 * 6 - Math.max(0, Math.min(P.y, 150)) * 0.05, P.z + fz3 * 6); // plus haut = on regarde un peu vers le sol cam.rotateZ(-roll * 0.35);
+        cam.position.set(P.x - fx3 * back, Math.max(floorAt(P.x - fx3 * back, P.z - fz3 * back) + 0.8, P.y + 4 - fy3 * back), P.z - fz3 * back); cam.lookAt(P.x + fx3 * 6, P.y + 1.5 + fy3 * 6 - Math.max(0, Math.min(P.y, 150)) * 0.05, P.z + fz3 * 6); // plus haut = on regarde un peu vers le sol
         if (orbX || orbY) orbite(camRy + orbX, back, 4, camP);
-        cam.fov = 60 + Math.abs(speed3) * 0.18; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+        else if (REG.inclinaison) cam.rotateZ(-roll * 0.35);
+        cam.fov = REG.fov + Math.abs(speed3) * 0.18; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
         lock = findLock();
         const aimAt = lock ? lock.clone().setY(lock.y + 1) : new THREE.Vector3(P.x + Math.sin(P.ry) * Math.cos(jp) * 60, P.y + 1 + Math.sin(jp) * 60, P.z + Math.cos(P.ry) * Math.cos(jp) * 60);
         aimAt.project(cam);
@@ -3258,7 +3545,7 @@ export async function openSta3(net) {
       if (!!auto !== autoUi) {
         autoUi = !!auto; orbX = orbY = 0;
         jumpB.textContent = auto ? "GAZ" : "SAUT"; brakeB.textContent = ride?.userData.heli ? "DESC." : "FREIN"; brakeB.style.display = hud.style.display = auto || ride ? "block" : "none";
-        punchB.style.display = armB.style.display = auto ? "none" : ""; aimB.style.display = auto || ride ? "none" : "";
+        punchB.style.display = armB.style.display = auto ? "none" : ""; klaxonB.style.display = auto ? "block" : "none"; aimB.style.display = auto || ride ? "none" : "";
         if (!auto) braking = gas = false;
       }
       if (!auto) camY = null;
@@ -3272,20 +3559,21 @@ export async function openSta3(net) {
         camLift = Math.max(floorAt(x, z, camY + haut) + 0.8 - (camY + haut), camLift * Math.exp(-dt * 5), 0);
         cam.position.set(x, camY + haut + camLift, z); cam.lookAt(P.x, (camY + P.y) / 2 + 1.3, P.z);
         if (orbX || orbY) orbite(camRy + orbX, back, haut, 0);
-        cam.fov = 60 + Math.abs(auto.v) * 0.3; cam.updateProjectionMatrix();
+        cam.fov = REG.fov + Math.abs(auto.v) * 0.3; cam.updateProjectionMatrix();
         cross.style.display = "none"; hud.textContent = `${Math.round(Math.abs(auto.v) * 3.6)} km/h · état ${Math.max(0, Math.ceil(trafic.sante(auto.cle)))} %`;
       }
       const conduite = !ride && !roule && (auto ? ko <= 0 : !near() && !climb && ko <= 0 && !!trafic.proche(P));
       jetB.style.display = (ride ? canExit() : auto ? conduite : !roule && (!!near() || conduite)) ? "block" : "none";
       jetB.textContent = auto && (Math.abs(auto.v) >= 5 || auto.enAir) ? "Sauter (E)" : ride || auto ? "Descendre (E)" : near() ? "Piloter (E)" : "Conduire (E)";
+      if (!REG.secousses) shake = 0;
       if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake * 0.9; cam.position.y += (Math.random() - 0.5) * shake * 0.9; shake = Math.max(0, shake - dt * 1.8); }
       cam.updateMatrixWorld();
       voile.style.display = cam.position.y < SEA ? "block" : "none";
-      ear = cam.position; engineSound([...jets, ...trafic.moteurs]); extras(dt, now);
+      sons.ecoute(cam); sons.moteurs([...jets, ...trafic.moteurs]); extras(dt, now); sonner(now, auto);
       resize();
       gps.update(now, ride ? Math.abs(speed3) : auto ? Math.abs(auto.v) : 0);
       adherence = plus.maj(dt, now);
-      ambianceSonore(ciel.uniforms.jour.value);
+      sons.ambiance(ciel.uniforms.jour.value, meteoType);
       { // rôle ❤️ : traînée de cœurs derrière lele
         const U = scene.userData, t = performance.now();
         if (!U.coeurs) { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); g.font = "48px serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("❤️", 32, 34);
@@ -3306,8 +3594,8 @@ export async function openSta3(net) {
       renderer.render(scene, cam);
     };
     pret = true; octets.clear();
-    msg.textContent += ` · chargé en ${((performance.now() - t0) / 1000).toFixed(1)} s (${etapes.join(" · ")})`;
-    console.info(`[STA III] prêt en ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    msg.textContent += " · P : réglages";
+    console.info(`[STA III] prêt en ${((performance.now() - t0) / 1000).toFixed(1)} s (${etapes.join(" · ")})`);
     requestAnimationFrame(loop);
   } catch (e) { console.warn("[STA III]", e); msg.textContent = "Chargement impossible : " + (e && e.message || "erreur réseau"); }
 }
